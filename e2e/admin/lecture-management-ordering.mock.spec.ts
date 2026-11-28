@@ -1,7 +1,8 @@
 import type { Page, Route } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
-import { installLocalAuthApiStubs, installTenantOneInitScript } from "../helpers/localAuthApiStubs";
+import { createLocalJwt, installLocalAuthApiStubs, installTenantOneInitScript } from "../helpers/localAuthApiStubs";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 
@@ -21,22 +22,21 @@ type Lecture = {
   active_enrollment_count: number;
 };
 
-function localJwt(): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none" })}.${encode({
-    exp: Math.floor(Date.now() / 1000) + 3600,
-    tenant_code: "hakwonplus",
-    user_id: 12,
-  })}.sig`;
-}
-
 const initialLectures: Lecture[] = [
   { id: 101, title: "Alpha", name: "관리자", subject: "과학", lecture_time: "09:00~10:00", start_date: "2026-08-01", end_date: "2026-09-01", color: "#3b82f6", chip_label: "A", is_active: true, display_order: 1, active_enrollment_count: 12 },
   { id: 102, title: "Beta", name: "관리자", subject: "수학", lecture_time: "10:00~11:00", start_date: "2026-08-02", end_date: "2026-09-02", color: "#22c55e", chip_label: "B", is_active: true, display_order: 2, active_enrollment_count: 7 },
   { id: 103, title: "Gamma", name: "관리자", subject: "영어", lecture_time: "11:00~12:00", start_date: "2026-08-03", end_date: "2026-09-03", color: "#eab308", chip_label: "G", is_active: true, display_order: 3, active_enrollment_count: 17 },
 ];
 
-async function seedLectureAdmin(page: Page, options?: { failFirstReorder?: boolean; failFirstEdit?: boolean; failDetail?: boolean; includeEmptyLecture?: boolean; activeQrLectureId?: number; extraLectures?: number }) {
+async function seedLectureAdmin(page: Page, options?: {
+  failFirstReorder?: boolean;
+  failFirstEdit?: boolean;
+  failDetail?: boolean;
+  includeEmptyLecture?: boolean;
+  activeQrLectureId?: number;
+  extraLectures?: number;
+  preview?: { origin: string; tenantCode: string };
+}) {
   test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), "로컬 route-mock 전용");
   let lectures = initialLectures.map((lecture) => ({ ...lecture, description: "기존 설명을 보존합니다." }));
   for (let index = 0; index < (options?.extraLectures ?? 0); index++) {
@@ -109,15 +109,70 @@ async function seedLectureAdmin(page: Page, options?: { failFirstReorder?: boole
     return json({ count: 0, results: [] });
   });
 
-  await installLocalAuthApiStubs(page);
+  await installLocalAuthApiStubs(page, {
+    webOrigin: options?.preview?.origin,
+    programTenantCode: options?.preview?.tenantCode,
+    displayName: options?.preview?.tenantCode === "jeongseongwon-lab" ? "정성원영어" : undefined,
+  });
   await installTenantOneInitScript(page);
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, createLocalJwt(options?.preview?.origin === "https://dev.xn--oj4bo6fugp3an0c.com" ? "jeongseongwon-lab" : "hakwonplus"));
 
   return { reorderPayloads, edits, deletes, recoverDetail: () => { failDetail = false; }, updateSubject: (subject: string) => { lectures[0].subject = subject; } };
 }
+
+test.describe("정성원영어 개발 강의 현황", () => {
+  test.use({ serviceWorkers: "block" });
+  for (const width of [1366, 390]) {
+    test(`강의 현황·검색·지난 강의·상세·재조회 ${width}px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const origin = await installPreviewOrigin(page, BASE);
+      await seedLectureAdmin(page, { preview: { origin, tenantCode: "jeongseongwon-lab" } });
+      let failList = true;
+      const lectures = initialLectures.map(lecture => ({ ...lecture, is_active: lecture.id !== 103 }));
+      await page.route("**/api/v1/lectures/lectures/", route =>
+        route.fulfill(failList ? { status: 400, json: { detail: "합성 조회 오류" } } : { json: lectures }),
+      );
+      await page.goto(`${origin}/workspace/lectures`, { waitUntil: "domcontentloaded" });
+      const summary = page.getByRole("region", { name: "강의 현황" });
+      await expect(page.getByText("강의를 불러오지 못했습니다.", { exact: true })).toBeVisible();
+      await expect(summary).toContainText(/진행 중\s*—/);
+      await expect(summary).toContainText(/지난 강의\s*—/);
+      failList = false;
+      await page.getByRole("button", { name: "다시 시도", exact: true }).click();
+      await expect(summary).toContainText(/진행 중\s*2개/);
+      await expect(summary).toContainText(/지난 강의\s*1개/);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath(`lecture-summary-${width}.png`) });
+      const search = page.getByRole("textbox", { name: "강의 검색" });
+      await search.fill("Beta");
+      await expect(page.getByRole("link", { name: "Beta 강의 열기" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toHaveCount(0);
+      await expect(summary).toContainText(/진행 중\s*2개/);
+      await search.fill("");
+      await page.getByRole("link", { name: "Alpha 강의 열기" }).click();
+      await expect(page.getByRole("button", { name: "차시 설정", exact: true })).toBeVisible();
+      await page.goBack();
+      await page.getByRole("tab", { name: "지난강의" }).click();
+      await expect(page.getByRole("link", { name: "Gamma 강의 열기" })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole("link", { name: "Gamma 강의 열기" })).toBeVisible();
+      await expect(summary).toContainText(/지난 강의\s*1개/);
+    });
+  }
+  for (const wrong of ["host", "tenant"] as const) {
+    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다`, async ({ page }) => {
+      const origin = await installPreviewOrigin(page, BASE, wrong === "host" ? new URL(BASE).host : undefined);
+      const tenantCode = wrong === "tenant" ? "hakwonplus" : "jeongseongwon-lab";
+      await seedLectureAdmin(page, { preview: { origin, tenantCode } });
+      await page.goto(`${origin}/workspace/lectures`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "강의 현황" })).toHaveCount(0);
+    });
+  }
+});
 
 async function rowTitles(page: Page) {
   return page.locator("main tbody tr").evaluateAll((rows) => rows.map((row) => row.querySelectorAll("td")[1]?.textContent?.trim() ?? ""));

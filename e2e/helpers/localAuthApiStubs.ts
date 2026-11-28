@@ -1,14 +1,17 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { getBaseUrl } from "./auth";
 
-export function createLocalJwt() {
+export function createLocalJwt(tenantCode = "hakwonplus") {
   const encode = (payload: unknown) => Buffer.from(JSON.stringify(payload)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode({ exp: now + 3600, tenant_code: "hakwonplus", user_id: 12 })}.sig`;
+  return `${encode({ alg: "none", typ: "JWT" })}.${encode({ exp: now + 3600, tenant_code: tenantCode, user_id: 12 })}.sig`;
 }
 
 type LocalAuthApiStubOptions = {
   programFeatureFlags?: Record<string, boolean | string | number>;
+  programTenantCode?: string;
+  displayName?: string;
+  webOrigin?: string;
 };
 
 export async function installLocalAuthApiStubs(page: Page | BrowserContext, options: LocalAuthApiStubOptions = {}) {
@@ -16,7 +19,7 @@ export async function installLocalAuthApiStubs(page: Page | BrowserContext, opti
   if (!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(baseUrl)) return;
 
   const corsHeaders = {
-    "access-control-allow-origin": baseUrl,
+    "access-control-allow-origin": options.webOrigin ?? baseUrl,
     "access-control-allow-headers": "authorization,content-type,x-client,x-client-version,x-tenant-code",
     "access-control-allow-methods": "GET,POST,OPTIONS",
   };
@@ -40,7 +43,7 @@ export async function installLocalAuthApiStubs(page: Page | BrowserContext, opti
       status: 200,
       headers: corsHeaders,
       contentType: "application/json",
-      json: { access: createLocalJwt(), refresh: `${createLocalJwt()}-refresh` },
+      json: { access: createLocalJwt(options.programTenantCode), refresh: `${createLocalJwt(options.programTenantCode)}-refresh` },
     });
   });
 
@@ -54,11 +57,11 @@ export async function installLocalAuthApiStubs(page: Page | BrowserContext, opti
       headers: corsHeaders,
       contentType: "application/json",
       json: {
-        tenantCode: "hakwonplus",
+        tenantCode: options.programTenantCode ?? "hakwonplus",
         isPlatformAdmin: true,
-        display_name: "학원플러스",
+        display_name: options.displayName ?? "학원플러스",
         ui_config: {
-          login_title: "학원플러스",
+          login_title: options.displayName ?? "학원플러스",
           login_subtitle: "학원 관리 시스템",
         },
         feature_flags: options.programFeatureFlags ?? {},

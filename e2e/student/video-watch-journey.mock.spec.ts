@@ -627,6 +627,10 @@ test("review media rejects preview hosts and tenant mismatches before admission"
   for (const origin of ["https://candidate.pages.dev", "https://unregistered.invalid", "http://localhost"]) {
     expect((await proxyReviewMedia(new Request(`${origin}${path}?tenant=godmin`), upstream)).status).toBe(404);
   }
+  const preview = `https://dev.xn--oj4bo6fugp3an0c.com${path}?tenant=jeongseongwon-lab`;
+  for (const method of ["GET", "HEAD"]) {
+    expect((await proxyReviewMedia(new Request(preview, { method }), upstream)).status).toBe(404);
+  }
   expect((await proxyReviewMedia(new Request(`https://godmin.kr${path}?tenant=another`), upstream)).status).toBe(404);
   expect(calls).toBe(0);
   expect((await proxyReviewMedia(new Request(`https://dev.hakwonplus.com${path}?tenant=hakwonplus`), upstream)).status).toBe(200);

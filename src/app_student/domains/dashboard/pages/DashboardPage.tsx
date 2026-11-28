@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo, useRef, memo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import HomeResumeVideo from "@student/domains/video/components/HomeResumeVideo";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwonLayoutPreview } from "@/shared/tenant/jeongseongwonLayoutPreview";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import QrScanLink from "@student/shared/ui/attendance/QrScanLink";
 import { Badge, Button } from "@/shared/ui/ds";
@@ -191,6 +193,8 @@ function QuickAction({
 export default function DashboardPage() {
   const [search] = useSearchParams();
   const { user } = useAuthContext();
+  const { program } = useProgram();
+  const reviewHome = user?.tenantRole === "student" && isJeongseongwonLayoutPreview(window.location.hostname, program?.tenantCode);
   const wrongCompletionOnly = useWrongCompletionDisplay();
   const feesEnabled = useFeesEnabled();
   const dashboardQ = useStudentDashboard();
@@ -465,6 +469,19 @@ export default function DashboardPage() {
         <UrgentNotice notices={(dashboard?.notices ?? []).filter((n) => n.is_urgent)} />
       )}
 
+      {reviewHome && (
+        <>
+          {learningStatus}
+          <section className={styles.quickSection} aria-label="자주 쓰는 일">
+            <div className={styles.quickGrid}>
+              <QuickAction to="/student/sessions" icon={<IconCalendar />} label="일정" detail="수업 일정 보기" />
+              <QuickAction to="/student/qna" icon={<IconBoard />} label="질의응답" detail="질문과 답변 보기" />
+              <QuickAction to="/student/clinic" icon={<IconClinic />} label="클리닉" detail="신청·예약 확인" />
+            </div>
+          </section>
+        </>
+      )}
+
       <section className={todayStyles.todayTasks} data-guide="dash-todo" aria-label="오늘 할 일">
         {(todoDataError || todoDataPending) && <h2 className={todayStyles.quietState}>
           {todoDataError ? "일부 할 일을 확인하지 못했어요" : "할 일을 확인하고 있어요"}
@@ -618,7 +635,7 @@ export default function DashboardPage() {
         <NoticeStrip notices={dashboard?.notices ?? []} hasNotices={hasNotices} />
       </section>}
       <details className={todayStyles.otherActions}>
-        <summary>자주 쓰는 일</summary>
+        <summary>{reviewHome ? "전체 바로가기" : "자주 쓰는 일"}</summary>
         <div className={`${styles.quickGrid} ${todayStyles.shortcutGrid}`}>
           <QuickAction to="/student/submit/assignment" icon={<IconClipboard />} label="과제 사진 제출" detail="사진 찍기·앨범에서 선택" wideOnMobile />
           <QuickAction to="/student/submit" icon={<IconFolder />} label="자료 제출·확인" detail="과제·성적표·설문" wideOnMobile />

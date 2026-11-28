@@ -35,6 +35,38 @@ function documentRequest(host: string, pathname: string) {
   } as never);
 }
 
+test("Jeongseongwon preview serves bundled page and manifest branding without upstream requests", async () => {
+  const host = "dev.xn--oj4bo6fugp3an0c.com";
+  const originalFetch = globalThis.fetch;
+  const upstream: string[] = [];
+  globalThis.fetch = async (input) => {
+    upstream.push(String(input));
+    return Response.json({ title: "Unexpected API", tenant_code: "jeongseongwon-lab" });
+  };
+  try {
+    for (const path of ["/student", "/landing/resources/7", "/landing/videos/11111111-1111-4111-8111-111111111111"]) {
+      const response = await documentRequest(host, path);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain("<title>정성원영어</title>");
+      expect(html).toContain(`property="og:image" content="https://${host}/tenants/jeongseongwon-lab/og-image.png"`);
+      if (path.startsWith("/landing/")) expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
+    }
+    for (const audience of ["teacher", "student"]) {
+      const response = await manifestRequest(host, `/${audience}-manifest.json`);
+      expect(response.status).toBe(200);
+      const manifest = await response.json();
+      expect(manifest.short_name).toBe("정성원영어");
+      expect(manifest.icons.map((icon: { src: string }) => icon.src)).toEqual([
+        "/tenants/jeongseongwon-lab/pwa-192.png", "/tenants/jeongseongwon-lab/pwa-512.png",
+      ]);
+    }
+    expect(upstream).toEqual([]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("HakwonPlus browser defaults and crawler HTML use the published logo before JavaScript", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(null, { status: 503 });

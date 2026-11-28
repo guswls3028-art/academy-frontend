@@ -1,6 +1,7 @@
 import type { TenantDef } from "./types";
 
 export const JEONGSEONGWON_LAB_DOMAIN = "xn--oj4bo6fugp3an0c.com";
+export const JEONGSEONGWON_PREVIEW_HOST = `dev.${JEONGSEONGWON_LAB_DOMAIN}`;
 export const JEONGSEONGWON_LAB_ASSETS = "/tenants/jeongseongwon-lab";
 export const JEONGSEONGWON_LAB_NAME = "정성원영어";
 export const JEONGSEONGWON_LAB_DESCRIPTION = "정성원영어의 수업 일정, 과제와 성적을 확인하는 학습 공간입니다.";
@@ -9,7 +10,7 @@ export const jeongseongwonLab: TenantDef = {
   id: 12,
   code: "jeongseongwon-lab",
   name: JEONGSEONGWON_LAB_NAME,
-  hostnames: [JEONGSEONGWON_LAB_DOMAIN, `www.${JEONGSEONGWON_LAB_DOMAIN}`],
+  hostnames: [JEONGSEONGWON_LAB_DOMAIN, `www.${JEONGSEONGWON_LAB_DOMAIN}`, JEONGSEONGWON_PREVIEW_HOST],
   loginPath: "/login/jeongseongwon-lab",
   branding: {
     loginTitle: JEONGSEONGWON_LAB_NAME,

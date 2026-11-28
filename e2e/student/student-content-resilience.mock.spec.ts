@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "../fixtures/strictTest";
+import { expect, test, type Locator, type Page } from "../fixtures/strictTest";
 import { verifyStudentHomeGuide } from "../helpers/studentHomeGuide";
 import { openStudentLearningFromHome, verifyStudentLearningSummary } from "../helpers/studentLearningSummary";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import { assertReleaseRequestSafe } from "../helpers/releaseApiBoundary";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
@@ -63,6 +64,7 @@ async function assertNoRenderedHtmlLeak(page: Page) {
 async function installStudentApi(
   page: Page,
   options: {
+    programTenantCode?: string;
     profileId?: () => number;
     examId?: number;
     legacyHtml?: boolean;
@@ -114,7 +116,7 @@ async function installStudentApi(
     }
     if (path.endsWith("/core/program/")) {
       await route.fulfill({ json: {
-        tenantCode: "hakwonplus",
+        tenantCode: options.programTenantCode ?? "hakwonplus",
         display_name: options.legacyHtml ? escapedHtml("학원플러스", "strong") : "학원플러스",
         is_active: true,
         ui_config: options.legacyHtml ? { login_title: escapedHtml("학원플러스", "span") } : {},
@@ -608,6 +610,93 @@ function imageNotice() {
     ],
   };
 }
+
+test.describe("정성원영어 검토본 학생 홈", () => {
+  test.skip(!IS_LOCAL_BASE, "Requires a loopback asset server and synthetic API.");
+  test.use({ serviceWorkers: "block" });
+  const tenant = "jeongseongwon-lab";
+
+  async function expectAbove(first: Locator, second: Locator) {
+    await expect(first).toBeVisible();
+    await expect(second).toBeVisible();
+    const [a, b] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+    expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y + 1);
+  }
+
+  for (const width of [1366, 1100, 390]) {
+    test(`긴급 공지·오류 뒤에 학습 현황과 바로가기를 배치하고 일정을 연다 ${width}px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 844 });
+      const origin = await installPreviewOrigin(page, BASE);
+      await installStudentApi(page, { programTenantCode: tenant, legacyHtml: true });
+      let gradesAvailable = false;
+      await page.route(matchesGradesApi, (route) => {
+        if (route.request().method() !== "GET" || gradesAvailable) return route.fallback();
+        return route.fulfill({ status: 503, json: { detail: "synthetic grade failure" } });
+      });
+      await page.goto(`${origin}/student/dashboard`, { waitUntil: "domcontentloaded" });
+
+      const failure = page.getByRole("alert").filter({ hasText: "일부 정보를 확인하지 못했어요" });
+      const urgent = page.getByRole("link", { name: /긴급.*이번 주 안내/ });
+      const learning = page.getByRole("region", { name: "학습 현황" });
+      const actions = page.getByRole("region", { name: "자주 쓰는 일" });
+      const todo = page.locator("[data-guide='dash-todo']");
+      await expectAbove(failure, urgent);
+      await expectAbove(urgent, learning);
+      await expectAbove(learning, actions);
+      await expectAbove(actions, todo);
+      gradesAvailable = true;
+      await failure.getByRole("button", { name: "다시 시도" }).click();
+      await expect(failure).toHaveCount(0);
+      await expect(learning.getByRole("alert")).toHaveCount(0);
+      await expect(learning.getByRole("link", { name: /시험 합격/ })).toContainText("100%");
+      await expect(actions.getByRole("link", { name: /질의응답/ })).toBeVisible();
+      expect(await actions.getByRole("link").evaluateAll((links) => links.map(link => link.getAttribute("href")))).toEqual([
+        "/student/sessions", "/student/qna", "/student/clinic",
+      ]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath(`student-home-${width}.png`), animations: "disabled" });
+      const schedule = actions.getByRole("link", { name: /일정.*수업 일정 보기/ });
+      if (width === 1100) {
+        await schedule.focus();
+        await expect(schedule).toBeFocused();
+        await page.keyboard.press("Enter");
+      } else {
+        await schedule.click();
+      }
+      await expect(page).toHaveURL(`${origin}/student/sessions`);
+      await expect(page.getByText("내 일정", { exact: true }).first()).toBeVisible();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByText("내 일정", { exact: true }).first()).toBeVisible();
+      await page.goBack();
+      await expectAbove(learning, actions);
+    });
+  }
+
+  for (const scenario of [
+    { label: "서버가 다른 학원을 반환할 때", programTenantCode: "hakwonplus", hostname: undefined, parent: false },
+    { label: "운영 호스트일 때", programTenantCode: tenant, hostname: "xn--oj4bo6fugp3an0c.com", parent: false },
+    { label: "학부모일 때", programTenantCode: tenant, hostname: undefined, parent: true },
+  ]) {
+    test(`${scenario.label} 기존 홈을 유지한다`, async ({ page }) => {
+      const origin = await installPreviewOrigin(page, BASE, scenario.hostname);
+      await installStudentApi(page, { programTenantCode: scenario.programTenantCode, parentDashboard: scenario.parent });
+      await page.goto(`${origin}/student/dashboard`, { waitUntil: "domcontentloaded" });
+      const learning = page.getByRole("region", { name: "학습 현황" });
+      const actions = page.getByRole("region", { name: "자주 쓰는 일" });
+      if (scenario.parent) {
+        await expectAbove(page.getByRole("region", { name: "우리 아이 요약" }), learning);
+        await expect(actions).toHaveCount(0);
+        const parentActions = page.getByRole("region", { name: "학부모 주요 확인" });
+        await expect(parentActions.getByRole("link", { name: /일정/ }).filter({ hasText: "수업 일정" })).toHaveAttribute("href", "/student/sessions");
+      } else {
+        await expect(actions).toHaveCount(0);
+        await expect(learning).toHaveCount(0);
+        await expect(page.getByText("자주 쓰는 일", { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: "홈으로" })).toHaveCount(0);
+      }
+    });
+  }
+});
 
 test.describe("알림·공지 이어보기", () => {
   test.skip(!IS_LOCAL_BASE, "Local route-mock contract spec.");

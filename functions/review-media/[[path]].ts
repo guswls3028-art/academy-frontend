@@ -1,6 +1,7 @@
 // The browser uses one origin for playlists and fragments. The API admits every
 // request; Cloudflare streams the admitted fragment without sending video bytes through Django.
 import { HOSTNAME_TO_TENANT_CODE } from "../../src/shared/tenant/tenants";
+import { JEONGSEONGWON_PREVIEW_HOST } from "../../src/shared/tenant/tenants/jeongseongwon-lab";
 
 const apiOrigin = "https://api.hakwonplus.com";
 const videoStorage = /^[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/;
@@ -15,6 +16,7 @@ export async function proxyReviewMedia(request: Request, fetchUpstream: typeof f
   // The deployment artifact carries the same domain registry as the role app.
   // Never send a preview, localhost or unregistered host to production admission.
   if (url.protocol !== "https:" || url.port || url.hostname === "localhost" || url.hostname === "127.0.0.1"
+      || url.hostname === JEONGSEONGWON_PREVIEW_HOST
       || !Object.hasOwn(HOSTNAME_TO_TENANT_CODE, url.hostname)
       || HOSTNAME_TO_TENANT_CODE[url.hostname] !== tenant || !match) return reject(404);
   const part = url.searchParams.get("part");

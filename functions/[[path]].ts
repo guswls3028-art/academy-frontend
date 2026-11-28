@@ -12,6 +12,7 @@ import {
   JEONGSEONGWON_LAB_DESCRIPTION,
   JEONGSEONGWON_LAB_DOMAIN,
   JEONGSEONGWON_LAB_NAME,
+  JEONGSEONGWON_PREVIEW_HOST,
   jeongseongwonLab,
 } from "../src/shared/tenant/tenants/jeongseongwon-lab";
 
@@ -408,6 +409,7 @@ function iconContentType(icon: string): string {
 }
 
 async function pwaMetaForHost(host: string): Promise<TenantPwaMeta> {
+  if (host === JEONGSEONGWON_PREVIEW_HOST) return FALLBACK_TEACHER_PWA[JEONGSEONGWON_LAB_DOMAIN];
   const fallback = FALLBACK_META[host];
   const known = FALLBACK_TEACHER_PWA[host];
   if (known) return known;
@@ -478,6 +480,8 @@ const ogCache: Record<string, { data: TenantMeta; ts: number }> = {};
 
 /** 백엔드 API에서 테넌트 OG 데이터 가져오기 (5분 캐시) */
 async function fetchOgMeta(host: string): Promise<TenantMeta | null> {
+  // The isolated preview has only bundled branding and no production metadata binding.
+  if (host === JEONGSEONGWON_PREVIEW_HOST) return null;
   const cached = ogCache[host];
   if (cached && Date.now() - cached.ts < OG_CACHE_TTL) return cached.data;
 
@@ -880,7 +884,7 @@ const handleRequestGet: PagesFunction<Env> = async (context) => {
 
   // 테넌트별 메타 치환 — API 우선, 빈 필드는 폴백으로 보완
   const apiMeta = host === DEV_CONSOLE_HOST ? null : await (branding ?? fetchOgMeta(host));
-  const fallback = FALLBACK_META[host];
+  const fallback = FALLBACK_META[host === JEONGSEONGWON_PREVIEW_HOST ? JEONGSEONGWON_LAB_DOMAIN : host];
   const tenantMeta = apiMeta
     ? {
         ...apiMeta,

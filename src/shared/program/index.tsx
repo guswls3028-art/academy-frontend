@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
 import { getTenantBranding, getTenantIdFromCode, resolveTenantCode } from "@/shared/tenant";
+import { JEONGSEONGWON_PREVIEW_HOST } from "@/shared/tenant/tenants/jeongseongwon-lab";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 
 export type Program = {
@@ -104,7 +105,7 @@ function fetchProgramBootstrap(): Promise<Program | null> {
         const res = await api.get<Program>("/core/program/", { skipAuth: true } as ApiRequestConfig);
         return res.data ? normalizeProgramDisplay(res.data) : null;
       } catch (e: unknown) {
-        if (import.meta.env.DEV) {
+        if (import.meta.env.DEV && window.location.hostname !== JEONGSEONGWON_PREVIEW_HOST) {
           const err = e as {
             code?: string;
             message?: string;
