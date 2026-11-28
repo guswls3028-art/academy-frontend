@@ -598,6 +598,8 @@ test.describe.serial("[real-use] 학생/학부모 학습 projection", () => {
   });
 
   test("강의·출결·영상 진행률·자료를 자녀별로 저장/조회하고 reload/relogin한다", async ({ page, request }, testInfo) => {
+    // The combined Excel, teacher, student, and parent checks have taken nearly five minutes.
+    test.setTimeout(360_000);
     const boundary = await installQaStudentParentBoundary(page, request);
     const unexpectedYouTubeRequests = await guardUnmockedYouTubeRequests(page);
     await page.route(/https:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\//, async (route) => {
