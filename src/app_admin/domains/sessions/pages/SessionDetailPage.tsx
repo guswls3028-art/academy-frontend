@@ -14,9 +14,11 @@
 import { lazy, Suspense, useState, useMemo, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearchParams, Navigate, useNavigate } from "react-router";
-import { BarChart3, ClipboardList, FileText, Plus } from "lucide-react";
+import { BarChart3, ChevronDown, ClipboardList, FileText, Plus } from "lucide-react";
 
 import api from "@/shared/api/axios";
+import useAuth from "@/auth/hooks/useAuth";
+import { getLocalItem, getTenantUserLocalKey, setLocalItem } from "@/shared/utils/safeLocalStorage";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { useLectureParams } from "@admin/domains/lectures/hooks/useLectureParams";
 import { Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
@@ -33,7 +35,7 @@ import { CompactSessionScheduleCard } from "../components/SessionScheduleControl
 import { SessionScheduleControlsContext } from "../components/sessionScheduleControlsContext";
 import "./SessionDetailPage.css";
 
-const SessionBlock = lazy(() => import("@admin/domains/sessions/components/SessionBlock"));
+const LazySessionBlock = lazy(() => import("@admin/domains/sessions/components/SessionBlock"));
 const SessionEnrollModal = lazy(() => import("@admin/domains/lectures/components/SessionEnrollModal"));
 const SessionVideosTab = lazy(() => import("@admin/domains/lectures/components/SessionVideosTab"));
 const SessionAssessmentSidePanel = lazy(() => import("../components/SessionAssessmentSidePanel"));
@@ -66,6 +68,8 @@ async function fetchSession(id: number) {
 
 export default function SessionDetailPage() {
   const { lectureId, sessionId } = useLectureParams();
+  const { user } = useAuth();
+  const stripPreference = getTenantUserLocalKey("session-strip:expanded", user?.id);
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const controls = useContext(SessionScheduleControlsContext);
@@ -103,6 +107,7 @@ export default function SessionDetailPage() {
   const [showEnrollModal, setShowEnrollModal] = useState(false);
   const [openCreateExam, setOpenCreateExam] = useState(false);
   const [openCreateHomework, setOpenCreateHomework] = useState(false);
+  const [shortcutHost, setShortcutHost] = useState<HTMLDivElement | null>(null);
 
   const { data: session, isError: sessionError } = useQuery({
     queryKey: adminSessionQueryKeys.sessionDetail(sId),
@@ -157,9 +162,7 @@ export default function SessionDetailPage() {
     <AssessmentEditGuardProvider>
       <Suspense fallback={<RouteFallback />}>
       {showSessionStrip && (
-        <div className="session-detail-session-strip">
-          <SessionBlock lectureId={lecId} currentSessionId={sId} />
-        </div>
+        <SessionStripDisclosure key={stripPreference} preferenceKey={stripPreference} lectureId={lecId} sessionId={sId} />
       )}
 
       {!showSessionStrip && !useCompactScoreEntry && (!hasAttendanceChooser || controls?.blockedNotice) && (
@@ -182,6 +185,7 @@ export default function SessionDetailPage() {
                 onCloseCreateHomework={() => setOpenCreateHomework(false)}
                 onOpenCreateHomework={() => setOpenCreateHomework(true)}
               />
+              <div className="session-assessment-shortcut-slot" ref={setShortcutHost} />
             </div>
           )}
           <div className="min-w-0 w-full">
@@ -199,7 +203,7 @@ export default function SessionDetailPage() {
             {activeTab === "exams" &&
               (examId ? (
                 <div className="flex flex-col">
-                  <SessionAssessmentWorkspace mode="exam" />
+                  <SessionAssessmentWorkspace mode="exam" shortcutHost={shortcutHost} />
                   <AssessmentDeleteBar
                     type="exam"
                     id={examId}
@@ -229,7 +233,7 @@ export default function SessionDetailPage() {
             {activeTab === "assignments" &&
               (homeworkId ? (
                 <div className="flex flex-col">
-                  <SessionAssessmentWorkspace mode="homework" />
+                  <SessionAssessmentWorkspace mode="homework" shortcutHost={shortcutHost} />
                   <AssessmentDeleteBar
                     type="homework"
                     id={homeworkId}
@@ -283,6 +287,41 @@ export default function SessionDetailPage() {
       )}
       </Suspense>
     </AssessmentEditGuardProvider>
+  );
+}
+
+function SessionBlock(props: { lectureId: number; currentSessionId: number }) {
+  return (
+    <Suspense fallback={<span role="status">차시를 불러오는 중…</span>}>
+      <LazySessionBlock {...props} />
+    </Suspense>
+  );
+}
+
+function SessionStripDisclosure({ preferenceKey, lectureId, sessionId }: {
+  preferenceKey: string | null;
+  lectureId: number;
+  sessionId: number;
+}) {
+  const controls = useContext(SessionScheduleControlsContext);
+  const [expanded, setExpanded] = useState(() => !!preferenceKey && getLocalItem(preferenceKey) === "1");
+  const panelId = "session-detail-session-picker";
+
+  return (
+    <div className="session-detail-session-strip">
+      <button type="button" className="session-strip-toggle" aria-expanded={expanded} aria-controls={panelId}
+        onClick={() => {
+          setExpanded(!expanded);
+          if (preferenceKey) setLocalItem(preferenceKey, expanded ? "0" : "1");
+        }}>
+        차시·수업일 {expanded ? "접기" : "펼치기"}
+        <ChevronDown size={ICON_FOR_BUTTON.sm} aria-hidden />
+      </button>
+      <div id={panelId} hidden={!expanded}>
+        <SessionBlock lectureId={lectureId} currentSessionId={sessionId} />
+      </div>
+      {!expanded && controls?.needsScheduleRecovery && controls.content}
+    </div>
   );
 }
 

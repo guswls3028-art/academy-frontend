@@ -115,15 +115,16 @@ const OMR_DELETE_BLOCKER_LABELS = new Set([
 const SAFE_FAILURE_SOURCE_FILES = new Set([
   ...Object.keys(FLOW_COUNTS),
   "firstLoginGuide.ts", "qaStudentParentScenario.ts", "releaseApiBoundary.ts", "strictBrowser.ts", "wait.ts",
-  "verifyAssessmentCopy.ts", "verifySessionSchedules.ts",
+  "verifyAssessmentCopy.ts",
   "verifyOnlineWrittenSubmission.ts",
   "qrAttendanceRealuse.ts", "qrCameraInput.ts",
   "excelEnrollmentRealuse.ts", "excelAssessmentRealuse.ts", "excelImport.ts",
   "attendanceExcelRealuse.ts", "homeworkCriteriaRealuse.ts", "verifyScoreCorrectionWhileEditing.ts", "verifyMixedHomeworkScoreEdit.ts",
 ]);
 const assessmentScheduleSpec = "student-parent-assessment-realuse.spec.ts";
+const assessmentOnlyFailureSources = new Set(["verifySessionSchedules.ts", "verifySubmissionInbox.ts"]);
 const isSafeFailureSource = (source, spec) => SAFE_FAILURE_SOURCE_FILES.has(source)
-  && (source !== "verifySessionSchedules.ts" || spec === assessmentScheduleSpec);
+  || (spec === assessmentScheduleSpec && assessmentOnlyFailureSources.has(source));
 const ASSESSMENT_SCHEDULE_FAILURE_PHASES = new Set([
   "assessment-schedule-setup-roster",
   "assessment-schedule-initial-create",
@@ -555,7 +556,7 @@ export function observeReleaseTestResult(stdout) {
     requestTransportDiagnostics: [],
     contextObservations: [], rejectedContextObservationCount: 0, droppedContextObservationCount: 0,
     reportedTestErrors: [], testFailureObservations: [], omrCleanupStatuses: [], crossTenantDenialProbes: [],
-    learningFlowFailures: [], homeworkFlowFailures: [],
+    learningFlowFailures: [], homeworkFlowFailures: [], studentExamEntryObservations: [],
     strictBrowserDefects: [], strictBrowserSuppressions: [], clinicInteractionTimings: [],
     publicVideoAvailability: [], rejectedPublicVideoAvailabilityCount: 0,
     rejectedFailureObservationCount: 0, droppedFailureObservationCount: 0,
@@ -686,6 +687,19 @@ export function observeReleaseTestResult(stdout) {
             for (const line of typeof text === "string" ? text.split(/\r?\n/) : []) {
               let payload;
               try { payload = JSON.parse(line); } catch { continue; }
+              if (Object.hasOwn(payload ?? {}, "releaseStudentExamEntry")) {
+                const entry = payload.releaseStudentExamEntry;
+                const valid = file === assessmentScheduleSpec && exactKeys(payload, ["releaseStudentExamEntry"])
+                  && exactKeys(entry, ["issue", "detailStatus", "listStatus", "sessionCount", "listCount",
+                    "targetInSession", "targetListed", "identityMatches"])
+                  && ["detail", "identity", "target-in-session", "list", "target-in-list", "link", "selection"].includes(entry.issue)
+                  && [entry.detailStatus, entry.listStatus].every(status => status === null || httpStatus(status))
+                  && [entry.sessionCount, entry.listCount].every(count => count === null || (Number.isInteger(count) && count >= 0 && count <= 99))
+                  && [entry.targetInSession, entry.targetListed, entry.identityMatches].every(flag => flag === null || typeof flag === "boolean");
+                if (valid) addFailureObservation("studentExamEntryObservations", { specFile: file, resultOrdinal, ...entry });
+                else observation.rejectedFailureObservationCount++;
+                continue;
+              }
               if (Object.hasOwn(payload ?? {}, "publicVideoAvailability")) {
                 const value = payload.publicVideoAvailability;
                 if (file !== "public-video-realuse.spec.ts" || !validPublicVideoAvailability(value)
