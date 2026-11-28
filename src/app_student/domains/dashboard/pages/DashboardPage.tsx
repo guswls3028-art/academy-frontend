@@ -31,6 +31,7 @@ import type { StudentSession } from "@student/domains/sessions/api/sessions.api"
 import { useWrongCompletionDisplay } from "@/shared/scoring/assessmentStatusDisplay";
 import { learningDate, useLearningClock } from "@student/shared/hooks/useLearningClock";
 import styles from "./DashboardPage.module.css";
+import todayStyles from "./StudentToday.module.css";
 
 /* ============================================================================
  * 유틸
@@ -443,17 +444,17 @@ export default function DashboardPage() {
   const submittedToday = pendingReviews.find(row => `${today}:${row.enrollment_id}:${row.homework_id}` === lastSubmission);
   const submitted = submittedToday ?? pendingReviews[0];
   const receipt = submitted && (
-    <section className={styles.homeReceipt} aria-label="제출 확인">
-      <div className={styles.actionLabel}>제출 완료</div>
+    <section className={todayStyles.homeReceipt} aria-label="제출 확인">
+      <div className={todayStyles.actionLabel}>제출 완료</div>
       <h2>{submitted.title}</h2><p>선생님 확인 대기</p>
-      <Link className={styles.receiptLink} to={homeworkSubmissionHref(submitted)!}>낸 파일 보기</Link>
+      <Link className={todayStyles.receiptLink} to={homeworkSubmissionHref(submitted)!}>낸 파일 보기</Link>
       {pendingReviews.length > 1 && <Link to="/student/grades?view=homework">확인 대기 과제 {pendingReviews.length}건 보기</Link>}
     </section>
   );
 
   return (
     <div className={styles.page}>
-      <div className={styles.todayHeading}>
+      <div className={todayStyles.todayHeading}>
         <div><h1>오늘</h1><time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
           timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
         }).format(now)}</time></div>
@@ -464,19 +465,19 @@ export default function DashboardPage() {
         <UrgentNotice notices={(dashboard?.notices ?? []).filter((n) => n.is_urgent)} />
       )}
 
-      <section className={styles.todayTasks} data-guide="dash-todo" aria-label="오늘 할 일">
-        {(todoDataError || todoDataPending) && <h2 className={styles.quietState}>
+      <section className={todayStyles.todayTasks} data-guide="dash-todo" aria-label="오늘 할 일">
+        {(todoDataError || todoDataPending) && <h2 className={todayStyles.quietState}>
           {todoDataError ? "일부 할 일을 확인하지 못했어요" : "할 일을 확인하고 있어요"}
         </h2>}
-        {!todoDataError && !todoDataPending && todoCount > 0 && (!firstHref || todoCount > 1) && <div className={styles.taskOverview}>
+        {!todoDataError && !todoDataPending && todoCount > 0 && (!firstHref || todoCount > 1) && <div className={todayStyles.taskOverview}>
           <h2>확인할 일이 있어요</h2><span>{todoCount}건</span>
         </div>}
         {firstHomework && firstHref && (
-          <div className={styles.homeAction}>
-            <div className={styles.actionLabel}>지금 할 일</div>
+          <div className={todayStyles.homeAction}>
+            <div className={todayStyles.actionLabel}>지금 할 일</div>
             <h2>{firstHomework.title}</h2>
             <p>{[firstHomework.lecture_title, firstHomework.session_title].filter(Boolean).join(" · ")}</p>
-            <Link className={styles.actionLink} to={firstHref}>사진 제출하기</Link>
+            <Link className={todayStyles.actionLink} to={firstHref}>사진 제출하기</Link>
           </div>
         )}
         {todoCount > (failedHomeworks.length === 1 && firstHref ? 1 : 0) ? (
@@ -573,7 +574,7 @@ export default function DashboardPage() {
             </div>
           </div>
         ) : !firstHref && !submitted && !todoCount ? (
-          <h2 className={styles.quietState}>오늘은 급한 일이 없어요</h2>
+          <h2 className={todayStyles.quietState}>오늘은 급한 일이 없어요</h2>
         ) : null}
       </section>
       {submittedToday && receipt}
@@ -616,9 +617,9 @@ export default function DashboardPage() {
         <SectionLabel>학원 소식</SectionLabel>
         <NoticeStrip notices={dashboard?.notices ?? []} hasNotices={hasNotices} />
       </section>}
-      <details className={styles.otherActions}>
+      <details className={todayStyles.otherActions}>
         <summary>자주 쓰는 일</summary>
-        <div className={styles.quickGrid}>
+        <div className={`${styles.quickGrid} ${todayStyles.shortcutGrid}`}>
           <QuickAction to="/student/submit/assignment" icon={<IconClipboard />} label="과제 사진 제출" detail="사진 찍기·앨범에서 선택" />
           <QuickAction to="/student/submit" icon={<IconFolder />} label="자료 제출·확인" detail="과제·성적표·설문" wideOnMobile />
           <QuickAction to="/student/qna" icon={<IconBoard />} state={{ openQnaForm: true }} label="질문하기" detail="선생님께 질문" />

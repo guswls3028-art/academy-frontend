@@ -8,7 +8,7 @@ import { readRecentStudentVideo } from "../utils/recentStudentVideo";
 import { canPlayStudentVideo, isStudentVideoComplete } from "../utils/videoAccess";
 import { getVideoResumePosition } from "../utils/videoPlaybackStorage";
 import { formatDurationDetailed } from "../utils/format";
-import styles from "../../dashboard/pages/DashboardPage.module.css";
+import styles from "../../dashboard/pages/StudentToday.module.css";
 
 export default function HomeResumeVideo() {
   const { user } = useAuthContext();
