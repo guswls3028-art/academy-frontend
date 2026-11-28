@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "../fixtures/strictTest";
+import { verifyStudentHomeGuide } from "../helpers/studentHomeGuide";
 import { openStudentLearningFromHome, verifyStudentLearningSummary } from "../helpers/studentLearningSummary";
 import { assertReleaseRequestSafe } from "../helpers/releaseApiBoundary";
 
@@ -623,27 +624,9 @@ test.describe("알림·공지 이어보기", () => {
       } }));
       await page.goto(`${BASE}/student/dashboard`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("link", { name: "사진 제출하기" })).toBeVisible();
-      await expect(page.getByRole("link", { name: "QR 출석" })).toBeVisible();
-      await expect(page.getByRole("link", { name: "전체 메뉴 보기" })).toHaveCount(0);
-      const help = page.getByRole("button", { name: "학생 사용 가이드" });
-      const profile = page.getByRole("button", { name: "프로필 메뉴" });
-      await expect(profile).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`student-home-${width}.png`), animations: "disabled" });
-      await help.click();
-      const guide = page.getByRole("dialog", { name: "학생 사용 가이드" });
-      const topics = guide.locator("button[data-topic]");
-      await expect(guide.getByRole("heading", { level: 3 })).toHaveText(["처음 시작", "등원과 수업", "과제", "영상", "메뉴와 도움말"]);
-      await expect(topics).toHaveCount(8);
-      for (let index = 0; index < 8; index++) {
-        await topics.nth(index).click();
-        await expect(guide.getByRole("heading", { name: "막혔을 때" })).toBeAttached();
-        await expect.poll(() => guide.getByRole("img").evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-        if (index === 3) await page.screenshot({ path: testInfo.outputPath(`student-guide-${width}.png`), animations: "disabled" });
-        await guide.getByRole("button", { name: "목차로 돌아가기" }).click();
-      }
-      await page.keyboard.press("Escape");
-      await expect(help).toBeFocused();
-      await profile.click();
+      await verifyStudentHomeGuide(page, testInfo, width);
+      await page.getByRole("button", { name: "프로필 메뉴", exact: true }).click();
       await expect(page.getByRole("button", { name: "내 정보", exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`student-profile-${width}.png`), animations: "disabled" });
       await page.getByRole("button", { name: "내 정보", exact: true }).click();

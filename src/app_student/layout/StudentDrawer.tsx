@@ -14,6 +14,14 @@ import { useWrongCompletionDisplay } from "@/shared/scoring/assessmentStatusDisp
 
 import styles from "./StudentDrawer.module.css";
 
+// Match specific pages and their requested view or tab before parent links.
+const drawerDestinations = STUDENT_NAV_GROUPS.flatMap((group) => group.items)
+  .map(({ to }) => {
+    const [path, query] = to.split("?");
+    return { to, path, params: Array.from(new URLSearchParams(query)) };
+  })
+  .sort((a, b) => b.to.length - a.to.length);
+
 type DrawerProps = {
   open: boolean;
   onClose: () => void;
@@ -23,7 +31,12 @@ type DrawerProps = {
 export default function StudentDrawer({ open, onClose }: DrawerProps) {
   const confirm = useConfirm();
   const wrongCompletionOnly = useWrongCompletionDisplay();
-  const location = useLocation();
+  const { pathname, search } = useLocation();
+  const currentParams = new URLSearchParams(search);
+  const activeTo = drawerDestinations.find((item) =>
+    (pathname === item.path || pathname.startsWith(item.path + "/")) &&
+    item.params.every(([key, value]) => currentParams.get(key) === value)
+  )?.to;
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -79,7 +92,7 @@ export default function StudentDrawer({ open, onClose }: DrawerProps) {
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.5"
+              strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
@@ -98,8 +111,7 @@ export default function StudentDrawer({ open, onClose }: DrawerProps) {
             <section key={group.category} className={styles.group}>
               <div className={styles.groupLabel}>{group.category}</div>
               {group.items.map(({ label, to, Icon }) => (
-                <Link key={to} to={to} className={styles.navLink} onClick={onClose}
-                  aria-current={location.pathname + location.search === to ? "page" : undefined}>
+                <Link key={to} to={to} className={styles.navLink} aria-current={activeTo === to ? "page" : undefined} onClick={onClose}>
                   <Icon className={styles.navIcon} aria-hidden="true" />
                   <span>{to === "/student/idcard" && wrongCompletionOnly ? "오답 상태 카드" : label}</span>
                 </Link>
