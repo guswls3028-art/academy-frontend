@@ -13,6 +13,10 @@ import { fetchSessions } from "../api/sessions";
 import { bulkCreateAttendance, updateAttendance, fetchAttendanceEnrolledStudentIds } from "../api/attendance";
 import { fetchStudents, type ClientStudent } from "@/shared/api/contracts/students";
 import StudentCreateModal from "@admin/domains/students/components/StudentCreateModal";
+import EnrollmentNoticeResults from "@/shared/ui/enrollment/EnrollmentNoticeResults";
+import { useRegistrationScope } from "@/shared/ui/enrollment/useNoticeRegistration";
+import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
+import type { RegistrationReceipt } from "@/shared/api/contracts/registrationNotices";
 import LectureEnrollStudentModal from "./LectureEnrollStudentModal";
 import StudentsDetailOverlay from "@admin/domains/students/public/StudentsDetailOverlay";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
@@ -238,6 +242,8 @@ export default function SessionEnrollModal({
   const [keyword, setKeyword] = useState("");
   const [search, setSearch] = useState("");
   const [lecturePickerOpen, setLecturePickerOpen] = useState(false);
+  const noticeScope = useRegistrationScope(lectureId);
+  const [confirmedNotice, setConfirmedNotice] = useState<{ scope: string; session: number; receipt: RegistrationReceipt } | null>(null);
   const [blockedSearch, setBlockedSearch] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [selectionState, setSelectionState] = useState<SelectionState>({
@@ -999,7 +1005,11 @@ export default function SessionEnrollModal({
   if (lecturePickerOpen) return (
     <LectureEnrollStudentModal open lectureId={lectureId} initialSearch={keyword}
       onClose={() => setLecturePickerOpen(false)}
-      onSuccess={() => setBlockedSearch(null)}
+      onSuccess={() => {
+        setBlockedSearch(null);
+        const receipt = qc.getQueryData<RegistrationReceipt>(notificationQueryKeys.registration(noticeScope));
+        if (noticeScope && receipt?.lecture === lectureId) setConfirmedNotice({ scope: noticeScope, session: sessionId, receipt });
+      }}
     />
   );
 
@@ -1014,6 +1024,8 @@ export default function SessionEnrollModal({
         />
 
         <ModalBody>
+          {confirmedNotice && confirmedNotice.scope === noticeScope && confirmedNotice.session === sessionId
+            && confirmedNotice.receipt.lecture === lectureId && <EnrollmentNoticeResults lecture={lectureId} confirmed={confirmedNotice.receipt} />}
           {prerequisiteError && (
             <EmptyState
               scope="modal"

@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import type { NoticeRegistration, RegistrationReceipt, RecipientNotice } from "../../src/shared/api/contracts/registrationNotices";
 
 import { expect, test } from "../fixtures/strictTest";
 import { guideRecording } from "../helpers/guideRecording";
@@ -68,6 +69,13 @@ type MockState = {
   deletedAttendanceIds: number[];
   bulkCreatePayloads: number[][];
   lectureRegistrations: number[][];
+  noticePosts: NoticeRegistration[];
+  noticeReads: (string | null)[];
+  noticeReceipt: RegistrationReceipt | null;
+  wrongNextReceipt: boolean;
+  noticeEffectCount: number;
+  oldLectureWrites: number;
+  sessionRegistrations: { session:number; students:number[] }[];
   lectureEnrollmentPageSizes: string[];
   lectureEnrollmentPages: string[];
   bulkSetCalls: number;
@@ -77,6 +85,8 @@ type MockState = {
 };
 
 type MockOptions = {
+  returningSchool?: "ELEMENTARY" | "MIDDLE" | "HIGH";
+  interrupted?: "before" | "after";
   letterSuffixNames?: boolean;
   statusUpdateReady?: Promise<void>;
   omitTargetSessionFromList?: boolean;
@@ -92,6 +102,10 @@ type MockOptions = {
 
 async function installApi(page: Page, state: MockState, options: MockOptions = {}) {
   let returningEnrollmentStatus = "ACTIVE";
+  const schoolType = options.returningSchool ?? "HIGH";
+  const [schoolField, schoolName] = {
+    ELEMENTARY: ["elementary_school", "한빛초"], MIDDLE: ["middle_school", "한빛중"], HIGH: ["high_school", "한빛고"],
+  }[schoolType];
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -109,7 +123,7 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
         tenantCode: "hakwonplus",
         isPlatformAdmin: true,
         display_name: "학원플러스",
-        feature_flags: {},
+        feature_flags: { school_level_mode: options.returningSchool === "ELEMENTARY" ? "elementary_middle" : "middle_high" },
         is_active: true,
       });
     }
@@ -234,7 +248,8 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
       return json({ id, status: state.attendanceStatuses[id] });
     }
     if (path === "/lectures/attendance/bulk_create/" && method === "POST") {
-      const payload = request.postDataJSON() as { students: number[] };
+      const payload = request.postDataJSON() as { session:number; students: number[] };
+      state.sessionRegistrations.push(payload);
       state.bulkCreatePayloads.push(payload.students);
       if (options.reregisterSessionStudent && payload.students.includes(2001)) {
         state.attendanceStatuses[502] = "UNSET";
@@ -279,9 +294,37 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
       return json([]);
     }
     if (path === "/enrollments/bulk_create/" && method === "POST") {
-      const payload = request.postDataJSON() as { students: number[] };
-      state.lectureRegistrations.push(payload.students);
-      return json([], 201);
+      state.oldLectureWrites++;
+      return json({detail:"예상하지 않은 강의 등록 경로"},400);
+    }
+    if (path === "/enrollments/register-with-notices/" && method === "POST") {
+      const body=request.postDataJSON() as NoticeRegistration;
+      state.noticePosts.push(body);
+      if (options.interrupted === "before" && state.noticePosts.length === 1) return json({},503);
+      if (!state.noticeReceipt) {
+        state.lectureRegistrations.push(body.students);
+        const recipient=(mode: NoticeRegistration["student_notice"]): RecipientNotice => {
+          if (mode==="send") { state.noticeEffectCount++; return {status:"accepted",log_id:21}; }
+          return {status:mode==="skip"?"skipped":"not_first",log_id:null};
+        };
+        state.noticeReceipt={request_id:body.request_id,lecture:body.lecture,students:[{id:2002,name:"이도윤",
+          student:recipient(body.student_notice),parent:recipient(body.parent_notice)}]};
+      } else {
+        expect(body).toEqual(state.noticePosts[0]);
+      }
+      if (options.interrupted === "after" && state.noticePosts.length === 1) return json({},503);
+      return json(state.noticeReceipt,201);
+    }
+    if (path === "/enrollments/registration-notices/" && method === "GET") {
+      const id=url.searchParams.get("request_id");
+      state.noticeReads.push(id);
+      if (id && state.noticeReceipt && state.wrongNextReceipt) {
+        state.wrongNextReceipt = false;
+        return json({ ...state.noticeReceipt, request_id: "00000000-0000-4000-8000-000000000011",
+          students: [{ ...state.noticeReceipt.students[0], name: "다른 등록 학생" }] });
+      }
+      return state.noticeReceipt && (!id || state.noticeReceipt.request_id===id)
+        ? json(state.noticeReceipt) : route.fulfill({status:204});
     }
     if (path === "/enrollments/") {
       state.lectureEnrollmentPageSizes.push(url.searchParams.get("page_size") || "");
@@ -325,10 +368,7 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
         }));
         return json({ count: allStudents.length, page_size: 100, results: allStudents.slice((pageNumber - 1) * 100, pageNumber * 100) });
       }
-      return json({
-        count: 2,
-        page_size: 100,
-        results: [
+      const students = [
           {
             id: 2001,
             name: "김가람",
@@ -353,8 +393,9 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
             omr_code: "00002002",
             student_phone: "01010002002",
             parent_phone: "01090002002",
-            school: "한빛고",
-            school_type: "HIGH",
+            school: schoolName,
+            [schoolField]: schoolName,
+            school_type: schoolType,
             grade: 1,
             active: true,
             tags: [],
@@ -364,8 +405,13 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
               : [],
             custom_fields: {},
           },
-        ],
-      });
+      ];
+      const search = url.searchParams.get("search") ?? "";
+      const type = url.searchParams.get("school_type");
+      const results = options.returningSchool
+        ? students.filter(row => row.name.includes(search) && (!type || row.school_type === type))
+        : students;
+      return json({ count: results.length, page_size: 100, results });
     }
     if (path === "/lectures/sections/") return json([]);
     if (path === `/results/admin/sessions/${SESSION_ID}/scores/` && options.reregisterSessionStudent) {
@@ -412,6 +458,8 @@ function createState(overrides: Partial<MockState> = {}): MockState {
     deletedAttendanceIds: [],
     bulkCreatePayloads: [],
     lectureRegistrations: [],
+    noticePosts: [], noticeReads: [], noticeReceipt: null, wrongNextReceipt: false, noticeEffectCount: 0,
+    oldLectureWrites: 0, sessionRegistrations: [],
     lectureEnrollmentPageSizes: [],
     lectureEnrollmentPages: [],
     bulkSetCalls: 0,
@@ -798,26 +846,99 @@ test("전체 학생 선택은 현재 강의의 비활성 수강 이력을 자동
   await expect.poll(() => state.bulkCreatePayloads).toEqual([[2001]]);
 });
 
-test("차시 등록창에서 비활성 강의 수강을 복구한 후 해당 학생을 차시에 등록한다", async ({ page }) => {
+for (const scenario of [
+  {school:"HIGH",name:"한빛고",width:1366,student:"auto",parent:"auto",interrupted:undefined},
+  {school:"MIDDLE",name:"한빛중",width:1100,student:"auto",parent:"skip",interrupted:"before"},
+  {school:"ELEMENTARY",name:"한빛초",width:390,student:"send",parent:"skip",interrupted:"after"},
+] as const) test(`차시 검색에서 수납·알림을 확인해 강의 재등록 후 원래 차시로 돌아간다 ${scenario.school} ${scenario.width}`, async ({ page },info) => {
   const state = createState();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openAttendance(page, state, { currentLectureWithInactive: true });
+  const seen: {path:string;method:string;body:unknown}[]=[];
+  const schoolQueries: string[]=[];
+  await page.context().route(/^https?:\/\/(?!127\.0\.0\.1[:/]|localhost[:/])/,route=>route.abort());
+  page.on("request",request=>{
+    const url=new URL(request.url());
+    if (!url.pathname.startsWith("/api/v1/")) return;
+    if (url.pathname.endsWith("/students/") && url.searchParams.get("search")==="이도윤" && url.searchParams.has("school_type"))
+      schoolQueries.push(url.searchParams.get("school_type")!);
+    if (["POST","PATCH","DELETE","PUT"].includes(request.method())) seen.push({path:url.pathname.slice(7),method:request.method(),body:request.postDataJSON()});
+  });
+  await page.setViewportSize({ width: scenario.width, height: scenario.width===1366 ? 768 : 844 });
+  await openAttendance(page, state, { currentLectureWithInactive: true, returningSchool:scenario.school,interrupted:scenario.interrupted });
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
   const session = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
   await session.getByLabel("이름 또는 전화번호로 검색").fill("이도윤");
   await session.getByRole("button", { name: "강의 수강 등록 열기" }).click();
   const lecture = page.getByRole("dialog", { name: "수강생 등록", exact: true });
   await expect(lecture.getByRole("textbox", { name: "학생 검색" })).toHaveValue("이도윤");
-  await lecture.getByRole("checkbox", { name: "이도윤 선택", exact: true }).check();
+  await lecture.getByRole("combobox",{name:"학교 구분"}).selectOption(scenario.school);
+  await expect.poll(()=>schoolQueries).toContain(scenario.school);
+  const student=lecture.getByRole("checkbox", { name: "이도윤 선택", exact: true });
+  await expect(student.locator("..")).toContainText(scenario.name);
+  await expect(lecture.getByRole("checkbox",{name:"김가람 선택",exact:true})).toHaveCount(0);
+  await student.check();
+  await expect(lecture.getByText(/강의 수강과 자동 수납 설정을 복구/)).toBeVisible();
   await expect(lecture.getByText(/퇴원한 차시의 출결은 따로 복구/)).toBeVisible();
-  await lecture.getByRole("button", { name: "1명 강의에 추가" }).click();
+  await expect(lecture.getByRole("group",{name:"등록 시 알림톡 안내"})).toContainText("학생·학부모");
+  if (scenario.student!=="auto" || scenario.parent!=="auto") {
+    await lecture.getByText("수신자별 발송 설정",{exact:true}).click();
+    await lecture.getByRole("combobox",{name:"학생 안내 발송"}).selectOption(scenario.student);
+    await lecture.getByRole("combobox",{name:"학부모 안내 발송"}).selectOption(scenario.parent);
+    await expect(lecture.getByRole("group",{name:"등록 시 알림톡 안내"})).toContainText("학부모 발송 안 함");
+    await lecture.locator("details summary").click();
+  }
+  await page.screenshot({path:info.outputPath("before-register.png")});
+  await lecture.getByRole("button", { name: scenario.student==="send" ? "1명 등록 및 안내 요청" : "1명 강의에 추가" }).click();
+  if (scenario.student==="send") {
+    const confirm=page.getByRole("alertdialog",{name:"이미 안내받은 사람에게도 발송할까요?"});
+    await expect(confirm).toContainText("학생 연락처");
+    await confirm.getByRole("button",{name:"중복 발송 가능성 확인 후 진행"}).click();
+  }
+  if (scenario.interrupted) {
+    await lecture.getByRole("button",{name:"등록 결과 다시 확인"}).click();
+    if (scenario.interrupted==="before") await lecture.getByRole("button",{name:"같은 요청으로 다시 시도"}).click();
+  }
   await expect(lecture).toHaveCount(0);
+  await expect(session.getByLabel("이름 또는 전화번호로 검색")).toHaveValue("이도윤");
+  await expect(session.getByRole("checkbox",{name:"김가람 선택",exact:true})).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`sessions/${SESSION_ID}/attendance$`));
+  const results=session.getByRole("region",{name:"이번 강의 등록 알림톡 결과"});
+  await expect(results.getByRole("group",{name:"학생",exact:true})).toContainText(
+    scenario.student==="send" ? "발송 접수 · 최종 전달 대기" : "첫 수강 대상 아님 · 미발송");
+  await expect(results.getByRole("group",{name:"학부모",exact:true})).toContainText(
+    scenario.parent==="skip" ? "선택에 따라 미발송" : "첫 수강 대상 아님 · 미발송");
+  const beforeReads=state.noticeReads.length;
+  await results.getByRole("button",{name:"발송 상태 새로고침"}).click();
+  await expect.poll(()=>state.noticeReads.length).toBeGreaterThan(beforeReads);
+  expect(state.noticeReads.at(-1)).toBe(state.noticePosts[0].request_id);
+  if (scenario.school === "HIGH") {
+    state.wrongNextReceipt = true;
+    await results.getByRole("button", {name:"발송 상태 새로고침"}).click();
+    await expect(results.getByRole("alert")).toContainText("발송 상태를 갱신하지 못했습니다");
+    await expect(results.getByText("다른 등록 학생")).toHaveCount(0);
+    await expect(results.getByRole("listitem", {name:"이도윤"})).toBeVisible();
+    await results.getByRole("button", {name:"발송 상태 새로고침"}).click();
+    await expect(results.getByRole("alert")).toHaveCount(0);
+  }
+  await page.screenshot({path:info.outputPath("returned-receipt.png")});
+  const layout = await page.evaluate(() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth}));
+  expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewport + 1);
   expect(state.lectureRegistrations).toEqual([[2002]]);
   expect(state.bulkCreatePayloads).toEqual([]);
+  const request=state.noticePosts[0];
+  expect(request).toEqual({lecture:LECTURE_ID,students:[2002],student_notice:scenario.student,parent_notice:scenario.parent,
+    request_id:expect.stringMatching(/^[0-9a-f-]{36}$/i)});
+  expect(state.noticePosts).toEqual(scenario.interrupted==="before"?[request,request]:[request]);
+  expect(state.noticeEffectCount).toBe(scenario.student==="send"?1:0);
   await session.getByRole("checkbox", { name: "이도윤 선택", exact: true }).check();
   await session.getByRole("button", { name: "1명 검토 후 등록" }).click();
   await page.getByRole("alertdialog", { name: "차시 수강생으로 등록할까요?" }).getByRole("button", { name: "1명 등록" }).click();
   await expect.poll(() => state.bulkCreatePayloads).toEqual([[2002]]);
+  expect(state.sessionRegistrations).toEqual([{session:SESSION_ID,students:[2002]}]);
+  expect(state.oldLectureWrites).toBe(0);
+  expect(seen.map(x=>x.path)).toEqual([...state.noticePosts.map(()=>"/enrollments/register-with-notices/"),"/lectures/attendance/bulk_create/"]);
+  const fs=await import("node:fs/promises");
+  await fs.writeFile(info.outputPath("observed.json"),JSON.stringify({scenario,seen,receipt:state.noticeReceipt,
+    receiptReads:state.noticeReads,schoolQueries,layout,originalSession:SESSION_ID,modeledNotices:state.noticeEffectCount},null,2));
 });
 
 for (const width of [390, 1366]) {
