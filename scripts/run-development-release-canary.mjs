@@ -1098,12 +1098,30 @@ export function assertMultipartReadback(payload, scope, browser) {
   return expected;
 }
 
+function isDeletionCount(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+export function cleanupEvidence(payload, tenantCode, tenantId, includeTenantId = false) {
+  if (!payload) return null;
+  const report = { tenantCode, remaining: payload.remaining };
+  if (includeTenantId) report.tenantId = tenantId;
+  const count = payload.deleted?.clinic_mock_receipts;
+  if (payload.tenant_code === tenantCode && payload.tenant_id === tenantId && isDeletionCount(count)) {
+    report.deleted = { clinic_mock_receipts: count };
+  }
+  return report;
+}
+
 export function assertCleanup(payload, tenantCode, tenantId) {
   assert.equal(payload.tenant_code, tenantCode, "Wrong cleanup tenant");
   assert.equal(payload.tenant_id, tenantId, "Wrong cleanup tenant id");
   assert.ok(Number.isSafeInteger(tenantId) && tenantId > 0, "Cleanup tenant id must be a positive integer");
   assert.ok(["YMATH_REALUSE_SCENARIO_DESTROYED", "YMATH_REALUSE_SCENARIO_ABSENT"].includes(payload.status));
   assert.deepEqual(payload.remaining, { tenants: 0, users: 0 }, "Cleanup residue must be numeric zero");
+  if (payload.deleted && Object.hasOwn(payload.deleted, "clinic_mock_receipts")) {
+    assert.ok(isDeletionCount(payload.deleted.clinic_mock_receipts), "Invalid clinic mock receipt deletion count");
+  }
   assert.equal(payload.ai_scope_proven, true, "Cleanup must prove owned AI scope");
   for (const field of ["ai_jobs", "ai_results", "ai_redis_keys"]) {
     assert.equal(payload.residue?.[field], 0, `Cleanup ${field} must be numeric zero`);
@@ -1579,12 +1597,10 @@ export async function run() {
       backendReleaseId: manifest.releaseImageTag, apiDigest: manifest.images["academy-api"].digest,
       instanceId, tenantCode: tenant, artifactSha256: fingerprint, cases: counts || null,
       documentSha256: Object.fromEntries([...expectedDocuments].map(([name, content]) => [name, sha(content)])),
-      cleanup: cleanup ? { tenantCode: tenant, remaining: cleanup.remaining } : null,
+      cleanup: cleanupEvidence(cleanup, tenant, scenarioTenantId),
       operationObservation, cleanupObservation, inspectObservation, operationStates,
       postCleanupInspectOperationObservation, postCleanupInspectObservation,
-      crossTenantCleanup: crossTenantCleanup
-        ? { tenantCode: crossTenant, tenantId: crossScenarioTenantId, remaining: crossTenantCleanup.remaining }
-        : null,
+      crossTenantCleanup: cleanupEvidence(crossTenantCleanup, crossTenant, crossScenarioTenantId, true),
       crossPostCleanupInspectObservation,
       realUseObservation: realUseObservation || null,
       realUseProcessObservation: realUseProcessObservation || null,

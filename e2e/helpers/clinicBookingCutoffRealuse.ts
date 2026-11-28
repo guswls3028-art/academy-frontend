@@ -36,7 +36,7 @@ async function verifyDeliveries(request: APIRequestContext, admin: string, origi
     const detail = await expectApi<{ message_body: string }>(request, "GET", `/messaging/log/${row.id}/`, admin);
     expect(detail.message_body).toContain(memo);
   }
-  return rows.map((row) => ({ role: row.target_type, logId: row.id, provider: "mock" }));
+  return rows.map((row) => ({ role: row.target_type, provider: "mock" }));
 }
 
 // Runs inside the existing guarded student/parent canary, after its ordinary auto-approved journey.
