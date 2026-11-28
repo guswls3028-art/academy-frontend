@@ -17,6 +17,7 @@ export type TeacherClinicSession = {
   booked_count?: number | null;
   max_participants?: number | null;
   is_full?: boolean | null;
+  notification_teacher_id?: number | null;
   allow_multi_slot_booking?: boolean;
   allow_time_preference?: boolean;
   booking_mode?: "fixed_slot" | "time_range";
@@ -68,6 +69,7 @@ export type TeacherClinicParticipant = {
   booking_start_date?: string | null;
   booking_end_date?: string | null;
   student_request_memo?: string | null;
+  requested_after_cutoff?: boolean;
 };
 
 /** 오늘 날짜 기준 클리닉 세션 목록 */
@@ -202,6 +204,7 @@ export async function createClinicSession(payload: {
   target_grade?: number | null;
   target_school_type?: string | null;
   section?: number | null;
+  notification_teacher_id?: number;
   allow_multi_slot_booking: boolean;
   allow_time_preference: boolean;
   booking_mode: "fixed_slot" | "time_range";
@@ -249,39 +252,12 @@ export async function fetchClinicAvailability(sessionId: number): Promise<Clinic
 }
 
 /* ─── Passcard settings ─── */
-export type ClinicColorTuple = [string, string, string];
-
-export type ClinicSettingsPayload = {
-  auto_approve_booking?: boolean;
-  use_daily_random?: boolean;
-  colors?: ClinicColorTuple;
-  booking_mode?: "fixed_slot" | "time_range";
-  booking_interval_minutes?: 30 | 60;
-  booking_max_stay_minutes?: number;
-};
-
-export type ClinicSettings = ClinicSettingsPayload & {
-  saved_colors?: ClinicColorTuple;
-  multi_slot_booking_default?: boolean;
-  booking_mode: "fixed_slot" | "time_range";
-  booking_interval_minutes: 30 | 60;
-  booking_max_stay_minutes: number;
-  capabilities?: {
-    student_operations: { read: boolean; write: boolean };
-    student_contacts: { read: boolean; write: boolean };
-    booking_policy: { read: boolean; write: boolean };
-  };
-};
-
-export async function fetchClinicSettings(): Promise<ClinicSettings> {
-  const res = await api.get<ClinicSettings>("/clinic/settings/");
-  return res.data;
-}
-
-export async function updateClinicSettings(payload: ClinicSettingsPayload): Promise<ClinicSettings> {
-  const res = await api.patch<ClinicSettings>("/clinic/settings/", payload);
-  return res.data;
-}
+export { fetchClinicSettings, updateClinicSettings } from "@/shared/api/clinicSettings";
+export type {
+  ClinicColorTuple,
+  ClinicSettingsPatch as ClinicSettingsPayload,
+  ClinicSettings,
+} from "@/shared/api/clinicSettings";
 
 /* ─── Targets ─── */
 export async function fetchClinicTargets(params?: { section_id?: number }) {
