@@ -676,13 +676,12 @@ test.describe("학생·학부모 회차별 누적 성적", () => {
         await expect(page).toHaveURL(/\/student\/dashboard/);
         await page.reload({ waitUntil: "domcontentloaded" });
         await expect(brandHome).toBeVisible();
-        const learning = page.getByRole("region", { name: "학습 현황", exact: true });
-        await expect(learning.getByRole("link", { name: /과제 통과/ })).toHaveAttribute("href", "/student/grades?view=homework");
         if (viewer === "parent") {
           const selectedChild = page.getByRole("tablist", { name: "자녀 선택" }).getByRole("tab", { name: "김첫째" });
           await expect(selectedChild).toHaveAttribute("aria-selected", "true");
         }
         if (width === 390) {
+          if (viewer === "student") await page.getByText("자주 쓰는 일", { exact: true }).click();
           const actionLabel = page.getByText(viewer === "parent" ? "내 질문·답변" : "과제 사진 제출", { exact: true });
           await expect(actionLabel).toBeVisible();
           expect(await actionLabel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -695,6 +694,16 @@ test.describe("학생·학부모 회차별 누적 성적", () => {
         await expect(page).toHaveURL(homeworkSummaryUrl);
         await expect(page.getByRole("tab", { name: "요약", exact: true })).toHaveAttribute("aria-selected", "true");
         await expect(page.getByRole("button", { name: "과제 현황 2", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+        await brandHome.click();
+        if (viewer === "student") await openStudentLearningFromHome(page);
+        const learning = page.getByRole("region", { name: "학습 현황", exact: true });
+        const passedHomework = learning.getByRole("link", { name: /과제 통과/ });
+        await expect(passedHomework).toHaveAttribute("href", "/student/grades?view=homework");
+        await expect(passedHomework).toContainText(/100\s*%/);
+        await passedHomework.click();
+        await expect(page).toHaveURL(homeworkSummaryUrl);
+        await expect(page.getByText(/모든 과제를 완료했습니다/)).toBeVisible();
       });
     }
   }
