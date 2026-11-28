@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchRegistrationReceipt, verifyRegistrationNotice, type RecipientNotice, type RegistrationDelivery } from "@/shared/api/contracts/registrationNotices";
+import { fetchRegistrationReceipt, verifyRegistrationNotice, type RecipientNotice, type RegistrationDelivery, type RegistrationReceipt } from "@/shared/api/contracts/registrationNotices";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import { Button } from "@/shared/ui/ds";
 import { useRegistrationScope } from "./useNoticeRegistration";
@@ -54,13 +54,17 @@ function Recipient({ role, notice, lecture, requestId }: {
   </div>;
 }
 
-export default function EnrollmentNoticeResults({ lecture }: { lecture: number }) {
+export default function EnrollmentNoticeResults({ lecture, confirmed }: { lecture: number; confirmed?: RegistrationReceipt }) {
   const scope = useRegistrationScope(lecture);
   const polling = useRef({ requestId: "", until: 0 });
+  const latestKey = notificationQueryKeys.registration(scope);
+  const heading = confirmed ? "이번 강의 등록 알림톡 결과" : "최근 등록 알림톡 결과";
   const result = useQuery({
-    queryKey: notificationQueryKeys.registration(scope),
+    queryKey: confirmed ? [...latestKey, confirmed.request_id] : latestKey,
+    initialData: confirmed,
     queryFn: async () => {
-      const receipt = await fetchRegistrationReceipt(lecture);
+      const receipt = await fetchRegistrationReceipt(lecture, confirmed?.request_id);
+      if (confirmed && receipt?.request_id !== confirmed.request_id) throw new Error("이번 등록 결과를 확인하지 못했습니다.");
       if (receipt && polling.current.requestId !== receipt.request_id) {
         polling.current = { requestId: receipt.request_id, until: Date.now() + 120_000 };
       }
@@ -77,9 +81,9 @@ export default function EnrollmentNoticeResults({ lecture }: { lecture: number }
   });
   if (!scope || (!result.data && !result.isError)) return null;
   const receipt = result.data;
-  return <section className={styles.results} aria-label="최근 등록 알림톡 결과">
+  return <section className={styles.results} aria-label={heading}>
     <div className={styles.heading}>
-      <h3>최근 등록 알림톡 결과</h3>
+      <h3>{heading}</h3>
       <Button type="button" size="sm" intent="ghost" disabled={result.isFetching} onClick={() => {
         polling.current.until = Date.now() + 120_000;
         void result.refetch();

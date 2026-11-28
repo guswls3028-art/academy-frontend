@@ -970,6 +970,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clinic/sessions/notification-teachers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 현재 학원에서 클리닉 예약 알림을 받을 수 있는 담당 교직원을 반환합니다. */
+        get: operations["clinic_sessions_notification_teachers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clinic/sessions/tree/": {
         parameters: {
             query?: never;
@@ -1000,20 +1017,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * @description GET/PATCH /clinic/settings/
-         *     클리닉 설정 (패스카드 배경 색상 등)
-         */
+        /** @description Read the selected tenant's clinic settings and the caller's capabilities. */
         get: operations["clinic_settings_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * @description GET/PATCH /clinic/settings/
-         *     클리닉 설정 (패스카드 배경 색상 등)
-         */
+        /** @description Update only supplied settings and return the full current settings. Staff can update colors, use_daily_random and auto_approve_booking. The booking mode, interval, maximum stay and four cutoff fields require owner or admin access. Cutoff times accept HH:MM or HH:MM:00 in Korean local time and are returned as HH:MM. */
         patch: operations["clinic_settings_partial_update"];
         trace?: never;
     };
@@ -13691,6 +13702,13 @@ export interface components {
         /** @enum {unknown} */
         BlankEnum: "";
         /**
+         * @description * `none` - none
+         *     * `previous_day` - previous_day
+         *     * `before_start` - before_start
+         * @enum {string}
+         */
+        BookingCutoffModeEnum: "none" | "previous_day" | "before_start";
+        /**
          * @description * `free` - 자유
          *     * `tip` - 공부 팁
          *     * `story` - 수강 이야기
@@ -13738,6 +13756,10 @@ export interface components {
             start_date: string;
             /** Format: time */
             start_time: string;
+        };
+        ClinicCapability: {
+            read: boolean;
+            write: boolean;
         };
         ClinicCheckoutRequestRequest: {
             /** @default false */
@@ -13856,6 +13878,10 @@ export interface components {
          * @enum {string}
          */
         ClinicNotificationRetryResponseStatusEnum: "accepted";
+        ClinicNotificationTeacher: {
+            id: number;
+            name: string;
+        };
         ClinicPlanReplaceRequest: {
             planned_clinic_link_ids: number[];
         };
@@ -13936,6 +13962,8 @@ export interface components {
             max_participants: number;
             /** @description 세션 메모 (운영용) */
             memo?: string;
+            /** @description 담당 교직원 ID. 교직원 요청에서만 제공됩니다. */
+            notification_teacher_id?: number | null;
             readonly participant_count: string;
             /** @description 대상 반. section_mode에서만 사용. 비어있으면 전체. */
             section?: number | null;
@@ -14039,6 +14067,7 @@ export interface components {
             readonly recipient_contacts: {
                 [key: string]: string;
             }[];
+            readonly requested_after_cutoff: boolean;
             /** Format: date */
             requested_date?: string | null;
             /** Format: time */
@@ -14257,6 +14286,8 @@ export interface components {
             max_participants: number;
             /** @description 세션 메모 (운영용) */
             memo?: string;
+            /** @description 담당 교직원 ID. 교직원 요청에서만 제공됩니다. */
+            notification_teacher_id?: number | null;
             /** @description 대상 반. section_mode에서만 사용. 비어있으면 전체. */
             section?: number | null;
             /** Format: time */
@@ -14282,6 +14313,28 @@ export interface components {
              */
             target_school_type?: (components["schemas"]["TargetSchoolTypeEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
             title?: string;
+        };
+        /** @description Complete response shared by GET and successful PATCH. */
+        ClinicSettings: {
+            allow_late_requests: boolean;
+            auto_approve_booking: boolean;
+            booking_cutoff_minutes: number;
+            booking_cutoff_mode: components["schemas"]["BookingCutoffModeEnum"];
+            booking_cutoff_time: string;
+            booking_interval_minutes: components["schemas"]["IntervalMinutesEnum"];
+            /** @description A positive multiple of the effective booking interval. */
+            booking_max_stay_minutes: number;
+            booking_mode: components["schemas"]["ClinicAvailabilityResponseBookingModeEnum"];
+            capabilities: components["schemas"]["ClinicSettingsCapabilities"];
+            colors: string[];
+            multi_slot_booking_default: boolean;
+            saved_colors: string[];
+            use_daily_random: boolean;
+        };
+        ClinicSettingsCapabilities: {
+            booking_policy: components["schemas"]["ClinicCapability"];
+            student_contacts: components["schemas"]["ClinicCapability"];
+            student_operations: components["schemas"]["ClinicCapability"];
         };
         ClinicSubmission: {
             /** Format: date-time */
@@ -17505,6 +17558,8 @@ export interface components {
             max_participants?: number;
             /** @description 세션 메모 (운영용) */
             memo?: string;
+            /** @description 담당 교직원 ID. 교직원 요청에서만 제공됩니다. */
+            notification_teacher_id?: number | null;
             /** @description 대상 반. section_mode에서만 사용. 비어있으면 전체. */
             section?: number | null;
             /** Format: time */
@@ -17530,6 +17585,21 @@ export interface components {
              */
             target_school_type?: (components["schemas"]["TargetSchoolTypeEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
             title?: string;
+        };
+        /** @description Writable settings. PATCH accepts any subset and preserves omitted values. */
+        PatchedClinicSettingsUpdateRequest: {
+            allow_late_requests?: boolean;
+            auto_approve_booking?: boolean;
+            booking_cutoff_minutes?: number;
+            booking_cutoff_mode?: components["schemas"]["BookingCutoffModeEnum"];
+            booking_cutoff_time?: string;
+            booking_interval_minutes?: components["schemas"]["IntervalMinutesEnum"];
+            /** @description A positive multiple of the effective booking interval. */
+            booking_max_stay_minutes?: number;
+            booking_mode?: components["schemas"]["ClinicAvailabilityResponseBookingModeEnum"];
+            /** @description Passcard colors. A null value leaves the saved colors unchanged. */
+            colors?: string[] | null;
+            use_daily_random?: boolean;
         };
         PatchedClinicStaffMemoRequest: {
             staff_memo?: string;
@@ -23788,6 +23858,25 @@ export interface operations {
             };
         };
     };
+    clinic_sessions_notification_teachers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicNotificationTeacher"][];
+                };
+            };
+        };
+    };
     clinic_sessions_tree_retrieve: {
         parameters: {
             query?: {
@@ -23821,12 +23910,46 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ClinicSettings"];
+                };
+            };
+            /** @description Missing tenant. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Requires active staff access in the selected tenant. Only its owner or admin may change booking policy and cutoff fields. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
             };
         };
     };
@@ -23837,14 +23960,54 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedClinicSettingsUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedClinicSettingsUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedClinicSettingsUpdateRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ClinicSettings"];
+                };
+            };
+            /** @description Missing tenant or invalid settings. A detail message or field-specific errors describe the rejection. No supplied setting is saved. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string | string[];
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Requires active staff access in the selected tenant. Only its owner or admin may change booking policy and cutoff fields. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
             };
         };
     };

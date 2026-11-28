@@ -54,7 +54,7 @@ for (const role of ['student', 'parent']) for (const width of [390, 1366]) {
     const actions = page.getByRole('list', { name: '차시 학습' });
     await expect(actions.getByRole('listitem')).toHaveCount(4);
     const card = actions.locator('..');
-    await expect(card).toHaveCSS('border-top-left-radius', '14px');
+    await expect(card).toHaveCSS('border-top-left-radius', '8px');
     await expect(card).toHaveCSS('padding-left', '16px');
     await expect(actions.getByRole('link', { name: '과제 제출', exact: true })).toHaveAttribute('href', '/student/submit/assignment?sessionId=202');
     await expect(actions.getByRole('link', { name: '성적 보기', exact: true })).toHaveAttribute('href', '/student/grades');
@@ -70,8 +70,8 @@ for (const role of ['student', 'parent']) for (const width of [390, 1366]) {
     await choices.focus();
     await choices.press('Enter');
     await expect(firstExam).toBeVisible();
-    await expect(firstExam).toHaveAttribute('href', '/student/exams/71');
-    await expect(actions.getByRole('link', { name: '재시험', exact: true })).toHaveAttribute('href', '/student/exams/72');
+    await expect(firstExam).toHaveAttribute('href', '/student/exams/71?entry_session_id=202');
+    await expect(actions.getByRole('link', { name: '재시험', exact: true })).toHaveAttribute('href', '/student/exams/72?entry_session_id=202');
     await choices.press('Enter');
     await expect(firstExam).toBeHidden();
     await page.goto(`${BASE}/student/sessions/203`);

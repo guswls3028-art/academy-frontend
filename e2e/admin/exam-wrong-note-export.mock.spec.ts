@@ -504,7 +504,7 @@ test("시험 설정에서 다른 강의 차시와 귀가 기준을 390px에서�
 
   const panel = page.getByRole("heading", { name: "시험을 보는 강의" }).locator("xpath=ancestor::section");
   await expect(page.getByText("2개 강의", { exact: true })).toBeVisible();
-  await expect(page.getByText("대상 2명", { exact: true })).toBeVisible();
+  await expect(page.getByText("전체 강의 대상 2명", { exact: true })).toBeVisible();
   await expect(page.getByRole("spinbutton", { name: "A학교 강의 귀가 기준 점수" })).toHaveValue("60");
   await expect(page.getByRole("spinbutton", { name: "B학교 강의 귀가 기준 점수" })).toHaveValue("70");
 
@@ -515,15 +515,15 @@ test("시험 설정에서 다른 강의 차시와 귀가 기준을 390px에서�
 
   await page.getByRole("button", { name: "강의 추가" }).click();
   const dialog = page.getByRole("dialog", { name: "이 시험에 강의 추가" });
-  await dialog.getByRole("combobox", { name: "강의" }).selectOption("202");
+  await dialog.getByRole("radio", { name: "B학교 강의", exact: true }).click();
   await expect(dialog.getByRole("spinbutton")).toHaveValue("70");
-  await dialog.getByRole("combobox", { name: "강의" }).selectOption("303");
-  await dialog.getByRole("checkbox", { name: "8월 진단평가" }).check();
+  await dialog.getByRole("radio", { name: "C학교 강의", exact: true }).click();
+  await dialog.getByRole("group", { name: "시험 차시 선택" }).getByRole("checkbox", { name: "8월 진단평가" }).check();
   await expect(dialog.getByRole("spinbutton")).toHaveValue("60");
   await dialog.getByRole("button", { name: "선택한 차시 담고 다른 강의 고르기" }).click();
   await expect(dialog.getByText("연결 예정 · 1개 차시")).toBeVisible();
-  await dialog.getByRole("combobox", { name: "강의" }).selectOption("404");
-  await dialog.getByRole("checkbox", { name: "8월 진단평가" }).check();
+  await dialog.getByRole("radio", { name: "D학교 강의", exact: true }).click();
+  await dialog.getByRole("group", { name: "시험 차시 선택" }).getByRole("checkbox", { name: "8월 진단평가" }).check();
   await expect(dialog.getByRole("button", { name: "2개 차시 연결" })).toBeEnabled();
 
   const screenshot = testInfo.outputPath("shared-exam-assignments-390.png");
@@ -543,11 +543,11 @@ test("여러 강의 연결에서 일부 실패하면 성공한 차시는 유지�
   });
   await page.getByRole("button", { name: "강의 추가" }).click();
   const dialog = page.getByRole("dialog", { name: "이 시험에 강의 추가" });
-  await dialog.getByRole("combobox", { name: "강의" }).selectOption("303");
-  await dialog.getByRole("checkbox", { name: "8월 진단평가" }).check();
+  await dialog.getByRole("radio", { name: "C학교 강의", exact: true }).click();
+  await dialog.getByRole("group", { name: "시험 차시 선택" }).getByRole("checkbox", { name: "8월 진단평가" }).check();
   await dialog.getByRole("button", { name: "선택한 차시 담고 다른 강의 고르기" }).click();
-  await dialog.getByRole("combobox", { name: "강의" }).selectOption("404");
-  await dialog.getByRole("checkbox", { name: "8월 진단평가" }).check();
+  await dialog.getByRole("radio", { name: "D학교 강의", exact: true }).click();
+  await dialog.getByRole("group", { name: "시험 차시 선택" }).getByRole("checkbox", { name: "8월 진단평가" }).check();
   await dialog.getByRole("button", { name: "2개 차시 연결" }).click();
   await expect(dialog.getByText("연결 예정 · 1개 차시")).toBeVisible();
   await expect(dialog.getByText(/D학교 강의 · 8월 진단평가/)).toBeVisible();
@@ -556,3 +556,53 @@ test("여러 강의 연결에서 일부 실패하면 성공한 차시는 유지�
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText("4개 강의", { exact: true })).toBeVisible();
 });
+
+for (const width of [1366, 390]) {
+  test(`제출 링크에서 닫은 답안은 강의 범위를 바꿔도 닫혀 있다 · ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await installApi(page, { hasResults: true, sharedExam: true });
+    await page.route(/\/results\/admin\/exams\/77\/enrollments\/(901|902)\/$/, (route) => json(route, {
+      target_type: "exam", target_id: 77, enrollment_id: Number(new URL(route.request().url()).pathname.split("/").at(-2)), total_score: 65,
+      max_score: 100, items: [], questions: [],
+    }));
+    await page.route("**/results/admin/attempt-history/**", (route) => json(route, { attempts: [] }));
+    await page.route("**/exams/77/questions/", (route) => json(route, []));
+    await page.route("**/core/program/", (route) => json(route, { display_name: "합성 학원", ui_config: {} }));
+
+    // Two separate inbox entries can produce exactly the same exam/score URL.
+    const link = `${BASE}/e2e-exam-results-export-harness.html?exam_id=77&examTab=results&enrollmentId=901&scoreLectureId=101`;
+    await gotoAndSettle(page, link);
+    const drawer = page.getByRole("dialog", { name: "A학생 답안 상세" });
+    const all = page.getByRole("button", { name: /전체 성적 2명/ });
+    const scopeB = page.getByRole("button", { name: /B학교 강의 1명/ });
+    const rows = page.getByRole("region", { name: "시험 학생별 결과" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: "닫기" }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page).toHaveURL((url) =>
+      !url.searchParams.has("enrollmentId") && url.searchParams.get("scoreLectureId") === "101"
+      && url.searchParams.get("exam_id") === "77" && url.searchParams.get("examTab") === "results",
+    );
+    await scopeB.click();
+    await expect(rows.getByText("B학생", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(rows.getByText("A학생", { exact: true })).toHaveCount(0);
+    await expect(drawer).toHaveCount(0);
+    await all.click();
+    await scopeB.click();
+    await all.click();
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await expect(rows.getByText("A학생", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+
+    await gotoAndSettle(page, link);
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: "닫기" }).click();
+    await expect(drawer).toHaveCount(0);
+    const nextStudentLink = new URL(link);
+    nextStudentLink.searchParams.set("enrollmentId", "902");
+    nextStudentLink.searchParams.set("scoreLectureId", "202");
+    await gotoAndSettle(page, nextStudentLink.href);
+    await expect(page.getByRole("dialog", { name: "B학생 답안 상세" })).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+  });
+}

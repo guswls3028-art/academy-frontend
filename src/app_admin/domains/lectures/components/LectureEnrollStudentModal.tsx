@@ -3,7 +3,6 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { fetchLectureEnrollments } from "@/shared/api/contracts/enrollments";
 import { fetchStudents, type ClientStudent } from "@/shared/api/contracts/students";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
-import { MODAL_WIDTH } from "@/shared/ui/modal/constants";
 import { Badge, Button, EmptyState } from "@/shared/ui/ds";
 import { useConfirm } from "@/shared/ui/confirm";
 import { feedback } from "@/shared/ui/feedback";
@@ -18,6 +17,7 @@ import "./LectureEnrollStudentModal.css";
 interface Props {
   lectureId: number;
   open: boolean;
+  initialSearch?: string;
   onClose: () => void;
   onSuccess?: () => void;
   onChooseExcelUpload?: () => void;
@@ -35,12 +35,12 @@ export default function LectureEnrollStudentModal(props: Props) {
   return props.open ? <LectureStudentPicker key={props.lectureId} {...props} /> : null;
 }
 
-function LectureStudentPicker({ lectureId, onClose, onSuccess, onChooseExcelUpload }: Props) {
+function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSuccess, onChooseExcelUpload }: Props) {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const schoolLevels = useSchoolLevelMode();
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [search, setSearch] = useState(() => normalizeSearch(initialSearch));
   const [schoolType, setSchoolType] = useState<SchoolType | "">("");
   const [grade, setGrade] = useState(0);
   const [page, setPage] = useState(1);
@@ -100,6 +100,7 @@ function LectureStudentPicker({ lectureId, onClose, onSuccess, onChooseExcelUplo
   const rows = studentsQ.data?.data ?? [];
   const eligible = rows.filter((student) => !student.deletedAt && (notice.explicit || enrollmentStatus.get(student.id) !== "ACTIVE"));
   const pageSelected = eligible.length > 0 && eligible.every((student) => selected.has(student.id));
+  const hasReturningStudent = [...selected.keys()].some(id => enrollmentStatus.get(id) === "INACTIVE");
   const totalPages = Math.max(1, Math.ceil((studentsQ.data?.count ?? 0) / (studentsQ.data?.pageSize ?? 50)));
 
   const toggle = (student: ClientStudent) => {
@@ -176,10 +177,12 @@ function LectureStudentPicker({ lectureId, onClose, onSuccess, onChooseExcelUplo
   };
 
   return (
-    <AdminModal open onClose={() => { void leave(onClose); }} type="action" width={MODAL_WIDTH.enroll}
+    <AdminModal open onClose={() => { void leave(onClose); }} type="action" size="enroll"
       className="lecture-enroll-picker" noMinimize trapFocus closeDisabled={saving}>
       <ModalHeader type="action" title="수강생 등록"
-        description="기존 학생을 선택해 강의 명단에 추가하세요." />
+        description={hasReturningStudent
+          ? "강의 수강과 자동 수납 설정을 복구합니다. 퇴원한 차시의 출결은 따로 복구해 주세요."
+          : "기존 학생을 선택해 강의 명단에 추가하세요."} />
       <ModalBody>
         <div className="lecture-enroll-picker__body">
           <div className="lecture-enroll-picker__search">

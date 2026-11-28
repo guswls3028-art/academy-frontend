@@ -158,6 +158,27 @@ test.describe("강의 관리 영구 순서와 레이아웃", () => {
       await page.getByRole("menuitem", { name: "강의 수정", exact: true }).click();
       await expect(menu).toBeHidden();
       await expect(modal.getByLabel("강의 이름 (필수)")).toHaveValue("Alpha");
+      const appearance = modal.getByRole("button", { name: "목록 표기 및 색상" });
+      const chip = modal.getByLabel("아이콘(딱지 2글자)");
+      await expect(appearance).toHaveAttribute("aria-expanded", "false");
+      await expect(chip).toBeHidden();
+      await appearance.click();
+      await expect(chip).toHaveValue("A");
+      const customColor = modal.getByLabel("직접 색상 선택");
+      await expect(customColor).toHaveValue("#3b82f6");
+      await modal.getByRole("button", { name: "색상 #22c55e 선택", exact: true }).click();
+      await chip.fill("수학");
+      await appearance.click();
+      await expect(chip).toBeHidden();
+      await appearance.press("Enter");
+      await expect(chip).toHaveValue("수학");
+      await expect(customColor).toHaveValue("#22c55e");
+      await expect(customColor).toHaveAttribute("type", "color");
+      await expect(customColor).toBeEnabled();
+      await chip.fill("A");
+      await modal.getByRole("button", { name: "색상 #3b82f6 선택", exact: true }).click();
+      await appearance.click();
+      await modal.getByLabel("강의 이름 (필수)").scrollIntoViewIfNeeded();
       await expect(modal.getByLabel("과목 (필수)")).toHaveValue(width === 1366 ? "과학" : "물리");
       await expect(modal.getByLabel("설명", { exact: true })).toHaveValue("기존 설명을 보존합니다.");
       await expect(modal.getByLabel("담당 강사 (필수)")).toContainText("관리자");
@@ -245,9 +266,19 @@ test.describe("강의 관리 영구 순서와 레이아웃", () => {
     const alphaSettings = page.getByRole("button", { name: "Alpha 설정", exact: true });
     const alphaLink = page.getByRole("link", { name: "Alpha 강의 열기", exact: true });
 
-    await alphaSettings.click();
-    await page.getByRole("menuitem", { name: "강의 삭제", exact: true }).click();
-    await expect(confirmation).toContainText("“Alpha” 강의");
+    const menu = page.getByRole("menu");
+    async function openDeleteConfirmation(title: string) {
+      // A closed dropdown stays in the accessibility tree during its exit animation.
+      await expect(menu).toHaveCount(0);
+      const trigger = page.getByRole("button", { name: `${title} 설정`, exact: true });
+      await trigger.click();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await expect(menu).toHaveCount(1);
+      await menu.getByRole("menuitem", { name: "강의 삭제", exact: true }).click();
+      await expect(confirmation).toContainText(`“${title}” 강의`);
+    }
+
+    await openDeleteConfirmation("Alpha");
     await expect(confirmation).toContainText("복구할 수 없습니다");
     await expect(confirmation).toContainText("사용을 중지한 출결 QR");
     await expect(confirmation).toContainText("강의 종료");
@@ -257,24 +288,21 @@ test.describe("강의 관리 영구 순서와 레이아웃", () => {
     await expect(alphaSettings).toBeFocused();
     expect(deletes).toEqual([]);
 
-    await alphaSettings.click();
-    await page.getByRole("menuitem", { name: "강의 삭제", exact: true }).click();
+    await openDeleteConfirmation("Alpha");
     await confirmDelete.click();
     await expect(page.getByText("연결된 기록이 있어 강의를 삭제할 수 없습니다.", { exact: false }).first()).toBeVisible();
     await expect(alphaLink).toBeVisible();
     expect(deletes).toEqual([101]);
 
-    await page.getByRole("button", { name: "Beta 설정", exact: true }).click();
-    await page.getByRole("menuitem", { name: "강의 삭제", exact: true }).click();
+    await expect(alphaSettings).toBeFocused();
+    await openDeleteConfirmation("Beta");
     await confirmDelete.click();
     await expect(page.getByText(/출결 도구 → 출결 QR 출력에서 해당 QR을 선택해 사용을 중지하세요/).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Beta 강의 열기", exact: true })).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
     const emptySettings = page.getByRole("button", { name: "잘못 등록한 강의 설정", exact: true });
-    await emptySettings.click();
-    await page.getByRole("menuitem", { name: "강의 삭제", exact: true }).click();
-    await expect(confirmation).toContainText("잘못 등록한 강의");
+    await openDeleteConfirmation("잘못 등록한 강의");
     await expect(confirmDelete).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath("lecture-delete-390.png"), animations: "disabled" });
     await confirmDelete.click();
@@ -354,10 +382,20 @@ test.describe("강의 관리 영구 순서와 레이아웃", () => {
     expect(metrics.height).toBeLessThanOrEqual(720);
     expect(metrics.formScrollHeight).toBeLessThanOrEqual(metrics.formClientHeight + 1);
     await expect(modal.locator(".modal-footer")).toBeInViewport({ ratio: 1 });
+    const footerHeight = await page.evaluate(() => matchMedia("(pointer: coarse)").matches ? 44 : 40);
     expect(await modal.locator(".modal-footer__actions .ds-button").evaluateAll((buttons) =>
       buttons.map((button) => button.getBoundingClientRect().height),
-    )).toEqual([44, 44]);
-    await page.screenshot({ path: test.info().outputPath("lecture-modal-1100.png") });
+    )).toEqual([footerHeight, footerHeight]);
+    await expect(modal.locator(".modal-header__title")).toHaveCSS("font-size", "16px");
+    await expect(modal.getByRole("button", { name: "목록 표기 및 색상" })).toHaveAttribute("aria-expanded", "false");
+    const fieldSize = await page.evaluate(() => matchMedia("(max-width: 1023px), (pointer: coarse)").matches ? 44 : 40);
+    await expect(modal.getByLabel("과목 (필수)")).toHaveCSS("height", `${fieldSize}px`);
+    for (const name of ["과목 저장", "저장된 과목 불러오기"]) {
+      const utility = modal.getByRole("button", { name, exact: true });
+      await expect(utility).toHaveCSS("width", `${fieldSize}px`);
+      await expect(utility).toHaveCSS("height", `${fieldSize}px`);
+    }
+    await page.screenshot({ path: test.info().outputPath("lecture-modal-1100.png"), animations: "disabled" });
 
     await page.getByRole("button", { name: "시작 시간 선택", exact: true }).click();
     const popover = page.getByRole("dialog", { name: "시간 선택" });
@@ -385,7 +423,15 @@ test.describe("강의 관리 영구 순서와 레이아웃", () => {
     expect(await modal.locator(".modal-footer__actions .ds-button").evaluateAll((buttons) =>
       buttons.map((button) => button.getBoundingClientRect().height),
     )).toEqual([44, 44]);
-    await page.screenshot({ path: test.info().outputPath("lecture-modal-390.png") });
+    await expect(modal.getByRole("button", { name: "목록 표기 및 색상" })).toHaveAttribute("aria-expanded", "false");
+    const fieldSize = await page.evaluate(() => matchMedia("(max-width: 1023px), (pointer: coarse)").matches ? 44 : 40);
+    await expect(modal.getByLabel("과목 (필수)")).toHaveCSS("height", `${fieldSize}px`);
+    for (const name of ["과목 저장", "저장된 과목 불러오기"]) {
+      const utility = modal.getByRole("button", { name, exact: true });
+      await expect(utility).toHaveCSS("width", `${fieldSize}px`);
+      await expect(utility).toHaveCSS("height", `${fieldSize}px`);
+    }
+    await page.screenshot({ path: test.info().outputPath("lecture-modal-390.png"), animations: "disabled" });
     await page.getByRole("button", { name: "시작 시간 선택", exact: true }).click();
     const popover = page.getByRole("dialog", { name: "시간 선택" });
     const bounds = await popover.evaluate((element) => {

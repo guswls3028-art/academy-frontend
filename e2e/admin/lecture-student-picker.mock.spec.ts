@@ -79,9 +79,13 @@ async function openPicker(page: Page, names: Record<number, string> = {},
         ? json(state.receipt) : route.fulfill({ status: 204 });
     }
     if (path === "/enrollments/verify-registration-notice/" && request.method() === "POST") {
-      expect(request.postDataJSON()).toEqual({ lecture: LECTURE, request_id: state.receipt?.request_id, log_id: 11 });
+      const body = request.postDataJSON();
+      const recipient = state.receipt?.students.flatMap(row => [row.student, row.parent])
+        .find(item => item.log_id !== null && item.log_id === body.log_id);
+      if (!recipient) return json({ detail: "수신 기록을 찾을 수 없습니다." }, 404);
+      expect(body).toEqual({ lecture: LECTURE, request_id: state.receipt?.request_id, log_id: recipient.log_id });
       state.verifications++;
-      if (state.receipt) state.receipt.students[0].student.status = "delivered";
+      recipient.status = "delivered";
       return json({ provider_delivery_status: "delivered", provider_status_code: "", provider_delivery_failure_reason: "", provider_delivery_checked_at: new Date().toISOString(), provider_delivery_updated_at: null });
     }
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) {
@@ -518,34 +522,43 @@ test("동명이인은 연락처로 구분하고 검색해도 선택한 학생의
   await expect(page.getByText("김학생1", { exact: true })).toHaveCount(0);
 });
 
-for (const width of [1366, 390]) {
-  test(`${width}px 수신자별 중복 발송 확인과 실제 최종 전달을 구분한다`, async ({ page }) => {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    const { dialog, state } = await openPicker(page);
-    await expect(dialog.getByText(/첫 수강 확정 시 학생·학부모에게/)).toBeInViewport();
-    await dialog.getByText("수신자별 발송 설정", { exact: true }).click();
-    await dialog.getByRole("combobox", { name: "학생 안내 발송", exact: true }).selectOption("send");
-    await dialog.getByRole("combobox", { name: "학부모 안내 발송", exact: true }).selectOption("skip");
-    await dialog.getByRole("checkbox", { name: "기존학생001 선택", exact: true }).check();
-    await dialog.getByRole("button", { name: "1명 등록 및 안내 요청" }).click();
-    const confirm = page.getByRole("alertdialog");
-    await confirm.getByRole("button", { name: "취소", exact: true }).click();
-    expect(state.posts).toHaveLength(0);
-    await dialog.getByRole("button", { name: "1명 등록 및 안내 요청" }).click();
-    await confirm.getByRole("button", { name: "중복 발송 가능성 확인 후 진행" }).click();
-    const results = page.getByRole("region", { name: "최근 등록 알림톡 결과" });
-    const student = results.getByRole("group", { name: "학생", exact: true });
-    await expect(student).toContainText("발송 접수 · 최종 전달 대기");
-    await expect(results.getByRole("group", { name: "학부모", exact: true })).toContainText("선택에 따라 미발송");
-    expect(state.posts).toMatchObject([{ students: [1], student_notice: "send", parent_notice: "skip" }]);
-    expect(state.verifications).toBe(0);
-    await student.getByRole("button", { name: "최종 전달 확인" }).click();
-    await expect(student).toContainText("최종 전달 성공");
-    await page.reload();
-    await expect(student).toContainText("최종 전달 성공");
-    expect(state.verifications).toBe(1);
-    expect(await results.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  });
+for (const width of [1366, 1100, 390]) {
+  for (const selectedRole of ["학생", "학부모"] as const) {
+    test(`${width}px ${selectedRole}만 선택해 중복 발송 확인과 실제 최종 전달을 구분한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const { dialog, state } = await openPicker(page);
+      await expect(dialog.getByText(/첫 수강 확정 시 학생·학부모에게/)).toBeInViewport();
+      await dialog.getByText("수신자별 발송 설정", { exact: true }).click();
+      const excludedRole = selectedRole === "학생" ? "학부모" : "학생";
+      await dialog.getByRole("combobox", { name: `${selectedRole} 안내 발송`, exact: true }).selectOption("send");
+      await dialog.getByRole("combobox", { name: `${excludedRole} 안내 발송`, exact: true }).selectOption("skip");
+      await dialog.getByRole("checkbox", { name: "기존학생001 선택", exact: true }).check();
+      await dialog.getByRole("button", { name: "1명 등록 및 안내 요청" }).click();
+      const confirm = page.getByRole("alertdialog");
+      await confirm.getByRole("button", { name: "취소", exact: true }).click();
+      expect(state.posts).toHaveLength(0);
+      await dialog.getByRole("button", { name: "1명 등록 및 안내 요청" }).click();
+      await confirm.getByRole("button", { name: "중복 발송 가능성 확인 후 진행" }).click();
+      const results = page.getByRole("region", { name: "최근 등록 알림톡 결과" });
+      const selected = results.getByRole("group", { name: selectedRole, exact: true });
+      const excluded = results.getByRole("group", { name: excludedRole, exact: true });
+      await expect(selected).toContainText("발송 접수 · 최종 전달 대기");
+      await expect(excluded).toContainText("선택에 따라 미발송");
+      expect(state.posts).toMatchObject([{
+        students: [1], student_notice: selectedRole === "학생" ? "send" : "skip",
+        parent_notice: selectedRole === "학부모" ? "send" : "skip",
+      }]);
+      expect(state.verifications).toBe(0);
+      await selected.getByRole("button", { name: "최종 전달 확인" }).click();
+      await expect(selected).toContainText("최종 전달 성공");
+      await page.reload();
+      await expect(selected).toContainText("최종 전달 성공");
+      await expect(excluded).toContainText("선택에 따라 미발송");
+      expect(state.posts).toHaveLength(1);
+      expect(state.verifications).toBe(1);
+      expect(await results.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    });
+  }
 }
 
 test("수신자별 거절·접수·불명 상태와 조회 기록을 보존하고 조회만 재시도한다", async ({ page }) => {
