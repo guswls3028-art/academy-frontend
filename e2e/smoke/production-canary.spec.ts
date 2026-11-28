@@ -5,6 +5,7 @@ import { assertInteractiveSurface } from "../helpers/assertInteractiveSurface";
 import { captureGuideEvidence } from "../helpers/guideEvidence";
 import { verifyFeatureGuideImages } from "../helpers/featureGuideEvidence";
 import { verifyStudentLearningSummary } from "../helpers/studentLearningSummary";
+import { verifyStudentHomeGuide } from "../helpers/studentHomeGuide";
 import type { StudentGradeReportLayout } from "../../src/shared/api/contracts/studentGradeReportLayout";
 
 const BASE = getBaseUrl("admin").replace(/\/+$/, "");
@@ -322,6 +323,13 @@ test.describe("Production canary", () => {
 
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      if (process.env.E2E_RELEASE_API_MODE === "readonly") {
+        await page.goto(`${BASE}/student/dashboard`, { waitUntil: "domcontentloaded" });
+        await verifyStudentHomeGuide(page, testInfo, width);
+        await page.getByRole("button", { name: "프로필 메뉴", exact: true }).click();
+        await page.getByRole("button", { name: "내 정보", exact: true }).click();
+        await expect(page).toHaveURL(`${BASE}/student/profile`);
+      }
       await verifyStudentLearningSummary(page, BASE);
       await verifyStudentAnalysisAndVideo(page);
       if (process.env.E2E_RELEASE_API_MODE === "readonly") await verifyStudentClinicSchedule(page);
