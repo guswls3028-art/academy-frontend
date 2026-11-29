@@ -754,7 +754,14 @@ test.describe.serial("[real-use] 학생/학부모 학습 projection", () => {
         await teacherPage.getByRole("button", { name: "수강생 (2)", exact: true }).click();
         await teacherPage.reload({ waitUntil: "domcontentloaded" });
         await expect(teacherPage.getByRole("button", { name: "수강생 (2)", exact: true })).toHaveAttribute("aria-pressed", "true");
-        await expect(teacherPage.getByText(primary.name, { exact: true })).toBeVisible();
+        const receipt = teacherPage.getByRole("region", { name: "최근 등록 알림톡 결과", exact: true });
+        await expect(receipt.getByRole("listitem")).toHaveCount(1);
+        await expect(receipt.getByRole("listitem", { name: primary.name, exact: true })).toBeVisible();
+        for (const student of [primary, sibling]) {
+          const studentButton = teacherPage.getByRole("button").filter({ has: teacherPage.getByText(student.name, { exact: true }) });
+          await expect(studentButton).toHaveCount(1);
+          await expect(studentButton.getByText(student.name, { exact: true })).toBeVisible();
+        }
         await teacherPage.getByRole("button", { name: "뒤로 가기", exact: true }).click();
         await expect(teacherPage.getByRole("searchbox", { name: "강의 찾기" })).toHaveValue(lectureTitle);
         await assertNoHorizontalOverflow(teacherPage);
