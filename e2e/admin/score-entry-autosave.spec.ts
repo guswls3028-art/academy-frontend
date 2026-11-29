@@ -24,6 +24,8 @@ type ScoreRouteOptions = {
   homeworkMaxScore?: number;
   initialHomeworkScores?: Array<number | null>;
   homeworkSubmissionStates?: Array<"needs_submission" | "awaiting_review" | null>;
+  completedAssessmentProgress?: boolean;
+  homeworkTeacherDecisions?: Array<"accepted" | "corrected" | null>;
   homeworkAssignedRows?: boolean[];
   homeworkGradingMode?: "SCORE" | "COMPLETION";
   homeworkMetaStatuses?: string[];
@@ -317,6 +319,8 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
               block: {
                 score: currentHomeworkScores[index],
                 submission_state: options.homeworkSubmissionStates?.[index],
+                teacher_accepted: options.homeworkTeacherDecisions?.[index] === "accepted",
+                teacher_resolved: options.homeworkTeacherDecisions?.[index] === "corrected",
                 max_score: homeworkMaxScore,
                 passed: currentHomeworkScores[index] == null
                   ? options.nullHomeworkScoresPassedFalse ? false : null
@@ -347,7 +351,8 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
             ...(options.includeCorrectionPendingCounts ? {
               correction_pending_count: currentCorrectionStatuses[index] === "PENDING" ? 1 : 0,
             } : {}),
-            progress_completed: false,
+            progress_completed: options.completedAssessmentProgress ?? false,
+            assessment_progress_completed: options.completedAssessmentProgress,
             updated_at: "2026-07-25T12:00:00+09:00",
           })).filter(row => readState !== "missing-first" || row.enrollment_id !== 9201),
         },
@@ -794,14 +799,27 @@ for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await openScores(page, {
       includeHomework: true,
-      homeworkAssignedRows: [true, true],
-      initialHomeworkScores: [null, null],
-      homeworkSubmissionStates: ["needs_submission", "awaiting_review"],
+      initialScores: [100, 100, 100, 100],
+      rowClinicRequired: [true, true, false, false],
+      completedAssessmentProgress: true,
+      homeworkAssignedRows: [true, true, true, true],
+      initialHomeworkScores: [null, null, null, null],
+      homeworkSubmissionStates: ["needs_submission", "awaiting_review", "needs_submission", "awaiting_review"],
+      homeworkTeacherDecisions: [null, null, "accepted", "corrected"],
     });
     const missing = page.locator('[data-score-cell="homework:9201:9151"]');
     const submitted = page.locator('[data-score-cell="homework:9202:9151"]');
     await expect(missing).toContainText("과제 제출 필요");
     await expect(submitted).toContainText("제출 확인 대기");
+    const verdict = (enrollment: number) => page.locator(`tr:has([data-score-cell="homework:${enrollment}:9151"]) [data-verdict-start]`);
+    await expect(verdict(9201)).toContainText("대상");
+    await expect(verdict(9201)).toContainText("과제 제출 필요");
+    await expect(verdict(9202)).toContainText("대상");
+    await expect(verdict(9202)).toContainText("제출 확인 대기");
+    await expect(verdict(9203)).toHaveText("통과");
+    await expect(verdict(9204)).toHaveText("통과");
+    await expect(page.locator('[data-score-cell="homework:9203:9151"]')).not.toContainText("과제 제출 필요");
+    await expect(page.locator('[data-score-cell="homework:9204:9151"]')).not.toContainText("제출 확인 대기");
     await ensureScoreEditing(page);
     await expect(missing.getByRole("textbox")).toHaveText("");
     await expect(submitted.getByRole("textbox")).toHaveText("");

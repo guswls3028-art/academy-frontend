@@ -172,6 +172,7 @@ export async function patchAssessmentCorrection(
     source_type: "exam" | "homework";
     source_id: number;
     completed: boolean;
+    homework_assignment_id?: number;
     note?: string;
     expected_updated_at?: string | null;
     expected_media_set_fingerprint?: string;

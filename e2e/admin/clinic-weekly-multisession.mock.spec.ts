@@ -3150,6 +3150,7 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
     enrollment_id: 1001,
     source_type: "homework",
     source_id: 3003,
+    homework_assignment_id: 83003,
     completed: true,
     note: "문자로 제출 확인",
   });

@@ -1014,12 +1014,14 @@ test(`문자 등으로 제출한 무점수 과제를 사유와 함께 완료하�
     enrollment_id: 903,
     source_type: "homework",
     source_id: 803,
+    ...(projected ? { homework_assignment_id: 4803 } : {}),
     completed: true,
     note: "문자 제출 확인",
   }, {
     enrollment_id: 903,
     source_type: "homework",
     source_id: 803,
+    ...(projected ? { homework_assignment_id: 4803 } : {}),
     completed: true,
     note: "문자 제출 확인",
   }]);

@@ -119,6 +119,7 @@ export function completeManualHomework(target: ClinicTarget, memo: string) {
     enrollment_id: target.enrollment_id,
     source_type: "homework",
     source_id: target.source_id,
+    ...(isProjectedHomeworkTarget(target) ? { homework_assignment_id: target.homework_assignment_id } : {}),
     completed: true,
     note,
   });

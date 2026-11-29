@@ -35,7 +35,7 @@ import {
   getScoreBlockOmrReviewStatus,
   getSessionRowAttentionSummary,
   getSessionScoresTableVerdict,
-  isSessionRowProgressCompleted,
+  outstandingHomeworkSubmission,
 } from "../utils/sessionScoreRowVerdict";
 import type { SessionScoresTableVerdictKind } from "../utils/sessionScoreRowVerdict";
 import { getSessionRowExamReviewSummary } from "@/shared/scoring/sessionScoreRows";
@@ -338,9 +338,7 @@ function homeworkCellValueLabel(value: {
 
 /** 클리닉 대상 여부 + 대상 사유 (시험 / 시험+과제 / 과제)
  *  row.clinic_required (서버 판정)이 SSOT. 사유만 로컬에서 표시용으로 추론. */
-function getClinicReason(row: SessionScoreRow): { target: boolean; reason: string } {
-  if (isSessionRowProgressCompleted(row)) return { target: false, reason: "" };
-  if (!row.clinic_required) return { target: false, reason: "" };
+function getClinicReason(row: SessionScoreRow): string {
   const examFail = row.exams?.some((e) => e.block.passed === false) ?? false;
   const hwFail =
     row.homeworks?.some((h) => {
@@ -348,12 +346,13 @@ function getClinicReason(row: SessionScoreRow): { target: boolean; reason: strin
         score: h.block.score,
         metaStatus: (h.block.meta?.status ?? null) as import("../utils/homeworkStatus").HomeworkMetaStatus,
       });
-      return st !== "VIDEO_MAKEUP" && (st === "NOT_SUBMITTED" || h.block.passed === false || !!h.block.submission_state);
+      return st !== "VIDEO_MAKEUP" && (st === "NOT_SUBMITTED" || h.block.passed === false);
     }) ?? false;
-  if (examFail && hwFail) return { target: true, reason: "시험+과제" };
-  if (examFail) return { target: true, reason: "시험" };
-  if (hwFail) return { target: true, reason: "과제" };
-  return { target: true, reason: "대상" };
+  const submissionLabels = new Set((row.homeworks ?? []).map(({ block }) => homeworkSubmissionLabel(outstandingHomeworkSubmission(block))).filter(Boolean));
+  if (submissionLabels.size) return [...(examFail ? ["시험"] : []), ...submissionLabels].join(" · ");
+  if (examFail && hwFail) return "시험+과제";
+  if (examFail) return "시험";
+  return hwFail ? "과제" : "대상";
 }
 
 export type ScoreColumnDef =
@@ -1561,7 +1560,8 @@ const ScoresTable = forwardRef<ScoresTableHandle, Props>(function ScoresTable({
         {rows.map((row, rowIndex) => {
           const selected = selectedEnrollmentId === row.enrollment_id;
           const rowChecked = selectedSet.has(row.enrollment_id);
-          const { reason: clinicReason } = getClinicReason(row);
+          const verdict = getSessionScoresTableVerdict(row);
+          const clinicReason = verdict === "clinic_target" ? getClinicReason(row) : "";
           const isEvenRow = rowIndex % 2 === 1;
           const correctionPending = row.correction_pending_count != null
             ? row.correction_pending_count > 0
@@ -2288,8 +2288,7 @@ const ScoresTable = forwardRef<ScoresTableHandle, Props>(function ScoresTable({
                     ? undefined
                     : scoreProgressStyle(block?.score, hw.max_score);
                   const isVideoMakeup = block?.score == null && block?.meta?.status === "VIDEO_MAKEUP";
-                  const submissionLabel = block?.score == null && !isVideoMakeup && !teacherAccepted
-                    ? homeworkSubmissionLabel(block?.submission_state) : null;
+                  const submissionLabel = homeworkSubmissionLabel(outstandingHomeworkSubmission(block));
                   const setCompletionScore = (
                     score: number | null, metaStatus?: "VIDEO_MAKEUP",
                   ) => {
@@ -2763,7 +2762,6 @@ const ScoresTable = forwardRef<ScoresTableHandle, Props>(function ScoresTable({
                       </div>
                     );
                   })() : (() => {
-                    const verdict = getSessionScoresTableVerdict(row);
                     if (verdict === "dash") {
                       return <span className="text-[var(--color-text-muted)]" title="시험·과제 없음">-</span>;
                     }
