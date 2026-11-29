@@ -568,14 +568,15 @@ test.describe("학생 클리닉 예약 UX", () => {
   for (const width of [390, 1366]) {
     test(`당일 개인 종료 시각과 달력에만 남은 내 예약을 확인한다 ${width}px`, async ({ page }) => {
       const today = dateAfter(0);
-      await page.clock.setFixedTime(new Date(`${today}T15:00:00+09:00`));
+      await page.clock.setFixedTime(new Date(`${today}T00:30:00+09:00`));
       const state = createState();
-      const shared = { ...state.bookings[0], session_date: today, session_end_time: "18:00:00", booking_end_date: today };
+      const shared = { ...state.bookings[0], session_date: today, session_start_time: "00:00:00", session_end_time: "02:00:00", booking_start_time: "00:00", booking_end_date: today };
       state.sessions = [];
       state.bookings = [
-        { ...shared, id: 601, session: 701, booking_end_time: "15:00", status: "booked" },
-        { ...shared, id: 602, session: 702, booking_end_time: "14:30", status: "pending" },
-        { ...shared, id: 603, session: 703, booking_end_time: "15:30", status: "pending" },
+        { ...shared, id: 601, session: 701, booking_end_time: "00:30", status: "booked" },
+        { ...shared, id: 602, session: 702, booking_end_time: "00:15", status: "pending" },
+        { ...shared, id: 603, session: 703, booking_end_time: "01:00", status: "pending" },
+        { ...shared, id: 604, session: null, session_date: dateAfter(-1), booking_end_date: null, booking_end_time: null, status: "pending" },
       ];
       await page.setViewportSize({ width, height: 850 });
       await seed(page);

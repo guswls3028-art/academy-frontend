@@ -52,7 +52,7 @@ import {
 } from "@/shared/ui/clinic/ClinicBookingModeChoice";
 import {
   clinicBookingRangeText,
-  clinicNow,
+  clinicDate,
   clinicTimeLabel,
   isOngoingPreviousClinic,
   isInvalidClinicRange,
@@ -76,7 +76,7 @@ function toHHmmss(s: string): string {
 
 export default function ClinicPage() {
   const now = useClinicClock();
-  const today = now.format("YYYY-MM-DD");
+  const today = clinicDate(now);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [dateFrom, setDateFrom] = useState(today);
@@ -92,7 +92,7 @@ export default function ClinicPage() {
     staleTime: 30_000,
   });
 
-  const yesterday = now.subtract(1, "day").format("YYYY-MM-DD");
+  const yesterday = clinicDate(now, -1);
   const ongoingQ = useQuery({
     queryKey: teacherClinicQueryKeys.sessionsRange(yesterday, yesterday),
     queryFn: () => fetchClinicSessions({ date_from: yesterday, date_to: yesterday }),
@@ -278,7 +278,7 @@ function SessionCard({
         <>
           <ParticipantList
             sessionId={session.id}
-            sessionDate={session.date ?? clinicNow().format("YYYY-MM-DD")}
+            sessionDate={session.date ?? clinicDate()}
             availableSessions={availableSessions}
             onCreateSession={onCreateSession}
           />

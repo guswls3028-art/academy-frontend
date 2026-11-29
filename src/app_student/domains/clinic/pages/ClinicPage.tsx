@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { Link } from "react-router";
 
-import { clinicTimeLabel, isClinicBookingCurrent, isClinicWindowOpen, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicDate, clinicTimeLabel, isClinicBookingCurrent, isClinicWindowOpen, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import LectureChip from "@/shared/ui/chips/LectureChip";
 import { hhmmText as formatTime } from "@/shared/ui/time/timeFormat";
@@ -53,7 +53,7 @@ const EMPTY_SESSIONS: ClinicSession[] = [];
 export default function ClinicPage() {
   const { refreshAfterSave, refreshAfterFailure } = useClinicBookingUpdates();
   const now = useClinicClock();
-  const today = now.format("YYYY-MM-DD");
+  const today = clinicDate(now);
   const runTrackedTask = useTrackedTask();
   const [activeTab, setActiveTab] = useState<ClinicTab>("book");
   const [savedBookingNotice, setSavedBookingNotice] = useState<string | null>(null);
@@ -90,8 +90,8 @@ export default function ClinicPage() {
     queryKey: studentClinicQueryKeys.availableSessionsOnDate(today),
     queryFn: ({ signal }) => fetchAvailableClinicSessions({
       signal,
-      date_from: now.subtract(1, "day").format("YYYY-MM-DD"),
-      date_to: now.add(60, "day").format("YYYY-MM-DD"),
+      date_from: clinicDate(now, -1),
+      date_to: clinicDate(now, 60),
     }),
   });
 
