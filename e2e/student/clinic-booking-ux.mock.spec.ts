@@ -21,7 +21,7 @@ function isLocalBase(url: string): boolean {
 
 function fakeJwt(tenantCode = "hakwonplus"): string {
   const payload = Buffer.from(JSON.stringify({
-    exp: Math.floor(Date.now() / 1000) + 60 * 60,
+    exp: Math.floor(fixtureNow.getTime() / 1000) + 24 * 60 * 60,
     tenant_code: tenantCode,
     user_id: 771,
   })).toString("base64url");

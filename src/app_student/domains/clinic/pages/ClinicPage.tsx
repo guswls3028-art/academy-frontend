@@ -40,6 +40,7 @@ import {
   sessionMatchesTargets,
   sortBookings,
   sortTargetsNewestFirst,
+  studentBookingAvailability,
   targetReasonLabel,
   targetResolutionLink,
 } from "../clinicBookingPresentation";
@@ -192,22 +193,10 @@ export default function ClinicPage() {
     enabled: activeTab === "book" && selectedSession?.booking_mode === "time_range",
     staleTime: 10_000,
   });
-  const openAvailability = useMemo(() => {
-    const data = availabilityQ.data;
-    if (!data || !selectedSession) return undefined;
-    return {
-      ...data,
-      slots: data.slots.map((slot) => ({
-        ...slot,
-        canEndHere: isClinicWindowOpen({
-          date: selectedSession.date,
-          start_time: selectedSession.start_time,
-          end_time: slot.end_time,
-          end_date: slot.end_date,
-        }, now),
-      })),
-    };
-  }, [availabilityQ.data, selectedSession, now]);
+  const openAvailability = useMemo(
+    () => studentBookingAvailability(availabilityQ.data, selectedSession, now),
+    [availabilityQ.data, selectedSession, now],
+  );
   const activeBookedSessions = useMemo(
     () => orderedSessions.filter((session) => activeRequestsBySession.has(session.id)),
     [activeRequestsBySession, orderedSessions],
