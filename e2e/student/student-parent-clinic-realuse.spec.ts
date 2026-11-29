@@ -41,6 +41,7 @@ type ClinicParticipant = {
   booking_end_time?: string;
   checked_in_at?: string | null;
   checked_out_at?: string | null;
+  manual_reminder_until?: string | null;
 };
 
 let family: QaFamily | null = null;
@@ -245,6 +246,8 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
     expect(participant).toMatchObject({ booking_start_date: bookingDate, booking_end_date: bookingDate });
     expect(participant.booking_start_time?.slice(0, 5)).toBe("00:30");
     expect(participant.booking_end_time?.slice(0, 5)).toBe("01:00");
+    const reminderEnd = Date.parse(participant.manual_reminder_until ?? "");
+    expect(reminderEnd).toBe(Date.parse(`${bookingDate}T01:00:00+09:00`));
     const parentTokens = await loginApi(request, family.parentPhone, family.parentPassword);
     async function expectLearnerSchedules(status: "예약됨" | "등원") {
       await Promise.all([
@@ -301,6 +304,7 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
         .getByRole("button", { name: "등원 확정" }).click();
       const undoButton = staffWorkbench.getByRole("button", { name: "등원 취소", exact: true });
       await expect(undoButton).toBeVisible();
+      await expect(staffWorkbench.getByRole("button", { name: "개별 재촉" })).toHaveCount(0);
       const participantPath = "/clinic/participants/" + participant.id + "/";
       const arrived = await expectApi<ClinicParticipant>(request, "GET", participantPath, admin.access);
       expect(arrived).toMatchObject({ status: "attended", checked_in_at: expect.any(String), checked_out_at: null });
@@ -338,6 +342,18 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
       await expect(rosterCard.locator(".clinic-ops__status-badge")).toHaveText("미등원");
       await expectLearnerSchedules("예약됨");
       await assertNoHorizontalOverflow(staffPage);
+      await rosterCard.getByRole("button", { name: /학생 작업대 열기/ }).click();
+      await staffWorkbench.getByRole("button", { name: "개별 재촉", exact: true }).click();
+      const reminderDialog = staffPage.getByRole("dialog", { name: "등원 재촉" });
+      const sendButton = reminderDialog.getByRole("button", { name: "재촉 발송" });
+      await expect(sendButton).toBeEnabled();
+      for (const width of [390, 1366]) {
+        await staffPage.setViewportSize({ width, height: 900 });
+        await expect(sendButton).toBeEnabled();
+        await assertNoHorizontalOverflow(staffPage);
+      }
+      await reminderDialog.getByRole("button", { name: "닫기" }).click();
+      await expect(staffWorkbench.getByRole("button", { name: "등원", exact: true })).toBeEnabled();
       staffBoundary.assertClean();
       staffBrowser.assertZeroDefects();
     } finally {
