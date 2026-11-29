@@ -82,6 +82,8 @@ import ClinicTargetSelectModal from "../../components/ClinicTargetSelectModal";
 import type { ClinicTargetSelectResult } from "../../components/ClinicTargetSelectModal";
 import ClinicStaffBookingTimeModal from "../../components/ClinicStaffBookingTimeModal";
 import ClinicBulkReminderDialog from "../../components/ClinicBulkReminderDialog";
+import { clinicReminderDeadline } from "@/shared/ui/clinic/clinicReminder";
+import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import { Button } from "@/shared/ui/ds";
 import ClinicManualHomeworkCompleteDialog from "../../components/ClinicManualHomeworkCompleteDialog";
 import ClinicMissingExamScoreForm from "../../components/ClinicMissingExamScoreForm";
@@ -582,9 +584,10 @@ export default function ClinicConsoleWorkspace({
       : [],
     [isAggregate, workspaceMode, participants],
   );
+  const clinicClock = useClinicClock();
   const remindableRows = useMemo(() => rosterParticipants.filter((row) =>
-    row.status === "booked" && row.student > 0 && !row.checked_in_at && !row.checked_out_at && !mutatingIds.has(row.id)
-  ), [rosterParticipants, mutatingIds]);
+    row.student > 0 && !mutatingIds.has(row.id) && clinicReminderDeadline(row) > clinicClock.valueOf()
+  ), [rosterParticipants, mutatingIds, clinicClock]);
   const remindableCount = new Set(remindableRows.map((row) => row.student)).size;
   const changeNoticeStudentIds = useMemo(() => {
     const ids = new Set<number>();
@@ -2507,7 +2510,7 @@ export default function ClinicConsoleWorkspace({
                 ) : drawerParticipant.status === "booked" ? (
                   <>
                     <button type="button" className="clinic-ops__drawer-status-btn" disabled={mutatingIds.has(drawerParticipant.id)} onClick={() => setActionDialog({ participant: drawerParticipant, action: "arrive" })}>등원</button>
-                    {!drawerParticipant.checked_in_at && !drawerParticipant.checked_out_at && (
+                    {clinicReminderDeadline(drawerParticipant) > clinicClock.valueOf() && (
                       <button type="button" className="clinic-ops__drawer-status-btn" disabled={mutatingIds.has(drawerParticipant.id)} onClick={() => setActionDialog({ participant: drawerParticipant, action: "remind" })}>개별 재촉</button>
                     )}
                     <button type="button" className="clinic-ops__drawer-status-btn clinic-ops__drawer-status-btn--reject" disabled={mutatingIds.has(drawerParticipant.id)} onClick={() => setActionDialog({ participant: drawerParticipant, action: "absent" })}>결석</button>
@@ -3198,8 +3201,8 @@ export default function ClinicConsoleWorkspace({
       {actionDialog && (
         <ClinicParticipantActionDialog
           action={actionDialog.action}
+          reminderDeadline={clinicReminderDeadline(actionDialog.participant)}
           participantName={actionDialog.participant.student_name}
-          selectedDate={selectedDate}
           withoutArrival={!actionDialog.participant.checked_in_at}
           arrivalLabel={actionDialog.participant.checked_in_at ? dayjs(actionDialog.participant.checked_in_at).format("M월 D일 HH:mm") : undefined}
           busy={mutatingIds.has(actionDialog.participant.id)}

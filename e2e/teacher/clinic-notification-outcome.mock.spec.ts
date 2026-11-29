@@ -1,7 +1,6 @@
 import type { Route } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
-import { todayLocalISO } from "../../src/shared/utils/localDate";
 
 const BASE = (process.env.E2E_BASE_URL || "http://127.0.0.1:5174").replace(/\/+$/, "");
 
@@ -23,7 +22,8 @@ test(`교사 클리닉은 업무 성공과 알림톡 일부 실패를 분리하�
   test.setTimeout(90_000);
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const date = todayLocalISO();
+  const date = "2026-08-29";
+  await page.clock.install({ time: new Date(`${date}T18:00:00+09:00`) });
   const session = {
     id: 901,
     title: "알림 결과 검증 클리닉",
@@ -42,6 +42,7 @@ test(`교사 클리닉은 업무 성공과 알림톡 일부 실패를 분리하�
     session: session.id,
     student: 903,
     student_name: "알림학생",
+    manual_reminder_until: `${date}T18:30:00+09:00`,
     status: "booked",
     checked_in_at: null as string | null,
     is_late: false,
@@ -138,6 +139,15 @@ test(`교사 클리닉은 업무 성공과 알림톡 일부 실패를 분리하�
     "재촉 처리는 완료됐지만 알림톡 1건 접수, 1건 실패했습니다. 수신자: 학생. 발송 내역에서 결과를 확인하세요.",
   );
 
+  await page.getByRole("button", { name: "재촉", exact: true }).click();
+  const expiredReminder = page.getByRole("dialog", { name: "등원 재촉" });
+  await page.clock.setSystemTime(new Date(`${date}T18:30:00+09:00`));
+  await page.clock.fastForward(30_000);
+  await expect(expiredReminder.getByRole("button", { name: "재촉 발송" })).toBeDisabled();
+  await expect(expiredReminder.getByText(/이용 시간이 끝나/)).toBeVisible();
+  await expiredReminder.getByRole("button", { name: "닫기" }).click();
+  await expect(page.getByRole("button", { name: "재촉", exact: true })).toHaveCount(0);
+  expect(reminderPayloads).toHaveLength(1);
   await checkInButton.click();
   await page.getByRole("dialog", { name: "등원 처리" })
     .getByRole("button", { name: "등원 확정" })

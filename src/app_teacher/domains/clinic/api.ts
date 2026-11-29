@@ -42,6 +42,10 @@ export type TeacherClinicNotificationOutcome = {
 };
 
 export type TeacherClinicParticipant = {
+  manual_reminder_until?: string | null;
+  session_date?: string | null;
+  session_start_time?: string | null;
+  session_duration_minutes?: number | null;
   notification?: TeacherClinicNotificationOutcome | null;
   id: number;
   session?: number | null;

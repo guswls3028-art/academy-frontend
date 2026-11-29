@@ -409,7 +409,10 @@ async function installApi(
         count: visibleParticipants.length,
         next: null,
         previous: null,
-        results: visibleParticipants,
+        results: visibleParticipants.map((row) => ({
+          session_duration_minutes: sessionRows.find((session) => session.id === row.session)?.duration_minutes,
+          ...row,
+        })),
       };
       if (operationsState?.omitParticipantNext) {
         return json({ count: response.count, previous: response.previous, results: response.results });
@@ -3203,7 +3206,7 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
   await reminderDialog.getByLabel("반복 종료").fill("21:00");
   await page.keyboard.press("Enter");
   await expect.poll(() => state.reminderPayloads?.[0]).toMatchObject({
-    id: 803, mode: "repeat", interval_minutes: 60,
+    id: 803, mode: "repeat", interval_minutes: 60, repeat_until: "2026-08-29T21:00:00+09:00",
   });
   await reminderWorkbench.getByRole("button", { name: "작업대 닫기" }).click();
 
@@ -3976,6 +3979,7 @@ for (const width of [1366, 390]) {
         { ...row, id: 1703, student: 1703, student_name: "이미 하원 학생", checked_out_at: today + "T14:00:00+09:00" },
         { ...row, id: 1704, student: 1704, student_name: "여러 시간대 학생" },
         { ...row, id: 1705, student: 1704, student_name: "여러 시간대 학생", session: 702, session_start_time: "17:00:00" },
+        { ...row, id: 1706, student: 1706, student_name: "개인 이용 종료 학생", manual_reminder_until: today + "T12:00:00+09:00" },
       ],
       targets: [],
       statusPayloads: [],
@@ -4002,6 +4006,7 @@ for (const width of [1366, 390]) {
     await expect(entry).toBeVisible({ timeout: 45_000 });
     await entry.click();
     const dialog = page.getByRole("dialog", { name: "미등원 재촉" });
+    await expect(dialog.getByText("개인 이용 종료 학생")).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "2명에게 재촉 요청" })).toBeVisible();
     await expect(dialog.getByText("이미 하원 학생")).toHaveCount(0);
     expect(requests).toHaveLength(0);

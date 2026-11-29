@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import dayjs from "dayjs";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
+import { clinicReminderDeadline } from "@/shared/ui/clinic/clinicReminder";
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/clinic/pages/ClinicPage.tsx
 // 클리닉 — 오늘의 세션 + 참가자 관리
@@ -319,6 +320,7 @@ function ParticipantList({
     queryKey: teacherClinicQueryKeys.participants(sessionId),
     queryFn: () => fetchClinicParticipants(sessionId),
   });
+  const rosterClock = useClinicClock();
 
   const alreadyStudentIds = (participants ?? [])
     .map((p) => p.student)
@@ -548,7 +550,7 @@ function ParticipantList({
                 {st === "booked" && (
                   <>
                     <SmallBtn label="등원" color="var(--tc-success)" onClick={() => setActionDialog({ participant: p, action: "arrive" })} disabled={lifecycleBusy} />
-                    {!p.checked_in_at && !p.checked_out_at && (
+                    {clinicReminderDeadline(p) > rosterClock.valueOf() && (
                       <SmallBtn label="재촉" color="var(--tc-warning)" onClick={() => setActionDialog({ participant: p, action: "remind" })} disabled={lifecycleBusy} />
                     )}
                     <SmallBtn label="결석" color="var(--tc-danger)" onClick={() => setActionDialog({ participant: p, action: "absent" })} disabled={lifecycleBusy} />
@@ -607,8 +609,8 @@ function ParticipantList({
       {actionDialog && (
         <ClinicParticipantActionDialog
           action={actionDialog.action}
+          reminderDeadline={clinicReminderDeadline(actionDialog.participant)}
           participantName={actionDialog.participant.student_name ?? actionDialog.participant.enrollment_name ?? "학생"}
-          selectedDate={sessionDate}
           withoutArrival={actionDialog.action === "checkout" && actionDialog.participant.status === "booked" && !actionDialog.participant.checked_in_at}
           arrivalLabel={actionDialog.participant.checked_in_at ? dayjs(actionDialog.participant.checked_in_at).format("M월 D일 HH:mm") : undefined}
           busy={lifecycleBusy}

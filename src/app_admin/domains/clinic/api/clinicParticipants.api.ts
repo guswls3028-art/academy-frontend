@@ -38,6 +38,8 @@ export type ClinicParticipant = {
   session_title?: string | null;
   session_start_time: string;
   session_end_time?: string;
+  session_duration_minutes?: number | null;
+  manual_reminder_until?: string | null;
   session_location: string;
 
   status: ClinicParticipantStatus;
