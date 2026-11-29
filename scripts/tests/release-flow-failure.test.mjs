@@ -44,31 +44,37 @@ function endedCourseHarness({ crossMidnight = false, restoredPatch = {} } = {}) 
     static now() { return now; }
   }
   const currentDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(now));
-  const patches = [], history = [], summaries = [], links = [], reloads = [], overflows = [];
-  let role = "parent", width = null, logins = 0, logouts = 0, gradeReads = 0;
+  const patches = [], history = [], visible = [], archiveCounts = [], reloads = [], overflows = [];
+  let role = "parent", width = null, route = "", logins = 0, logouts = 0, gradeReads = 0;
   const lecture = { is_active: true, end_date: null };
   const state = () => ({ role, width });
-  const locator = kind => ({
-    kind,
-    filter({ hasText }) {
-      assert.equal(hasText, kind === "history" ? "종료된 강의" : "synthetic exam");
-      return this;
-    },
-    first() { return this; },
-    getByText(text, options) {
-      assert.equal(text, "정리됨"); assert.equal(options.exact, true);
-      return locator("summary");
-    },
-    async click() {
-      assert.equal(kind, "history"); history.push(state());
-      // Advance during the last UI loop, not before entering the real helper.
-      if (crossMidnight && history.length === 4) now = Date.parse("2026-10-30T15:00:01.000Z");
-    },
-  });
+  const archivedHistory = "details:has(text=종료된 강의 성적)";
+  const resultCard = 'a[href="/student/exams/17/result"]';
+  function locator(path = "") {
+    const within = selector => locator(path ? `${path} >> ${selector}` : selector);
+    return {
+      path,
+      locator: child => within(typeof child === "string" ? child : child.path),
+      filter: ({ has }) => locator(`${path}:has(${has.path})`),
+      getByText(text, { exact }) {
+        assert.equal(exact, true);
+        return within(`text=${text}`);
+      },
+      getByRole(role, { name, exact }) {
+        if (role === "heading") assert.equal(exact, true);
+        return within(`${role}=${name}`);
+      },
+      async click() {
+        assert.equal(path, `${archivedHistory} >> summary`);
+        history.push(state());
+        // Advance during the last UI loop, not before entering the real helper.
+        if (crossMidnight && history.length === 4) now = Date.parse("2026-10-30T15:00:01.000Z");
+      },
+    };
+  }
   const page = {
+    ...locator(),
     async setViewportSize(value) { width = value.width; assert.equal(value.height, 900); },
-    locator: selector => locator(selector === "summary" ? "history" : "student-summary"),
-    getByRole: kind => locator(kind === "link" ? "link" : "parent-summary"),
   };
   const sandbox = {
     Date: ClockDate, Intl, created: { examId: 17, lectureId: 23 }, examTitle: "synthetic exam", QA_BASE: "http://fixture.invalid",
@@ -79,8 +85,13 @@ function endedCourseHarness({ crossMidnight = false, restoredPatch = {} } = {}) 
         for (const [key, value] of Object.entries(expected)) assert.equal(actual[key], value, key);
       },
       async toBeVisible() {
-        assert.ok(["summary", "link"].includes(actual.kind));
-        (actual.kind === "summary" ? summaries : links).push(state());
+        visible.push({ ...state(), path: actual.path });
+      },
+      async toHaveCount(expected) {
+        assert.equal(actual.path, `${archivedHistory} >> ${resultCard}`);
+        assert.equal(lecture.end_date, currentDay());
+        assert.equal(expected, 0);
+        archiveCounts.push(state());
       },
     }),
     expectApi: async (_request, method, path, _token, data, accepted) => {
@@ -92,19 +103,22 @@ function endedCourseHarness({ crossMidnight = false, restoredPatch = {} } = {}) 
       const active = lecture.is_active && (lecture.end_date === null || lecture.end_date >= currentDay());
       if (path === "/student/exams/?include_upcoming=true") return { items: active ? [{ id: 17 }] : [] };
       assert.equal(path, "/student/grades/"); gradeReads++;
-      return { exams: [{ exam_id: 17, lecture_active: active, learning_todo_eligible: active, total_score: 60,
+      return { exams: [{ exam_id: 17, lecture_active: active, learning_todo_eligible: active, total_score: 60, max_score: 100,
         ...(patches.length === 2 ? restoredPatch : {}) }] };
     },
     logoutStudentApp: async () => { logouts++; },
     loginThroughUi: async () => { role = "student"; logins++; },
-    gotoAndSettle: async (_page, url) => assert.match(url, /\/student\/(dashboard|grades)$/),
-    reloadStudentApp: async () => { reloads.push(state()); },
+    gotoAndSettle: async (_page, url) => {
+      route = new URL(url).pathname;
+      assert.ok(["/student/dashboard", "/student/grades"].includes(route));
+    },
+    reloadStudentApp: async () => { reloads.push({ ...state(), route }); },
     assertNoHorizontalOverflow: async () => { overflows.push(state()); },
   };
   const api = vm.runInNewContext(stripTypeScriptTypes(`${moduleDate}\n${source.slice(begin, end)}\n({ todayKst, verifyEndedCourseTodos });`), sandbox);
   return {
     run: () => api.verifyEndedCourseTodos(page, {}, { access: "synthetic-admin" }, {}, { access: "synthetic-student" }),
-    moduleDate: api.todayKst, patches, history, summaries, links, reloads, overflows,
+    moduleDate: api.todayKst, patches, history, visible, archiveCounts, reloads, overflows, archivedHistory, resultCard,
     counts: () => ({ logins, logouts, gradeReads }),
   };
 }
@@ -119,7 +133,21 @@ for (const crossMidnight of [false, true]) {
       { end_date: crossMidnight ? "2026-10-31" : "2026-10-30" },
     ]);
     const journey = ["parent", "student"].flatMap(role => [390, 1366].map(width => ({ role, width })));
-    for (const observations of [h.history, h.summaries, h.links, h.reloads, h.overflows]) assert.deepEqual(observations, journey);
+    const restored = { role: "student", width: 1366 };
+    const archivedCard = `${h.archivedHistory} >> ${h.resultCard}`;
+    const endedViews = journey.flatMap(visit => [
+      { ...visit, path: visit.role === "student" ? "region=오늘 할 일 >> heading=오늘은 급한 일이 없어요" : "region=우리 아이 요약 >> text=정리됨" },
+      { ...visit, path: `${archivedCard} >> text=synthetic exam` },
+      { ...visit, path: `${archivedCard} >> text=60/100점` },
+    ]);
+    assert.deepEqual(h.visible, [...endedViews, { ...restored, path: `${h.resultCard} >> text=60/100점` }]);
+    assert.deepEqual(h.archiveCounts, [restored]);
+    assert.deepEqual(h.history, journey);
+    assert.deepEqual(h.overflows, journey);
+    assert.deepEqual(h.reloads, [
+      ...journey.map(visit => ({ ...visit, route: "/student/dashboard" })),
+      { ...restored, route: "/student/grades" },
+    ]);
     assert.deepEqual(h.counts(), { logins: 1, logouts: 1, gradeReads: 3 });
   });
 }

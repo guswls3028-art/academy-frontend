@@ -152,7 +152,7 @@ async function verifyBrandHomeFromAttendance(page: Page, attendance: string, chi
 
   async function expectFamilyHome() {
     await expect(page).toHaveURL(`${QA_BASE}/student/dashboard`);
-    await expect(page.getByRole("region", { name: "학습 현황", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: childName ? "우리 아이 요약" : "오늘 할 일", exact: true })).toBeVisible();
     if (childName) {
       await expect(page.getByRole("tab", { name: childName, exact: true })).toHaveAttribute("aria-selected", "true");
     }
