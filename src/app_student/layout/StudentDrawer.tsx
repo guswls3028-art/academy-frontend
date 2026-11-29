@@ -14,11 +14,11 @@ import { useWrongCompletionDisplay } from "@/shared/scoring/assessmentStatusDisp
 
 import styles from "./StudentDrawer.module.css";
 
-// Match the specific assignment page and community tab before their parent links.
+// Match specific pages and their requested view or tab before parent links.
 const drawerDestinations = STUDENT_NAV_GROUPS.flatMap((group) => group.items)
   .map(({ to }) => {
     const [path, query] = to.split("?");
-    return { to, path, tab: new URLSearchParams(query).get("tab") };
+    return { to, path, params: Array.from(new URLSearchParams(query)) };
   })
   .sort((a, b) => b.to.length - a.to.length);
 
@@ -32,10 +32,10 @@ export default function StudentDrawer({ open, onClose }: DrawerProps) {
   const confirm = useConfirm();
   const wrongCompletionOnly = useWrongCompletionDisplay();
   const { pathname, search } = useLocation();
-  const tab = new URLSearchParams(search).get("tab");
+  const currentParams = new URLSearchParams(search);
   const activeTo = drawerDestinations.find((item) =>
     (pathname === item.path || pathname.startsWith(item.path + "/")) &&
-    (item.tab === null || item.tab === tab)
+    item.params.every(([key, value]) => currentParams.get(key) === value)
   )?.to;
   const panelRef = useRef<HTMLDivElement>(null);
 

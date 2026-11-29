@@ -5,6 +5,7 @@ import { assertInteractiveSurface } from "../helpers/assertInteractiveSurface";
 import { captureGuideEvidence } from "../helpers/guideEvidence";
 import { verifyFeatureGuideImages } from "../helpers/featureGuideEvidence";
 import { verifyStudentLearningSummary } from "../helpers/studentLearningSummary";
+import { verifyStudentHomeGuide } from "../helpers/studentHomeGuide";
 import type { StudentGradeReportLayout } from "../../src/shared/api/contracts/studentGradeReportLayout";
 
 const BASE = getBaseUrl("admin").replace(/\/+$/, "");
@@ -120,6 +121,14 @@ async function verifyGuideJourney(
     await expect(article).toBeVisible();
     await expect(photo).toHaveAttribute("src", firstPhoto!);
     if (guide.scope !== "student") {
+      const handbook = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
+      await expect(handbook.getByRole("heading", { name: "학생 한 명 등록하기" })).toBeVisible();
+      await handbook.getByRole("button", { name: "학생앱 가이드", exact: true }).click();
+      await handbook.getByRole("button", { name: "다음 쪽 →" }).click();
+      await expect(handbook.getByRole("heading", { name: "교실 QR로 출석하기" })).toBeVisible();
+      await expect.poll(() => handbook.getByRole("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      await expect(handbook.getByRole("link", { name: "학생앱 가이드 PDF 다운로드" })).toHaveAttribute("download", /\.pdf$/);
+      await page.getByText("알림톡·영상·엑셀·정오표 상세 설명서", { exact: true }).click();
       await verifyFeatureGuideImages(page, testInfo, `live-guide-${guide.scope}-${width}-feature-reader`);
     }
   }
@@ -322,6 +331,13 @@ test.describe("Production canary", () => {
 
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      if (process.env.E2E_RELEASE_API_MODE === "readonly") {
+        await page.goto(`${BASE}/student/dashboard`, { waitUntil: "domcontentloaded" });
+        await verifyStudentHomeGuide(page, testInfo, width);
+        await page.getByRole("button", { name: "프로필 메뉴", exact: true }).click();
+        await page.getByRole("button", { name: "내 정보", exact: true }).click();
+        await expect(page).toHaveURL(`${BASE}/student/profile`);
+      }
       await verifyStudentLearningSummary(page, BASE);
       await verifyStudentAnalysisAndVideo(page);
       if (process.env.E2E_RELEASE_API_MODE === "readonly") await verifyStudentClinicSchedule(page);
