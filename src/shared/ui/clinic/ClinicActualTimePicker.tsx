@@ -10,7 +10,7 @@ export type ClinicBookingAvailability = {
   interval_minutes: 30 | 60;
   max_stay_minutes: number;
   window: { start_time: string; end_time: string; start_date?: string; end_date?: string };
-  slots: Array<{ start_time: string; end_time: string; start_date?: string; end_date?: string; remaining_capacity: number }>;
+  slots: Array<{ start_time: string; end_time: string; start_date?: string; end_date?: string; remaining_capacity: number; canEndHere?: boolean }>;
 };
 
 const EMPTY_SLOTS: ClinicBookingAvailability["slots"] = [];
@@ -140,38 +140,46 @@ export function ClinicActualTimePicker({
   const allSlots = availability?.slots ?? EMPTY_SLOTS;
   const requiredCapacity = Math.max(selectionCount ?? 1, 1);
   const hasRequiredCapacity = (remainingCapacity: number) => remainingCapacity >= requiredCapacity;
-  const availableStartSlots = allSlots.filter((slot) => hasRequiredCapacity(slot.remaining_capacity));
   const bookingStartIndex = allSlots.findIndex((slot) => slot.start_time === bookingStart);
   const intervalMinutes = availability?.interval_minutes ?? 60;
+  const maxSlots = Math.floor((availability?.max_stay_minutes ?? 0) / intervalMinutes);
+  const canStartAt = (index: number) => {
+    for (const slot of allSlots.slice(index, index + maxSlots)) {
+      if (!hasRequiredCapacity(slot.remaining_capacity)) return false;
+      if (slot.canEndHere !== false) return true;
+    }
+    return false;
+  };
+  const startAvailable = allSlots.map((_slot, index) => canStartAt(index));
   const endSlots = bookingStartIndex < 0 ? [] : allSlots.filter((_slot, index) => (
     index >= bookingStartIndex
-    && (index - bookingStartIndex + 1) * intervalMinutes <= (availability?.max_stay_minutes ?? 0)
+    && index - bookingStartIndex < maxSlots && _slot.canEndHere !== false
   ));
   const hasSlots = (availability?.slots.length ?? 0) > 0;
-  const unavailable = !loading && !error && availableStartSlots.length === 0;
+  const unavailable = !loading && !error && !startAvailable.includes(true);
   const bookingEndIndex = bookingStartIndex < 0
     ? -1
     : allSlots.findIndex((slot, index) => index >= bookingStartIndex && slot.end_time === bookingEnd);
   const selectedRangeHasCapacity = bookingStartIndex >= 0 && bookingEndIndex >= bookingStartIndex
+    && bookingEndIndex - bookingStartIndex < maxSlots && allSlots[bookingEndIndex].canEndHere !== false
     && allSlots.slice(bookingStartIndex, bookingEndIndex + 1)
       .every((candidate) => hasRequiredCapacity(candidate.remaining_capacity));
 
+  const selectedStartAvailable = startAvailable[bookingStartIndex] === true;
   useEffect(() => {
     if (!bookingStart) return;
-    if (bookingStartIndex < 0 || allSlots[bookingStartIndex].remaining_capacity < requiredCapacity) {
+    if (!selectedStartAvailable) {
       onBookingStartChange("");
       onBookingEndChange("");
       return;
     }
     if (bookingEnd && !selectedRangeHasCapacity) onBookingEndChange("");
   }, [
-    allSlots,
     bookingEnd,
     bookingStart,
-    bookingStartIndex,
     onBookingEndChange,
     onBookingStartChange,
-    requiredCapacity,
+    selectedStartAvailable,
     selectedRangeHasCapacity,
   ]);
   const selectedRailStyle = bookingStartIndex >= 0 && bookingEndIndex >= bookingStartIndex
@@ -242,25 +250,26 @@ export function ClinicActualTimePicker({
           <fieldset className={styles.step}>
             <legend><span>1</span> 시작 시간</legend>
             <div className={styles.slotGrid}>
-              {allSlots.map((slot) => {
+              {allSlots.map((slot, index) => {
                 const hasCapacity = hasRequiredCapacity(slot.remaining_capacity);
+                const ended = hasCapacity && !startAvailable[index];
                 return (
                   <button
                     key={slot.start_time}
                     type="button"
                     className={bookingStart === slot.start_time ? styles.selected : ""}
                     aria-pressed={bookingStart === slot.start_time}
-                    aria-label={hasCapacity
+                    aria-label={ended ? `${timeLabel(slot.start_time, slot.start_date)} 시작, 선택 가능한 종료 시간 없음` : hasCapacity
                       ? `${timeLabel(slot.start_time, slot.start_date)} 시작, 잔여 ${slot.remaining_capacity}자리`
                       : `${timeLabel(slot.start_time, slot.start_date)} 시작, ${requiredCapacity}명 선택에는 잔여 ${slot.remaining_capacity}자리로 부족`}
-                    disabled={!hasCapacity}
+                    disabled={!startAvailable[index]}
                     onClick={() => {
                       onBookingStartChange(slot.start_time);
                       onBookingEndChange("");
                     }}
                   >
                     <strong>{timeLabel(slot.start_time, slot.start_date)}</strong>
-                    <small>{hasCapacity ? `잔여 ${slot.remaining_capacity}자리` : `${requiredCapacity}명 선택에는 부족`}</small>
+                    <small>{ended ? "마감" : hasCapacity ? `잔여 ${slot.remaining_capacity}자리` : `${requiredCapacity}명 선택에는 부족`}</small>
                   </button>
                 );
               })}

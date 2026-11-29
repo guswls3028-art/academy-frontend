@@ -29,6 +29,7 @@ export type ClinicIdcardHistoryItem = {
   lecture_chip_label?: string | null;
   session_id?: number;
   session_order: number;
+  session_display_label?: string;
   session_title?: string;
   passed: boolean;
   clinic_required: boolean;
@@ -50,6 +51,7 @@ export type ClinicCurrentTarget = {
   lecture_chip_label?: string | null;
   session_id: number;
   session_order: number;
+  session_display_label?: string;
   session_title?: string;
   source_type?: "exam" | "homework" | null;
 };

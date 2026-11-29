@@ -11,7 +11,7 @@ type PreviewState = "passed" | "confirmed" | "pending" | "required";
 
 const PREVIEW_STATES: { key: PreviewState; label: string; eyebrow: string; verdict: string; help: string }[] = [
   { key: "passed", label: "합격", eyebrow: "과락 요소 없음", verdict: "합격자", help: "선생님께 이 화면을 보여 주세요." },
-  { key: "confirmed", label: "예약 완료", eyebrow: "다음 클리닉 예약됨", verdict: "예약완료", help: "다음 클리닉 수강완료 처리 전까지 예약완료 상태를 유지합니다." },
+  { key: "confirmed", label: "예약 완료", eyebrow: "다음 클리닉 예약됨", verdict: "예약완료", help: "예약한 이용 시간이 끝나면 패스카드가 다시 판정됩니다." },
   { key: "pending", label: "승인 대기", eyebrow: "클리닉 대상 · 승인 대기", verdict: "대상자", help: "예약 승인을 기다리고 있습니다. 승인되면 예약완료로 바뀝니다." },
   { key: "required", label: "예약 필요", eyebrow: "과락 요소 있음", verdict: "대상자", help: "미해결 항목이 있습니다. 다음 클리닉 일정을 예약해 주세요." },
 ];

@@ -12,6 +12,7 @@ export type ClinicCurrentTarget = {
   session_id: number;
   session_order: number;
   session_title?: string;
+  session_display_label?: string;
   source_type?: "exam" | "homework" | null;
   source_id?: number | null;
   source_title?: string | null;
@@ -46,6 +47,9 @@ export async function fetchStudentClinicSummary(): Promise<StudentClinicSummary>
           session_title: target.session_title == null
             ? target.session_title
             : richHtmlToPlainText(target.session_title),
+          session_display_label: target.session_display_label == null
+            ? target.session_display_label
+            : richHtmlToPlainText(target.session_display_label),
           source_title: target.source_title == null
             ? target.source_title
             : richHtmlToPlainText(target.source_title),

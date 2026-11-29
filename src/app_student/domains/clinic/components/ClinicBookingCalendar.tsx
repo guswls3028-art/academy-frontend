@@ -11,6 +11,7 @@ import styles from "./ClinicBookingCalendar.module.css";
 type Props = {
   sessions: ClinicSession[];
   bookings: ClinicBookingRequest[];
+  today: string;
   selectedDate: string | null;
   onDateSelect: (date: string) => void;
 };
@@ -31,18 +32,18 @@ function toYmdLocal(date: Date): string {
 export default function ClinicBookingCalendar({
   sessions,
   bookings,
+  today,
   selectedDate,
   onDateSelect,
 }: Props) {
-  const initialDate = selectedDate ?? sessions[0]?.date;
+  const initialDate = selectedDate ?? sessions[0]?.date ?? today;
   const [visibleMonth, setVisibleMonth] = useState(() => {
-    const date = initialDate ? parseYmd(initialDate) : new Date();
+    const date = parseYmd(initialDate);
     return new Date(date.getFullYear(), date.getMonth(), 1);
   });
   const [focusedDate, setFocusedDate] = useState<string | null>(selectedDate);
   const dayButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const pendingDayFocus = useRef<string | null>(null);
-  const today = toYmdLocal(new Date());
 
   useEffect(() => {
     if (!selectedDate) return;

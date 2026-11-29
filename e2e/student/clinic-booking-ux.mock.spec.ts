@@ -29,10 +29,9 @@ function fakeJwt(tenantCode = "hakwonplus"): string {
 }
 
 function dateAfter(days: number): string {
-  const date = new Date(fixtureNow);
-  date.setHours(12, 0, 0, 0);
-  date.setDate(date.getDate() + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const date = new Date(fixtureNow.getTime() + 9 * 60 * 60 * 1000);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
 
 function koreanDateLabel(value: string): string {
@@ -524,6 +523,7 @@ async function installApi(
           session_id: 61,
           session_order: 7,
           session_title: "함수의 그래프",
+          session_display_label: "함수 보충 수업",
           passed: result === "SUCCESS",
           clinic_required: result === "FAIL",
         }],
@@ -565,6 +565,31 @@ async function installApi(
 }
 
 test.describe("학생 클리닉 예약 UX", () => {
+  for (const width of [390, 1366]) {
+    test(`당일 개인 종료 시각과 달력에만 남은 내 예약을 확인한다 ${width}px`, async ({ page }) => {
+      const today = dateAfter(0);
+      await page.clock.setFixedTime(new Date(`${today}T15:00:00+09:00`));
+      const state = createState();
+      const shared = { ...state.bookings[0], session_date: today, session_end_time: "18:00:00", booking_end_date: today };
+      state.sessions = [];
+      state.bookings = [
+        { ...shared, id: 601, session: 701, booking_end_time: "15:00", status: "booked" },
+        { ...shared, id: 602, session: 702, booking_end_time: "14:30", status: "pending" },
+        { ...shared, id: 603, session: 703, booking_end_time: "15:30", status: "pending" },
+      ];
+      await page.setViewportSize({ width, height: 850 });
+      await seed(page);
+      await installApi(page, state);
+      await page.goto(`${BASE}/student/clinic`, { waitUntil: "domcontentloaded" });
+      const day = page.getByTestId(`clinic-calendar-day-${today}`);
+      await expect(day).toHaveAttribute("data-booked-count", "1");
+      await day.click();
+      await expect(page.getByRole("tab", { name: /내 일정/ })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("heading", { name: /승인 대기.*1/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /예약 확정/ })).toHaveCount(0);
+    });
+  }
+
   test.use({
     viewport: { width: 390, height: 844 },
     serviceWorkers: "block",
@@ -693,6 +718,7 @@ test.describe("학생 클리닉 예약 UX", () => {
       await page.goto(`${BASE}/student/idcard`, { waitUntil: "domcontentloaded" });
       const passcard = page.getByTestId("clinic-passcard");
       await expect(passcard.getByRole("heading", { name: "합격자" })).toBeVisible();
+      await expect(passcard.getByText("함수 보충 수업", { exact: true })).toBeVisible();
 
       control.verdictPatch = { passcard_state: "UNRECOGNIZED" };
       const error = page.getByRole("alert").filter({ hasText: "패스카드를 불러오지 못했습니다." });

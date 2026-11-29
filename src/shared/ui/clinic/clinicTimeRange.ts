@@ -1,4 +1,11 @@
 import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+
+dayjs.extend(utc);
+
+export function clinicNow() {
+  return dayjs().utcOffset(540);
+}
 
 export const INVALID_CLINIC_RANGE_MESSAGE = "시작과 종료는 달라야 합니다. 24시간 미만의 운영 시간을 선택해 주세요.";
 
@@ -30,34 +37,40 @@ export function clinicBookingRangeText(booking: {
   return `${clinicTimeLabel(start, anchor, booking.booking_start_date, booking.session_date)}–${endLabel}`;
 }
 
-/** Only widens discovery for an unfinished previous operating date. Today's policy is unchanged. */
-export function isOngoingPreviousClinic(session: {
+type OperatingWindow = {
   date?: string | null;
   start_time?: string | null;
   end_time?: string | null;
   end_date?: string | null;
   duration_minutes?: number | null;
-}, now = dayjs()): boolean {
-  if (!session.date || !session.start_time || session.date !== now.subtract(1, "day").format("YYYY-MM-DD")) return false;
-  const start = dayjs(`${session.date}T${session.start_time}`);
-  const end = session.end_time
-    ? dayjs(`${session.end_date ?? (session.end_time < session.start_time ? start.add(1, "day").format("YYYY-MM-DD") : session.date)}T${session.end_time}`)
-    : start.add(session.duration_minutes ?? 0, "minute");
-  return end.isValid() && now.isBefore(end);
+};
+
+export function isClinicWindowOpen(session: OperatingWindow, now = clinicNow()): boolean {
+  if (!session.date || !session.start_time) return false;
+  const start = dayjs(`${session.date}T${session.start_time}+09:00`).utcOffset(540);
+  if (!session.end_time) return now.isBefore(start.add(session.duration_minutes ?? 0, "minute"));
+  const nextDay = session.end_time.slice(0, 5) < session.start_time.slice(0, 5);
+  const endDate = session.end_date ?? (nextDay ? start.add(1, "day").format("YYYY-MM-DD") : session.date);
+  return now.isBefore(dayjs(`${endDate}T${session.end_time}+09:00`));
+}
+
+export function isOngoingPreviousClinic(session: OperatingWindow, now = clinicNow()): boolean {
+  return session.date === now.utcOffset(540).subtract(1, "day").format("YYYY-MM-DD") && isClinicWindowOpen(session, now);
 }
 
 /** A saved reservation remains visible independently of current discovery eligibility. */
-export function isOngoingPreviousBooking(booking: {
+export function isClinicBookingCurrent(booking: {
+  session: number | null;
   session_date: string;
   session_start_time: string;
   session_end_time?: string | null;
   session_duration_minutes?: number | null;
   booking_end_date?: string | null;
   booking_end_time?: string | null;
-}, now = dayjs()): boolean {
-  if (booking.session_date !== now.subtract(1, "day").format("YYYY-MM-DD")) return false;
+}, now = clinicNow()): boolean {
+  if (booking.session == null) return booking.session_date >= now.utcOffset(540).format("YYYY-MM-DD");
   if (booking.booking_end_date && booking.booking_end_time) {
-    return now.isBefore(dayjs(`${booking.booking_end_date}T${booking.booking_end_time}`));
+    return now.isBefore(dayjs(`${booking.booking_end_date}T${booking.booking_end_time}+09:00`));
   }
-  return isOngoingPreviousClinic({ date: booking.session_date, start_time: booking.session_start_time, end_time: booking.session_end_time, duration_minutes: booking.session_duration_minutes }, now);
+  return isClinicWindowOpen({ date: booking.session_date, start_time: booking.session_start_time, end_time: booking.session_end_time, duration_minutes: booking.session_duration_minutes }, now);
 }
