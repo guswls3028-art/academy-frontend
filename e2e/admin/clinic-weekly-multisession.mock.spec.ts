@@ -3834,7 +3834,7 @@ for (const width of [1366, 390]) {
       } },
     };
     await seed(page);
-    await page.clock.setFixedTime(new Date("2026-09-01T00:30:00"));
+    await page.clock.setFixedTime(new Date("2026-09-01T00:30:00+09:00"));
     await installApi(page, undefined, state, { createPayloads: [], updatePayloads: [], sessions: [rangeSession] });
     let failPreviousMonth = true;
     await page.route("**/api/v1/clinic/sessions/tree/?*", (route) => {
