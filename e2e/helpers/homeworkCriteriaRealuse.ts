@@ -4,7 +4,7 @@ import { expect, test } from "../fixtures/strictTest";
 import type { APIRequestContext, Page, Route } from "@playwright/test";
 import type { ScoreBlock, SessionScoresResponse } from "@/shared/api/contracts/sessionScores";
 import type { SendPreflightResponse } from "@/app_admin/domains/messages/api/messages.api";
-import { assertNoHorizontalOverflow, expectApi, QA_BASE, reloadStudentApp } from "./qaStudentParentScenario";
+import { assertNoHorizontalOverflow, expectApi, QA_BASE } from "./qaStudentParentScenario";
 import { gotoAndSettle } from "./wait";
 import { safeNativeTransportKind } from "./releaseApiBoundary";
 
@@ -278,8 +278,8 @@ export async function verifyHomeworkCriteria(
 
       checkpoint.phase = "criteria-parent";
       await parentPage.setViewportSize({ width, height: 900 });
-      await reloadStudentApp(parentPage);
-      await parentPage.getByRole("button", { name: "과제 현황" }).click();
+      await parentPage.reload({ waitUntil: "domcontentloaded" });
+      await parentPage.getByRole("button", { name: "과제 현황" }).click({ timeout: 30_000 });
       await parentPage.getByRole("group", { name: "과제 상태 필터" }).getByRole("button", { name: /^전체 / }).click();
       const card = parentPage.locator('.stu-panel[data-session-type]')
         .filter({ has: parentPage.getByText(homeworkTitle, { exact: true }) });
