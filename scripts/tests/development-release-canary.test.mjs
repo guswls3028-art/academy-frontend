@@ -3479,6 +3479,61 @@ test("same-artifact proxy preserves the real response and never sends credential
   assert.throws(() => guard.assertClean(), /Release API boundary failed/);
 });
 
+test("the verified student's profile visit is answered locally and never forwarded in production", async () => {
+  let handle;
+  const context = { route: async (_, handler) => { handle = handler; },
+    request: { fetch: async () => assert.fail("direct API call") } };
+  const guard = await installReleaseContextGuard(context, production);
+  const activity = "/api/v1/students/me/activity/";
+  const identity = "/api/v1/core/me/";
+  const payload = { screen_id: "student.profile.home", device_class: "desktop" };
+  const headers = { origin: production.webOrigin, "x-tenant-code": production.tenantCode,
+    authorization: "Bearer synthetic-student", "content-type": "application/json" };
+  const network = [];
+  async function visit(path, { method = "POST", data = payload, overrides = {}, role = "student", status = 200 } = {}) {
+    const requestHeaders = { ...headers, ...overrides };
+    let result;
+    await handle({
+      request: () => ({ url: () => production.apiOrigin + path, method: () => method,
+        postDataJSON: () => data, headerValue: async key => requestHeaders[key], allHeaders: async () => ({ ...requestHeaders }) }),
+      fetch: async () => {
+        network.push(path);
+        return { status: () => status, headers: () => ({ "content-type": "application/json",
+          "access-control-allow-origin": production.webOrigin, "access-control-allow-credentials": "true" }),
+          json: async () => ({ tenantRole: role }) };
+      },
+      abort: async () => { result = "rejected"; },
+      fulfill: async options => { result = options; },
+    });
+    return result;
+  }
+  assert.equal(await visit(activity), "rejected");
+  for (const role of ["parent", "teacher", "admin"]) {
+    await visit(identity, { method: "GET", role });
+    assert.equal(await visit(activity), "rejected");
+  }
+  await visit(identity, { method: "GET" });
+  for (const device_class of ["desktop", "mobile"]) {
+    const local = await visit(activity, { data: { ...payload, device_class } });
+    assert.equal(local.status, 202);
+    assert.deepEqual(JSON.parse(local.body), { accepted: false, ignored: "release_readonly" });
+  }
+  for (const options of [
+    { data: { ...payload, device_class: "tablet" } }, { data: { ...payload, score: 80 } },
+    { data: { ...payload, screen_id: "student.profile.unknown" } }, { method: "PUT" },
+    { overrides: { authorization: "" } }, { overrides: { authorization: "Bearer other-account" } },
+    { overrides: { "x-tenant-code": "other" } }, { overrides: { "x-student-id": "11" } },
+    { overrides: { origin: "https://example.invalid" } }, { overrides: { "content-type": "text/plain" } },
+  ]) assert.equal(await visit(activity, options), "rejected");
+  assert.equal(await visit(activity + "?extra=1"), "rejected");
+  await visit(identity, { method: "GET", status: 401 });
+  assert.equal(await visit(activity), "rejected");
+  assert.deepEqual(network, Array(5).fill(identity));
+  assert.deepEqual(guard.observations, { attempted: 0, accepted: 0 });
+  assert.throws(() => assertReleaseRequestSafe(production, production.apiOrigin + activity, "POST", production.tenantCode, payload),
+    /observation payload/);
+});
+
 test("same BrowserContext reuses one release guard and one diagnostic stream", async () => {
   const handlers = [];
   const context = {

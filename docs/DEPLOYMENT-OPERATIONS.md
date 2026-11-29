@@ -588,6 +588,12 @@ release readonly strict browser는 이 exact host/path/SHA-512 mismatch 한 줄�
   인증·관측 attempted/accepted를 각각 보고하며 전체 DB read-only 또는 총 쓰기 0으로
   표현하지 않는다. 진도·출결·성적·완료·결제·발송·product-usage mutation은 허용하지 않는다.
 
+학생 홈의 기존 프로필은 PC와 모바일에서 각각 `내 정보`까지 연다. 운영 브라우저 검사는
+같은 테넌트의 `GET /api/v1/core/me/`에서 학생으로 확인된 인증으로 요청한
+`student.profile.home` 화면 관측을 로컬에서 202로 응답한다. 허용 본문은
+`screen_id`와 `device_class` 두 필드이며 기기는 `desktop` 또는 `mobile`이다.
+이 프로필 관측은 운영 API에 전송하지 않으므로 학생 활동 기록에도 추가되지 않는다.
+
 영상 목록에서는 인증된 `GET /api/v1/student/video/me/` 응답이 해당 브라우저에 제공한
 `cdn.hakwonplus.com`의 서명된 HLS `thumbnail.jpg` URL만 이미지 GET으로 실제 조회한다.
 `/student/video`에서 시작한 요청이어야 하고 인증·쿠키·테넌트·CSRF 헤더가 있거나 CDN이
