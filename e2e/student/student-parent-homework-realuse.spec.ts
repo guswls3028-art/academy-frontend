@@ -30,7 +30,6 @@ import {
   QA_API,
   QA_BASE,
   QA_TENANT,
-  reloadStudentApp,
   seedBrowserAuth,
   STUDENT_PARENT_REALUSE_ENABLED,
   type QaFamily,
@@ -391,7 +390,8 @@ async function verifyHomeworkFeedback(
         await staffPage.reload();
 
         await parentPage.setViewportSize({ width, height: 900 });
-        await reloadStudentApp(parentPage);
+        // This parent already acknowledged the login prompts. Wait for the saved report itself.
+        await parentPage.reload({ waitUntil: "domcontentloaded" });
         await showAllHomeworkGrades(parentPage);
         const practice = parentPage.getByRole("region", { name: "과제 검사 결과", exact: true });
         await expect(practice).toContainText(width === 1366 ? "0/15문제 풀이" : "12/15문제 풀이");
@@ -781,7 +781,7 @@ async function assertSeparateHomeworkGroups(page: Page): Promise<void> {
 }
 
 async function showAllHomeworkGrades(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "과제 현황" }).click();
+  await page.getByRole("button", { name: "과제 현황" }).click({ timeout: 30_000 });
   await page.getByRole("group", { name: "과제 상태 필터" }).getByRole("button", { name: /^전체 / }).click();
 }
 
@@ -1659,7 +1659,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
       expect(media.files).toContainEqual(expect.objectContaining({ original_filename: uploadName }));
     });
 
-    await logoutStudentApp(page);
+    await test.step("학생 파일 확인 후 학부모 전환을 위해 로그아웃", () => logoutStudentApp(page), { box: true });
     await loginThroughUi(page, created.family.parentPhone, created.family.parentPassword);
     const parentTokens = await loginApi(request, created.family.parentPhone, created.family.parentPassword);
     const parentSummary = await waitForHomeworkSummary(
@@ -1734,7 +1734,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
         && row.lecture_active === true && row.submission_media_locked === false,
       student.id,
     );
-    await reloadStudentApp(page);
+    await page.reload({ waitUntil: "domcontentloaded" });
     await expect(parentHomeworkTarget).toHaveCount(1, { timeout: 30_000 });
     await expect(parentHomeworkTarget).toBeVisible();
     await parentHomeworkTarget.click();
@@ -1759,11 +1759,11 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
     await assertSeparateHomeworkGroups(page);
     await verifyHomeworkFeedback(page, request, admin, student.name, parentTokens.access, student.id);
 
-    await reloadStudentApp(page);
+    await page.reload({ waitUntil: "domcontentloaded" });
     await showAllHomeworkGrades(page);
     await expect(page.getByText(homeworkTitle).first()).toBeVisible();
     await assertSeparateHomeworkGroups(page);
-    await logoutStudentApp(page);
+    await test.step("성적 새로고침 후 학부모 재로그인을 위해 로그아웃", () => logoutStudentApp(page), { box: true });
     await loginThroughUi(page, created.family.parentPhone, created.family.parentPassword);
     await gotoAndSettle(page, `${QA_BASE}/student/grades`, { timeout: 30_000 });
     await showAllHomeworkGrades(page);
@@ -1774,7 +1774,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
     await page.getByRole("link", { name: /과제 검사 결과 .*건 보기/ }).click();
     await expect(page.getByRole("region", { name: "과제 검사 결과", exact: true })).toContainText(inspectionFeedback);
 
-    await logoutStudentApp(page);
+    await test.step("학부모 검사 결과 확인 후 학생 전환을 위해 로그아웃", () => logoutStudentApp(page), { box: true });
     await loginThroughUi(page, student.ps_number, student.password);
     const graded = await waitForHomeworkSummary(
       request,
@@ -1790,8 +1790,8 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
     await expect(page.getByText(parentHomeworkComment, { exact: false })).toHaveCount(0);
     await page.getByRole("button", { name: /^시험 성적/ }).click();
     await page.getByRole("button", { name: /과제 검사 결과 .*건 보기/ }).click();
-    await reloadStudentApp(page);
-    await expect(page.getByRole("region", { name: "과제 검사 결과", exact: true })).toContainText(inspectionFeedback);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("region", { name: "과제 검사 결과", exact: true })).toContainText(inspectionFeedback, { timeout: 30_000 });
     await expect(page.getByRole("region", { name: "과제 검사 결과", exact: true })).toContainText("12/15문제 풀이");
     await showAllHomeworkGrades(page);
 

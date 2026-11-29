@@ -417,7 +417,11 @@ test("actual homework flow retains primary failures through cleanup and closed d
     });
     const page = { ...locator('page'), waitForResponse: () => Promise.resolve({ status: () => 200 }),
       reload: async () => { if (stage === 'criteria-reload') throw primary; reloaded = true; }, screenshot: async () => {} };
-    const parent = { ...locator('parent'), setViewportSize: async () => { if (stage === 'criteria-parent') throw primary; } };
+    const parent = { ...locator('parent'), setViewportSize: async () => {},
+      reload: async options => {
+        assert.deepEqual(options, { waitUntil: 'domcontentloaded' });
+        if (stage === 'criteria-parent') throw primary;
+      } };
     const expectApi = async (_request, _method, path) => {
       if (stage === 'criteria-api' && reloaded && path === '/homeworks/4/') throw primary;
       return path.endsWith('/scores/') ? scoreRows : {};
@@ -426,11 +430,11 @@ test("actual homework flow retains primary failures through cleanup and closed d
       assert.equal(target, page);
       assert.deepEqual([step, action], ['policy', 'settings']);
     };
-    const fn = new Function('expect', 'test', 'QA_BASE', 'expectApi', 'gotoAndSettle', 'openAssessmentWorkAction', 'assertNoHorizontalOverflow', 'reloadStudentApp', 'verifyFinalHomeworkPreview', 'emitHomeworkFlowFailure',
+    const fn = new Function('expect', 'test', 'QA_BASE', 'expectApi', 'gotoAndSettle', 'openAssessmentWorkAction', 'assertNoHorizontalOverflow', 'verifyFinalHomeworkPreview', 'emitHomeworkFlowFailure',
       `${extract(helper, 'export async function verifyHomeworkCriteria(')}; return verifyHomeworkCriteria;`)(
       noExpect, test, 'https://private.invalid', expectApi,
       async (_page, url) => { if (stage === 'criteria-preview' && url.endsWith('/scores')) throw primary; },
-      openPolicy, async () => {}, async () => {}, async () => {}, emit);
+      openPolicy, async () => {}, async () => {}, emit);
     await assert.rejects(fn(page, parent, {}, 'secret-token', scenario, 1366), error => error === primary);
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].releaseHomeworkFlowFailure, { schema: 'homework-flow-failure/v1', phase: stage, viewport: 1366, threshold: 95, kind: 'assertion' });
