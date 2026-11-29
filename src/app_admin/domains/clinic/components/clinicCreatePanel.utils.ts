@@ -1,8 +1,4 @@
-import dayjs from "dayjs";
-
-export function todayISO(): string {
-  return dayjs().format("YYYY-MM-DD");
-}
+export { clinicDate as todayISO } from "@/shared/ui/clinic/clinicTimeRange";
 
 export function parseTimeRange(value: string): { start: string; end: string } {
   const trimmed = (value || "").trim();

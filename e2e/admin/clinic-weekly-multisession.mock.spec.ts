@@ -3851,6 +3851,8 @@ for (const width of [1366, 390]) {
     await expect(discoveryError).toHaveCount(0);
     await page.getByRole("button", { name: "전날 시작·진행 중 · 2026-08-31 23:00" }).click();
     await expect(page).toHaveURL(/scope=day&date=2026-08-31&session=702/);
+    await expect(page.getByTitle("클리닉 수정", { exact: true })).toHaveCount(0);
+    await expect(page.getByTitle("클리닉 삭제", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "학생 추가하기", exact: true }).click();
     const targets = page.getByRole("dialog", { name: "대상자 선택" });
     await targets.getByRole("checkbox", { name: "심야 학생 선택" }).check();
@@ -4043,3 +4045,28 @@ for (const width of [1366, 390]) {
     await expect(card.locator(".clinic-ops__status-badge")).toHaveText("미등원");
   });
 }
+
+test.describe("한국과 날짜가 다른 관리자 기기", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("홈 명단과 일정 달력의 오늘이 같은 한국 운영일이다", async ({ page }) => {
+    const state: OperationsState = { participants: [], targets: [], participantRequestQueries: [] };
+    await seed(page);
+    await page.clock.setFixedTime(new Date("2026-09-01T00:30:00+09:00"));
+    await installApi(page, undefined, state);
+    for (const width of [1366, 390]) {
+      state.participantRequestQueries = [];
+      await page.setViewportSize({ width, height: 900 });
+      await gotoAndSettle(page, `${BASE}/workspace/clinic/home`, { timeout: 45_000 });
+      await expect.poll(() => state.participantRequestQueries?.some((query) => {
+        const dates = new URLSearchParams(query);
+        return dates.get("session_date_from") === "2026-09-01" && dates.get("session_date_to") === "2026-09-01";
+      })).toBe(true);
+      await gotoAndSettle(page, `${BASE}/workspace/clinic/schedule`, { timeout: 45_000 });
+      await page.getByRole("button", { name: "달력으로 이동" }).click();
+      const selected = page.getByRole("gridcell", { selected: true });
+      await expect(selected).toHaveAttribute("data-calendar-date", "2026-09-01");
+      await expect(selected).toHaveAttribute("aria-current", "date");
+    }
+  });
+});

@@ -3,7 +3,9 @@
 // Phase 3: 액션바 + 오늘 일정 타임라인 + 미예약 배너
 // Phase 7: 빈 상태 CTA, 조건부 액션바, 세션 미니 진행 표시, "다음" 뱃지
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { clinicDate, formatClinicInstant } from "@/shared/ui/clinic/clinicTimeRange";
+import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import { useNavigate } from "react-router";
 import dayjs from "dayjs";
 import "dayjs/locale/ko";
@@ -21,19 +23,11 @@ import ClinicApprovalPanel from "./ClinicApprovalPanel";
 
 dayjs.locale("ko");
 
-function todayISO() {
-  return dayjs().format("YYYY-MM-DD");
-}
-
 function weekRangeISO(base: string) {
   const d = dayjs(base);
   const start = d.subtract((d.day() + 6) % 7, "day").startOf("day");
   const end = start.add(6, "day"); // 월~일
   return { from: start.format("YYYY-MM-DD"), to: end.format("YYYY-MM-DD") };
-}
-
-function nowHHMM() {
-  return dayjs().format("HH:mm");
 }
 
 function groupBySession(rows: ClinicParticipant[]) {
@@ -63,17 +57,11 @@ export default function ClinicHomePage() {
   const nav = useNavigate();
   const { sectionMode, clinicMode } = useSectionMode();
   const showSectionBadge = sectionMode && clinicMode === "regular";
-  const today = todayISO();
+  const now = useClinicClock();
+  const today = clinicDate(now);
   const wk = useMemo(() => weekRangeISO(today), [today]);
 
-  // Re-render every 60s so currentTime, "다음" badge, and past-session detection stay fresh
-  const [, setTimeTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setTimeTick((t) => t + 1), 60_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const currentTime = nowHHMM();
+  const currentTime = formatClinicInstant(now, "HH:mm");
 
   const todayQ = useClinicParticipants({
     session_date_from: today,

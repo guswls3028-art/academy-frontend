@@ -1,11 +1,15 @@
-import dayjs from "dayjs";
+import dayjs, { type ConfigType } from "dayjs";
 import utc from "dayjs/plugin/utc";
 
 dayjs.extend(utc);
 
+export function formatClinicInstant(instant: ConfigType, pattern: string): string {
+  return dayjs.utc(instant).add(9, "hour").format(pattern);
+}
+
 /** Convert an instant to a Korean calendar date without using the device's UTC offset or DST. */
 export function clinicDate(now = dayjs(), dayOffset = 0): string {
-  return now.utc().add(9, "hour").add(dayOffset, "day").format("YYYY-MM-DD");
+  return formatClinicInstant(now.utc().add(dayOffset, "day"), "YYYY-MM-DD");
 }
 
 export const INVALID_CLINIC_RANGE_MESSAGE = "시작과 종료는 달라야 합니다. 24시간 미만의 운영 시간을 선택해 주세요.";

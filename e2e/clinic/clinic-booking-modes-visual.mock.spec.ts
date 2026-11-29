@@ -439,3 +439,24 @@ test("교사는 전날 진행 중 조회 실패를 재시도하고 운영일로 
     await page.reload({ waitUntil: "domcontentloaded" });
   }
 });
+
+test.describe("한국과 날짜가 다른 교사 기기", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("다음·이전 날짜가 한국 달력의 월 경계를 왕복한다", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-09-01T00:30:00+09:00"));
+    await installApi(page, "teacher", [], true);
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${BASE}/workspace/mobile/clinic`, { waitUntil: "domcontentloaded" });
+      const range = page.locator('input[type="date"]');
+      await expect(range.first()).toHaveValue("2026-09-01");
+      await page.getByRole("button", { name: "이전 날짜" }).click();
+      await expect(range.first()).toHaveValue("2026-08-31");
+      await expect(range.nth(1)).toHaveValue("2026-08-31");
+      await page.getByRole("button", { name: "다음 날짜" }).click();
+      await expect(range.first()).toHaveValue("2026-09-01");
+      await expect(range.nth(1)).toHaveValue("2026-09-01");
+    }
+  });
+});

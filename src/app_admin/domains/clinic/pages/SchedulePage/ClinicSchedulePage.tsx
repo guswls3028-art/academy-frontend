@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
+import { clinicDate } from "@/shared/ui/clinic/clinicTimeRange";
 import "dayjs/locale/ko";
 import {
   CalendarPlus,
@@ -85,7 +86,7 @@ export default function ClinicSchedulePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const today = dayjs().format("YYYY-MM-DD");
+  const today = clinicDate();
   const requestedInitialDate = searchParams.get("date");
   const initialDate = requestedInitialDate
     && /^\d{4}-\d{2}-\d{2}$/.test(requestedInitialDate)

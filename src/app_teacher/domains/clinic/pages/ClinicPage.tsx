@@ -1,5 +1,4 @@
 import { isAxiosError } from "axios";
-import dayjs from "dayjs";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/clinic/pages/ClinicPage.tsx
@@ -53,6 +52,7 @@ import {
 import {
   clinicBookingRangeText,
   clinicDate,
+  formatClinicInstant,
   clinicTimeLabel,
   isOngoingPreviousClinic,
   isInvalidClinicRange,
@@ -125,7 +125,7 @@ export default function ClinicPage() {
 
       {/* Date range selector */}
       <div className="flex items-center gap-2 justify-center">
-        <button onClick={() => { setDateFrom(addDays(dateFrom, -1)); setDateTo(addDays(dateTo, -1)); }}
+        <button aria-label="이전 날짜" onClick={() => { setDateFrom(addDays(dateFrom, -1)); setDateTo(addDays(dateTo, -1)); }}
           className="flex p-1 cursor-pointer" style={{ background: "none", border: "none", color: "var(--tc-text-muted)" }}>
           <ChevronLeft size={ICON.md} />
         </button>
@@ -136,7 +136,7 @@ export default function ClinicPage() {
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
             className="text-sm" style={{ border: "1px solid var(--tc-border)", borderRadius: "var(--tc-radius-sm)", padding: "4px 8px", background: "var(--tc-surface)", color: "var(--tc-text)" }} />
         </div>
-        <button onClick={() => { setDateFrom(addDays(dateFrom, 1)); setDateTo(addDays(dateTo, 1)); }}
+        <button aria-label="다음 날짜" onClick={() => { setDateFrom(addDays(dateFrom, 1)); setDateTo(addDays(dateTo, 1)); }}
           className="flex p-1 cursor-pointer" style={{ background: "none", border: "none", color: "var(--tc-text-muted)" }}>
           <ChevronRight size={ICON.md} />
         </button>
@@ -612,7 +612,7 @@ function ParticipantList({
           participantName={actionDialog.participant.student_name ?? actionDialog.participant.enrollment_name ?? "학생"}
           selectedDate={sessionDate}
           withoutArrival={actionDialog.action === "checkout" && actionDialog.participant.status === "booked" && !actionDialog.participant.checked_in_at}
-          arrivalLabel={actionDialog.participant.checked_in_at ? dayjs(actionDialog.participant.checked_in_at).format("M월 D일 HH:mm") : undefined}
+          arrivalLabel={actionDialog.participant.checked_in_at ? formatClinicInstant(actionDialog.participant.checked_in_at, "M월 D일 HH:mm") : undefined}
           busy={lifecycleBusy}
           onClose={() => setActionDialog(null)}
           onConfirm={(payload) => { if (!lifecycleBusy) actionMut.mutate({ ...actionDialog, payload }); }}
