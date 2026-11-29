@@ -274,7 +274,7 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
     await testInfo.attach("overnight-student-booked-390", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     await assertNoHorizontalOverflow(page);
 
-    const staffContext = await page.context().browser()!.newContext({ serviceWorkers: "block" });
+    const staffContext = await page.context().browser()!.newContext({ serviceWorkers: "block", timezoneId: "America/Los_Angeles" });
     try {
       const staffPage = await staffContext.newPage();
       const staffBoundary = await installQaStudentParentBoundary(staffPage, request);
@@ -313,12 +313,15 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
       expect(stale.status).toBe(409);
 
       await undoButton.click();
+      const koreanArrival = new Date(Date.parse(arrived.checked_in_at!) + 9 * 60 * 60 * 1000);
+      const expectedArrival = `${koreanArrival.getUTCMonth() + 1}월 ${koreanArrival.getUTCDate()}일 ${koreanArrival.toISOString().slice(11, 16)}`;
+      const undoDialog = staffPage.getByRole("dialog", { name: "등원 취소" });
+      await expect(undoDialog).toContainText("정정할 등원 기록: " + expectedArrival);
       const undoResponse = staffPage.waitForResponse((response) => (
         response.request().method() === "PATCH"
         && new URL(response.url()).pathname.endsWith(participantPath + "set_status/")
       ));
-      await staffPage.getByRole("dialog", { name: "등원 취소" })
-        .getByRole("button", { name: "미등원으로 되돌리기" }).click();
+      await undoDialog.getByRole("button", { name: "미등원으로 되돌리기" }).click();
       const undone = await undoResponse;
       expect(undone.status()).toBe(200);
       expect(undone.request().postDataJSON()).toEqual({
