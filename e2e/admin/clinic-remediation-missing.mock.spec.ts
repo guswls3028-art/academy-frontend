@@ -1109,7 +1109,10 @@ test("과제 클리닉 대상은 개별 퍼센트 기준을 과제 점수로 한
 
 test("다른 기기에서 생긴 오늘 예약은 열린 운영 화면의 학생 수를 자동 갱신한다", async ({ page }) => {
   await seed(page);
-  const { today, tomorrow } = currentClinicCountDates();
+  const now = new Date("2026-11-29T16:57:30Z");
+  await page.clock.setFixedTime(now);
+  const { today, tomorrow } = currentClinicCountDates(now);
+  expect({ today, tomorrow }).toEqual({ today: "2026-11-30", tomorrow: "2026-12-01" });
   const routeData = createClinicCountFreshnessRouteData(today, tomorrow);
 
   await page.route("**/api/v1/**", async (route: Route) => {
