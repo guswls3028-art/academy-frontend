@@ -846,6 +846,9 @@ async function verifyEndedCourseTodos(
   });
   const upcoming = await expectApi<ExamsListResponse>(request, "GET", "/student/exams/?include_upcoming=true", studentTokens.access);
   expect(upcoming.items.some((exam) => exam.id === created.examId)).toBe(false);
+  const scoreLabel = `${original!.total_score}/${original!.max_score}점`;
+  const resultCard = page.locator(`a[href="/student/exams/${created.examId}/result"]`);
+  const endedHistory = page.locator("details").filter({ has: page.getByText("종료된 강의 성적", { exact: true }) });
   for (const role of ["parent", "student"] as const) {
     if (role === "student") {
       await logoutStudentApp(page);
@@ -855,11 +858,15 @@ async function verifyEndedCourseTodos(
       await page.setViewportSize({ width, height: 900 });
       await gotoAndSettle(page, `${QA_BASE}/student/dashboard`, { timeout: 30_000 });
       await reloadStudentApp(page);
-      const summary = role === "student" ? page.locator("[data-guide='dash-todo']") : page.getByRole("region", { name: "우리 아이 요약" });
-      await expect(summary.getByText("정리됨", { exact: true })).toBeVisible();
+      const allClear = role === "student"
+        ? page.getByRole("region", { name: "오늘 할 일" }).getByRole("heading", { name: "오늘은 급한 일이 없어요", exact: true })
+        : page.getByRole("region", { name: "우리 아이 요약" }).getByText("정리됨", { exact: true });
+      await expect(allClear).toBeVisible();
       await gotoAndSettle(page, `${QA_BASE}/student/grades`, { timeout: 30_000 });
-      await page.locator("summary").filter({ hasText: "종료된 강의" }).click();
-      await expect(page.getByRole("link").filter({ hasText: examTitle }).first()).toBeVisible();
+      await endedHistory.locator("summary").click();
+      const archivedResult = endedHistory.locator(resultCard);
+      await expect(archivedResult.getByText(examTitle, { exact: true })).toBeVisible();
+      await expect(archivedResult.getByText(scoreLabel, { exact: true })).toBeVisible();
       await assertNoHorizontalOverflow(page);
     }
   }
@@ -870,6 +877,9 @@ async function verifyEndedCourseTodos(
   expect(restored.exams.find((exam) => exam.exam_id === created.examId)).toMatchObject({
     lecture_active: true, learning_todo_eligible: true, total_score: original!.total_score,
   });
+  await reloadStudentApp(page);
+  await expect(resultCard.getByText(scoreLabel, { exact: true })).toBeVisible();
+  await expect(endedHistory.locator(resultCard)).toHaveCount(0);
 }
 
 async function verifyManualScorePrecision(
