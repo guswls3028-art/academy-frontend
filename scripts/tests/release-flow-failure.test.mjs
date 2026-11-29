@@ -204,7 +204,13 @@ function registerLearningFaultTests() {
   function harness(stage,{restoreFailure=false,closeFailure=false}={}){
    const primary=new Error('expect(PRIVATE_STUDENT_TOKEN) failed\nhttps://private.invalid/?credential=PRIVATE');
    const cleanup=new Error('cleanup PRIVATE'); const events=[]; const mutations=[]; let currentPath=''; let fileSaved=false;
-   const locator=(name)=>({filter(){return this;},async fill(){},async click(){if(stage==='teacher-attendance-undo'&&name==='되돌리기')throw primary;}});
+   const locator = name => ({
+     filter() { return this; },
+     getByRole(_role, { name: childName } = {}) { return locator(childName); },
+     getByText(text) { return locator(text); },
+     async fill() {},
+     async click() { if (stage === 'teacher-attendance-undo' && name === '되돌리기') throw primary; },
+   });
    const teacherPage={async route(){},async addInitScript(){},async setViewportSize(){},getByRole:(_,{name}={})=>locator(name),getByText:(name)=>locator(name),async waitForResponse(){return{status:()=>202,request:()=>({postDataJSON:()=>({lecture_id:10})}),json:async()=>({job_id:'00000000-0000-0000-0000-000000000001'})};},async waitForEvent(){return {failure:async()=>{if(stage==='attendance-download')throw primary;return null;},suggestedFilename:()=> 'export.xlsx',saveAs:async()=>{fileSaved=true;}};},async reload(){if(stage==='teacher-video-reload'&&currentPath.endsWith('/videos'))throw primary;},async screenshot(){return Buffer.alloc(0);}};
    const context={async newPage(){return teacherPage;},async close(){events.push({close:true});if(closeFailure)throw cleanup;}};
    const students=[{id:1,name:'student1',phone:'01000000001',parent_phone:'01000000002'},{id:2,name:'student2',phone:'01000000003',parent_phone:'01000000004'}];
