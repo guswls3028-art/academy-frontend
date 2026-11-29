@@ -46,7 +46,9 @@ export default function ClinicManualHomeworkCompleteDialog({
         title={isExamWaive ? "시험 미응시 면제" : "과제 제출 확인·완료"}
         description={isExamWaive
           ? "결석 등 정당한 미응시 사유를 남긴 뒤 면제합니다. 점수 합격이나 일반 통과로 바꾸지 않습니다."
-          : "문자·사진·종이 등 사이트 밖으로 제출한 과제를 선생님이 확인했을 때만 완료합니다. 사유와 완료 결과는 저장 후 목록에서 다시 확인합니다."}
+          : target?.submission_state === "awaiting_review"
+            ? "학생이 제출한 과제를 확인한 뒤 사유를 남기고 완료해 주세요."
+            : "문자·사진·종이 등 사이트 밖으로 제출한 과제를 선생님이 확인했을 때만 완료합니다. 사유와 완료 결과는 저장 후 목록에서 다시 확인합니다."}
       />
       <ModalBody>
         <div className="clinic-hub__waive-form">

@@ -11,6 +11,14 @@ export async function verifyHomeworkReviewQueue(
   submissions: [Submission, Submission],
 ) {
   const [first, second] = submissions;
+  type ClinicRow = { source_type: string; source_id: number; enrollment_id: number; session_id: number; homework_assignment_id?: number };
+  const videoHomework = async () => {
+    const targets = await expectApi<ClinicRow[]>(request, "GET", "/results/admin/clinic-targets/", staffToken);
+    return targets.filter(row => row.source_type === "homework" && row.source_id === second.homeworkId
+      && row.enrollment_id === second.enrollmentId && row.session_id === second.sessionId);
+  };
+  const beforeUpload = await videoHomework();
+  expect(beforeUpload).toMatchObject([{ homework_assignment_id: expect.any(Number), submission_state: "needs_submission" }]);
   await gotoAndSettle(student, `${QA_BASE}/student/submit/assignment?sessionId=${second.sessionId}&homeworkId=${second.homeworkId}`);
   await expect(student.getByText(second.filename, { exact: true })).toBeVisible();
   const [upload] = await Promise.all([
@@ -24,6 +32,7 @@ export async function verifyHomeworkReviewQueue(
   const failures: string[] = [];
   try {
     expect(file).toMatchObject({ original_filename: second.filename, status: "uploaded", id: expect.any(String) });
+    expect(await videoHomework()).toMatchObject([{ homework_assignment_id: beforeUpload[0].homework_assignment_id, submission_state: "awaiting_review" }]);
 
     await staff.setViewportSize({ width: 1366, height: 900 });
     await gotoAndSettle(staff, `${QA_BASE}/workspace/results/submissions`);
@@ -87,6 +96,7 @@ export async function verifyHomeworkReviewQueue(
       homework_id: s.homeworkId, teacher_accepted: true, score: null, passed: true,
     }))));
     for (const s of submissions) await expect(row(s)).toHaveCount(0);
+    expect(await videoHomework()).toHaveLength(0);
   } finally {
     const media = homeworkPath(second.homeworkId) + "media/";
     if (typeof file.id === "string" && file.original_filename === second.filename) {

@@ -87,18 +87,8 @@ function participant(id: number, student: number, studentName: string, sessionDa
 }
 
 export function currentClinicCountDates(now = new Date()) {
-  const today = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-  const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const tomorrow = [
-    tomorrowDate.getFullYear(),
-    String(tomorrowDate.getMonth() + 1).padStart(2, "0"),
-    String(tomorrowDate.getDate()).padStart(2, "0"),
-  ].join("-");
-  return { today, tomorrow };
+  const clinicDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" });
+  return { today: clinicDay.format(now), tomorrow: clinicDay.format(now.getTime() + 86_400_000) };
 }
 
 export function createClinicCountFreshnessRouteData(today: string, tomorrow: string) {
@@ -141,10 +131,17 @@ export function createClinicCountFreshnessRouteData(today: string, tomorrow: str
         participantQueries.push(search);
         const rows = [participant(8301, 4301, "먼저 예약한 학생", today)];
         if (otherDeviceBookingVisible) rows.push(participant(8302, 4302, "다른 기기 예약 학생", today));
-        // The API owns date filtering. A future reservation exists conceptually,
-        // but must never enter today's response or count.
-        void participant(8303, 4303, "내일 예약 학생", tomorrow);
-        return { count: rows.length, next: null, previous: null, results: rows };
+        rows.push({ ...participant(8303, 4303, "내일 예약 학생", tomorrow), session: 7302 });
+        const params = new URLSearchParams(search);
+        const from = params.get("session_date_from");
+        const to = params.get("session_date_to");
+        const status = params.get("status");
+        const session = params.get("session");
+        const results = rows.filter(row =>
+          (!from || row.session_date >= from) && (!to || row.session_date <= to)
+          && (!status || row.status === status) && (!session || String(row.session) === session),
+        );
+        return { count: results.length, next: null, previous: null, results };
       }
       if (path === "/results/admin/clinic-targets/" && method === "GET") return [];
       if (path === "/lectures/sections/" || path === "/staffs/currently-working/") return [];

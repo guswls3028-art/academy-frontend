@@ -1,5 +1,6 @@
 import api from "@/shared/api/axios";
 import type { Achievement } from "@/shared/scoring/achievement";
+import type { HomeworkSubmissionState } from "@/shared/scoring/homeworkStatus";
 
 export type SessionScoresSummaryColumnMode = "verdict" | "exam_wrong";
 export type SessionScoresExamReviewFilter = "all" | "incomplete" | "pending" | "resolved";
@@ -13,6 +14,7 @@ export type ScoreBlock = {
   clinic_required: boolean;
   /** Teacher accepted this homework submission, independently of its numeric grade. */
   teacher_accepted?: boolean;
+  submission_state?: HomeworkSubmissionState | null;
   is_locked?: boolean;
   lock_reason?: string | null;
   objective_score?: number | null;
@@ -170,6 +172,7 @@ export async function patchAssessmentCorrection(
     source_type: "exam" | "homework";
     source_id: number;
     completed: boolean;
+    homework_assignment_id?: number;
     note?: string;
     expected_updated_at?: string | null;
     expected_media_set_fingerprint?: string;

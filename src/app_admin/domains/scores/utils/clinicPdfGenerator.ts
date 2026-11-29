@@ -10,7 +10,7 @@ import { isSubjectivePendingScoreBlock } from "@/shared/scoring/subjectivePendin
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { deriveFinalPass } from "@/shared/scoring/achievement";
 import { loadPdfModules } from "@/shared/utils/pdfModules";
-import { isSessionRowProgressCompleted } from "./sessionScoreRowVerdict";
+import { getSessionScoresTableVerdict, outstandingHomeworkSubmission } from "./sessionScoreRowVerdict";
 
 // ── 공통 ──
 
@@ -651,19 +651,6 @@ function isUnresolvedClinicBlock(block: ScoreBlock | null | undefined): boolean 
   return block.passed === false;
 }
 
-function hasCompletedScoreSignal(block: ScoreBlock | null | undefined): boolean {
-  if (!block) return false;
-  if (isSubjectivePendingScoreBlock(block)) return false;
-  const finalPass = deriveFinalPass({
-    achievement: block.achievement ?? null,
-    is_pass: block.passed ?? null,
-    final_pass: block.final_pass ?? null,
-    remediated: block.remediated ?? null,
-    meta_status: block.meta?.status ?? null,
-  });
-  return finalPass === true || block.passed === true || block.score != null;
-}
-
 function analyze(rows: SessionScoreRow[], meta: SessionScoreMeta, attendanceMap?: Record<number, string>): AnalysisResult {
   const passScoreMap = new Map<number, number>();
   for (const e of meta?.exams ?? []) passScoreMap.set(e.exam_id, e.pass_score);
@@ -680,23 +667,17 @@ function analyze(rows: SessionScoreRow[], meta: SessionScoreMeta, attendanceMap?
     const clinicReadyExams = allExams.filter(
       (entry) => !isSubjectivePendingScoreBlock(entry.block),
     );
-    if (isSessionRowProgressCompleted(row)) {
+    const verdict = getSessionScoresTableVerdict(row);
+    if (verdict === "pass") {
       passed.push(row.student_name);
       continue;
     }
 
-    // 클리닉 대상 판별은 서버의 미해소 ClinicLink가 SSOT다. 점수 블록만 다시
-    // 해석하면 미제출 대상이 빠지거나, 링크가 해소된 학생이 다시 포함될 수 있다.
-    if (row.clinic_required !== true) {
-      if (clinicReadyExams.length !== allExams.length) continue;
-      const hasAnyDoneSignal = clinicReadyExams.some((e) => hasCompletedScoreSignal(e.block))
-        || allHws.some((h) => hasCompletedScoreSignal(h.block));
-      if (hasAnyDoneSignal) passed.push(row.student_name);
-      continue;
-    }
+    // 서버가 지정한 대상과 원본을 사용한다. 마감 과제는 계획에 추가하기 전에도 대상이다.
+    if (verdict !== "clinic_target") continue;
 
     const linkedExams = clinicReadyExams.filter((entry) => entry.clinic_link_id != null);
-    const linkedHomeworks = allHws.filter((entry) => entry.clinic_link_id != null);
+    const linkedHomeworks = allHws.filter((entry) => entry.clinic_link_id != null || outstandingHomeworkSubmission(entry.block));
     const hasSourceLinks = linkedExams.length > 0 || linkedHomeworks.length > 0;
     let examFailed = linkedExams.length > 0;
     let hwFailed = linkedHomeworks.length > 0;

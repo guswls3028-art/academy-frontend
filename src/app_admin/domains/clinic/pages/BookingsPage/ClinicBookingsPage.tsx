@@ -56,6 +56,8 @@ import {
   canCompleteManualHomework,
   canWaiveMissingExam,
   clinicTargetKey,
+  matchesClinicTargetKey,
+  sameHomeworkSource,
   completeManualHomework,
   isPositiveClinicIdentifier,
   isVisibleRemediationTarget,
@@ -332,11 +334,10 @@ function RemediationWorkspace() {
     mutationFn: async ({ target, memo }: { target: ClinicTarget; memo: string }) => {
       await completeManualHomework(target, memo);
       const refreshed = await targetsQuery.refetch();
-      const targetKey = clinicTargetKey(target);
       if (
         refreshed.isError ||
         !Array.isArray(refreshed.data) ||
-        refreshed.data.some((item) => !item.resolved_at && clinicTargetKey(item) === targetKey)
+        refreshed.data.some((item) => !item.resolved_at && sameHomeworkSource(item, target))
       ) {
         throw new Error("homework_completion_not_persisted");
       }
@@ -588,19 +589,18 @@ function RemediationWorkspace() {
                 <tr><th>학생</th><th>차시</th><th>항목</th><th>유형</th><th>1차 점수</th><th>기준</th><th>재시도</th><th>점수 입력</th><th>액션</th></tr>
               </thead>
               <tbody>
-                {filtered.map((item, idx) => (
+                {filtered.map((item) => (
                   <RetakeTableRow
-                    key={`${item.clinic_link_id ?? item.enrollment_id}-${idx}`}
+                    key={clinicTargetKey(item)}
                     item={item}
                     onUnresolve={canUndo(item) ? () => openUndo(item) : undefined}
                     onRetake={(score, maxScore) => item.clinic_link_id && retakeMutation.mutate({ id: item.clinic_link_id, score, max_score: maxScore })}
                     onResolve={() => {
-                      if (!item.clinic_link_id) return;
                       if (requiresManualHomeworkCompletion(item)) {
                         if (canCompleteManualHomework(item)) setCompleteTarget(item);
                         return;
                       }
-                      resolveMutation.mutate({ id: item.clinic_link_id });
+                      if (item.clinic_link_id) resolveMutation.mutate({ id: item.clinic_link_id });
                     }}
                     onWaive={() => { setWaiveTarget(item); setWaiveMemo(""); }}
                     onCarryOver={() => item.clinic_link_id && carryOverMutation.mutate(item.clinic_link_id)}
@@ -614,7 +614,7 @@ function RemediationWorkspace() {
           /* ═══ STUDENT WORKBENCH ═══ */
           <div className="clinic-hub__student-workbench" role="table" aria-label="학생별 미통과 작업대">
             {studentGroups.map((group) => {
-              const selectedItem = group.items.find((item) => clinicTargetKey(item) === selectedTargetKey);
+              const selectedItem = group.items.find((item) => matchesClinicTargetKey(item, selectedTargetKey));
               return (
                 <div key={group.key} className={`clinic-hub__student-row ${selectedItem ? "clinic-hub__student-row--active" : ""}`}
                   role="row" aria-label={`${group.studentName} 미통과 ${group.openCount}건`}>
@@ -634,11 +634,12 @@ function RemediationWorkspace() {
                   >
                     {group.items.map((item) => {
                       const itemKey = clinicTargetKey(item);
-                      const isSelected = itemKey === selectedTargetKey;
+                      const isSelected = item === selectedItem;
                       const sourceTitle = item.source_title || item.session_title || "알 수 없는 항목";
                       const typeLabel = item.source_type === "homework" ? "과제" : "시험";
                       const reasonLabel = formatReasonLabel(item);
-                      const statusLabel = item.resolved_at ? resolutionLabel(item) : item.reason === "missing" ? "판정 대기" : reasonLabel;
+                      const statusLabel = item.resolved_at ? resolutionLabel(item)
+                        : item.reason === "missing" && !item.submission_state ? "판정 대기" : reasonLabel;
                       return (
                         <button
                           key={itemKey} type="button"
@@ -657,7 +658,7 @@ function RemediationWorkspace() {
                           <strong>{sourceTitle}</strong>
                           <span className="clinic-hub__ticket-context">{item.session_title || "차시 정보 없음"}</span>
                           <span className="clinic-hub__ticket-status"><span style={reasonColorStyle(item.reason)}>{statusLabel}</span>
-                            <span>{item.reason === "missing" ? reasonLabel : formatScoreDisplay(item)}</span></span>
+                            {!item.submission_state && <span>{item.reason === "missing" ? reasonLabel : formatScoreDisplay(item)}</span>}</span>
                         </button>
                       );
                     })}
@@ -681,12 +682,11 @@ function RemediationWorkspace() {
                         onRetake={(score, maxScore) => selectedItem.clinic_link_id &&
                           retakeMutation.mutate({ id: selectedItem.clinic_link_id, score, max_score: maxScore })}
                         onResolve={() => {
-                          if (!selectedItem.clinic_link_id) return;
                           if (requiresManualHomeworkCompletion(selectedItem)) {
                             if (canCompleteManualHomework(selectedItem)) setCompleteTarget(selectedItem);
                             return;
                           }
-                          resolveMutation.mutate({ id: selectedItem.clinic_link_id });
+                          if (selectedItem.clinic_link_id) resolveMutation.mutate({ id: selectedItem.clinic_link_id });
                         }}
                         onWaive={() => { setWaiveTarget(selectedItem); setWaiveMemo(""); }}
                         onCarryOver={() => selectedItem.clinic_link_id && carryOverMutation.mutate(selectedItem.clinic_link_id)}

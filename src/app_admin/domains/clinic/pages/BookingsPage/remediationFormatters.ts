@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { ClinicTarget } from "../../api/clinicTargets";
+import { homeworkSubmissionLabel } from "@/shared/scoring/homeworkStatus";
 
 export function formatNextAttempt(latestIndex?: number): string {
   const next = (latestIndex ?? 1) + 1;
@@ -8,11 +9,13 @@ export function formatNextAttempt(latestIndex?: number): string {
 
 export function formatScoreDisplay(item: ClinicTarget): string {
   const score = getScoreValueLabel(item);
-  if (score === "-" || item.reason === "missing") return score;
+  if (score === "-" || item.reason === "missing" || item.submission_state) return score;
   return `${score} / 기준 ${getCutlineLabel(item)}`;
 }
 
 export function getScoreValueLabel(item: ClinicTarget): string {
+  const submissionLabel = homeworkSubmissionLabel(item.submission_state);
+  if (submissionLabel) return submissionLabel;
   if (item.reason === "missing") {
     return item.source_type === "homework" ? "미제출" : "미응시";
   }
@@ -62,6 +65,8 @@ export function indicatorStyle(reason: string | null | undefined, isResolved: bo
 }
 
 export function formatReasonLabel(item: ClinicTarget): string {
+  const submissionLabel = homeworkSubmissionLabel(item.submission_state);
+  if (submissionLabel) return submissionLabel;
   if (item.reason === "missing") {
     return item.source_type === "homework" ? "미제출" : "미응시";
   }

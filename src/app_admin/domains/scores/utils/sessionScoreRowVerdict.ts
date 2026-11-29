@@ -12,12 +12,19 @@ import type { ScoreBlock, SessionScoreRow } from "../api/sessionScores";
 import { deriveFinalPass } from "@/shared/scoring/achievement";
 import { isSubjectivePendingScoreBlock } from "@/shared/scoring/subjectivePending";
 
-export function isSessionRowProgressCompleted(row: SessionScoreRow): boolean {
-  return row.progress_completed === true || row.progress_status === "completed";
+export function isHomeworkReviewComplete(block: ScoreBlock): boolean {
+  return block.teacher_accepted === true || block.teacher_resolved === true ||
+    block.correction_status === "COMPLETED" || block.correction_status === "NOT_REQUIRED";
+}
+
+export function outstandingHomeworkSubmission(block?: ScoreBlock) {
+  if (!block || block.score != null || block.meta?.status === "VIDEO_MAKEUP" || isHomeworkReviewComplete(block)) return null;
+  return block.submission_state ?? null;
 }
 
 function hasCompletedAssessmentProgress(row: SessionScoreRow): boolean {
-  return row.assessment_progress_completed ?? isSessionRowProgressCompleted(row);
+  const completed = row.assessment_progress_completed ?? (row.progress_completed === true || row.progress_status === "completed");
+  return completed && !row.homeworks?.some(({ block }) => outstandingHomeworkSubmission(block));
 }
 
 export function getScoreBlockOmrReviewStatus(block: ScoreBlock | null | undefined): "review" | null {
@@ -27,8 +34,12 @@ export function getScoreBlockOmrReviewStatus(block: ScoreBlock | null | undefine
 type AttentionKind = "missing" | "review" | "failed" | "inspection_pending" | null;
 
 function blockAttentionKind(block: ScoreBlock, sourceType: "exam" | "homework"): AttentionKind {
-  if (sourceType === "homework" && block.score == null && block.meta?.status === "VIDEO_MAKEUP") {
-    return "inspection_pending";
+  if (sourceType === "homework") {
+    if (isHomeworkReviewComplete(block)) return null;
+    if (block.score == null && block.meta?.status === "VIDEO_MAKEUP") return "inspection_pending";
+    const submission = outstandingHomeworkSubmission(block);
+    if (submission === "awaiting_review") return "review";
+    if (submission === "needs_submission") return "missing";
   }
   if (getScoreBlockOmrReviewStatus(block)) return "review";
   if (sourceType === "exam" && isSubjectivePendingScoreBlock(block)) return "missing";
@@ -42,12 +53,6 @@ function blockAttentionKind(block: ScoreBlock, sourceType: "exam" | "homework"):
   // 학생을 행 단위에서 "검수 대기"로 낮추지 않고, 개별 시험 배지는
   // 계속 "보완 필요"를 보여준다. 실제 OMR 판독 검토는 위에서 우선한다.
   if (block.correction_status === "PENDING" && fp !== true) return "review";
-  if (
-    sourceType === "homework"
-    && (block.correction_status === "COMPLETED" || block.correction_status === "NOT_REQUIRED")
-  ) {
-    return null;
-  }
   if (block.score == null || block.meta?.status === "NOT_SUBMITTED") return "missing";
 
   if (fp === false) return "failed";

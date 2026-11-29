@@ -276,10 +276,14 @@ export async function checkoutClinicParticipant(
 export async function replaceClinicParticipantPlan(
   id: number,
   plannedClinicLinkIds: number[],
+  homeworkAssignmentId?: number,
 ) {
   const res = await api.put(
     `/clinic/participants/${id}/planned-clinic-links/`,
-    { planned_clinic_link_ids: plannedClinicLinkIds },
+    {
+      planned_clinic_link_ids: plannedClinicLinkIds,
+      ...(homeworkAssignmentId == null ? {} : { homework_assignment_id: homeworkAssignmentId }),
+    },
   );
   return res.data as ClinicParticipant;
 }

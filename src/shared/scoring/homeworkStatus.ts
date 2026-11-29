@@ -9,6 +9,13 @@
  */
 
 export type HomeworkMetaStatus = "NOT_SUBMITTED" | "VIDEO_MAKEUP" | null | undefined;
+export type HomeworkSubmissionState = "needs_submission" | "awaiting_review";
+
+export function homeworkSubmissionLabel(state?: HomeworkSubmissionState | null): string | null {
+  if (state === "awaiting_review") return "제출 확인 대기";
+  if (state === "needs_submission") return "과제 제출 필요";
+  return null;
+}
 
 export function parseHomeworkMetaStatus(value: unknown): NonNullable<HomeworkMetaStatus> | null {
   return value === "NOT_SUBMITTED" || value === "VIDEO_MAKEUP" ? value : null;

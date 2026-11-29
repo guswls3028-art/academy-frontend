@@ -3,6 +3,7 @@
 // section_mode=true일 때 CLINIC 섹션별 학생 그룹핑
 
 import { useMemo } from "react";
+import { homeworkSubmissionLabel } from "@/shared/scoring/homeworkStatus";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import {
@@ -396,9 +397,9 @@ function StudentRow({ student }: { student: EnrolledStudent }) {
   const dotClass = `clinic-tab__dot ${isTarget ? `clinic-tab__dot--${reason === "homework" ? "hw" : reason || "exam"}` : isPending ? "clinic-tab__dot--pending" : "clinic-tab__dot--ok"}`;
 
   const targetBadgeClass = `clinic-tab__badge ${reason === "homework" ? "clinic-tab__badge--hw" : reason === "both" ? "clinic-tab__badge--both" : "clinic-tab__badge--exam"}`;
-  const targetLabel = t?.reason === "missing"
+  const targetLabel = (reason === "homework" && homeworkSubmissionLabel(t?.submission_state)) || (t?.reason === "missing"
     ? t.source_type === "homework" ? "과제 미제출" : "시험 미응시"
-    : REASON_LABEL[reason] ?? reason;
+    : REASON_LABEL[reason] ?? reason);
 
   return (
     <div className="clinic-tab__row">

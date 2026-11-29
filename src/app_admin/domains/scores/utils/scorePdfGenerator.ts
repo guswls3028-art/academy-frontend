@@ -8,7 +8,8 @@ import type {
   SessionScoreRow,
 } from "../api/sessionScores";
 import { isSubjectivePendingScoreBlock } from "@/shared/scoring/subjectivePending";
-import { getSessionScoresTableVerdict } from "./sessionScoreRowVerdict";
+import { getSessionScoresTableVerdict, outstandingHomeworkSubmission } from "./sessionScoreRowVerdict";
+import { homeworkSubmissionLabel } from "@/shared/scoring/homeworkStatus";
 import { resolveStudentScoreReportTheme } from "./studentScoreReportTheme";
 
 const ROWS_PER_PAGE = 12;
@@ -400,7 +401,8 @@ function totalText(total: AssessmentTotal | undefined): string {
 
 function missingHomework(block: ScoreBlock | undefined): string {
   if (block?.meta?.status === "VIDEO_MAKEUP") return "검사 대기";
-  return !block ? "미배정" : block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "미입력";
+  return homeworkSubmissionLabel(outstandingHomeworkSubmission(block))
+    ?? (!block ? "미배정" : block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "미입력");
 }
 
 function buildTableHeader(params: ScorePdfParams, hasAttendance: boolean): string {

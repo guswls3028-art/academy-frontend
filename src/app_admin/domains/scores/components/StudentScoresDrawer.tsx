@@ -23,6 +23,7 @@ import {
   type SessionScoresResponse,
 } from "../api/sessionScores";
 import { deriveAchievement, deriveFinalPass, achievementLabel, achievementTone } from "@/shared/scoring/achievement";
+import { homeworkSubmissionLabel } from "@/shared/scoring/homeworkStatus";
 import { useWrongCompletionDisplay, wrongCompletionLabel } from "@/shared/scoring/assessmentStatusDisplay";
 import {
   getSessionRowExamReviewSummary,
@@ -40,7 +41,8 @@ import {
   getSessionRowAttentionCountLabel,
   getSessionRowAttentionSummary,
   getSessionScoresTableVerdict,
-  isSessionRowProgressCompleted,
+  isHomeworkReviewComplete,
+  outstandingHomeworkSubmission,
   type SessionRowAttentionSummary,
   type SessionScoresTableVerdictKind,
 } from "../utils/sessionScoreRowVerdict";
@@ -135,12 +137,12 @@ export default function StudentScoresDrawer({
     () => getSessionRowExamReviewSummary(row),
     [row],
   );
-  const clinicRequired = !isSessionRowProgressCompleted(row) && !!row.clinic_required;
+  const verdict = getSessionScoresTableVerdict(row);
+  const clinicRequired = verdict === "clinic_target";
   const correctionPending = row.correction_pending_count != null
     ? row.correction_pending_count > 0
     : (row.exams ?? []).some(({ block }) => block.correction_status === "PENDING")
       || (row.homeworks ?? []).some(({ block }) => block.correction_status === "PENDING");
-  const verdict = getSessionScoresTableVerdict(row);
   const attentionCount = attentionSummary.missingTitles.length
     + attentionSummary.reviewTitles.length
     + attentionSummary.inspectionTitles.length
@@ -195,8 +197,7 @@ export default function StudentScoresDrawer({
         totalMax += hw.block.max_score ?? 0;
         count++;
       }
-      const homeworkComplete = hw.block.correction_status === "COMPLETED"
-        || hw.block.correction_status === "NOT_REQUIRED"
+      const homeworkComplete = isHomeworkReviewComplete(hw.block)
         || (hw.block.correction_status == null && hw.block.passed === true);
       if (homeworkComplete) hwPassed++;
     }
@@ -858,7 +859,8 @@ function HomeworkResultCard({
             </span>
           ) : (
             <span className="student-scores-drawer__no-score">
-              {hw.block.meta?.status === "VIDEO_MAKEUP" ? "영상 보강" : hw.block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "점수 미입력"}
+              {hw.block.meta?.status === "VIDEO_MAKEUP" ? "영상 보강" : homeworkSubmissionLabel(outstandingHomeworkSubmission(hw.block))
+                ?? (hw.block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "점수 미입력")}
             </span>
           )}
           <span className={`student-scores-drawer__expand-icon ${expanded ? "is-expanded" : ""}`} aria-hidden>

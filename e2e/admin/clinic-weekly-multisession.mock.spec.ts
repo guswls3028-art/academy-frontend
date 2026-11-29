@@ -135,7 +135,7 @@ type OperationsState = {
   checkoutPayloads?: Array<Record<string, unknown>>;
   reminderPayloads?: Array<Record<string, unknown>>;
   bookingPayloads?: Array<Record<string, unknown>>;
-  planPayloads?: Array<{ id: number; planned_clinic_link_ids: number[] }>;
+  planPayloads?: Array<{ id: number; planned_clinic_link_ids: number[]; homework_assignment_id?: number }>;
   rejectNextPlan?: boolean;
   waiverPayloads?: Array<Record<string, unknown>>;
   completionPayloads?: number[];
@@ -575,7 +575,7 @@ async function installApi(
     const planMatch = path.match(/^\/clinic\/participants\/(\d+)\/planned-clinic-links\/$/);
     if (planMatch && method === "PUT") {
       const id = Number(planMatch[1]);
-      const payload = request.postDataJSON() as { planned_clinic_link_ids: number[] };
+      const payload = request.postDataJSON() as { planned_clinic_link_ids: number[]; homework_assignment_id?: number };
       operationsState?.planPayloads?.push({ id, ...payload });
       if (operationsState?.rejectNextPlan) {
         operationsState.rejectNextPlan = false;
@@ -583,7 +583,14 @@ async function installApi(
       }
       const participant = operationsState?.participants.find((row) => row.id === id);
       if (!participant) return json({ detail: "not found" }, 404);
-      participant.planned_clinic_link_ids = [...payload.planned_clinic_link_ids].sort((a, b) => a - b);
+      const plannedIds = [...payload.planned_clinic_link_ids];
+      if (payload.homework_assignment_id != null) {
+        const target = operationsState?.targets.find((row) => row.homework_assignment_id === payload.homework_assignment_id);
+        if (!target) return json({ detail: "unknown assignment" }, 400);
+        target.clinic_link_id = 9003;
+        plannedIds.push(9003);
+      }
+      participant.planned_clinic_link_ids = plannedIds.sort((a, b) => a - b);
       return json({ ...participant });
     }
     const notificationRetryMatch = path.match(/^\/clinic\/participants\/(\d+)\/retry-notification\/$/);
@@ -3004,7 +3011,9 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
         reason: "score",
         clinic_reason: "homework",
         homework_score: null,
-        clinic_link_id: 9003,
+        clinic_link_id: null,
+        homework_assignment_id: 83003,
+        submission_state: "awaiting_review",
         session_id: 703,
         source_type: "homework",
         source_id: 3003,
@@ -3127,6 +3136,12 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
   await submittedHomeworkButton.click();
   await expect(workbench.locator(".clinic-workbench__active-panel")).toContainText("8주차 산화수 확인 과제");
   await expect(workbench.locator(".clinic-workbench__active-panel")).toContainText("화학특강 8차시");
+  await expect(workbench.locator(".clinic-workbench__active-panel")).toContainText("제출 확인 대기");
+  await workbench.getByRole("button", { name: "오늘 할 일에 추가" }).click();
+  await expect.poll(() => state.planPayloads?.at(-1)).toEqual({
+    id: 801, planned_clinic_link_ids: [9001, 9002], homework_assignment_id: 83003,
+  });
+  await expect(workbench.getByRole("button", { name: "오늘 할 일에서 빼기" })).toBeFocused();
   await workbench.getByRole("button", { name: "제출 확인·완료", exact: true }).click();
   const completionDialog = page.getByRole("dialog", { name: "과제 제출 확인·완료" });
   await completionDialog.getByPlaceholder(/문자 제출/).fill("문자로 제출 확인");
@@ -3135,6 +3150,7 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
     enrollment_id: 1001,
     source_type: "homework",
     source_id: 3003,
+    homework_assignment_id: 83003,
     completed: true,
     note: "문자로 제출 확인",
   });

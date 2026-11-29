@@ -1,6 +1,7 @@
 import api from "@/shared/api/axios";
 import type { components } from "@/shared/api/generated/schema";
 import { listFromApiResponse } from "@/shared/api/response";
+import type { HomeworkSubmissionState } from "@/shared/scoring/homeworkStatus";
 
 export type ClinicReason = "exam" | "homework" | "both";
 
@@ -58,6 +59,8 @@ export type ClinicTarget = {
   exam_score?: number | null;
   cutline_score?: number | null;
   homework_score?: number | null;
+  homework_assignment_id?: number | null;
+  submission_state?: HomeworkSubmissionState | null;
   homework_cutline?: number | null;
   homework_cutline_mode?: "PERCENT" | "COUNT";
   homework_cutline_value?: number;
