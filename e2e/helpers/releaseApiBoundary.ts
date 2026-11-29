@@ -1263,6 +1263,7 @@ export async function installReleaseContextGuard(
 
   const observations = { attempted: 0, accepted: 0 };
   const authentication = { attempted: 0, accepted: 0 };
+  let verifiedStudentCredentialHash: string | undefined;
   const transport = {
     readFetchRetries: 0,
     mutationReplays: 0,
@@ -1575,6 +1576,24 @@ export async function installReleaseContextGuard(
         bodyBytes = raw?.byteLength ?? (data == null ? 0 : new TextEncoder().encode(JSON.stringify(data)).byteLength);
       } catch { bodyBytes = 0; }
       const tenantCode = await request.headerValue("x-tenant-code") || undefined;
+      if (boundary.mode === "readonly" && upstream === `${boundary.apiOrigin}/api/v1/students/me/activity/`
+        && request.method() === "POST" && isRecord(data) && data.screen_id === "student.profile.home") {
+        const headers = await request.allHeaders();
+        if (tenantCode !== boundary.tenantCode || headers.origin !== boundary.webOrigin
+          || headers["x-student-id"] || headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json"
+          || !/^Bearer \S+$/.test(headers.authorization ?? "")
+          || createHash("sha256").update(headers.authorization).digest("hex") !== verifiedStudentCredentialHash
+          || bodyBytes < 1 || bodyBytes > 256 || Object.keys(data).sort().join(",") !== "device_class,screen_id"
+          || (data.device_class !== "desktop" && data.device_class !== "mobile")) {
+          await reject("profile-observation-scope");
+          return;
+        }
+        // The production check opens the existing profile. Never append its QA visit to student history.
+        await route.fulfill({ status: 202, contentType: "application/json",
+          headers: { "access-control-allow-origin": boundary.webOrigin, "access-control-allow-credentials": "true" },
+          body: JSON.stringify({ accepted: false, ignored: "release_readonly" }) });
+        return;
+      }
       const analyticsEvents = exactReadonlyAnalyticsEventCount(boundary, target, request.method(), tenantCode, data, bodyBytes);
       if (analyticsEvents !== null) {
         const headers = await request.allHeaders();
@@ -1849,6 +1868,15 @@ export async function installReleaseContextGuard(
           || response.headers()["access-control-allow-origin"] !== boundary.webOrigin
           || response.headers()["access-control-allow-credentials"] !== "true") {
           throw new Error("Real API CORS boundary mismatch");
+        }
+        if (boundary.mode === "readonly" && request.method() === "GET" && upstream === `${boundary.apiOrigin}/api/v1/core/me/`) {
+          verifiedStudentCredentialHash = undefined;
+          if (response.status() === 200 && tenantCode === boundary.tenantCode && !headers["x-student-id"]
+            && /^Bearer \S+$/.test(headers.authorization ?? "")
+            && response.headers()["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json"
+            && (await response.json())?.tenantRole === "student") {
+            verifiedStudentCredentialHash = createHash("sha256").update(headers.authorization).digest("hex");
+          }
         }
         if (videoMultipart && request.method() === "POST" && !target.search
           && /^\/api\/v1\/media\/videos\/(?:upload\/init|[1-9][0-9]*\/upload\/multipart\/(?:init|presign|complete|abort))\/$/.test(target.pathname)
