@@ -23,7 +23,7 @@ import {
 } from "../api/clinicBooking.api";
 import { fetchStudentClinicSummary } from "../api/clinicSummary.api";
 import { hasNoActiveClinicEnrollment, retryClinicVerdict } from "@student/shared/api/clinicVerdict";
-import { clinicDateParts } from "../clinicDateTime";
+import { clinicDateParts } from "../clinicDate";
 import { studentClinicQueryKeys } from "../queryKeys";
 import { bookingErrorMessage, useClinicBookingUpdates } from "../useClinicBookingUpdates";
 import ClinicBookingCalendar from "../components/ClinicBookingCalendar";
