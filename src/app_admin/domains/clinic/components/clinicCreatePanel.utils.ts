@@ -1,4 +1,4 @@
-export { clinicDate as todayISO } from "@/shared/ui/clinic/clinicTimeRange";
+export { clinicDateTime as todayISO } from "@/shared/ui/clinic/clinicTimeRange";
 
 export function parseTimeRange(value: string): { start: string; end: string } {
   const trimmed = (value || "").trim();

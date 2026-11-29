@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
-import { clinicDate } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicDateTime } from "@/shared/ui/clinic/clinicTimeRange";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { hhmmText } from "@/shared/ui/time/timeFormat";
@@ -72,7 +72,7 @@ export default function ClinicReportsPage() {
     });
   }, [selectedDate]);
   const [ym, setYm] = useState(() => {
-    const [year, month] = clinicDate().split("-").map(Number);
+    const [year, month] = clinicDateTime().split("-").map(Number);
     return { year, month };
   });
 

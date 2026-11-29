@@ -51,8 +51,7 @@ import {
 } from "@/shared/ui/clinic/ClinicBookingModeChoice";
 import {
   clinicBookingRangeText,
-  clinicDate,
-  formatClinicInstant,
+  clinicDateTime,
   clinicTimeLabel,
   isOngoingPreviousClinic,
   isInvalidClinicRange,
@@ -76,7 +75,7 @@ function toHHmmss(s: string): string {
 
 export default function ClinicPage() {
   const now = useClinicClock();
-  const today = clinicDate(now);
+  const today = clinicDateTime(now);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [dateFrom, setDateFrom] = useState(today);
@@ -92,7 +91,7 @@ export default function ClinicPage() {
     staleTime: 30_000,
   });
 
-  const yesterday = clinicDate(now, -1);
+  const yesterday = clinicDateTime(now, { days: -1 });
   const ongoingQ = useQuery({
     queryKey: teacherClinicQueryKeys.sessionsRange(yesterday, yesterday),
     queryFn: () => fetchClinicSessions({ date_from: yesterday, date_to: yesterday }),
@@ -278,7 +277,7 @@ function SessionCard({
         <>
           <ParticipantList
             sessionId={session.id}
-            sessionDate={session.date ?? clinicDate()}
+            sessionDate={session.date ?? clinicDateTime()}
             availableSessions={availableSessions}
             onCreateSession={onCreateSession}
           />
@@ -612,7 +611,7 @@ function ParticipantList({
           participantName={actionDialog.participant.student_name ?? actionDialog.participant.enrollment_name ?? "학생"}
           selectedDate={sessionDate}
           withoutArrival={actionDialog.action === "checkout" && actionDialog.participant.status === "booked" && !actionDialog.participant.checked_in_at}
-          arrivalLabel={actionDialog.participant.checked_in_at ? formatClinicInstant(actionDialog.participant.checked_in_at, "M월 D일 HH:mm") : undefined}
+          arrivalLabel={actionDialog.participant.checked_in_at ? clinicDateTime(actionDialog.participant.checked_in_at, { pattern: "M월 D일 HH:mm" }) : undefined}
           busy={lifecycleBusy}
           onClose={() => setActionDialog(null)}
           onConfirm={(payload) => { if (!lifecycleBusy) actionMut.mutate({ ...actionDialog, payload }); }}

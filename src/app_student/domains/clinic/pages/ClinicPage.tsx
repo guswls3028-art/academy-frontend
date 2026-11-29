@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { Link } from "react-router";
 
-import { clinicDate, clinicTimeLabel, isClinicBookingCurrent, isClinicWindowOpen, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicDateTime, clinicTimeLabel, isClinicBookingCurrent, isClinicWindowOpen, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import LectureChip from "@/shared/ui/chips/LectureChip";
 import { hhmmText as formatTime } from "@/shared/ui/time/timeFormat";
@@ -23,7 +23,7 @@ import {
 } from "../api/clinicBooking.api";
 import { fetchStudentClinicSummary } from "../api/clinicSummary.api";
 import { hasNoActiveClinicEnrollment, retryClinicVerdict } from "@student/shared/api/clinicVerdict";
-import { clinicDateParts } from "../clinicDate";
+import { clinicDateParts } from "../clinicDateTime";
 import { studentClinicQueryKeys } from "../queryKeys";
 import { bookingErrorMessage, useClinicBookingUpdates } from "../useClinicBookingUpdates";
 import ClinicBookingCalendar from "../components/ClinicBookingCalendar";
@@ -53,7 +53,7 @@ const EMPTY_SESSIONS: ClinicSession[] = [];
 export default function ClinicPage() {
   const { refreshAfterSave, refreshAfterFailure } = useClinicBookingUpdates();
   const now = useClinicClock();
-  const today = clinicDate(now);
+  const today = clinicDateTime(now);
   const runTrackedTask = useTrackedTask();
   const [activeTab, setActiveTab] = useState<ClinicTab>("book");
   const [savedBookingNotice, setSavedBookingNotice] = useState<string | null>(null);
@@ -90,8 +90,8 @@ export default function ClinicPage() {
     queryKey: studentClinicQueryKeys.availableSessionsOnDate(today),
     queryFn: ({ signal }) => fetchAvailableClinicSessions({
       signal,
-      date_from: clinicDate(now, -1),
-      date_to: clinicDate(now, 60),
+      date_from: clinicDateTime(now, { days: -1 }),
+      date_to: clinicDateTime(now, { days: 60 }),
     }),
   });
 
