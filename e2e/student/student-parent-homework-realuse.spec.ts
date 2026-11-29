@@ -742,12 +742,13 @@ async function seedHomework(request: APIRequestContext, adminAccess: string, fam
 
 async function seedSameTitleLecture(request: APIRequestContext): Promise<void> {
   const token = created.adminAccess;
+  const previousDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(runStamp - 86_400_000);
   const lecture = await expectApi<{ id: number }>(request, "POST", "/lectures/lectures/", token, {
-    title: lectureTitle.replace("QA ", "QA  "), name: "QA동명강좌", subject: "수학", start_date: todayKst, is_active: true,
+    title: lectureTitle.replace("QA ", "QA  "), name: "QA동명강좌", subject: "수학", start_date: previousDay, is_active: true,
   });
   created.duplicateLectureId = lecture.id;
   const session = await expectApi<{ id: number }>(request, "POST", "/lectures/sessions/", token, {
-    lecture: lecture.id, title: `QA 동명 강좌 차시 ${runStamp}`, date: todayKst, order: 1,
+    lecture: lecture.id, title: `QA 동명 강좌 차시 ${runStamp}`, date: previousDay, order: 1,
   });
   created.duplicateSessionId = session.id;
   const enrollments = await expectApi<Array<{ id: number }>>(request, "POST", "/enrollments/bulk_create/", token, {
@@ -762,6 +763,11 @@ async function seedSameTitleLecture(request: APIRequestContext): Promise<void> {
     session: session.id, session_id: session.id, title: `QA 동명 강좌 과제 ${runStamp}`,
   });
   created.duplicateHomeworkId = homework.id;
+  const attendance = await expectApi<Array<{ id: number }>>(request, "POST", "/lectures/attendance/bulk_create/", token, {
+    session: session.id, students: [created.family!.students[0].id],
+  }, [201]);
+  expect(attendance).toHaveLength(1);
+  await expectApi(request, "PATCH", `/lectures/attendance/${attendance[0].id}/`, token, { status: "ONLINE" });
   await expectApi(request, "PUT", `/homework/assignments/?homework_id=${homework.id}`, token, {
     enrollment_ids: [created.duplicateEnrollmentId],
   }, [200]);
