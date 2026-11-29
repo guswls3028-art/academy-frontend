@@ -1,9 +1,23 @@
-import { clinicBookingRangeText } from "@/shared/ui/clinic/clinicTimeRange";
+import type { Dayjs } from "dayjs";
+import { clinicBookingRangeText, isClinicWindowOpen } from "@/shared/ui/clinic/clinicTimeRange";
 
-import type { ClinicBookingRequest, ClinicSession } from "./api/clinicBooking.api";
+import type { ClinicAvailability, ClinicBookingRequest, ClinicSession } from "./api/clinicBooking.api";
 import type { ClinicCurrentTarget } from "./api/clinicSummary.api";
 
 export { isClinicSessionFull as isSessionFull } from "@/shared/utils/clinicSessionCapacity";
+
+export function studentBookingAvailability(data: ClinicAvailability | undefined, session: ClinicSession | null, now: Dayjs) {
+  if (!data || !session) return undefined;
+  return {
+    ...data,
+    slots: data.slots.map((slot) => ({
+      ...slot,
+      canEndHere: isClinicWindowOpen({
+        date: session.date, start_time: session.start_time, end_time: slot.end_time, end_date: slot.end_date,
+      }, now),
+    })),
+  };
+}
 
 export function sessionMatchesTargets(
   session: ClinicSession,

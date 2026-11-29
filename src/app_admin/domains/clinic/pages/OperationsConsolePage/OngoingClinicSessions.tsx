@@ -1,6 +1,6 @@
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import { useQuery } from "@tanstack/react-query";
-import { isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicDate, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
 import { fetchClinicSessionTree } from "../../api/clinicSessions.api";
 import { clinicQueryKeys } from "../../queryKeys";
 
@@ -8,9 +8,7 @@ export default function OngoingClinicSessions({ onSelect }: {
   onSelect: (date: string, sessionId: number) => void;
 }) {
   const now = useClinicClock();
-  const yesterday = now.subtract(1, "day");
-  const year = yesterday.year();
-  const month = yesterday.month() + 1;
+  const [year, month] = clinicDate(now, -1).split("-").map(Number);
   const sessionsQ = useQuery({
     queryKey: clinicQueryKeys.sessionsTreeByMonth(year, month),
     queryFn: () => fetchClinicSessionTree({ year, month }),

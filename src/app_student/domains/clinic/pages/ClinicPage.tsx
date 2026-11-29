@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { Link } from "react-router";
 
-import { clinicTimeLabel, isOngoingPreviousClinic, isOngoingPreviousBooking } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicDate, clinicTimeLabel, isClinicBookingCurrent, isClinicWindowOpen, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import LectureChip from "@/shared/ui/chips/LectureChip";
 import { hhmmText as formatTime } from "@/shared/ui/time/timeFormat";
@@ -40,6 +40,7 @@ import {
   sessionMatchesTargets,
   sortBookings,
   sortTargetsNewestFirst,
+  studentBookingAvailability,
   targetReasonLabel,
   targetResolutionLink,
 } from "../clinicBookingPresentation";
@@ -52,7 +53,7 @@ const EMPTY_SESSIONS: ClinicSession[] = [];
 export default function ClinicPage() {
   const { refreshAfterSave, refreshAfterFailure } = useClinicBookingUpdates();
   const now = useClinicClock();
-  const today = now.format("YYYY-MM-DD");
+  const today = clinicDate(now);
   const runTrackedTask = useTrackedTask();
   const [activeTab, setActiveTab] = useState<ClinicTab>("book");
   const [savedBookingNotice, setSavedBookingNotice] = useState<string | null>(null);
@@ -89,8 +90,8 @@ export default function ClinicPage() {
     queryKey: studentClinicQueryKeys.availableSessionsOnDate(today),
     queryFn: ({ signal }) => fetchAvailableClinicSessions({
       signal,
-      date_from: now.subtract(1, "day").format("YYYY-MM-DD"),
-      date_to: now.add(60, "day").format("YYYY-MM-DD"),
+      date_from: clinicDate(now, -1),
+      date_to: clinicDate(now, 60),
     }),
   });
 
@@ -119,20 +120,13 @@ export default function ClinicPage() {
   const hasClinicRequirement =
     !clinicSummaryError && (currentTargets.length > 0 || clinicSummary?.current_result === "FAIL");
 
-  const pendingBookings = useMemo(
-    () => myRequests.filter((request) => request.status === "pending").sort(sortBookings),
-    [myRequests],
+  const currentBookings = useMemo(
+    () => myRequests.filter((request) => (request.status === "pending" || request.status === "booked")
+      && isClinicBookingCurrent(request, now)).sort(sortBookings),
+    [myRequests, now],
   );
-  const approvedBookings = useMemo(
-    () =>
-      myRequests
-        .filter(
-          (request) =>
-            request.status === "booked" && (request.session_date >= today || isOngoingPreviousBooking(request, now)),
-        )
-        .sort(sortBookings),
-    [myRequests, now, today],
-  );
+  const pendingBookings = currentBookings.filter((request) => request.status === "pending");
+  const approvedBookings = currentBookings.filter((request) => request.status === "booked");
   const rejectedBookings = useMemo(
     () =>
       myRequests
@@ -143,13 +137,13 @@ export default function ClinicPage() {
   );
   const activeBookingCount = pendingBookings.length + approvedBookings.length;
   const changingBooking = useMemo(
-    () => pendingBookings.find((request) => request.id === changingBookingId) ?? null,
-    [changingBookingId, pendingBookings],
+    () => currentBookings.find((request) => request.status === "pending" && request.id === changingBookingId) ?? null,
+    [changingBookingId, currentBookings],
   );
 
   const orderedSessions = useMemo(
     () =>
-      sessions.filter((session) => session.date >= today || isOngoingPreviousClinic(session, now)).sort((left, right) => {
+      sessions.filter((session) => isClinicWindowOpen(session, now)).sort((left, right) => {
         const dateDifference = left.date.localeCompare(right.date);
         if (dateDifference !== 0) return dateDifference;
         const timeDifference = left.start_time.localeCompare(right.start_time);
@@ -160,7 +154,7 @@ export default function ClinicPage() {
         if (recommendedDifference !== 0) return recommendedDifference;
         return left.id - right.id;
       }),
-    [currentTargetLectureIds, now, sessions, today],
+    [currentTargetLectureIds, now, sessions],
   );
   const sessionGroups = useMemo(() => {
     const groups = new Map<string, ClinicSession[]>();
@@ -199,6 +193,10 @@ export default function ClinicPage() {
     enabled: activeTab === "book" && selectedSession?.booking_mode === "time_range",
     staleTime: 10_000,
   });
+  const openAvailability = useMemo(
+    () => studentBookingAvailability(availabilityQ.data, selectedSession, now),
+    [availabilityQ.data, selectedSession, now],
+  );
   const activeBookedSessions = useMemo(
     () => orderedSessions.filter((session) => activeRequestsBySession.has(session.id)),
     [activeRequestsBySession, orderedSessions],
@@ -455,8 +453,12 @@ export default function ClinicPage() {
   const selectCalendarDate = (date: string) => {
     if (mutationLock.current || (changingBookingId != null && !changingBooking)) return;
     if (date === selectedDate && selectedSessions.length > 0) return;
-    setSelectedDate(date);
     const dateSessions = sessionGroups.find((group) => group.date === date)?.sessions ?? [];
+    if (!dateSessions.length && currentBookings.some((request) => request.session_date === date)) {
+      setActiveTab("schedule");
+      return;
+    }
+    setSelectedDate(date);
     const onlySession = dateSessions.length === 1 ? dateSessions[0] : null;
     const openTimeRangeSession = onlySession?.booking_mode === "time_range"
       && !isSessionFull(onlySession)
@@ -625,7 +627,7 @@ export default function ClinicPage() {
                         </span>
                         <span>
                           차시 {displayTargetText(
-                            target.session_title,
+                            target.session_display_label ?? target.session_title,
                             `${target.session_order}차시`,
                           )}
                         </span>
@@ -712,7 +714,8 @@ export default function ClinicPage() {
               ) : (
                 <ClinicBookingCalendar
                 sessions={orderedSessions}
-                bookings={myRequests}
+                bookings={currentBookings}
+                today={today}
                 selectedDate={selectedDate}
                 onDateSelect={selectCalendarDate}
                 />
@@ -861,7 +864,7 @@ export default function ClinicPage() {
                             preferredEnd={preferredEnd}
                             bookingStart={bookingStart}
                             bookingEnd={bookingEnd}
-                            availability={availabilityQ.data}
+                            availability={openAvailability}
                             availabilityPending={availabilityQ.isFetching}
                             availabilityError={availabilityQ.isError}
                             pending={mutationsPending}

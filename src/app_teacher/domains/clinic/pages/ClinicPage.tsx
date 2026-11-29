@@ -36,7 +36,7 @@ import { extractApiError } from "@/shared/utils/extractApiError";
 import { useSectionMode } from "@/shared/hooks/useSectionMode";
 import { fetchAllSections, type Section } from "@/shared/api/contracts/lectureSections";
 import { useConfirm } from "@/shared/ui/confirm";
-import { todayLocalISO as todayISO, addDaysLocal as addDays } from "@/shared/utils/localDate";
+import { addDaysLocal as addDays } from "@/shared/utils/localDate";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import { teacherClinicQueryKeys } from "../queryKeys";
 import ClinicParticipantActionDialog, {
@@ -52,6 +52,7 @@ import {
 } from "@/shared/ui/clinic/ClinicBookingModeChoice";
 import {
   clinicBookingRangeText,
+  clinicDate,
   clinicTimeLabel,
   isOngoingPreviousClinic,
   isInvalidClinicRange,
@@ -75,10 +76,11 @@ function toHHmmss(s: string): string {
 
 export default function ClinicPage() {
   const now = useClinicClock();
+  const today = clinicDate(now);
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const [dateFrom, setDateFrom] = useState(todayISO());
-  const [dateTo, setDateTo] = useState(todayISO());
+  const [dateFrom, setDateFrom] = useState(today);
+  const [dateTo, setDateTo] = useState(today);
   const [selectedSession, setSelectedSession] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -90,7 +92,7 @@ export default function ClinicPage() {
     staleTime: 30_000,
   });
 
-  const yesterday = now.subtract(1, "day").format("YYYY-MM-DD");
+  const yesterday = clinicDate(now, -1);
   const ongoingQ = useQuery({
     queryKey: teacherClinicQueryKeys.sessionsRange(yesterday, yesterday),
     queryFn: () => fetchClinicSessions({ date_from: yesterday, date_to: yesterday }),
@@ -107,7 +109,7 @@ export default function ClinicPage() {
     onError: (e) => teacherToast.error(extractApiError(e, "클리닉을 삭제하지 못했습니다.")),
   });
 
-  const isToday = dateFrom === todayISO() && dateTo === todayISO();
+  const isToday = dateFrom === today && dateTo === today;
 
   return (
     <div className="flex flex-col gap-3">
@@ -139,7 +141,7 @@ export default function ClinicPage() {
           <ChevronRight size={ICON.md} />
         </button>
         {!isToday && (
-          <button onClick={() => { setDateFrom(todayISO()); setDateTo(todayISO()); }}
+          <button onClick={() => { setDateFrom(today); setDateTo(today); }}
             className="text-[11px] font-semibold cursor-pointer"
             style={{ padding: "4px 8px", borderRadius: "var(--tc-radius-sm)", border: "none", background: "var(--tc-primary-bg)", color: "var(--tc-primary)" }}>
             오늘
@@ -276,7 +278,7 @@ function SessionCard({
         <>
           <ParticipantList
             sessionId={session.id}
-            sessionDate={session.date ?? todayISO()}
+            sessionDate={session.date ?? clinicDate()}
             availableSessions={availableSessions}
             onCreateSession={onCreateSession}
           />

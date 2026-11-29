@@ -16,12 +16,14 @@ type PasscardStyle = CSSProperties & {
 };
 
 const LIVE_DATE = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
   year: "numeric",
   month: "long",
   day: "numeric",
   weekday: "long",
 });
 const LIVE_TIME = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
   hour: "numeric",
   minute: "2-digit",
   second: "2-digit",
@@ -180,7 +182,7 @@ export default function ClinicIDCardPage() {
               {todayPassed
                 ? "이전 차시의 보강 예약은 아래에서 확인해 주세요."
                 : isBookingConfirmed
-                ? "다음 클리닉 수강완료 처리 전까지 예약완료 상태를 유지합니다."
+                ? (data.booking_status === "attended" ? "출석한 클리닉이 진행 중입니다." : "이용 시간이 끝나면 패스카드가 다시 판정됩니다.")
                 : isPendingApproval
                   ? "예약 승인을 기다리고 있습니다. 승인되면 예약완료로 바뀝니다."
                 : isClinicTarget
@@ -247,7 +249,7 @@ export default function ClinicIDCardPage() {
                         key={`${history.enrollment_id ?? 0}-${history.session_id ?? history.session_order}`}
                         className={`clinic-idcard__history-item ${history.clinic_required ? "clinic-idcard__history-item--fail" : "clinic-idcard__history-item--pass"}`}
                       >
-                        <strong>{history.session_order}차시</strong>
+                        <strong>{history.session_display_label || `${history.session_order}차시`}</strong>
                         <span>{wrongCompletionOnly
                           ? (history.clinic_required ? "오답 미완료" : "오답 완료")
                           : history.clinic_required ? "클리닉 대상" : "합격"}</span>

@@ -380,7 +380,7 @@ test("학생은 자정 종료까지 선택한 구간을 연결된 시간 막대�
 
 for (const width of [1366, 390]) {
   test(`자정 이후 학생은 전날 진행 중인 클리닉의 실제 날짜로 예약하고 재조회한다 (${width}px)`, async ({ page }, testInfo) => {
-    await page.clock.install({ time: new Date("2026-09-01T00:30:00") });
+    await page.clock.install({ time: new Date("2026-09-01T00:30:00+09:00") });
     const payloads: Array<Record<string, unknown>> = [];
     await installApi(page, "student", payloads, true);
     await page.setViewportSize({ width, height: 900 });
@@ -390,8 +390,9 @@ for (const width of [1366, 390]) {
     await expect(page.getByText(/전날 시작·진행 중/)).toBeVisible();
     await page.getByRole("button", { name: "아래에서 시간 선택" }).click();
     const picker = page.getByRole("region", { name: "선택한 클리닉 시간" });
-    // The existing whole-window policy remains available, including earlier slots.
-    await expect(picker.getByRole("button", { name: "23:00 시작, 잔여 5자리" })).toBeEnabled();
+    await picker.getByRole("button", { name: "23:00 시작, 잔여 5자리" }).click();
+    await expect(picker.getByRole("button", { name: /00:30 종료/ })).toHaveCount(0);
+    await expect(picker.getByRole("button", { name: /01:00 종료/ })).toBeEnabled();
     await picker.getByRole("button", { name: "2026-09-01 00:30 시작, 잔여 5자리" }).click();
     await picker.getByRole("button", { name: "2026-09-01 01:00 종료, 총 30분" }).click();
     await page.screenshot({ path: testInfo.outputPath(`overnight-student-selection-${width}.png`), fullPage: true });
@@ -406,14 +407,14 @@ for (const width of [1366, 390]) {
     await expect(page.getByText("이용 2026-09-01 00:30–01:00")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`overnight-student-booked-${width}.png`), fullPage: true });
-    await page.clock.setSystemTime(new Date("2026-09-01T01:01:00"));
+    await page.clock.setSystemTime(new Date("2026-09-01T01:00:00+09:00"));
     await page.clock.fastForward(30_000);
     await expect(page.getByText("이용 2026-09-01 00:30–01:00")).toHaveCount(0);
   });
 }
 
 test("교사는 전날 진행 중 조회 실패를 재시도하고 운영일로 이동한다", async ({ page }, testInfo) => {
-  await page.clock.setFixedTime(new Date("2026-09-01T00:30:00"));
+  await page.clock.setFixedTime(new Date("2026-09-01T00:30:00+09:00"));
   await installApi(page, "teacher", [], true);
   let fail = true;
   await page.route("**/api/v1/clinic/sessions/?*", (route) => {
