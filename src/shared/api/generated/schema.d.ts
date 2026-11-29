@@ -13403,6 +13403,7 @@ export interface components {
             /** Format: double */
             exam_score: number | null;
             grade?: number | null;
+            homework_assignment_id?: number;
             /** Format: double */
             homework_cutline?: number | null;
             homework_cutline_mode?: (components["schemas"]["HomeworkCutlineModeEnum"] | components["schemas"]["NullEnum"]) | null;
@@ -13447,6 +13448,7 @@ export interface components {
             student_name: string;
             /** @default  */
             student_phone: string;
+            submission_state?: components["schemas"]["SubmissionStateEnum"];
         };
         /**
          * @description * `score` - score
@@ -13883,6 +13885,7 @@ export interface components {
             name: string;
         };
         ClinicPlanReplaceRequest: {
+            homework_assignment_id?: number;
             planned_clinic_link_ids: number[];
         };
         /**
@@ -22020,6 +22023,12 @@ export interface components {
             session_id: number;
             session_title: string;
         };
+        /**
+         * @description * `needs_submission` - needs_submission
+         *     * `awaiting_review` - awaiting_review
+         * @enum {string}
+         */
+        SubmissionStateEnum: "needs_submission" | "awaiting_review";
         /**
          * @description * `submitted` - Submitted
          *     * `dispatched` - Dispatched
