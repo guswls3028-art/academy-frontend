@@ -90,7 +90,7 @@ export default function RetakeTableRow({
       <td className="clinic-hub__cell-score">{getScoreValueLabel(item)}</td>
       <td className="clinic-hub__cell-score">{getCutlineLabel(item)}</td>
       <td className="clinic-hub__cell-cycle">
-        {isMissing ? "판정 대기" : formatNextAttempt(item.latest_attempt_index)}
+        {item.submission_state ? "—" : isMissing ? "판정 대기" : formatNextAttempt(item.latest_attempt_index)}
       </td>
       <td className="clinic-hub__cell-input">
         {canWaiveMissingExam(item) ? (
@@ -150,8 +150,8 @@ export default function RetakeTableRow({
             <ShieldCheck size={13} />
             면제
           </button>
-        ) : !isResolved && item.clinic_link_id &&
-          (!needsManualHomeworkCompletion || canCompleteManualHomework(item)) ? (
+        ) : !isResolved && (needsManualHomeworkCompletion
+          ? canCompleteManualHomework(item) : !!item.clinic_link_id) ? (
           <div className="clinic-hub__inline-actions">
             <button
               type="button"
@@ -160,12 +160,12 @@ export default function RetakeTableRow({
                 : "clinic-hub__action-sm clinic-hub__action-sm--resolve"}
               onClick={onResolve}
               disabled={disabled}
-              title={needsManualHomeworkCompletion ? "사이트 밖 제출 확인 후 과제 완료" : "수동 통과"}
+              title={needsManualHomeworkCompletion ? "과제 제출 확인 후 완료" : "수동 통과"}
             >
               <CheckCircle2 size={13} />
               {needsManualHomeworkCompletion ? "제출 확인·완료" : null}
             </button>
-            <div className="clinic-hub__action-more-wrap">
+            {item.clinic_link_id && <div className="clinic-hub__action-more-wrap">
               <button
                 type="button"
                 className="clinic-hub__action-more"
@@ -180,7 +180,7 @@ export default function RetakeTableRow({
                   <button type="button" onClick={() => { onCarryOver(); setShowMore(false); }} disabled={disabled}>다음 차수 이월</button>
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         ) : (
           <span className="clinic-hub__cell-muted">-</span>

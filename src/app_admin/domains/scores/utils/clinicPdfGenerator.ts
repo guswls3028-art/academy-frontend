@@ -685,8 +685,7 @@ function analyze(rows: SessionScoreRow[], meta: SessionScoreMeta, attendanceMap?
       continue;
     }
 
-    // 클리닉 대상 판별은 서버의 미해소 ClinicLink가 SSOT다. 점수 블록만 다시
-    // 해석하면 미제출 대상이 빠지거나, 링크가 해소된 학생이 다시 포함될 수 있다.
+    // 서버가 지정한 대상과 원본을 사용한다. 마감 과제는 계획에 추가하기 전에도 대상이다.
     if (row.clinic_required !== true) {
       if (clinicReadyExams.length !== allExams.length) continue;
       const hasAnyDoneSignal = clinicReadyExams.some((e) => hasCompletedScoreSignal(e.block))
@@ -696,7 +695,7 @@ function analyze(rows: SessionScoreRow[], meta: SessionScoreMeta, attendanceMap?
     }
 
     const linkedExams = clinicReadyExams.filter((entry) => entry.clinic_link_id != null);
-    const linkedHomeworks = allHws.filter((entry) => entry.clinic_link_id != null);
+    const linkedHomeworks = allHws.filter((entry) => entry.clinic_link_id != null || entry.block.submission_state != null);
     const hasSourceLinks = linkedExams.length > 0 || linkedHomeworks.length > 0;
     let examFailed = linkedExams.length > 0;
     let hwFailed = linkedHomeworks.length > 0;

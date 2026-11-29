@@ -3,7 +3,6 @@ import { patchAssessmentCorrection } from "@/shared/api/contracts/sessionScores"
 import type { ClinicTarget } from "./clinicTargets";
 
 type ManualHomeworkTarget = ClinicTarget & {
-  clinic_link_id: number;
   session_id: number;
   enrollment_id: number;
   source_id: number;
@@ -16,6 +15,9 @@ export function isPositiveClinicIdentifier(value: unknown): value is number {
 }
 
 export function clinicTargetKey(target: ClinicTarget): string {
+  if (canCompleteManualHomework(target)) {
+    return `homework:${target.session_id}:${target.enrollment_id}:${target.source_id}`;
+  }
   if (isPositiveClinicIdentifier(target.clinic_link_id)) {
     return `link:${target.clinic_link_id}`;
   }
@@ -29,11 +31,32 @@ export function clinicTargetKey(target: ClinicTarget): string {
   ].join(":");
 }
 
+export function matchesClinicTargetKey(target: ClinicTarget, key: string | null): boolean {
+  return clinicTargetKey(target) === key ||
+    (isPositiveClinicIdentifier(target.clinic_link_id) && key === `link:${target.clinic_link_id}`);
+}
+
 export function requiresManualHomeworkCompletion(target: ClinicTarget): boolean {
   return target.source_type === "homework" && (
     target.reason === "missing" ||
     (target.reason === "score" && target.homework_score == null)
   );
+}
+
+export function isProjectedHomeworkTarget(target: ClinicTarget): target is ManualHomeworkTarget & { homework_assignment_id: number } {
+  return requiresManualHomeworkCompletion(target) &&
+    (target.clinic_link_id == null || isPositiveClinicIdentifier(target.clinic_link_id)) &&
+    (target.submission_state === "needs_submission" || target.submission_state === "awaiting_review") &&
+    isPositiveClinicIdentifier(target.homework_assignment_id) &&
+    isPositiveClinicIdentifier(target.session_id) &&
+    isPositiveClinicIdentifier(target.enrollment_id) &&
+    isPositiveClinicIdentifier(target.source_id);
+}
+
+export function sameHomeworkSource(left: ClinicTarget, right: ClinicTarget): boolean {
+  return left.source_type === "homework" && right.source_type === "homework" &&
+    left.session_id === right.session_id && left.enrollment_id === right.enrollment_id &&
+    left.source_id === right.source_id;
 }
 
 export function isMissingExamTarget(target: ClinicTarget): boolean {
@@ -77,7 +100,7 @@ export function isVisibleRemediationTarget(target: ClinicTarget): boolean {
 
 export function canCompleteManualHomework(target: ClinicTarget): target is ManualHomeworkTarget {
   return (
-    isPositiveClinicIdentifier(target.clinic_link_id) &&
+    (isPositiveClinicIdentifier(target.clinic_link_id) || isProjectedHomeworkTarget(target)) &&
     isPositiveClinicIdentifier(target.session_id) &&
     isPositiveClinicIdentifier(target.enrollment_id) &&
     isPositiveClinicIdentifier(target.source_id) &&

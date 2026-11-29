@@ -114,7 +114,7 @@ export default function RemediationItemRow({
           {isMissing ? (
             <span className="clinic-hub__item-score clinic-hub__item-score--missing">
               {item.source_type === "homework"
-                ? "미제출 · 재제출 점수 입력 또는 교사 완료"
+                ? item.submission_state ? "제출 내용을 확인한 뒤 완료해 주세요." : "미제출 · 재제출 점수 입력 또는 교사 완료"
                 : "미응시 · 응시 기록 입력 또는 결석 사유 면제"}
             </span>
           ) : item.exam_score != null || item.homework_score != null ? (
@@ -189,21 +189,21 @@ export default function RemediationItemRow({
             <ShieldCheck size={14} />
             면제
           </button>
-        ) : !isResolved && item.clinic_link_id &&
-          (!requiresManualHomeworkCompletion(item) || canCompleteManualHomework(item)) && (
+        ) : !isResolved && (requiresManualHomeworkCompletion(item)
+          ? canCompleteManualHomework(item) : !!item.clinic_link_id) && (
           <>
             <button
               type="button"
               className="clinic-hub__action-btn clinic-hub__action-btn--resolve"
               onClick={onResolve}
               disabled={disabled}
-              title={requiresManualHomeworkCompletion(item) ? "사이트 밖 제출 확인 후 과제 완료" : "수동 통과"}
+              title={requiresManualHomeworkCompletion(item) ? "과제 제출 확인 후 완료" : "수동 통과"}
             >
               <CheckCircle2 size={14} />
               {requiresManualHomeworkCompletion(item) ? "제출 확인·완료" : "통과"}
             </button>
 
-            <div className="clinic-hub__action-more-wrap">
+            {item.clinic_link_id && <div className="clinic-hub__action-more-wrap">
               <button
                 type="button"
                 className="clinic-hub__action-more"
@@ -224,7 +224,7 @@ export default function RemediationItemRow({
                   </button>
                 </div>
               )}
-            </div>
+            </div>}
           </>
         )}
         {onUnresolve && <Button intent="secondary" size="sm" disabled={disabled} onClick={onUnresolve}>수동 통과 취소</Button>}

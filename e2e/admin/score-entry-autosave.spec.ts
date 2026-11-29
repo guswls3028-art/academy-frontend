@@ -23,6 +23,7 @@ type ScoreRouteOptions = {
   includeHomework?: boolean;
   homeworkMaxScore?: number;
   initialHomeworkScores?: Array<number | null>;
+  homeworkSubmissionStates?: Array<"needs_submission" | "awaiting_review" | null>;
   homeworkAssignedRows?: boolean[];
   homeworkGradingMode?: "SCORE" | "COMPLETION";
   homeworkMetaStatuses?: string[];
@@ -315,6 +316,7 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
               title: "단원 복습",
               block: {
                 score: currentHomeworkScores[index],
+                submission_state: options.homeworkSubmissionStates?.[index],
                 max_score: homeworkMaxScore,
                 passed: currentHomeworkScores[index] == null
                   ? options.nullHomeworkScoresPassedFalse ? false : null
@@ -788,6 +790,25 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
 }
 
 for (const width of [1366, 390]) {
+  test(`마감 과제의 빈 성적과 제출 확인 상태를 따로 표시한다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openScores(page, {
+      includeHomework: true,
+      homeworkAssignedRows: [true, true],
+      initialHomeworkScores: [null, null],
+      homeworkSubmissionStates: ["needs_submission", "awaiting_review"],
+    });
+    const missing = page.locator('[data-score-cell="homework:9201:9151"]');
+    const submitted = page.locator('[data-score-cell="homework:9202:9151"]');
+    await expect(missing).toContainText("과제 제출 필요");
+    await expect(submitted).toContainText("제출 확인 대기");
+    await ensureScoreEditing(page);
+    await expect(missing.getByRole("textbox")).toHaveText("");
+    await expect(submitted.getByRole("textbox")).toHaveText("");
+    await expect(submitted).toContainText("제출 확인 대기");
+    expect(homeworkPatches).toHaveLength(0);
+  });
+
   test(`@homework-correction ${width}px 일반 점수 → 교사 완료 → 미완료 복원 후 원점수와 통과 표시를 유지한다`, async ({ page, browser }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 900 });

@@ -908,7 +908,8 @@ test("미제출 과제의 완료 식별자가 누락되거나 0이면 완료 버
   }
 });
 
-test("문자 등으로 제출한 무점수 과제를 사유와 함께 완료하고 재조회한다", async ({ page }) => {
+for (const projected of [false, true]) {
+test(`문자 등으로 제출한 무점수 과제를 사유와 함께 완료하고 재조회한다 (${projected ? "배정 원본" : "기존 링크"})`, async ({ page }) => {
   await seed(page);
   const resolutionPayloads: Array<Record<string, unknown>> = [];
   let resolved = false;
@@ -959,7 +960,8 @@ test("문자 등으로 제출한 무점수 과제를 사유와 함께 완료하�
         clinic_reason: "homework",
         homework_score: null,
         homework_cutline: 8,
-        clinic_link_id: 883,
+        clinic_link_id: projected && !resolved ? null : 883,
+        ...(projected && !resolved ? { homework_assignment_id: 4803, submission_state: "needs_submission" } : {}),
         resolution_type: persisted ? "MANUAL_OVERRIDE" : null,
         resolved_at: persisted ? "2026-08-23T16:40:00+09:00" : null,
         session_id: 703,
@@ -988,6 +990,7 @@ test("문자 등으로 제출한 무점수 과제를 사유와 함께 완료하�
   await gotoAndSettle(page, `${BASE}/workspace/clinic/bookings`, { timeout: 45_000 });
 
   await expect(page.getByText("문자제출 학생", { exact: true })).toBeVisible();
+  if (projected) await expect(page.getByRole("button", { name: /연산 숙제 12쪽.*상세 처리/ })).toContainText("과제 제출 필요");
   await page.getByRole("button", { name: /연산 숙제 12쪽.*상세 처리/ }).click();
   await expect(page.getByRole("button", { name: "제출 확인·완료", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "제출 확인·완료", exact: true }).click();
@@ -1028,6 +1031,8 @@ test("문자 등으로 제출한 무점수 과제를 사유와 함께 완료하�
   await expect(page.getByText("진행중 항목이 없습니다", { exact: true })).toBeVisible();
   expect(await page.locator("body").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
+
+}
 
 test("과제 클리닉 대상은 개별 퍼센트 기준을 과제 점수로 한 번만 표시한다", async ({ page }) => {
   await seed(page);

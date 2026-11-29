@@ -16,7 +16,7 @@ import { ChevronLeft, ChevronRight, EyeOff } from "lucide-react";
 
 import type { SessionScoreRow, SessionScoreMeta, SessionScoresSummaryColumnMode, ScoreTotalColumnKind } from "../api/sessionScores";
 import { Dropdown } from "antd";
-import { parseHomeworkMetaStatus, type HomeworkMetaStatus } from "@/shared/scoring/homeworkStatus";
+import { homeworkSubmissionLabel, parseHomeworkMetaStatus, type HomeworkMetaStatus } from "@/shared/scoring/homeworkStatus";
 import { activeScoreCellKey, isScoreEditStaleError, type PendingChange, type ScoreActiveCell, type ScoreActiveEditor } from "../api/scoreDraft";
 import { scoresQueryKeys } from "../api/queryKeys";
 import {
@@ -348,7 +348,7 @@ function getClinicReason(row: SessionScoreRow): { target: boolean; reason: strin
         score: h.block.score,
         metaStatus: (h.block.meta?.status ?? null) as import("../utils/homeworkStatus").HomeworkMetaStatus,
       });
-      return st !== "VIDEO_MAKEUP" && (st === "NOT_SUBMITTED" || h.block.passed === false);
+      return st !== "VIDEO_MAKEUP" && (st === "NOT_SUBMITTED" || h.block.passed === false || !!h.block.submission_state);
     }) ?? false;
   if (examFail && hwFail) return { target: true, reason: "시험+과제" };
   if (examFail) return { target: true, reason: "시험" };
@@ -2288,6 +2288,8 @@ const ScoresTable = forwardRef<ScoresTableHandle, Props>(function ScoresTable({
                     ? undefined
                     : scoreProgressStyle(block?.score, hw.max_score);
                   const isVideoMakeup = block?.score == null && block?.meta?.status === "VIDEO_MAKEUP";
+                  const submissionLabel = block?.score == null && !isVideoMakeup && !teacherAccepted
+                    ? homeworkSubmissionLabel(block?.submission_state) : null;
                   const setCompletionScore = (
                     score: number | null, metaStatus?: "VIDEO_MAKEUP",
                   ) => {
@@ -2455,7 +2457,7 @@ const ScoresTable = forwardRef<ScoresTableHandle, Props>(function ScoresTable({
                                 {block.score >= 1 ? "통과" : "미통과"}
                               </Badge>
                             ) : (
-                              <span className="text-[var(--color-text-muted)]">미입력</span>
+                              !submissionLabel && <span className="text-[var(--color-text-muted)]">미입력</span>
                             )
                           ) : canEditScore ? (
                             <span
@@ -2677,13 +2679,14 @@ const ScoresTable = forwardRef<ScoresTableHandle, Props>(function ScoresTable({
                             />
                           ) : block ? (
                             isNotSubmitted || block.score == null ? (
-                              <span className="font-medium text-[var(--color-text-muted)]">{isNotSubmitted ? "미제출" : "-"}</span>
+                              (isNotSubmitted || !submissionLabel) && <span className="font-medium text-[var(--color-text-muted)]">{isNotSubmitted ? "미제출" : "-"}</span>
                             ) : (
                               <ScoreValue score={block.score} maxScore={hw.max_score} showMax={scoreFormat === "fraction"} />
                             )
                           ) : (
                             <span className="text-[var(--color-text-muted)]">-</span>
                           )}
+                          {submissionLabel && <Badge variant="soft" tone={block?.submission_state === "awaiting_review" ? "info" : "warning"} size="xs" shape="square">{submissionLabel}</Badge>}
                           {teacherAccepted && <Badge variant="soft" tone="warning" size="xs" shape="square" ariaLabel="교사 통과 인정" title="교사가 통과로 인정했습니다. 원점수와 제출 기록은 유지됩니다.">통과 인정</Badge>}
                           {cellConflict && (
                             <span className="ds-scores-cell-conflict" role="alert">

@@ -96,8 +96,11 @@ import {
   isExplicitMissingExam,
   isMissingExamTarget,
   isPositiveClinicIdentifier,
+  isProjectedHomeworkTarget,
+  sameHomeworkSource,
   requiresManualHomeworkCompletion,
 } from "../../api/completeManualHomework";
+import { homeworkSubmissionLabel } from "@/shared/scoring/homeworkStatus";
 import ClinicParticipantActionDialog, {
   type ClinicParticipantAction,
   type ClinicParticipantActionPayload,
@@ -181,7 +184,9 @@ function formatScoreDetail(target: ClinicTarget): string {
     target.clinic_reason === "homework" ||
     target.clinic_reason === "both"
   ) {
-    if (target.reason === "missing") {
+    if (target.submission_state) {
+      parts.push(homeworkSubmissionLabel(target.submission_state) ?? "과제 미제출");
+    } else if (target.reason === "missing") {
       parts.push("과제 미제출");
     } else if (target.homework_score != null && target.homework_cutline != null) {
       parts.push(
@@ -200,6 +205,8 @@ function formatScoreDetail(target: ClinicTarget): string {
 }
 
 function getTargetReasonLabel(target: ClinicTarget): string {
+  const submission = homeworkSubmissionLabel(target.submission_state);
+  if (submission) return submission;
   if (isMissingHomeworkTarget(target)) return "과제 미제출";
   if (isMissingExamTarget(target)) return "시험 미응시";
   return formatReasonLabel(target.clinic_reason);
@@ -387,7 +394,7 @@ export default function ClinicConsoleWorkspace({
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const drawerHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const planToggleRef = useRef<HTMLButtonElement | null>(null);
-  const pendingPlanFocusRef = useRef<{ participantId: number; clinicLinkId: number } | null>(null);
+  const pendingPlanFocusRef = useRef<{ participantId: number; targetKey: string } | null>(null);
   const [studentOverlayId, setStudentOverlayId] = useState<number | null>(null);
   const [addStudentModalOpen, setAddStudentModalOpen] = useState(false);
   const [pendingAddSelection, setPendingAddSelection] = useState<ClinicTargetSelectResult | null>(null);
@@ -432,6 +439,7 @@ export default function ClinicConsoleWorkspace({
   const [planningParticipantIds, setPlanningParticipantIds] = useState<Set<number>>(new Set());
   // Prevent double-click on remediation actions (resolve/waive/carryover/retake)
   const [remediatingLinkIds, setRemediatingLinkIds] = useState<Set<number>>(new Set());
+  const [completingHomework, setCompletingHomework] = useState(false);
   const [completeTarget, setCompleteTarget] = useState<ClinicTarget | null>(null);
   const [waiveTarget, setWaiveTarget] = useState<ClinicTarget | null>(null);
   const [waivingTargetKey, setWaivingTargetKey] = useState<string | null>(null);
@@ -1217,21 +1225,20 @@ export default function ClinicConsoleWorkspace({
   }
 
   async function handleManualHomeworkComplete(target: ClinicTarget, memo: string) {
-    const linkId = target.clinic_link_id;
-    if (!linkId) {
+    if (!canCompleteManualHomework(target)) {
       feedback.error("과제 완료에 필요한 정보가 부족합니다. 목록을 새로고침해 주세요.");
       return;
     }
 
-    setRemediatingLinkIds((prev) => new Set(prev).add(linkId));
+    if (completingHomework) return;
+    setCompletingHomework(true);
     try {
       await completeManualHomework(target, memo);
       const refreshed = await clinicTargetsQuery.refetch();
-      const targetKey = clinicTargetKey(target);
       if (
         refreshed.isError ||
         !Array.isArray(refreshed.data) ||
-        refreshed.data.some((item) => !item.resolved_at && clinicTargetKey(item) === targetKey)
+        refreshed.data.some((item) => !item.resolved_at && sameHomeworkSource(item, target))
       ) {
         throw new Error("homework_completion_not_persisted");
       }
@@ -1241,11 +1248,7 @@ export default function ClinicConsoleWorkspace({
     } catch {
       feedback.error("완료 상태를 다시 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
-      setRemediatingLinkIds((prev) => {
-        const next = new Set(prev);
-        next.delete(linkId);
-        return next;
-      });
+      setCompletingHomework(false);
     }
   }
 
@@ -1346,7 +1349,7 @@ export default function ClinicConsoleWorkspace({
     if (!pending || planningParticipantIds.has(pending.participantId)) return;
     if (
       drawerParticipant?.id !== pending.participantId ||
-      drawerActiveTargetKey !== `link:${pending.clinicLinkId}`
+      drawerActiveTargetKey !== pending.targetKey
     ) {
       pendingPlanFocusRef.current = null;
       return;
@@ -1359,34 +1362,46 @@ export default function ClinicConsoleWorkspace({
 
   async function handleToggleTodayPlan(
     participant: ClinicParticipant,
-    clinicLinkId: number,
+    target: ClinicTarget,
   ) {
     if (!drawerParticipantContextConfirmed || drawerParticipant?.id !== participant.id) {
       feedback.error("처리할 클리닉 시간대를 먼저 선택해 주세요.");
       return;
     }
     if (planningParticipantIds.has(participant.id)) return;
+    const clinicLinkId = target.clinic_link_id;
+    const assignmentId = !isPositiveClinicIdentifier(clinicLinkId) && isProjectedHomeworkTarget(target)
+      ? target.homework_assignment_id : undefined;
+    if (!isPositiveClinicIdentifier(clinicLinkId) && assignmentId == null) return;
     const validIds = new Set(
       getTargetsForParticipant(participant)
         .filter((target) => !target.resolved_at && isPositiveClinicIdentifier(target.clinic_link_id))
         .map((target) => target.clinic_link_id as number),
     );
     const currentIds = (participant.planned_clinic_link_ids ?? []).filter((id) => validIds.has(id));
-    const nextIds = currentIds.includes(clinicLinkId)
+    const removing = isPositiveClinicIdentifier(clinicLinkId) && currentIds.includes(clinicLinkId);
+    const nextIds = removing
       ? currentIds.filter((id) => id !== clinicLinkId)
-      : [...currentIds, clinicLinkId];
+      : isPositiveClinicIdentifier(clinicLinkId) ? [...currentIds, clinicLinkId] : currentIds;
     nextIds.sort((left, right) => left - right);
 
-    pendingPlanFocusRef.current = { participantId: participant.id, clinicLinkId };
+    pendingPlanFocusRef.current = { participantId: participant.id, targetKey: clinicTargetKey(target) };
     setPlanningParticipantIds((current) => new Set(current).add(participant.id));
     try {
-      const updated = await replaceClinicParticipantPlan(participant.id, nextIds);
+      const updated = await replaceClinicParticipantPlan(participant.id, nextIds, assignmentId);
       qc.setQueriesData<ClinicParticipant[]>(
         { queryKey: clinicQueryKeys.participants },
         (current) => current?.map((row) => row.id === updated.id ? updated : row),
       );
       await qc.invalidateQueries({ queryKey: clinicQueryKeys.participants });
-      feedback.success(nextIds.includes(clinicLinkId) ? "오늘 할 일에 추가했습니다." : "오늘 할 일에서 뺐습니다.");
+      if (assignmentId != null) {
+        const refreshed = await clinicTargetsQuery.refetch();
+        const link = refreshed.data?.find((item) => !item.resolved_at && sameHomeworkSource(item, target))?.clinic_link_id;
+        if (refreshed.isError || !isPositiveClinicIdentifier(link) || !updated.planned_clinic_link_ids?.includes(link)) {
+          throw new Error("homework_plan_not_confirmed");
+        }
+      }
+      feedback.success(removing ? "오늘 할 일에서 뺐습니다." : "오늘 할 일에 추가했습니다.");
     } catch {
       feedback.error("오늘 할 일 저장에 실패했습니다. 최신 상태를 다시 불러옵니다.");
       await Promise.all([
@@ -2757,7 +2772,7 @@ export default function ClinicConsoleWorkspace({
                           </div>
                         )}
 
-                        {clinicLinkId != null ? (
+                        {clinicLinkId != null || isProjectedHomeworkTarget(t) ? (
                           <button
                             ref={planToggleRef}
                             type="button"
@@ -2769,7 +2784,7 @@ export default function ClinicConsoleWorkspace({
                                 ? "오늘 할 일에서 빼기"
                                 : "오늘 할 일에 추가"}
                             disabled={drawerContextRequired || planningParticipantIds.has(drawerParticipant.id)}
-                            onClick={() => handleToggleTodayPlan(drawerParticipant, clinicLinkId)}
+                            onClick={() => handleToggleTodayPlan(drawerParticipant, t)}
                           >
                             <CheckCheck size={16} aria-hidden />
                             {activeDrawerTargetIsPlanned ? "오늘 할 일로 선택됨" : "오늘은 이 항목 처리"}
@@ -2888,7 +2903,7 @@ export default function ClinicConsoleWorkspace({
                         )}
 
                         {/* ✅ Remediation actions — 진행중 case에만 표시 */}
-                        {!t.resolved_at && (clinicLinkId != null || canWaiveMissingExamWithoutLink(t)) && (
+                        {!t.resolved_at && (clinicLinkId != null || canWaiveMissingExamWithoutLink(t) || canCompleteManualHomework(t)) && (
                           <div className="clinic-ops__drawer-remediation-actions">
                             {/* 재시험 허용 + 시험 페이지 이동 */}
                             {(t.clinic_reason === "exam" || t.clinic_reason === "both") &&
@@ -2927,7 +2942,7 @@ export default function ClinicConsoleWorkspace({
                                 <button
                                   type="button"
                                   className="clinic-ops__remediation-btn clinic-ops__remediation-btn--resolve"
-                                  disabled={clinicLinkId == null || remediatingLinkIds.has(clinicLinkId)}
+                                  disabled={completingHomework || (clinicLinkId != null && remediatingLinkIds.has(clinicLinkId))}
                                   onClick={() => setCompleteTarget(t)}
                                 >
                                   <BookOpen size={16} aria-hidden />
@@ -3328,10 +3343,7 @@ export default function ClinicConsoleWorkspace({
       />
       <ClinicManualHomeworkCompleteDialog
         target={completeTarget}
-        pending={
-          completeTarget?.clinic_link_id != null &&
-          remediatingLinkIds.has(completeTarget.clinic_link_id)
-        }
+        pending={completingHomework}
         onClose={() => setCompleteTarget(null)}
         onConfirm={(memo) => {
           if (completeTarget) void handleManualHomeworkComplete(completeTarget, memo);

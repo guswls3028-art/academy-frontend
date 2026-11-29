@@ -23,6 +23,7 @@ import {
   type SessionScoresResponse,
 } from "../api/sessionScores";
 import { deriveAchievement, deriveFinalPass, achievementLabel, achievementTone } from "@/shared/scoring/achievement";
+import { homeworkSubmissionLabel } from "@/shared/scoring/homeworkStatus";
 import { useWrongCompletionDisplay, wrongCompletionLabel } from "@/shared/scoring/assessmentStatusDisplay";
 import {
   getSessionRowExamReviewSummary,
@@ -858,7 +859,8 @@ function HomeworkResultCard({
             </span>
           ) : (
             <span className="student-scores-drawer__no-score">
-              {hw.block.meta?.status === "VIDEO_MAKEUP" ? "영상 보강" : hw.block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "점수 미입력"}
+              {hw.block.meta?.status === "VIDEO_MAKEUP" ? "영상 보강" : homeworkSubmissionLabel(hw.block.submission_state)
+                ?? (hw.block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "점수 미입력")}
             </span>
           )}
           <span className={`student-scores-drawer__expand-icon ${expanded ? "is-expanded" : ""}`} aria-hidden>
