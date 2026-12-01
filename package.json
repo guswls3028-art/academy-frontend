@@ -14,7 +14,7 @@
       "@tiptap/extension-floating-menu": "3.31.3",
       "@jridgewell/gen-mapping": "0.3.13",
       "@typescript-eslint/typescript-estree>minimatch": "11.0.3",
-      "archiver-utils>glob": "14.0.3",
+      "archiver-utils>glob": "14.0.6",
       "baseline-browser-mapping": "2.11.0",
       "brace-expansion@1": "1.1.21",
       "brace-expansion@2": "2.1.7",
@@ -119,7 +119,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-icons": "^5.7.0",
-    "react-router": "8.4.0",
+    "react-router": "8.5.1",
     "recharts": "^3.10.1",
     "resize-observer-polyfill": "1.5.1",
     "whatwg-fetch": "3.6.20"

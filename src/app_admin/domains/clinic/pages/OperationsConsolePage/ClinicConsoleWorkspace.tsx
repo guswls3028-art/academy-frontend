@@ -1,5 +1,5 @@
 import { countStudents, isActiveRosterParticipant, participantStudentKey } from "../../utils/clinicRoster";
-import { clinicBookingRangeText } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicBookingRangeText, clinicDateTime } from "@/shared/ui/clinic/clinicTimeRange";
 /**
  * PATH: src/features/clinic/pages/OperationsConsolePage/ClinicConsoleWorkspace.tsx
  * 선택한 클리닉 수업의 대상자 관리 — 운영 헤더 + 상태 필터 + 처리 큐 + 상세 드로어
@@ -82,6 +82,8 @@ import ClinicTargetSelectModal from "../../components/ClinicTargetSelectModal";
 import type { ClinicTargetSelectResult } from "../../components/ClinicTargetSelectModal";
 import ClinicStaffBookingTimeModal from "../../components/ClinicStaffBookingTimeModal";
 import ClinicBulkReminderDialog from "../../components/ClinicBulkReminderDialog";
+import { clinicReminderDeadline } from "@/shared/ui/clinic/clinicReminder";
+import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import { Button } from "@/shared/ui/ds";
 import ClinicManualHomeworkCompleteDialog from "../../components/ClinicManualHomeworkCompleteDialog";
 import ClinicMissingExamScoreForm from "../../components/ClinicMissingExamScoreForm";
@@ -590,9 +592,10 @@ export default function ClinicConsoleWorkspace({
       : [],
     [isAggregate, workspaceMode, participants],
   );
+  const clinicClock = useClinicClock();
   const remindableRows = useMemo(() => rosterParticipants.filter((row) =>
-    row.status === "booked" && row.student > 0 && !row.checked_in_at && !row.checked_out_at && !mutatingIds.has(row.id)
-  ), [rosterParticipants, mutatingIds]);
+    row.student > 0 && !mutatingIds.has(row.id) && clinicReminderDeadline(row) > clinicClock.valueOf()
+  ), [rosterParticipants, mutatingIds, clinicClock]);
   const remindableCount = new Set(remindableRows.map((row) => row.student)).size;
   const changeNoticeStudentIds = useMemo(() => {
     const ids = new Set<number>();
@@ -1562,7 +1565,7 @@ export default function ClinicConsoleWorkspace({
 
           {!isAggregate && (
             <div className="clinic-ops__header-actions">
-              {selectedDate >= dayjs().format("YYYY-MM-DD") && onEditSession && session && (
+              {selectedDate >= clinicDateTime() && onEditSession && session && (
               <button
                 type="button"
                 className="clinic-ops__action-btn clinic-ops__action-btn--ghost"
@@ -1573,7 +1576,7 @@ export default function ClinicConsoleWorkspace({
                 수정
               </button>
               )}
-              {selectedDate >= dayjs().format("YYYY-MM-DD") && onDeleteSession && session && (
+              {selectedDate >= clinicDateTime() && onDeleteSession && session && (
               <button
                 type="button"
                 className="clinic-ops__action-btn clinic-ops__action-btn--danger"
@@ -2149,7 +2152,7 @@ export default function ClinicConsoleWorkspace({
                         <span className="clinic-ops__status-badge-pending-indicator">
                           {pendingStatus === "attended" ? "출석 예정" : "결석 예정"}
                         </span>
-                      ) : getParticipantStatusLabel(p)}
+                      ) : isApprovalRequest && p.requested_after_cutoff ? "마감 후 신청 · 승인 대기" : getParticipantStatusLabel(p)}
                       </span>
                       {p.booking_start_time && p.booking_end_time && (
                         <span className="clinic-ops__booking-time">
@@ -2522,7 +2525,7 @@ export default function ClinicConsoleWorkspace({
                 ) : drawerParticipant.status === "booked" ? (
                   <>
                     <button type="button" className="clinic-ops__drawer-status-btn" disabled={mutatingIds.has(drawerParticipant.id)} onClick={() => setActionDialog({ participant: drawerParticipant, action: "arrive" })}>등원</button>
-                    {!drawerParticipant.checked_in_at && !drawerParticipant.checked_out_at && (
+                    {clinicReminderDeadline(drawerParticipant) > clinicClock.valueOf() && (
                       <button type="button" className="clinic-ops__drawer-status-btn" disabled={mutatingIds.has(drawerParticipant.id)} onClick={() => setActionDialog({ participant: drawerParticipant, action: "remind" })}>개별 재촉</button>
                     )}
                     <button type="button" className="clinic-ops__drawer-status-btn clinic-ops__drawer-status-btn--reject" disabled={mutatingIds.has(drawerParticipant.id)} onClick={() => setActionDialog({ participant: drawerParticipant, action: "absent" })}>결석</button>
@@ -2619,7 +2622,7 @@ export default function ClinicConsoleWorkspace({
                         <li key={item.id}>
                           <div>
                             <strong>{notificationStatusLabel(item)}</strong>
-                            <time dateTime={item.sent_at}>{dayjs(item.sent_at).format("M/D HH:mm")}</time>
+                            <time dateTime={item.sent_at}>{clinicDateTime(item.sent_at, { pattern: "M/D HH:mm" })}</time>
                           </div>
                           <span>{item.template_summary || item.notification_type || "클리닉 알림톡"}</span>
                           {(item.failure_reason || item.failure_code) && (
@@ -2761,7 +2764,7 @@ export default function ClinicConsoleWorkspace({
                               {getResolutionLabel(t.resolution_type)} 통과
                               {t.resolved_at && (
                                 <span className="clinic-ops__resolved-date">
-                                  {" "}({dayjs(t.resolved_at).format("M/D HH:mm")})
+                                  {" "}({clinicDateTime(t.resolved_at, { pattern: "M/D HH:mm" })})
                                 </span>
                               )}
                             </span>
@@ -3047,7 +3050,7 @@ export default function ClinicConsoleWorkspace({
                     disabled={completingIds.has(drawerParticipant.id)}
                   >
                     <Undo2 size={16} aria-hidden />
-                    완료 취소 · {dayjs(drawerParticipant.completed_at).format("HH:mm")}
+                    완료 취소 · {clinicDateTime(drawerParticipant.completed_at, { pattern: "HH:mm" })}
                   </button>
                 ) : drawerParticipant.status === "attended" ? (
                   <button
@@ -3213,10 +3216,10 @@ export default function ClinicConsoleWorkspace({
       {actionDialog && (
         <ClinicParticipantActionDialog
           action={actionDialog.action}
+          reminderDeadline={clinicReminderDeadline(actionDialog.participant)}
           participantName={actionDialog.participant.student_name}
-          selectedDate={selectedDate}
           withoutArrival={!actionDialog.participant.checked_in_at}
-          arrivalLabel={actionDialog.participant.checked_in_at ? dayjs(actionDialog.participant.checked_in_at).format("M월 D일 HH:mm") : undefined}
+          arrivalLabel={actionDialog.participant.checked_in_at ? clinicDateTime(actionDialog.participant.checked_in_at, { pattern: "M월 D일 HH:mm" }) : undefined}
           busy={mutatingIds.has(actionDialog.participant.id)}
           onClose={() => setActionDialog(null)}
           onConfirm={handleClinicAction}

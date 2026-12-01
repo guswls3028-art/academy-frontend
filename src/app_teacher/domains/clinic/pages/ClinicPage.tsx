@@ -1,6 +1,8 @@
 import { isAxiosError } from "axios";
-import dayjs from "dayjs";
+import ClinicNotificationTeacherField from "@/shared/ui/clinic/ClinicNotificationTeacherField";
+import NotificationTeacherEditor from "../components/NotificationTeacherEditor";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
+import { clinicReminderDeadline } from "@/shared/ui/clinic/clinicReminder";
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/clinic/pages/ClinicPage.tsx
 // 클리닉 — 오늘의 세션 + 참가자 관리
@@ -52,7 +54,7 @@ import {
 } from "@/shared/ui/clinic/ClinicBookingModeChoice";
 import {
   clinicBookingRangeText,
-  clinicDate,
+  clinicDateTime,
   clinicTimeLabel,
   isOngoingPreviousClinic,
   isInvalidClinicRange,
@@ -76,7 +78,7 @@ function toHHmmss(s: string): string {
 
 export default function ClinicPage() {
   const now = useClinicClock();
-  const today = clinicDate(now);
+  const today = clinicDateTime(now);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [dateFrom, setDateFrom] = useState(today);
@@ -92,7 +94,7 @@ export default function ClinicPage() {
     staleTime: 30_000,
   });
 
-  const yesterday = clinicDate(now, -1);
+  const yesterday = clinicDateTime(now, { days: -1 });
   const ongoingQ = useQuery({
     queryKey: teacherClinicQueryKeys.sessionsRange(yesterday, yesterday),
     queryFn: () => fetchClinicSessions({ date_from: yesterday, date_to: yesterday }),
@@ -125,7 +127,7 @@ export default function ClinicPage() {
 
       {/* Date range selector */}
       <div className="flex items-center gap-2 justify-center">
-        <button onClick={() => { setDateFrom(addDays(dateFrom, -1)); setDateTo(addDays(dateTo, -1)); }}
+        <button aria-label="이전 날짜" onClick={() => { setDateFrom(addDays(dateFrom, -1)); setDateTo(addDays(dateTo, -1)); }}
           className="flex p-1 cursor-pointer" style={{ background: "none", border: "none", color: "var(--tc-text-muted)" }}>
           <ChevronLeft size={ICON.md} />
         </button>
@@ -136,7 +138,7 @@ export default function ClinicPage() {
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
             className="text-sm" style={{ border: "1px solid var(--tc-border)", borderRadius: "var(--tc-radius-sm)", padding: "4px 8px", background: "var(--tc-surface)", color: "var(--tc-text)" }} />
         </div>
-        <button onClick={() => { setDateFrom(addDays(dateFrom, 1)); setDateTo(addDays(dateTo, 1)); }}
+        <button aria-label="다음 날짜" onClick={() => { setDateFrom(addDays(dateFrom, 1)); setDateTo(addDays(dateTo, 1)); }}
           className="flex p-1 cursor-pointer" style={{ background: "none", border: "none", color: "var(--tc-text-muted)" }}>
           <ChevronRight size={ICON.md} />
         </button>
@@ -276,9 +278,10 @@ function SessionCard({
 
       {expanded && (
         <>
+          <NotificationTeacherEditor key={session.notification_teacher_id ?? "unassigned"} session={session} />
           <ParticipantList
             sessionId={session.id}
-            sessionDate={session.date ?? clinicDate()}
+            sessionDate={session.date ?? clinicDateTime()}
             availableSessions={availableSessions}
             onCreateSession={onCreateSession}
           />
@@ -321,6 +324,7 @@ function ParticipantList({
     queryKey: teacherClinicQueryKeys.participants(sessionId),
     queryFn: () => fetchClinicParticipants(sessionId),
   });
+  const rosterClock = useClinicClock();
 
   const alreadyStudentIds = (participants ?? [])
     .map((p) => p.student)
@@ -496,6 +500,7 @@ function ParticipantList({
                   }] : undefined}
                   className="text-sm"
                 />
+                {st === "pending" && p.requested_after_cutoff && <span className="text-xs">마감 후 신청</span>}
                 <StatusBadge status={st} isLate={!!p.is_late} checkedOut={!!p.checked_out_at} />
                 {p.preferred_start_time && p.preferred_end_time && (
                   <span className="text-[11px] font-semibold" style={{ color: "var(--tc-primary)" }}>
@@ -550,7 +555,7 @@ function ParticipantList({
                 {st === "booked" && (
                   <>
                     <SmallBtn label="등원" color="var(--tc-success)" onClick={() => setActionDialog({ participant: p, action: "arrive" })} disabled={lifecycleBusy} />
-                    {!p.checked_in_at && !p.checked_out_at && (
+                    {clinicReminderDeadline(p) > rosterClock.valueOf() && (
                       <SmallBtn label="재촉" color="var(--tc-warning)" onClick={() => setActionDialog({ participant: p, action: "remind" })} disabled={lifecycleBusy} />
                     )}
                     <SmallBtn label="결석" color="var(--tc-danger)" onClick={() => setActionDialog({ participant: p, action: "absent" })} disabled={lifecycleBusy} />
@@ -609,10 +614,10 @@ function ParticipantList({
       {actionDialog && (
         <ClinicParticipantActionDialog
           action={actionDialog.action}
+          reminderDeadline={clinicReminderDeadline(actionDialog.participant)}
           participantName={actionDialog.participant.student_name ?? actionDialog.participant.enrollment_name ?? "학생"}
-          selectedDate={sessionDate}
           withoutArrival={actionDialog.action === "checkout" && actionDialog.participant.status === "booked" && !actionDialog.participant.checked_in_at}
-          arrivalLabel={actionDialog.participant.checked_in_at ? dayjs(actionDialog.participant.checked_in_at).format("M월 D일 HH:mm") : undefined}
+          arrivalLabel={actionDialog.participant.checked_in_at ? clinicDateTime(actionDialog.participant.checked_in_at, { pattern: "M월 D일 HH:mm" }) : undefined}
           busy={lifecycleBusy}
           onClose={() => setActionDialog(null)}
           onConfirm={(payload) => { if (!lifecycleBusy) actionMut.mutate({ ...actionDialog, payload }); }}
@@ -653,6 +658,7 @@ function ClinicSessionFormSheet({ open, onClose, defaultDate }: { open: boolean;
   const [endTime, setEndTime] = useState("");
   const [location, setLocation] = useState("");
   const [capacity, setCapacity] = useState("10");
+  const [notificationTeacherId, setNotificationTeacherId] = useState<number | null>(null);
   const [sectionId, setSectionId] = useState<number | null>(null);
   const [allowMultiSlotBooking, setAllowMultiSlotBooking] = useState(false);
   const [allowTimePreference, setAllowTimePreference] = useState(false);
@@ -743,6 +749,7 @@ function ClinicSessionFormSheet({ open, onClose, defaultDate }: { open: boolean;
       allow_multi_slot_booking: bookingMode === "fixed_slot" && allowMultiSlotBooking,
       allow_time_preference: bookingMode === "fixed_slot" && allowTimePreference,
       booking_mode: bookingMode,
+      notification_teacher_id: notificationTeacherId ?? undefined,
       booking_interval_minutes: bookingIntervalMinutes,
       booking_max_stay_minutes: bookingMaxStayMinutes,
       ...(showSectionPicker ? { section: sectionId } : {}),
@@ -752,6 +759,7 @@ function ClinicSessionFormSheet({ open, onClose, defaultDate }: { open: boolean;
       teacherToast.success("클리닉이 만들어졌습니다.");
       setTitle(""); setStartTime(""); setEndTime(""); setLocation(""); setCapacity("10"); setSectionId(null);
       setAllowTimePreference(false);
+      setNotificationTeacherId(null);
       onClose();
     },
     onError: (e) => teacherToast.error(extractApiError(e, "클리닉을 만들지 못했습니다.")),
@@ -794,6 +802,7 @@ function ClinicSessionFormSheet({ open, onClose, defaultDate }: { open: boolean;
             )}
           </div>
         )}
+        <ClinicNotificationTeacherField value={notificationTeacherId} onChange={setNotificationTeacherId} />
         <Fld label="날짜 *" value={date} onChange={setDate} type="date" />
         <div className="flex gap-2">
           <Fld label="시작 *" value={startTime} onChange={setStartTime} type="time" />

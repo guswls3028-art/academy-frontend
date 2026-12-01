@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
+import { clinicDateTime } from "@/shared/ui/clinic/clinicTimeRange";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { hhmmText } from "@/shared/ui/time/timeFormat";
@@ -62,7 +63,6 @@ function monthRangeISO(year: number, month: number) {
 }
 
 export default function ClinicReportsPage() {
-  const today = dayjs();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const detailsRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -71,10 +71,10 @@ export default function ClinicReportsPage() {
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
   }, [selectedDate]);
-  const [ym, setYm] = useState(() => ({
-    year: today.year(),
-    month: today.month() + 1,
-  }));
+  const [ym, setYm] = useState(() => {
+    const [year, month] = clinicDateTime().split("-").map(Number);
+    return { year, month };
+  });
 
   function moveMonth(diff: number) {
     const d = dayjs(`${ym.year}-${String(ym.month).padStart(2, "0")}-01`).add(

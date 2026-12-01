@@ -23,9 +23,11 @@ import {
 } from "../helpers/qaStudentParentScenario";
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
 import { gotoAndSettle, waitForCondition } from "../helpers/wait";
+import { verifyClinicCutoffRealuse } from "../helpers/clinicBookingCutoffRealuse";
 import { verifyQrAttendanceRealuse } from "../helpers/qrAttendanceRealuse";
 
-test.setTimeout(420_000);
+// The two delivery phases each allow up to 90 seconds for the isolated worker.
+test.setTimeout(600_000);
 test.use({ serviceWorkers: "block", screenshot: "off", trace: "off", video: "off" });
 
 type ClinicParticipant = {
@@ -41,6 +43,7 @@ type ClinicParticipant = {
   booking_end_time?: string;
   checked_in_at?: string | null;
   checked_out_at?: string | null;
+  manual_reminder_until?: string | null;
 };
 
 let family: QaFamily | null = null;
@@ -245,6 +248,8 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
     expect(participant).toMatchObject({ booking_start_date: bookingDate, booking_end_date: bookingDate });
     expect(participant.booking_start_time?.slice(0, 5)).toBe("00:30");
     expect(participant.booking_end_time?.slice(0, 5)).toBe("01:00");
+    const reminderEnd = Date.parse(participant.manual_reminder_until ?? "");
+    expect(reminderEnd).toBe(Date.parse(`${bookingDate}T01:00:00+09:00`));
     const parentTokens = await loginApi(request, family.parentPhone, family.parentPassword);
     async function expectLearnerSchedules(status: "예약됨" | "등원") {
       await Promise.all([
@@ -274,7 +279,7 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
     await testInfo.attach("overnight-student-booked-390", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     await assertNoHorizontalOverflow(page);
 
-    const staffContext = await page.context().browser()!.newContext({ serviceWorkers: "block" });
+    const staffContext = await page.context().browser()!.newContext({ serviceWorkers: "block", timezoneId: "America/Los_Angeles" });
     try {
       const staffPage = await staffContext.newPage();
       const staffBoundary = await installQaStudentParentBoundary(staffPage, request);
@@ -301,6 +306,7 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
         .getByRole("button", { name: "등원 확정" }).click();
       const undoButton = staffWorkbench.getByRole("button", { name: "등원 취소", exact: true });
       await expect(undoButton).toBeVisible();
+      await expect(staffWorkbench.getByRole("button", { name: "개별 재촉" })).toHaveCount(0);
       const participantPath = "/clinic/participants/" + participant.id + "/";
       const arrived = await expectApi<ClinicParticipant>(request, "GET", participantPath, admin.access);
       expect(arrived).toMatchObject({ status: "attended", checked_in_at: expect.any(String), checked_out_at: null });
@@ -313,12 +319,15 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
       expect(stale.status).toBe(409);
 
       await undoButton.click();
+      const koreanArrival = new Date(Date.parse(arrived.checked_in_at!) + 9 * 60 * 60 * 1000);
+      const expectedArrival = `${koreanArrival.getUTCMonth() + 1}월 ${koreanArrival.getUTCDate()}일 ${koreanArrival.toISOString().slice(11, 16)}`;
+      const undoDialog = staffPage.getByRole("dialog", { name: "등원 취소" });
+      await expect(undoDialog).toContainText("정정할 등원 기록: " + expectedArrival);
       const undoResponse = staffPage.waitForResponse((response) => (
         response.request().method() === "PATCH"
         && new URL(response.url()).pathname.endsWith(participantPath + "set_status/")
       ));
-      await staffPage.getByRole("dialog", { name: "등원 취소" })
-        .getByRole("button", { name: "미등원으로 되돌리기" }).click();
+      await undoDialog.getByRole("button", { name: "미등원으로 되돌리기" }).click();
       const undone = await undoResponse;
       expect(undone.status()).toBe(200);
       expect(undone.request().postDataJSON()).toEqual({
@@ -338,6 +347,18 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
       await expect(rosterCard.locator(".clinic-ops__status-badge")).toHaveText("미등원");
       await expectLearnerSchedules("예약됨");
       await assertNoHorizontalOverflow(staffPage);
+      await rosterCard.getByRole("button", { name: /학생 작업대 열기/ }).click();
+      await staffWorkbench.getByRole("button", { name: "개별 재촉", exact: true }).click();
+      const reminderDialog = staffPage.getByRole("dialog", { name: "등원 재촉" });
+      const sendButton = reminderDialog.getByRole("button", { name: "재촉 발송" });
+      await expect(sendButton).toBeEnabled();
+      for (const width of [390, 1366]) {
+        await staffPage.setViewportSize({ width, height: 900 });
+        await expect(sendButton).toBeEnabled();
+        await assertNoHorizontalOverflow(staffPage);
+      }
+      await reminderDialog.getByRole("button", { name: "닫기" }).click();
+      await expect(staffWorkbench.getByRole("button", { name: "등원", exact: true })).toBeEnabled();
       staffBoundary.assertClean();
       staffBrowser.assertZeroDefects();
     } finally {
@@ -443,6 +464,7 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
       if (!lectureId || !enrollmentId) throw new Error("QR scenario requires its owned lecture and enrollment");
       await verifyQrAttendanceRealuse({ page, teacherPage, request, testInfo, family, adminAccess: admin.access, lectureId, enrollmentId,
         recordClassSession: id => { qrClassSessionId = id; } });
+      await verifyClinicCutoffRealuse({ page, teacherPage, request, testInfo, student, studentTokens, adminAccess, date: clinicDate });
       teacherBoundary.assertClean();
       teacherBrowser.assertZeroDefects();
     } finally {

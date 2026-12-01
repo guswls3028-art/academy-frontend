@@ -23,11 +23,12 @@ export function formatLocalDate(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-/** `yyyy-MM-dd` 문자열에 일수를 더한 후 로컬 기준으로 다시 `yyyy-MM-dd`. */
+/** 달력 날짜에 일수를 더한다. 기기 시간대로 변환하면 서반구에서 하루가 줄어든다. */
 export function addDaysLocal(dateStr: string, days: number): string {
-  const d = new Date(dateStr);
-  d.setDate(d.getDate() + days);
-  return formatLocalDate(d);
+  if (!dateStr) return dateStr;
+  const date = new Date(`${dateStr}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
 
 const KOREAN_WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;

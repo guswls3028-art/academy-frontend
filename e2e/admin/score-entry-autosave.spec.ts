@@ -2190,9 +2190,14 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
     await expect.poll(() => [...new Set(preflightTargets)].sort()).toEqual(["parent", "student"]);
     await dialog.getByRole("button", { name: "보낼 내용 확인" }).click();
     const combinedConfirm = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
-    const combinedRecipient = combinedConfirm.getByRole("radio", { name: /자동저장학생1/ });
-    await expect(combinedRecipient).toContainText("학부모 010****2222");
-    await expect(combinedRecipient).toContainText("학생 010****3333");
+    const contacts = combinedConfirm.getByRole("table", { name: "학생별 알림톡 수신처" });
+    await expect(contacts.getByText("자동저장학생1 수신처", { exact: true })).toBeVisible();
+    const parent = contacts.getByRole("row", { name: /^학부모 / });
+    const student = contacts.getByRole("row", { name: /^학생 / });
+    await expect(parent.getByRole("cell", { name: "010****2222", exact: true })).toBeVisible();
+    await expect(student.getByRole("cell", { name: "010****3333", exact: true })).toBeVisible();
+    await expect(parent.getByRole("cell", { name: "발송 가능", exact: true })).toBeVisible();
+    await expect(student.getByRole("cell", { name: "발송 가능", exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await combinedConfirm.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await combinedConfirm.getByRole("button", { name: "돌아가기" }).click();
@@ -2248,9 +2253,9 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
     const reviewCells = page.locator('td[data-col-type="exam-review"]');
     await expect(reviewCells).toHaveCount(4);
     await expect(reviewCells.nth(0)).toContainText("미완료");
-    await expect(reviewCells.nth(0)).toContainText("미완료 1");
+    await expect(reviewCells.nth(0)).toContainText("시험 1건");
     await expect(reviewCells.nth(1)).toContainText("완료");
-    await expect(reviewCells.nth(1)).toContainText("완료 1");
+    await expect(reviewCells.nth(1)).toContainText("시험 1건");
     await expect(reviewCells.nth(2)).toContainText("오답 없음");
     await expect(reviewCells.nth(3)).toContainText("채점 대기");
 
@@ -2377,6 +2382,12 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
       await expect(rowFor(1).getByRole("cell", { name: "90/100", exact: true })).toHaveAttribute("data-pass-status", "pass");
       await expect(firstNameCell.locator(".ds-student-name--clinic-highlight")).toHaveCount(0);
       await expect(firstNameCell.getByText("오답 미완료", { exact: true })).toBeVisible();
+      const examReview = rowFor(1).locator('td[data-col-type="exam-review"]');
+      const examBadge = examReview.getByLabel("시험 오답 상태: 미완료", { exact: true });
+      await expect(examBadge).toHaveText("미완료");
+      await expect(examReview.getByText("시험 1건", { exact: true })).toBeVisible();
+      expect(await examBadge.evaluate(el => el.getBoundingClientRect().width <= el.closest("td")!.clientWidth)).toBe(true);
+      await expect(rowFor(2).locator('td[data-col-type="exam-review"]').getByLabel("시험 오답 상태: 완료", { exact: true })).toHaveText("완료");
       // A real clinic flag stays yellow even when the separate follow-up flag is false.
       await expect(nameCellFor(2).locator(".ds-student-name--clinic-highlight")).toHaveCount(1);
       for (const index of [2, 3, 4]) {

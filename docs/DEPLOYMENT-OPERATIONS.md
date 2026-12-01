@@ -806,6 +806,11 @@ Inspect를 별도로 실행하며, exact tenant/users/token/activity/R2 object/Q
 남아 있으면 promotion은 실패한다.
 Cleanup 응답 자체도 AI scope와 세 건수 0을 요구한다. AI field 누락·문자열 0·미증명은
 실패이며 `cleanup_ai/inspect_ai` 실패 단계와 숫자 건수만 안전한 진단에 보존한다.
+Cleanup이 클리닉 모의 발송 로그 삭제 건수를 제공하면 `cleanup.deleted.clinic_mock_receipts`와
+`crossTenantCleanup.deleted.clinic_mock_receipts`에 각 학원의 음이 아닌 안전한 정수만 기록한다.
+이전 응답에서 생략한 건수는 보고에서도 생략한다. 기본 학원의 클리닉 기능 첨부는 신청·승인 때
+확인한 수신자 역할과 모의 공급자를 담는다. 해당 첨부의 행 수와 정리 시점에 학원 전체에서
+삭제한 로그 건수는 각각 확인한다. 두 학원의 삭제 건수도 각 학원의 보고에서 따로 확인한다.
 실행 중/foreign/출처 불명 AI 작업은 backend에서 삭제하지 않으며, 과거 receipt나 원래
 capability를 잃은 QA는 일반 정리로 채택하지 않는다. 새 backend helper/API image와
 고정 SSM 문서 수렴 후 이 frontend gate를 사용한다. 정리 범위·receipt/복구 계약은
@@ -1228,11 +1233,15 @@ GitHub Ubuntu 24.04 이미지의 기존 AWS CLI/Session Manager plugin을 재사
   8.3.0으로 전환했다. v8은 Node 22.22 이상과 ESM을 요구하며 DOM 라우팅 API도
   `react-router-dom`이 아닌 `react-router`에서 가져온다. RSC 또는 framework
   mode 도입은 이 SPA 계약의 변경이므로 별도 보안·배포 검토가 필요하다.
+- 현재 브라우저 라우터는 `react-router` 8.5.1이다. 8.4.0에 적용되는
+  [GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f)와
+  [GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)의
+  수정 버전이며, PR에서 워크스페이스 라우팅과 브라우저 화면 이동을 검증한다.
 - `quality-check`는 lockfile 설치 직후 `pnpm audit --prod`를 차단 게이트로
   실행한다. production dependency advisory가 생기면 preview와 운영 배포로
   진행하지 않으며 audit ignore나 취약 버전 override로 통과시키지 않는다.
 - ExcelJS 4.4의 공개 API와 브라우저 XLSX 경로를 유지하면서 Node ZIP 의존성은
-  `exceljs>unzipper` 0.12.5, `archiver-utils>glob` 14.0.3,
+  `exceljs>unzipper` 0.12.5, `archiver-utils>glob` 14.0.6,
   `readdir-glob>minimatch` 11.0.3으로 제한해 고정한다. 오래된 glob 내부의
   minimatch만 교체하면 matcher 표현이 달라져 파일 탐색이 실패하므로 해당
   glob 소비자의 동기 API 전체를 호환 버전으로 교체한다. 다른 glob/minimatch

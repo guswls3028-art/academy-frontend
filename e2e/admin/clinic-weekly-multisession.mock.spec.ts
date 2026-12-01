@@ -199,6 +199,7 @@ async function installApi(
       });
     }
     if (path === "/staffs/currently-working/") return json([]);
+    if (path === "/clinic/sessions/notification-teachers/") return json([{ id: 71, name: "예약 담당" }]);
     if (path === "/clinic/settings/" && method === "GET") {
       await scheduleState?.settingsReadGate;
       return json({
@@ -409,7 +410,10 @@ async function installApi(
         count: visibleParticipants.length,
         next: null,
         previous: null,
-        results: visibleParticipants,
+        results: visibleParticipants.map((row) => ({
+          session_duration_minutes: sessionRows.find((session) => session.id === row.session)?.duration_minutes,
+          ...row,
+        })),
       };
       if (operationsState?.omitParticipantNext) {
         return json({ count: response.count, previous: response.previous, results: response.results });
@@ -1755,6 +1759,7 @@ test("빈 클리닉도 일정 카드에서 수정하고 최종 확인한 뒤에�
 
   const editDialog = page.getByRole("dialog", { name: "클리닉 일정 수정" });
   await expect(editDialog.getByRole("heading", { name: "클리닉 일정 수정" })).toBeVisible();
+  await editDialog.getByLabel("예약 알림을 받을 담당 선생님").selectOption("71");
   const multiSlotToggle = editDialog.getByRole("checkbox", { name: /같은 날 여러 시간대 예약/ });
   await expect(multiSlotToggle).toBeChecked();
   await multiSlotToggle.uncheck();
@@ -1783,6 +1788,7 @@ test("빈 클리닉도 일정 카드에서 수정하고 최종 확인한 뒤에�
   expect(state.updatePayloads[0]).toMatchObject({
     id: 702,
     payload: {
+      notification_teacher_id: 71,
       date: saturday,
       start_time: "17:00:00",
       duration_minutes: 30,
@@ -1795,6 +1801,9 @@ test("빈 클리닉도 일정 카드에서 수정하고 최종 확인한 뒤에�
   await expect(editDialog).toHaveCount(0);
   await expect(selectedDay.getByRole("article").filter({ hasText: "토요일 5시 클리닉" }))
     .toContainText("17:00–17:30");
+  await page.reload();
+  await selectedDay.getByRole("button", { name: "토요일 5시 클리닉 일정 수정" }).click();
+  await expect(editDialog.getByLabel("예약 알림을 받을 담당 선생님")).toHaveValue("71");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -3219,7 +3228,7 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
   await reminderDialog.getByLabel("반복 종료").fill("21:00");
   await page.keyboard.press("Enter");
   await expect.poll(() => state.reminderPayloads?.[0]).toMatchObject({
-    id: 803, mode: "repeat", interval_minutes: 60,
+    id: 803, mode: "repeat", interval_minutes: 60, repeat_until: "2026-08-29T21:00:00+09:00",
   });
   await reminderWorkbench.getByRole("button", { name: "작업대 닫기" }).click();
 
@@ -3867,6 +3876,8 @@ for (const width of [1366, 390]) {
     await expect(discoveryError).toHaveCount(0);
     await page.getByRole("button", { name: "전날 시작·진행 중 · 2026-08-31 23:00" }).click();
     await expect(page).toHaveURL(/scope=day&date=2026-08-31&session=702/);
+    await expect(page.getByTitle("클리닉 수정", { exact: true })).toHaveCount(0);
+    await expect(page.getByTitle("클리닉 삭제", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "학생 추가하기", exact: true }).click();
     const targets = page.getByRole("dialog", { name: "대상자 선택" });
     await targets.getByRole("checkbox", { name: "심야 학생 선택" }).check();
@@ -3992,6 +4003,7 @@ for (const width of [1366, 390]) {
         { ...row, id: 1703, student: 1703, student_name: "이미 하원 학생", checked_out_at: today + "T14:00:00+09:00" },
         { ...row, id: 1704, student: 1704, student_name: "여러 시간대 학생" },
         { ...row, id: 1705, student: 1704, student_name: "여러 시간대 학생", session: 702, session_start_time: "17:00:00" },
+        { ...row, id: 1706, student: 1706, student_name: "개인 이용 종료 학생", manual_reminder_until: today + "T12:00:00+09:00" },
       ],
       targets: [],
       statusPayloads: [],
@@ -4018,6 +4030,7 @@ for (const width of [1366, 390]) {
     await expect(entry).toBeVisible({ timeout: 45_000 });
     await entry.click();
     const dialog = page.getByRole("dialog", { name: "미등원 재촉" });
+    await expect(dialog.getByText("개인 이용 종료 학생")).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "2명에게 재촉 요청" })).toBeVisible();
     await expect(dialog.getByText("이미 하원 학생")).toHaveCount(0);
     expect(requests).toHaveLength(0);
@@ -4059,3 +4072,28 @@ for (const width of [1366, 390]) {
     await expect(card.locator(".clinic-ops__status-badge")).toHaveText("미등원");
   });
 }
+
+test.describe("한국과 날짜가 다른 관리자 기기", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("홈 명단과 일정 달력의 오늘이 같은 한국 운영일이다", async ({ page }) => {
+    const state: OperationsState = { participants: [], targets: [], participantRequestQueries: [] };
+    await seed(page);
+    await page.clock.setFixedTime(new Date("2026-09-01T00:30:00+09:00"));
+    await installApi(page, undefined, state);
+    for (const width of [1366, 390]) {
+      state.participantRequestQueries = [];
+      await page.setViewportSize({ width, height: 900 });
+      await gotoAndSettle(page, `${BASE}/workspace/clinic/home`, { timeout: 45_000 });
+      await expect.poll(() => state.participantRequestQueries?.some((query) => {
+        const dates = new URLSearchParams(query);
+        return dates.get("session_date_from") === "2026-09-01" && dates.get("session_date_to") === "2026-09-01";
+      })).toBe(true);
+      await gotoAndSettle(page, `${BASE}/workspace/clinic/schedule`, { timeout: 45_000 });
+      await page.getByRole("button", { name: "달력으로 이동" }).click();
+      const selected = page.getByRole("gridcell", { selected: true });
+      await expect(selected).toHaveAttribute("data-calendar-date", "2026-09-01");
+      await expect(selected).toHaveAttribute("aria-current", "date");
+    }
+  });
+});

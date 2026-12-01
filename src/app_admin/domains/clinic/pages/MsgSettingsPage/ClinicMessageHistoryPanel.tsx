@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
+import { clinicDateTime } from "@/shared/ui/clinic/clinicTimeRange";
 import { CheckCircle2, Clock3, RefreshCcw, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import {
@@ -101,7 +102,7 @@ function logRow(item: NotificationLogItem): HistoryRow {
     || (state === "provider_accepted"
       ? "공급사가 요청을 접수했습니다. 최종 전달 여부는 별도로 확인할 수 있습니다."
       : state === "delivered"
-        ? `공급사 최종 전달 확인${checkedAt ? ` · ${dayjs(checkedAt).format("M/D HH:mm")}` : ""}`
+        ? `공급사 최종 전달 확인${checkedAt ? ` · ${clinicDateTime(checkedAt, { pattern: "M/D HH:mm" })}` : ""}`
         : state === "pending"
           ? "아직 공급사 접수 또는 최종 결과가 확인되지 않았습니다."
           : "알림톡 처리 기록입니다.");
@@ -215,7 +216,7 @@ function ScopedMessageHistory({ viewerScope }: { viewerScope: readonly unknown[]
                   <strong>{row.title}</strong>
                 </div>
                 <p>{row.detail}</p>
-                <span>{row.recipient} · {dayjs(row.timestamp).format("YYYY.M.D HH:mm")}</span>
+                <span>{row.recipient} · {clinicDateTime(row.timestamp, { pattern: "YYYY.M.D HH:mm" })}</span>
               </div>
               {row.canVerify && row.logId && (
                 <Button

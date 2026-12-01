@@ -187,6 +187,7 @@ test("클리닉 알림 설정은 예약부터 최종 전달까지 상태를 구�
 
   const panel = page.getByRole("region", { name: "클리닉 알림톡 기록" });
   await expect(panel).toBeVisible({ timeout: 30_000 });
+  await expect(panel).toContainText("공급사 최종 전달 확인 · 9/1 09:57");
   for (const label of ["예약", "대기", "전송 중", "공급사 접수", "최종 전달", "실패", "취소", "발송 안 함"]) {
     await expect(panel.getByText(label, { exact: true })).toBeVisible();
   }

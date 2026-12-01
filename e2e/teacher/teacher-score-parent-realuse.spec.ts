@@ -525,6 +525,9 @@ async function verifyEditableScoreMessage(page: Page, request: APIRequestContext
     await expect(preview).toContainText("91/100");
     await expect(preview).not.toContainText("폐기할 성적 안내");
     await expect(preview).not.toContainText(owned.exams[0].title);
+    await expect(modal.getByRole("checkbox", { name: "학생", exact: true })).toBeChecked();
+    await expect(modal.getByText("학생 번호 없음 1건 제외", { exact: true })).toBeVisible();
+    await expect(modal.getByRole("button", { name: "보낼 내용 확인", exact: true })).toBeEnabled();
     if (width === 390) {
       await modal.getByRole("button", { name: "미리보기로 이동", exact: true }).click();
       await expect(modal.getByRole("region", { name: "받는 사람에게 보일 내용", exact: true })).toBeFocused();
@@ -538,15 +541,17 @@ async function verifyEditableScoreMessage(page: Page, request: APIRequestContext
     await page.screenshot({ path: testInfo.outputPath(`score-composer-deleted-and-edited-${width}.png`) });
     if (width === 390) {
       // Future scheduling stays in the isolated API; cancel through UI before any worker can send.
-      await modal.getByRole("checkbox", { name: "학생", exact: true }).uncheck();
       await modal.getByRole("button", { name: "예약", exact: true }).click();
       await modal.getByLabel("예약 발송 시각", { exact: true }).fill(new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16));
       await modal.getByRole("button", { name: "예약할 내용 확인", exact: true }).click();
       const confirmation = page.getByRole("dialog", { name: "보내기 전 마지막 확인", exact: true });
+      await expect(confirmation.getByText("학생 번호 없음 1건 제외", { exact: true })).toBeVisible();
+      await expect(confirmation).toContainText("1건 발송 가능");
       const scheduledResponse = apiResponse(page, "/messaging/send/", "POST");
       await confirmation.getByRole("button", { name: "예약하기", exact: true }).click();
       const scheduled = await scheduledResponse;
       await checkResponseScope(scheduled, 200);
+      expect(scheduled.request().postDataJSON().send_to).toBe("parent");
       expect(await scheduled.json()).toMatchObject({ scheduled: 1, enqueued: 0 });
       const pending = await expectApi<{ count: number; results: Array<{ id: number; target_id: string; trigger: string; recipient_summary: string }> }>(
         request, "GET", "/messaging/scheduled/?status=pending&page_size=100", owned.adminAccess);
@@ -678,6 +683,43 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
       parentBoundary.assertClean(); parentGuards.assertZeroDefects();
     } finally { await parentContext.close(); }
     await verifyEditableScoreMessage(page, request, testInfo, primary, examB);
+    const schedulePath = `/lectures/sessions/${owned.sessionId}/schedules/`;
+    const currentSchedule = await expectApi<{ version: string }>(request, "GET", schedulePath, owned.adminAccess);
+    await expectApi(request, "PUT", schedulePath, owned.adminAccess, {
+      expected_version: currentSchedule.version,
+      schedules: [
+        { label: "오전반", date: TODAY, enrollment_ids: [enrollmentFor(primary)] },
+        { label: "오후반", date: TODAY, enrollment_ids: [enrollmentFor(peer)] },
+      ],
+    });
+    await gotoAndSettle(page, `${QA_BASE}/workspace/lectures/${owned.lectureId}/rankings?from=${owned.sessionId}&to=${owned.sessionId}&scope=exam`);
+    const rankings = page.locator("section[aria-labelledby='lecture-rankings-title']");
+    await rankings.locator("summary").filter({ hasText: "시험 직접 선택" }).click();
+    await rankings.getByRole("checkbox", { name: examA.title, exact: true }).uncheck();
+    const top = rankings.locator("tbody tr").first();
+    await expect(top).toContainText(primary.name);
+    await expect(top.locator("strong")).toHaveText("91");
+    await expect(top.locator("td").last()).toHaveText("1/1");
+    await captureSurface(page, testInfo, "hall-of-fame-selected-exam-390");
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(top.locator("strong")).toHaveText("91");
+    await expect(rankings.locator("tbody tr").nth(1).locator("strong")).toHaveText("37");
+    await rankings.getByLabel("수업반").selectOption({ label: "오후반" });
+    await expect(top).toContainText(peer.name);
+    await expect(rankings.locator("tbody tr")).toHaveCount(1);
+    await top.getByRole("button", { name: `${peer.name} 점수 상세` }).click();
+    await expect(rankings.locator("dl")).toContainText("37 / 100점");
+    await captureSurface(page, testInfo, "hall-of-fame-class-details-1366");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(top.locator("strong")).toHaveText("37");
+    await rankings.getByRole("button", { name: "명예의 전당 출력" }).click();
+    const poster = page.frameLocator("iframe[title='명예의 전당 미리보기']");
+    await expect(poster.locator(".subtitle")).toContainText(examB.title);
+    await expect(poster.locator(".subtitle")).toContainText("오후반");
+    await expect(poster.locator("li.entry")).toHaveCount(1);
+    await expect(poster.locator("li.entry").first()).toContainText(peer.name);
+    await captureSurface(page, testInfo, "hall-of-fame-selected-exam-print-1366");
     expect(writes).toEqual([
       { examId: examA.id, enrollmentId: enrollmentFor(primary), score: 0, max_score: 100 },
       { examId: examB.id, enrollmentId: enrollmentFor(primary), score: 91, max_score: 100 },

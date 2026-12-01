@@ -7,7 +7,7 @@
 import { useCallback, useMemo, useState, useEffect, useRef, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import dayjs from "dayjs";
-import { clinicDate } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicDateTime } from "@/shared/ui/clinic/clinicTimeRange";
 import "dayjs/locale/ko";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
@@ -37,7 +37,7 @@ const EMPTY_PARTICIPANTS: ClinicParticipant[] = [];
 const WIDE_CONTENT_STYLE: CSSProperties = { maxWidth: "none" };
 
 function todayISO() {
-  return clinicDate();
+  return clinicDateTime();
 }
 
 type ConsoleScope = "onsite" | "day";
