@@ -119,7 +119,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-icons": "^5.7.0",
-    "react-router": "8.4.0",
+    "react-router": "8.5.1",
     "recharts": "^3.10.1",
     "resize-observer-polyfill": "1.5.1",
     "whatwg-fetch": "3.6.20"
