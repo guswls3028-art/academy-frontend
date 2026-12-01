@@ -1232,7 +1232,7 @@ GitHub Ubuntu 24.04 이미지의 기존 AWS CLI/Session Manager plugin을 재사
   실행한다. production dependency advisory가 생기면 preview와 운영 배포로
   진행하지 않으며 audit ignore나 취약 버전 override로 통과시키지 않는다.
 - ExcelJS 4.4의 공개 API와 브라우저 XLSX 경로를 유지하면서 Node ZIP 의존성은
-  `exceljs>unzipper` 0.12.5, `archiver-utils>glob` 14.0.3,
+  `exceljs>unzipper` 0.12.5, `archiver-utils>glob` 14.0.6,
   `readdir-glob>minimatch` 11.0.3으로 제한해 고정한다. 오래된 glob 내부의
   minimatch만 교체하면 matcher 표현이 달라져 파일 탐색이 실패하므로 해당
   glob 소비자의 동기 API 전체를 호환 버전으로 교체한다. 다른 glob/minimatch
