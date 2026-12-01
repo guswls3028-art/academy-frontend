@@ -1228,6 +1228,10 @@ GitHub Ubuntu 24.04 이미지의 기존 AWS CLI/Session Manager plugin을 재사
   8.3.0으로 전환했다. v8은 Node 22.22 이상과 ESM을 요구하며 DOM 라우팅 API도
   `react-router-dom`이 아닌 `react-router`에서 가져온다. RSC 또는 framework
   mode 도입은 이 SPA 계약의 변경이므로 별도 보안·배포 검토가 필요하다.
+- 현재 브라우저 라우터는 `react-router` 8.5.1이다. 8.4.0에 적용되는
+  [GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f)와
+  [GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)의
+  수정 버전이며, PR에서 워크스페이스 라우팅과 브라우저 화면 이동을 검증한다.
 - `quality-check`는 lockfile 설치 직후 `pnpm audit --prod`를 차단 게이트로
   실행한다. production dependency advisory가 생기면 preview와 운영 배포로
   진행하지 않으며 audit ignore나 취약 버전 override로 통과시키지 않는다.
