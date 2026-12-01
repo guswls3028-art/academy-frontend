@@ -806,6 +806,11 @@ Inspect를 별도로 실행하며, exact tenant/users/token/activity/R2 object/Q
 남아 있으면 promotion은 실패한다.
 Cleanup 응답 자체도 AI scope와 세 건수 0을 요구한다. AI field 누락·문자열 0·미증명은
 실패이며 `cleanup_ai/inspect_ai` 실패 단계와 숫자 건수만 안전한 진단에 보존한다.
+Cleanup이 클리닉 모의 발송 로그 삭제 건수를 제공하면 `cleanup.deleted.clinic_mock_receipts`와
+`crossTenantCleanup.deleted.clinic_mock_receipts`에 각 학원의 음이 아닌 안전한 정수만 기록한다.
+이전 응답에서 생략한 건수는 보고에서도 생략한다. 기본 학원의 클리닉 기능 첨부는 신청·승인 때
+확인한 수신자 역할과 모의 공급자를 담는다. 해당 첨부의 행 수와 정리 시점에 학원 전체에서
+삭제한 로그 건수는 각각 확인한다. 두 학원의 삭제 건수도 각 학원의 보고에서 따로 확인한다.
 실행 중/foreign/출처 불명 AI 작업은 backend에서 삭제하지 않으며, 과거 receipt나 원래
 capability를 잃은 QA는 일반 정리로 채택하지 않는다. 새 backend helper/API image와
 고정 SSM 문서 수렴 후 이 frontend gate를 사용한다. 정리 범위·receipt/복구 계약은

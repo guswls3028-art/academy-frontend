@@ -1293,7 +1293,8 @@ function runtimeEvidenceFixture(untilInitialWriteOnly, diagnosticOnly = false, d
     diagnosticOnly, diagnosticScope,
     selectedSpecs: diagnosticScope === "excel-learning-homework" ? targetedDiagnosticSpecs
       : diagnosticScope === "video-multipart-storage" ? [runner.VIDEO_MULTIPART_STORAGE_SPEC] : null,
-    assert, createFixedQaRunner: runner.createFixedQaRunner, evidence: { preflightStage: "complete", passed: false },
+    assert, createFixedQaRunner: runner.createFixedQaRunner, cleanupEvidence: runner.cleanupEvidence,
+    evidence: { preflightStage: "complete", passed: false },
     manifest: { releaseImageTag: "unit-release", images: { "academy-api": { digest: "unit-digest" } } },
     revision: "b".repeat(40), instanceId: "unit-instance", tenant: "qa-unit-primary", crossTenant: "qa-unit-cross",
     capability: "a".repeat(64), crossCapability: "b".repeat(64),
@@ -1313,6 +1314,8 @@ function runtimeEvidenceFixture(untilInitialWriteOnly, diagnosticOnly = false, d
     writeEvidence, setCrossObservation(value) { crossPostCleanupInspectObservation = value; },
     finalize(values) {
       counts = values.counts; cleanup = values.cleanup; crossTenantCleanup = values.crossTenantCleanup;
+      scenarioTenantId = values.scenarioTenantId ?? scenarioTenantId;
+      crossScenarioTenantId = values.crossScenarioTenantId ?? crossScenarioTenantId;
       postCleanupInspectObservation = values.postCleanupInspectObservation;
       crossPostCleanupInspectObservation = values.crossPostCleanupInspectObservation;
       realUseObservation = values.realUseObservation; videoRuntimeObservation = values.videoRuntimeObservation;
@@ -2417,6 +2420,71 @@ test("clinic calendar student management is a mandatory real backend and cleanup
   assert.match(runnerSource, /crossTenantCleanup/);
   assert.match(runnerSource, /assertCleanup\(crossTenantCleanup, crossTenant, crossScenarioTenantId\)/);
   assert.match(runnerSource, /assertPostCleanupInspect\([\s\S]*crossTenant[\s\S]*crossScenarioTenantId/);
+});
+
+test("clinic feature receipts verify log details and expose only the recipient role and mock provider", async () => {
+  const source = readFileSync(new URL("../../e2e/helpers/clinicBookingCutoffRealuse.ts", import.meta.url), "utf8");
+  const body = stripTypeScriptTypes(source.slice(source.indexOf("async function verifyDeliveries("),
+    source.indexOf("export async function verifyClinicCutoffRealuse(")));
+  for (const roles of [["parent", "student", "clinic_teacher"], ["parent", "student"]]) {
+    const recipients = roles.map((type, i) => ({ type, id: i + 10, phone: "0109800000" + i }));
+    const rows = recipients.map((r, i) => ({
+      id: i + 700, target_type: r.type, target_id: String(r.id), origin_id: "owned-booking",
+      notification_type: "clinic_reservation_created", success: true, message_mode: "alimtalk",
+      recipient_summary: "0109****", current_recipient_phone: r.phone, provider_message_id: "mock-private",
+    }));
+    const details = [];
+    const expectApi = async (_request, method, path) => {
+      assert.equal(method, "GET");
+      if (path.startsWith("/messaging/log/?")) return { results: rows };
+      details.push(path);
+      return { message_body: "synthetic memo" };
+    };
+    const verify = new Function("expect", "waitForCondition", "expectApi", `${body}; return verifyDeliveries;`)(
+      expect, async (ready) => assert.equal(await ready(), true), expectApi);
+    assert.deepEqual(await verify({}, "test", "owned-booking", recipients, "synthetic memo"),
+      roles.map((role) => ({ role, provider: "mock" })));
+    assert.deepEqual(details, rows.map((r) => `/messaging/log/${r.id}/`));
+  }
+});
+
+test("cleanup reports retain only each tenant's optional clinic receipt deletion count", async () => {
+  const primary = "qa-unit-primary";
+  const secondary = "qa-unit-cross";
+  const remaining = { tenants: 0, users: 0 };
+  const payload = (tenant_code, tenant_id, deleted) => ({
+    tenant_code, tenant_id, deleted, remaining, status: "YMATH_REALUSE_SCENARIO_DESTROYED",
+    ai_scope_proven: true, residue: { ai_jobs: 0, ai_results: 0, ai_redis_keys: 0 },
+  });
+  const first = payload(primary, 10, { clinic_mock_receipts: 7, ids: [54321], phone: "private-contact" });
+  const second = payload(secondary, 20, { clinic_mock_receipts: 0, raw: "private-receipt" });
+  assert.doesNotThrow(() => assertCleanup(first, primary, 10));
+  assert.doesNotThrow(() => assertCleanup(second, secondary, 20));
+  const fixture = runtimeEvidenceFixture(true);
+  const runtime = await fixture.execute();
+  runtime.finalize({
+    counts: assertReleaseSummary(completeFlowReport()), cleanup: first, scenarioTenantId: 10,
+    crossTenantCleanup: second, crossScenarioTenantId: 20,
+    postCleanupInspectObservation: { proven: true }, crossPostCleanupInspectObservation: { proven: true },
+    realUseObservation: { longVideo: { verified: true } }, videoRuntimeObservation: { verified: true },
+  });
+  const final = fixture.snapshots.at(-1);
+  assert.deepEqual(final.cleanup, { tenantCode: primary, remaining, deleted: { clinic_mock_receipts: 7 } });
+  assert.deepEqual(final.crossTenantCleanup, { tenantCode: secondary, tenantId: 20, remaining, deleted: { clinic_mock_receipts: 0 } });
+  assert.doesNotMatch(JSON.stringify(fixture.snapshots), /54321|private-contact|private-receipt/);
+  assert.equal(fixture.externalCalls(), 0);
+
+  for (const deleted of [undefined, {}, { private: "private-receipt" }]) {
+    const old = payload(primary, 10, deleted);
+    assert.doesNotThrow(() => assertCleanup(old, primary, 10));
+    assert.deepEqual(runner.cleanupEvidence(old, primary, 10), { tenantCode: primary, remaining });
+  }
+  for (const invalid of [null, false, -1, 0.5, "7", Number.MAX_SAFE_INTEGER + 1, { ids: [54321] }]) {
+    const bad = payload(primary, 10, { clinic_mock_receipts: invalid });
+    assert.throws(() => assertCleanup(bad, primary, 10), { message: "Invalid clinic mock receipt deletion count" });
+    assert.deepEqual(runner.cleanupEvidence(bad, primary, 10), { tenantCode: primary, remaining });
+  }
+  assert.deepEqual(runner.cleanupEvidence(first, secondary, 20, true), { tenantCode: secondary, tenantId: 20, remaining });
 });
 
 test("cleanup requires the exact owned tenant and numeric zero tenant/user residue", () => {
