@@ -1,11 +1,14 @@
-import dayjs from "dayjs";
+import dayjs, { type ConfigType } from "dayjs";
 import utc from "dayjs/plugin/utc";
 
 dayjs.extend(utc);
 
-/** Convert an instant to a Korean calendar date without using the device's UTC offset or DST. */
-export function clinicDate(now = dayjs(), dayOffset = 0): string {
-  return now.utc().add(9, "hour").add(dayOffset, "day").format("YYYY-MM-DD");
+/** Format the Korean calendar at a real instant, independently of the device's clock zone. */
+export function clinicDateTime(
+  instant?: ConfigType,
+  { days = 0, pattern = "YYYY-MM-DD" }: { days?: number; pattern?: string } = {},
+): string {
+  return dayjs.utc(instant).add(9, "hour").add(days, "day").format(pattern);
 }
 
 export const INVALID_CLINIC_RANGE_MESSAGE = "시작과 종료는 달라야 합니다. 24시간 미만의 운영 시간을 선택해 주세요.";
@@ -51,12 +54,12 @@ export function isClinicWindowOpen(session: OperatingWindow, now = dayjs()): boo
   const start = dayjs.utc(`${session.date}T${session.start_time}+09:00`);
   if (!session.end_time) return now.isBefore(start.add(session.duration_minutes ?? 0, "minute"));
   const nextDay = session.end_time.slice(0, 5) < session.start_time.slice(0, 5);
-  const endDate = session.end_date ?? (nextDay ? clinicDate(start, 1) : session.date);
+  const endDate = session.end_date ?? (nextDay ? clinicDateTime(start, { days: 1 }) : session.date);
   return now.isBefore(dayjs(`${endDate}T${session.end_time}+09:00`));
 }
 
 export function isOngoingPreviousClinic(session: OperatingWindow, now = dayjs()): boolean {
-  return session.date === clinicDate(now, -1) && isClinicWindowOpen(session, now);
+  return session.date === clinicDateTime(now, { days: -1 }) && isClinicWindowOpen(session, now);
 }
 
 /** A saved reservation remains visible independently of current discovery eligibility. */
@@ -69,7 +72,7 @@ export function isClinicBookingCurrent(booking: {
   booking_end_date?: string | null;
   booking_end_time?: string | null;
 }, now = dayjs()): boolean {
-  if (booking.session == null) return booking.session_date >= clinicDate(now);
+  if (booking.session == null) return booking.session_date >= clinicDateTime(now);
   if (booking.booking_end_date && booking.booking_end_time) {
     return now.isBefore(dayjs(`${booking.booking_end_date}T${booking.booking_end_time}+09:00`));
   }

@@ -1,5 +1,4 @@
 import { isAxiosError } from "axios";
-import dayjs from "dayjs";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import { clinicReminderDeadline } from "@/shared/ui/clinic/clinicReminder";
 /* eslint-disable no-restricted-syntax */
@@ -53,7 +52,7 @@ import {
 } from "@/shared/ui/clinic/ClinicBookingModeChoice";
 import {
   clinicBookingRangeText,
-  clinicDate,
+  clinicDateTime,
   clinicTimeLabel,
   isOngoingPreviousClinic,
   isInvalidClinicRange,
@@ -77,7 +76,7 @@ function toHHmmss(s: string): string {
 
 export default function ClinicPage() {
   const now = useClinicClock();
-  const today = clinicDate(now);
+  const today = clinicDateTime(now);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [dateFrom, setDateFrom] = useState(today);
@@ -93,7 +92,7 @@ export default function ClinicPage() {
     staleTime: 30_000,
   });
 
-  const yesterday = clinicDate(now, -1);
+  const yesterday = clinicDateTime(now, { days: -1 });
   const ongoingQ = useQuery({
     queryKey: teacherClinicQueryKeys.sessionsRange(yesterday, yesterday),
     queryFn: () => fetchClinicSessions({ date_from: yesterday, date_to: yesterday }),
@@ -126,7 +125,7 @@ export default function ClinicPage() {
 
       {/* Date range selector */}
       <div className="flex items-center gap-2 justify-center">
-        <button onClick={() => { setDateFrom(addDays(dateFrom, -1)); setDateTo(addDays(dateTo, -1)); }}
+        <button aria-label="이전 날짜" onClick={() => { setDateFrom(addDays(dateFrom, -1)); setDateTo(addDays(dateTo, -1)); }}
           className="flex p-1 cursor-pointer" style={{ background: "none", border: "none", color: "var(--tc-text-muted)" }}>
           <ChevronLeft size={ICON.md} />
         </button>
@@ -137,7 +136,7 @@ export default function ClinicPage() {
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
             className="text-sm" style={{ border: "1px solid var(--tc-border)", borderRadius: "var(--tc-radius-sm)", padding: "4px 8px", background: "var(--tc-surface)", color: "var(--tc-text)" }} />
         </div>
-        <button onClick={() => { setDateFrom(addDays(dateFrom, 1)); setDateTo(addDays(dateTo, 1)); }}
+        <button aria-label="다음 날짜" onClick={() => { setDateFrom(addDays(dateFrom, 1)); setDateTo(addDays(dateTo, 1)); }}
           className="flex p-1 cursor-pointer" style={{ background: "none", border: "none", color: "var(--tc-text-muted)" }}>
           <ChevronRight size={ICON.md} />
         </button>
@@ -279,7 +278,7 @@ function SessionCard({
         <>
           <ParticipantList
             sessionId={session.id}
-            sessionDate={session.date ?? clinicDate()}
+            sessionDate={session.date ?? clinicDateTime()}
             availableSessions={availableSessions}
             onCreateSession={onCreateSession}
           />
@@ -614,7 +613,7 @@ function ParticipantList({
           reminderDeadline={clinicReminderDeadline(actionDialog.participant)}
           participantName={actionDialog.participant.student_name ?? actionDialog.participant.enrollment_name ?? "학생"}
           withoutArrival={actionDialog.action === "checkout" && actionDialog.participant.status === "booked" && !actionDialog.participant.checked_in_at}
-          arrivalLabel={actionDialog.participant.checked_in_at ? dayjs(actionDialog.participant.checked_in_at).format("M월 D일 HH:mm") : undefined}
+          arrivalLabel={actionDialog.participant.checked_in_at ? clinicDateTime(actionDialog.participant.checked_in_at, { pattern: "M월 D일 HH:mm" }) : undefined}
           busy={lifecycleBusy}
           onClose={() => setActionDialog(null)}
           onConfirm={(payload) => { if (!lifecycleBusy) actionMut.mutate({ ...actionDialog, payload }); }}
