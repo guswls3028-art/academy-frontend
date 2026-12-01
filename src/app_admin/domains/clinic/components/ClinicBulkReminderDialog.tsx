@@ -5,6 +5,8 @@ import { Link } from "react-router";
 import { Button } from "@/shared/ui/ds";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
 import { clinicBookingRangeText } from "@/shared/ui/clinic/clinicTimeRange";
+import { clinicReminderDeadline } from "@/shared/ui/clinic/clinicReminder";
+import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
 import { remindClinicParticipant, type ClinicParticipant, type ClinicRecipient } from "../api/clinicParticipants.api";
@@ -32,13 +34,12 @@ function isRetryable(outcome?: Outcome) {
 }
 
 export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onRequested }: Props) {
-  const [perStudent] = useState(() => {
-    const counts = new Map<number, number>();
-    for (const row of rows) counts.set(row.student, (counts.get(row.student) ?? 0) + 1);
-    return counts;
-  });
+  const now = useClinicClock().valueOf();
+  const eligibleRows = rows.filter((row) => clinicReminderDeadline(row) > now);
+  const perStudent = new Map<number, number>();
+  for (const row of eligibleRows) perStudent.set(row.student, (perStudent.get(row.student) ?? 0) + 1);
   const [selected, setSelected] = useState(() =>
-    new Map(rows.filter((row) => perStudent.get(row.student) === 1).map((row) => [row.student, row.id])),
+    new Map(eligibleRows.filter((row) => perStudent.get(row.student) === 1).map((row) => [row.student, row.id])),
   );
   const [recipient, setRecipient] = useState<ClinicRecipient>("student");
   const [outcomes, setOutcomes] = useState<Map<number, Outcome>>(new Map());
@@ -48,11 +49,12 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
   const pending = useRef(false);
 
   const selectedRows = rows.filter((row) => selected.get(row.student) === row.id);
-  const retryCount = selectedRows.filter((row) => isRetryable(outcomes.get(row.id))).length;
+  const eligibleSelection = selectedRows.filter((row) => clinicReminderDeadline(row) > now);
+  const retryCount = eligibleSelection.filter((row) => isRetryable(outcomes.get(row.id))).length;
   const accepted = [...outcomes.values()].filter((outcome) => outcome.state === "accepted").length;
   const excluded = [...outcomes.values()].filter((outcome) => outcome.state === "excluded").length;
-  const reviewCount = [...outcomes.values()].filter((outcome) => outcome.state === "review").length;
-  const hasMultiple = rows.length > perStudent.size;
+  const reviewCount = [...outcomes.values()].filter((outcome) => outcome.state === "review" || isRetryable(outcome)).length;
+  const hasMultiple = eligibleRows.length > perStudent.size;
 
   async function send() {
     if (pending.current) return;
@@ -68,6 +70,10 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
     async function sendNext() {
       while (cursor < targets.length) {
         const row = targets[cursor++];
+        if (!(clinicReminderDeadline(row) > Date.now())) {
+          setOutcomes((current) => new Map(current).set(row.id, { state: "excluded", message: "이용 시간이 끝나 제외했습니다." }));
+          continue;
+        }
         let outcome: Outcome;
         try {
           const result = await remindClinicParticipant(row.id, { send_to: recipient, mode: "once", request_id: batchKey });
@@ -81,7 +87,7 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
         } catch (error) {
           const response = isAxiosError<{ retryable?: boolean }>(error) ? error.response : undefined;
           if (response?.status === 404 || response?.status === 409) {
-            outcome = { state: "excluded", message: "예약 또는 출결이 바뀌어 제외했습니다." };
+            outcome = { state: "excluded", message: extractApiError(error, "예약 또는 출결이 바뀌어 제외했습니다.") };
           } else if (response?.data?.retryable === false) {
             outcome = { state: "review", message: "발송 내역에서 이전 요청의 결과를 확인해 주세요." };
           } else {
@@ -133,11 +139,11 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
                 </div>
               </fieldset>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-sm">대상 {selected.size}명 선택</strong>
-                <Button size="sm" onClick={() => setSelected(selected.size
+                <strong className="text-sm">대상 {eligibleSelection.length}명 선택</strong>
+                <Button size="sm" onClick={() => setSelected(eligibleSelection.length
                   ? new Map()
-                  : new Map(rows.filter((row) => perStudent.get(row.student) === 1).map((row) => [row.student, row.id])))}>
-                  {selected.size ? "선택 해제" : hasMultiple ? "예약이 하나인 학생 선택" : "전체 선택"}
+                  : new Map(eligibleRows.filter((row) => perStudent.get(row.student) === 1).map((row) => [row.student, row.id])))}>
+                  {eligibleSelection.length ? "선택 해제" : hasMultiple ? "예약이 하나인 학생 선택" : "전체 선택"}
                 </Button>
               </div>
               {hasMultiple && (
@@ -150,7 +156,7 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
           {submitted && (
             <div className="grid gap-1">
               <p role="status" className="text-sm font-semibold">
-                {busy ? "알림톡 요청 중…" : <>접수 {accepted}명 · 확인 필요 {retryCount + reviewCount}명 · 제외 {excluded}명</>}
+                {busy ? "알림톡 요청 중…" : <>접수 {accepted}명 · 확인 필요 {reviewCount}명 · 제외 {excluded}명</>}
               </p>
               {!busy && reviewCount > 0 && (
                 <Link to="/workspace/message/log" className="text-sm font-semibold underline">발송 내역 열기</Link>
@@ -160,6 +166,7 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
           <ul className="grid min-w-0 gap-1" aria-label="재촉 대상">
             {(submitted ? selectedRows : rows).map((row) => {
               const outcome = outcomes.get(row.id);
+              const expired = !(clinicReminderDeadline(row) > now);
               const time = row.booking_start_time && row.booking_end_time
                 ? clinicBookingRangeText(row)
                 : (row.preferred_start_time ?? row.session_start_time)?.slice(0, 5);
@@ -170,7 +177,8 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
                       <input
                         type="checkbox"
                         className="mt-1"
-                        checked={selected.get(row.student) === row.id}
+                        checked={!expired && selected.get(row.student) === row.id}
+                        disabled={expired}
                         onChange={(event) => {
                           const checked = event.target.checked;
                           setSelected((previous) => {
@@ -187,7 +195,7 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
                       <span className="text-[var(--color-text-secondary)]">
                         {[time, row.session_title, row.session_location].filter(Boolean).join(" · ")}
                       </span>
-                      {submitted && <span>{outcome?.message ?? "요청 대기 중"}</span>}
+                      {submitted ? <span>{outcome?.message ?? "요청 대기 중"}</span> : expired && <span>이용 시간 종료</span>}
                     </span>
                   </label>
                 </li>
@@ -203,10 +211,10 @@ export default function ClinicBulkReminderDialog({ rows, dateLabel, onClose, onR
             <Button
               intent="primary"
               loading={busy}
-              disabled={busy || (!submitted && !selected.size)}
+              disabled={busy || (!submitted && !eligibleSelection.length)}
               onClick={() => void send()}
             >
-              {submitted ? "미접수 대상 다시 시도" : selected.size + "명에게 재촉 요청"}
+              {submitted ? "미접수 대상 다시 시도" : eligibleSelection.length + "명에게 재촉 요청"}
             </Button>
           )}
         </>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import dayjs from "dayjs";
+import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import { BellRing, Check, Clock3, LogIn, LogOut, Undo2, X } from "lucide-react";
 
 import styles from "./ClinicParticipantActionDialog.module.css";
@@ -18,7 +18,7 @@ export type ClinicParticipantActionPayload = {
 type Props = {
   action: ClinicParticipantAction;
   participantName: string;
-  selectedDate: string;
+  reminderDeadline?: number;
   withoutArrival?: boolean;
   arrivalLabel?: string;
   busy?: boolean;
@@ -57,7 +57,7 @@ const ACTION_COPY: Record<
   remind: {
     title: "등원 재촉",
     eyebrow: "미등원 안내",
-    description: "지금 한 번 보내거나, 오늘 밤 10시 안에서 지정 간격으로 반복합니다.",
+    description: "지금 한 번 보내거나, 예약 종료 전까지 지정 간격으로 반복합니다. 오늘 밤 10시에 반복 발송이 끝납니다.",
     confirm: "재촉 발송",
   },
   absent: {
@@ -67,6 +67,8 @@ const ACTION_COPY: Record<
     confirm: "결석 확정",
   },
 };
+
+const seoulDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 
 function defaultRecipient(action: ClinicParticipantAction): ClinicRecipient {
   if (action === "arrive") return "both";
@@ -85,7 +87,7 @@ function ActionIcon({ action }: { action: ClinicParticipantAction }) {
 export default function ClinicParticipantActionDialog({
   action,
   participantName,
-  selectedDate,
+  reminderDeadline,
   withoutArrival = false,
   arrivalLabel,
   busy = false,
@@ -104,6 +106,8 @@ export default function ClinicParticipantActionDialog({
   const [mode, setMode] = useState<"once" | "repeat">("once");
   const [intervalMinutes, setIntervalMinutes] = useState("60");
   const [repeatUntil, setRepeatUntil] = useState("22:00");
+  const now = useClinicClock();
+  const [expiredOnSubmit, setExpiredOnSubmit] = useState(false);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -116,23 +120,35 @@ export default function ClinicParticipantActionDialog({
   }, [action]);
 
   const validationMessage = useMemo(() => {
+    if (action === "remind" && (expiredOnSubmit || !((reminderDeadline ?? 0) > now.valueOf()))) {
+      return "이용 시간이 끝나 재촉할 수 없습니다. 명단에서 출결을 확인해 주세요.";
+    }
     if (action !== "remind" || mode !== "repeat") return "";
     const interval = Number(intervalMinutes);
     if (!Number.isInteger(interval) || interval < 10) return "반복 간격은 10분 이상이어야 합니다.";
     if (!/^\d{2}:\d{2}$/.test(repeatUntil) || repeatUntil > "22:00") {
       return "반복 종료는 오늘 밤 10시를 넘길 수 없습니다.";
     }
+    const firstRepeat = now.valueOf() + interval * 60_000;
+    const repeatEnd = Date.parse(`${seoulDate.format(now.toDate())}T${repeatUntil}:00+09:00`);
+    if (firstRepeat > repeatEnd || firstRepeat >= (reminderDeadline ?? 0)) {
+      return "첫 반복 발송이 가능한 시간으로 간격을 줄이거나 1회 발송을 선택해 주세요.";
+    }
     return "";
-  }, [action, intervalMinutes, mode, repeatUntil]);
+  }, [action, expiredOnSubmit, intervalMinutes, mode, now, reminderDeadline, repeatUntil]);
 
   const submit = useCallback(() => {
     if (busy || validationMessage) return;
+    if (action === "remind" && !((reminderDeadline ?? 0) > Date.now())) {
+      setExpiredOnSubmit(true);
+      return;
+    }
     if (action === "remind" && mode === "repeat") {
       onConfirm({
         send_to: sendTo,
         mode,
         interval_minutes: Number(intervalMinutes),
-        repeat_until: dayjs(`${selectedDate}T${repeatUntil}:00`).format(),
+        repeat_until: `${seoulDate.format(Date.now())}T${repeatUntil}:00+09:00`,
       });
       return;
     }
@@ -141,7 +157,7 @@ export default function ClinicParticipantActionDialog({
       return;
     }
     onConfirm(action === "remind" ? { send_to: sendTo, mode: "once" } : { send_to: sendTo });
-  }, [action, busy, intervalMinutes, mode, onConfirm, repeatUntil, selectedDate, sendTo, validationMessage]);
+  }, [action, busy, intervalMinutes, mode, onConfirm, reminderDeadline, repeatUntil, sendTo, validationMessage]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
