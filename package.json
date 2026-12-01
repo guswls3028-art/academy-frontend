@@ -13,7 +13,7 @@
       "@tiptap/extension-bubble-menu": "3.31.3",
       "@tiptap/extension-floating-menu": "3.31.3",
       "@jridgewell/gen-mapping": "0.3.13",
-      "@typescript-eslint/typescript-estree>minimatch": "11.0.3",
+      "@typescript-eslint/typescript-estree>minimatch": "11.0.10",
       "archiver-utils>glob": "14.0.6",
       "baseline-browser-mapping": "2.11.0",
       "brace-expansion@1": "1.1.21",
@@ -29,7 +29,7 @@
       "js-yaml": "4.3.2",
       "jspdf>dompurify": "3.4.17",
       "nanoid": "3.3.18",
-      "readdir-glob>minimatch": "11.0.3",
+      "readdir-glob>minimatch": "11.0.10",
       "source-map-js": "1.2.2",
       "uuid": "11.1.1",
       "vite@8.2.4>rolldown": "1.2.4"
