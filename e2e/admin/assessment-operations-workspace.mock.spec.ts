@@ -792,6 +792,7 @@ function recoveryExamState(): MockState {
 test("@assessment-edit OMR에서 서술형 번호 동시 수정을 복구하고 같은 시험 설정에 반영한다", async ({ page }) => {
   const state = recoveryExamState();
   await openExam(page, state);
+  await openAssessmentWorkAction(page, "policy", "answers");
   await page.getByRole("button", { name: "문항·답안 확인", exact: true }).click();
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("tab", { name: "OMR 답안지" }) });
   await dialog.getByRole("tab", { name: "OMR 답안지" }).click();
@@ -807,6 +808,7 @@ test("@assessment-edit OMR에서 서술형 번호 동시 수정을 복구하고 
   await expect.poll(() => state.exam.essay_numbering).toBe("separate");
   expect(state.examPatchPayloads).toEqual([{ essay_numbering: "separate" }]);
   await page.reload({ waitUntil: "domcontentloaded" });
+  await openAssessmentWorkAction(page, "policy", "settings");
   const policy = page.locator("#assessment-policy > details");
   await expect(policy.locator(":scope > summary")).toContainText("서술형 별도 번호");
   await policy.locator(":scope > summary").click();
