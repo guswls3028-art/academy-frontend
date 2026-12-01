@@ -3,6 +3,7 @@ import { revealScoreManagement } from "./revealScoreManagement";
 
 /** A populated session puts its score tools inside the mobile task disclosure. */
 export async function openRangeWrongNotes(page: Page, width: 390 | 1366) {
+  await expect(page.locator(".scores-entry-page")).toBeVisible({ timeout: 30_000 });
   if (width === 390) {
     await expect(page.locator(".scores-management > summary", { hasText: "차시·성적 작업" })).toBeVisible();
     await revealScoreManagement(page);
