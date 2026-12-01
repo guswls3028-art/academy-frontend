@@ -620,7 +620,7 @@ export default function DashboardPage() {
       <details className={todayStyles.otherActions}>
         <summary>자주 쓰는 일</summary>
         <div className={`${styles.quickGrid} ${todayStyles.shortcutGrid}`}>
-          <QuickAction to="/student/submit/assignment" icon={<IconClipboard />} label="과제 사진 제출" detail="사진 찍기·앨범에서 선택" />
+          <QuickAction to="/student/submit/assignment" icon={<IconClipboard />} label="과제 사진 제출" detail="사진 찍기·앨범에서 선택" wideOnMobile />
           <QuickAction to="/student/submit" icon={<IconFolder />} label="자료 제출·확인" detail="과제·성적표·설문" wideOnMobile />
           <QuickAction to="/student/qna" icon={<IconBoard />} state={{ openQnaForm: true }} label="질문하기" detail="선생님께 질문" />
           <QuickAction to="/student/community" icon={<IconBell />}
