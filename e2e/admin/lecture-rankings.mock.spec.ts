@@ -121,6 +121,7 @@ test.describe("강의 순위 · 명예의 전당", () => {
     await seed(page);
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto(`${BASE}/workspace/lectures/101/rankings?from=301&to=302&scope=exam`);
+    await expect(page.getByRole("heading", { name: "순위 · 명예의 전당" })).toBeVisible({ timeout: 30_000 });
     const section = page.locator("section[aria-labelledby='lecture-rankings-title']");
     await section.locator("summary").click();
     await section.getByRole("searchbox").fill("모의고사");
@@ -183,6 +184,7 @@ test.describe("강의 순위 · 명예의 전당", () => {
     const { scoreRequests } = await seed(page);
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto(`${BASE}/workspace/lectures/101/rankings?from=301&to=302&scope=exam`);
+    await expect(page.getByRole("heading", { name: "순위 · 명예의 전당" })).toBeVisible({ timeout: 30_000 });
     const filter = page.locator("details").filter({ has: page.locator("summary", { hasText: "시험 직접 선택" }) });
     await filter.locator("summary").click();
     const mock = filter.getByRole("checkbox", { name: "주간 모의고사" });
