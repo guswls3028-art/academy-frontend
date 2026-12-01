@@ -14072,6 +14072,8 @@ export interface components {
             readonly lecture_color: string;
             readonly lecture_current: boolean;
             readonly lecture_title: string;
+            /** Format: date-time */
+            readonly manual_reminder_until: string | null;
             memo?: string | null;
             readonly name_highlight_clinic_target: string;
             participant_role?: components["schemas"]["ParticipantRoleEnum"];
@@ -14271,6 +14273,16 @@ export interface components {
             status_changed_by?: number | null;
             student: number;
             tenant: number;
+        };
+        ClinicSessionReminderResponse: {
+            attempted?: number;
+            deduplicated?: number;
+            detail?: string;
+            message?: string;
+            ok?: boolean;
+            sent?: number;
+            skipped?: number;
+            status: string;
         };
         ClinicSessionRequest: {
             /** @description 같은 날짜의 다른 클리닉 시간대도 함께 예약할 수 있으면 True. */
@@ -19950,6 +19962,7 @@ export interface components {
             score: number | null;
             /** Format: double */
             subjective_score?: number | null;
+            submission_state?: components["schemas"]["SubmissionStateEnum"];
             teacher_accepted?: boolean;
             /** @default false */
             teacher_resolved: boolean;
@@ -23606,6 +23619,14 @@ export interface operations {
                     "application/json": components["schemas"]["ClinicReminderResponse"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicReminderResponse"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23982,20 +24003,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClinicSessionRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ClinicSessionRequest"];
-                "multipart/form-data": components["schemas"]["ClinicSessionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClinicSession"];
+                    "application/json": components["schemas"]["ClinicSessionReminderResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicSessionReminderResponse"];
                 };
             };
         };
@@ -36762,6 +36785,14 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicReminderResponse"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
