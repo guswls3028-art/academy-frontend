@@ -257,16 +257,23 @@ export function ClinicActualTimePicker({
                 const hasCapacity = hasRequiredCapacity(slot.remaining_capacity);
                 const ended = hasCapacity && !startAvailable[index];
                 const cutoff = startRestriction?.(slot);
-                const status = cutoff?.blocked ? "신청 마감" : ended ? "마감" : cutoff?.pending && hasCapacity ? "승인 대기 신청" : null;
+                let status: string | null = null;
+                if (cutoff?.blocked) status = "신청 마감";
+                else if (ended) status = "마감";
+                else if (cutoff?.pending && hasCapacity) status = "승인 대기 신청";
+                const capacityText = hasCapacity
+                  ? `잔여 ${slot.remaining_capacity}자리`
+                  : `${requiredCapacity}명 선택에는 잔여 ${slot.remaining_capacity}자리로 부족`;
+                const startDescription = ended && !cutoff?.blocked
+                  ? "선택 가능한 종료 시간 없음"
+                  : status ?? capacityText;
                 return (
                   <button
                     key={slot.start_time}
                     type="button"
                     className={bookingStart === slot.start_time ? styles.selected : ""}
                     aria-pressed={bookingStart === slot.start_time}
-                    aria-label={ended && !cutoff?.blocked ? `${timeLabel(slot.start_time, slot.start_date)} 시작, 선택 가능한 종료 시간 없음` : status ? `${timeLabel(slot.start_time, slot.start_date)} 시작, ${status}` : hasCapacity
-                      ? `${timeLabel(slot.start_time, slot.start_date)} 시작, 잔여 ${slot.remaining_capacity}자리`
-                      : `${timeLabel(slot.start_time, slot.start_date)} 시작, ${requiredCapacity}명 선택에는 잔여 ${slot.remaining_capacity}자리로 부족`}
+                    aria-label={`${timeLabel(slot.start_time, slot.start_date)} 시작, ${startDescription}`}
                     disabled={!startAvailable[index] || cutoff?.blocked}
                     onClick={() => {
                       onBookingStartChange(slot.start_time);
