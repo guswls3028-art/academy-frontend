@@ -329,7 +329,16 @@ function SessionStripDisclosure({ preferenceKey, lectureId, sessionId, rosterTab
                 <select className="ds-select" data-size="sm" aria-label="차시 전환" value={sessionId}
                   onChange={event => {
                     const nextId = event.target.value;
-                    void controls.prepareTransition(() => navigate(`/workspace/lectures/${lectureId}/sessions/${nextId}/${rosterTab}`), "view");
+                    const pathname = window.location.pathname;
+                    const sessionPath = `/workspace/lectures/${lectureId}/sessions/${sessionId}/`;
+                    const currentTab = (["attendance", "scores"] as const).find(
+                      tab => pathname.replace(/\/$/, "") === sessionPath + tab,
+                    );
+                    if (!currentTab) return;
+                    void controls.prepareTransition(
+                      () => navigate(`/workspace/lectures/${lectureId}/sessions/${nextId}/${currentTab}`),
+                      "view", pathname,
+                    );
                   }}>
                   {!sessions.data.some(item => item.id === sessionId) && <option value={sessionId}>{controls.title}</option>}
                   {sessions.data.map(item => <option key={item.id} value={item.id}>

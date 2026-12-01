@@ -12,7 +12,7 @@ type ScheduleControls = {
   managementPending: boolean;
   managementQueued: boolean;
   openManager: () => void;
-  prepareTransition: (onReady: () => void, action?: SessionScheduleAction) => Promise<void>;
+  prepareTransition: (onReady: () => void, action?: SessionScheduleAction, pathname?: string) => Promise<void>;
 };
 
 export const SessionScheduleControlsContext = createContext<ScheduleControls | null>(null);
