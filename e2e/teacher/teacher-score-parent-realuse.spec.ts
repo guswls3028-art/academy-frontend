@@ -7,6 +7,7 @@ import { writeFile } from "node:fs/promises";
 import { expect, test } from "../fixtures/strictTest";
 import type { APIRequestContext, Page, Response, TestInfo } from "@playwright/test";
 import type { SessionScoresResponse } from "../../src/shared/api/contracts/sessionScores";
+import type { components } from "../../src/shared/api/generated/schema";
 import { loginViaUI } from "../helpers/auth";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
@@ -686,12 +687,12 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
     const schedulePath = `/lectures/sessions/${owned.sessionId}/schedules/`;
     const currentSchedule = await expectApi<{ version: string }>(request, "GET", schedulePath, owned.adminAccess);
     await expectApi(request, "PUT", schedulePath, owned.adminAccess, {
-      expected_version: currentSchedule.version,
+      version: currentSchedule.version,
       schedules: [
         { label: "오전반", date: TODAY, enrollment_ids: [enrollmentFor(primary)] },
         { label: "오후반", date: TODAY, enrollment_ids: [enrollmentFor(peer)] },
       ],
-    });
+    } satisfies components["schemas"]["SessionScheduleWriteRequest"]);
     await gotoAndSettle(page, `${QA_BASE}/workspace/lectures/${owned.lectureId}/rankings?from=${owned.sessionId}&to=${owned.sessionId}&scope=exam`);
     const rankings = page.locator("section[aria-labelledby='lecture-rankings-title']");
     await rankings.locator("summary").filter({ hasText: "시험 직접 선택" }).click();
