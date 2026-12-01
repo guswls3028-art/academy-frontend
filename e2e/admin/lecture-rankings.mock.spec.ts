@@ -122,9 +122,21 @@ test.describe("강의 순위 · 명예의 전당", () => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto(`${BASE}/workspace/lectures/101/rankings?from=301&to=302&scope=exam`);
     const section = page.locator("section[aria-labelledby='lecture-rankings-title']");
-    await section.getByLabel("수업반").selectOption({ label: "수요일반" });
     await section.locator("summary").click();
     await section.getByRole("searchbox").fill("모의고사");
+    let resumeScores!: () => void;
+    const pendingScores = new Promise<void>((resolve) => { resumeScores = resolve; });
+    await page.route((url) => url.pathname.endsWith("/scores/") && url.searchParams.has("schedule"), async (route) => {
+      await pendingScores;
+      await route.fallback();
+    });
+    try {
+      await section.getByLabel("수업반").selectOption({ label: "수요일반" });
+      await expect(section.getByText("선택한 범위의 시험을 불러오는 중입니다.")).toBeVisible();
+    } finally {
+      resumeScores();
+    }
+    await expect(section.getByRole("searchbox")).toHaveValue("모의고사");
     await section.getByRole("button", { name: "검색 결과 2개만 선택" }).click();
     const expected = ["1등 박나래 60/100", "2등 김가람 55/100", "3등 최라온 0/200"];
     await expect.poll(() => rankingRows(page)).toEqual(expected);

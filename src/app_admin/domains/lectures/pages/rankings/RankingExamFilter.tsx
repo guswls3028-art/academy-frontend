@@ -13,10 +13,11 @@ type Props = {
   groups: ExamGroup[];
   checked: ReadonlySet<string>;
   custom: boolean;
+  loading: boolean;
   onChange: (keys: ReadonlySet<string> | null) => void;
 };
 
-export default function RankingExamFilter({ groups, checked, custom, onChange }: Props) {
+export default function RankingExamFilter({ groups, checked, custom, loading, onChange }: Props) {
   const [query, setQuery] = useState("");
   const searchId = useId();
   const term = query.trim().toLocaleLowerCase();
@@ -39,11 +40,12 @@ export default function RankingExamFilter({ groups, checked, custom, onChange }:
       <summary>
         <span>시험 직접 선택</span>
         <span className={styles.filterCount}>
-          {custom ? `${checked.size} / ${total}개 선택` : `차시 기본값 · ${checked.size}개`}
+          {loading ? "조회 중" : custom ? `${checked.size} / ${total}개 선택` : `차시 기본값 · ${checked.size}개`}
         </span>
         <ChevronDown size={ICON.sm} aria-hidden />
       </summary>
-      <div className={styles.filterBody}>
+      {loading && <p className={styles.filterEmpty} role="status">선택한 범위의 시험을 불러오는 중입니다.</p>}
+      {!loading && <div className={styles.filterBody}>
         {total > 0 && (
           <>
             <label htmlFor={searchId}>시험명 검색</label>
@@ -74,7 +76,7 @@ export default function RankingExamFilter({ groups, checked, custom, onChange }:
             ))}
           </div>
         ) : <p className={styles.filterEmpty}>{total ? "검색 결과가 없습니다. 다른 시험명으로 검색해 주세요." : "이 기간에 등록된 시험이 없습니다."}</p>}
-      </div>
+      </div>}
     </details>
   );
 }

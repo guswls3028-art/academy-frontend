@@ -265,8 +265,8 @@ export default function LectureRankingsPage() {
             </div>
           </div>
 
-          {scope === "exam" && scopedSessions.length > 0 && !tooMany && !failed && !loading && (
-            <RankingExamFilter groups={groups} checked={selection.checked} custom={custom} onChange={updateExams} />
+          {scope === "exam" && scopedSessions.length > 0 && !tooMany && !failed && (
+            <RankingExamFilter groups={groups} checked={selection.checked} custom={custom} loading={loading} onChange={updateExams} />
           )}
         </aside>
         <div className={styles.results} aria-label="순위 결과">
