@@ -111,14 +111,14 @@ function ExamResultsViewerContent({
     element.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, []);
   const { data: exam } = useAdminExam(examId);
-  // The sheet owns effective grading for older OMR exams with essay questions.
+  // Observe the grading entry's existing read without issuing a second request.
   const { data: sheet } = useQuery({
     queryKey: adminResultsQueryKeys.manualGradeSheet(examId),
     queryFn: () => fetchManualGradeSheet(examId),
-    enabled: exam?.grading_mode === "choice",
+    enabled: false,
   });
-  const gradingExam = exam?.grading_mode === "choice" && sheet?.grading_mode === "mixed"
-    && sheet.omr_essay_score_marks?.auto_apply_supported
+  const gradingExam = exam?.grading_mode === "choice" && sheet?.omr_essay_score_marks?.auto_apply_supported
+    && sheet.grading_mode !== "choice"
     ? { ...exam, grading_mode: sheet.grading_mode, manual_grading_method: sheet.manual_grading_method }
     : exam;
   const usesSeparateEssayNumbering = exam?.essay_numbering === "separate";

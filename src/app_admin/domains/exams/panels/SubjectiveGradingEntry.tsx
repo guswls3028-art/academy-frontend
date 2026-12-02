@@ -70,7 +70,7 @@ export default function SubjectiveGradingEntry({ exam, onEnter, onStatistics, on
             ? `서술형 ${essays}문항 · 채점 설정 필요`
             : "등록된 주관식·서술형 문항이 없습니다."}</p>
         )}
-        {!needsSetup && <p>{usesCorrectness ? "O·X 자동 저장" : sheet.data?.omr_essay_score_marks?.auto_apply_supported
+        {!needsSetup && <p>{usesCorrectness ? "O·X 자동 저장" : sheet.data?.omr_essay_score_marks?.enabled && sheet.data.omr_essay_score_marks.auto_apply_supported
           ? "OMR 교사 채점란을 모두 읽으면 자동 확정합니다. 미확정 학생은 채점표에서 빈칸을 확인하세요."
           : "문항별 점수 입력 후 성적 확정"}</p>}
         {needsSetup && sheet.isPending && <p role="status">주관식·서술형 문항을 확인하는 중…</p>}

@@ -284,7 +284,7 @@ OMR 검토 워크스페이스도 객관식 답안 재채점과 전체 시험 채
 - 서버 채점표 응답의 행 `omr_essay_scores`(`{question_id: {status, score}}`)와
   상단 `omr_essay_score_marks`(`proposal_count`, `needs_check_count`)를 사용한다.
   학생에게 **연결된** 답안지의 판독값이며 저장 점수는 서버가 내려준 `cells`를 따른다.
-  `auto_apply_supported`가 있고 시험 설정은 OMR 전용이어도 채점표가 혼합형이면
+  `auto_apply_supported`가 있고 시험 설정은 OMR 전용이어도 채점표가 혼합형이나 서술형이면
   시험 설정을 저장하지 않고 바로 **주관식·서술형 입력하기**로 이동한다.
   학생 미확인이나 객관식 검토는 **OMR 검토**에서 처리한다.
 - 자동 확정 대상이 아니면 기존 교사 확인 흐름을 유지한다. 미확정 상태에서는
