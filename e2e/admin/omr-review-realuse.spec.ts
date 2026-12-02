@@ -477,6 +477,61 @@ async function downloadDisplayedSheet(page: Page): Promise<Buffer> {
   return readFile(path);
 }
 
+async function verifyUnattendedOmr(page: Page, request: APIRequestContext, admin: string, student: string, parent: string) {
+  const title = `교사 채점란 자동 확정 검증 ${TS}`;
+  const { id } = await expectApi<{ id: number }>(request, "POST", "/exams/", admin, {
+    title, exam_type: "regular", session_id: created.sessionId, pass_score: 15, max_score: 50,
+    grading_mode: "choice", manual_grading_method: "correctness",
+    answer_visibility: "hidden", student_results_published: true,
+  });
+  created.extraExamIds.push(id);
+  const questions = await expectApi<Array<{ id: number; number: number }>>(
+    request, "POST", `/exams/${id}/questions/init/`, admin,
+    { choice_count: 30, choice_score: 1, essay_count: 2, essay_score: 10,
+      question_types: [...Array.from({ length: 30 }, () => "choice"), "essay", "essay"] },
+  );
+  const answers = EXPECTED_ANSWERS.map(answer => answer.includes(",") ? "4" : answer);
+  await expectApi(request, "POST", "/exams/answer-keys/", admin, {
+    exam: id, answers: Object.fromEntries(questions.map(q => [String(q.id), answers[q.number - 1] ?? "해설참조"])),
+  });
+  await expectApi(request, "PUT", `/exams/${id}/enrollments/?session_id=${created.sessionId}`,
+    admin, { enrollment_ids: [created.enrollmentId] }, [200]);
+  await loginBrowserAsRealUser(page, `/workspace/mobile/exams/${id}/omr`,
+    { role: "teacher", username: "ymath-qa-resource-publisher", password: ADMIN_PASS });
+  await expect(page.getByText(/스캔 후 자동으로 합산·확정합니다/)).toBeVisible();
+  await expect(page.getByText(/업로드 전 교사 채점란을 확인하세요/)).toBeVisible();
+  const preview = await request.post(`${API}/api/v1/exams/${id}/omr/preview/`, {
+    headers: { ...headers(admin), Accept: "text/html" }, data: { ...omrPrintOptions, exam_title: title },
+  });
+  expect(preview.ok()).toBe(true);
+  const bubbles = await essayBubblesFromPreview(page, await preview.text(), [[0], [5, 4]]);
+  const pdf = await markOmrPdf(await downloadDisplayedSheet(page), answers, CONTROLLED_PHONE.slice(-8), bubbles);
+  const upload = await request.post(`${API}/api/v1/submissions/submissions/exams/${id}/omr/batch/`, {
+    headers: { Authorization: `Bearer ${admin}`, "X-Tenant-Code": CODE },
+    multipart: { session_id: String(created.sessionId), files: { name: "auto.pdf", mimeType: "application/pdf", buffer: pdf } },
+    timeout: 90_000,
+  });
+  expect(upload.status()).toBe(201);
+  const { submission_ids: ids } = await upload.json() as { submission_ids: number[] };
+  created.submissionIds.push(...ids);
+  expect(ids).toHaveLength(1);
+  await waitForOmrAnswers(request, admin, ids[0], 30);
+  // No teacher save, preview or grading request between upload and publication.
+  await expect.poll(async () => (await waitForStudentResult(request, student, id)).total_score,
+    { timeout: 90_000 }).toBe(39);
+  const grades = await expectParentApi<{ exams: Array<{ exam_id: number; total_score: number }> }>(
+    request, "/student/grades/", parent, created.studentId!,
+  );
+  expect(grades.exams.find(row => Number(row.exam_id) === id)?.total_score).toBe(39);
+  const policy = await expectApi(request, "GET", `/exams/${id}/`, admin);
+  expect(policy).toMatchObject({ grading_mode: "choice", manual_grading_method: "correctness" });
+  await loginBrowserAsRealUser(page, "/student/grades",
+    { role: "student", username: STUDENT_USER, password: STUDENT_PASS });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("link").filter({ hasText: title })).toContainText("39/50점");
+  await page.waitForLoadState("networkidle", { timeout: 20_000 });
+}
+
 async function markOmrPdf(
   pdfBuffer: Buffer,
   answers: string[],
@@ -1509,8 +1564,11 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       timeout: 90_000,
     });
     expect(teacherPreview.status()).toBe(200);
+    const capability = await expectApi<{ auto_apply_supported?: boolean }>(
+      request, "GET", `/exams/${created.examId}/omr/defaults/`, adminTokens.access,
+    );
     const teacherBubbles = await essayBubblesFromPreview(page, await teacherPreview.text(), [
-      [8], [5, 4],
+      [8], capability.auto_apply_supported ? [] : [5, 4],
     ]);
     const pdfBuffer = await downloadDisplayedSheet(page);
     // A sheet printed before the setting was turned off remains eligible for scanning.
@@ -1573,6 +1631,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await revealScoreManagement(page);
     await page.getByRole("button", { name: "OMR 스캔 등록" }).click();
     const uploadDialog = page.getByRole("dialog").filter({ hasText: "OMR 스캔 등록" });
+    await expect(uploadDialog.getByText(/업로드 전에 점수를 확인하세요/)).toBeVisible();
     await expect(uploadDialog.locator(".admin-omr-upload").getByText("스캔본·촬영 사진 선택")).toBeVisible({ timeout: 10_000 });
 
     await uploadDialog.locator(".admin-omr-upload input[type='file']").setInputFiles({
@@ -1930,7 +1989,14 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     });
     await expect(firstWrittenCell).toHaveValue("", { timeout: 30_000 });
     await expect(secondWrittenCell).toHaveValue("");
-    await gradingDialog.getByRole("button", { name: "OMR 점수 2칸 채우기", exact: true }).click();
+    await gradingDialog.getByRole("button", {
+      name: capability.auto_apply_supported ? "OMR 점수 1칸 채우기" : "OMR 점수 2칸 채우기", exact: true,
+    }).click();
+    if (capability.auto_apply_supported) {
+      await expect(secondWrittenCell).toHaveValue("");
+      await secondWrittenCell.fill(String(EXPECTED_WRITTEN_SCORES[1]));
+      await secondWrittenCell.press("Tab");
+    }
     await expect(firstWrittenCell).toHaveValue(String(EXPECTED_WRITTEN_SCORES[0]));
     await expect(secondWrittenCell).toHaveValue(String(EXPECTED_WRITTEN_SCORES[1]));
     const beforeConfirm = await expectApi<{ exams?: any[] }>(request, "GET", "/student/grades/", studentTokens.access);
@@ -2152,7 +2218,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await expect(answerDialog.frameLocator("iframe").locator(".essay-score-bubble")).toHaveCount(18);
     const examPdf = await downloadDisplayedSheet(page);
 
-    const defaults = await expectApi<{ essay_numbering: string; essay_question_numbers: number[] }>(
+    const defaults = await expectApi<{ essay_numbering: string; essay_question_numbers: number[]; auto_apply_supported?: boolean }>(
       request, "GET", `/exams/${created.examId}/omr/defaults/`, adminAccess,
     );
     expect(defaults.essay_numbering).toBe("separate");
@@ -2362,7 +2428,11 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     })).toHaveValue(String(EXPECTED_WRITTEN_SCORES[1]));
     await expect(gradingDialog.getByRole("img", { name: "OMR 0", exact: true })).toBeVisible();
     await expect(gradingDialog.getByRole("img", { name: "OMR 확인", exact: true })).toBeVisible();
-    await expect(gradingDialog.getByRole("button", { name: "OMR 점수 0칸 채우기", exact: true })).toBeDisabled();
+    if (defaults.auto_apply_supported) {
+      await expect(gradingDialog.getByText(/기존 점수 1칸 유지/)).toBeVisible();
+    } else {
+      await expect(gradingDialog.getByRole("button", { name: "OMR 점수 0칸 채우기", exact: true })).toBeDisabled();
+    }
     await loginBrowserAsRealUser(page, "/student/grades",
       { role: "student", username: STUDENT_USER, password: STUDENT_PASS });
     await expect(page.getByRole("link").filter({ hasText: EXAM_TITLE })).toContainText(`${EXPECTED_SCORE - 1}/50점`);
@@ -2373,6 +2443,9 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await page.waitForLoadState("networkidle", { timeout: 20_000 });
     await expect(page.getByRole("link").filter({ hasText: EXAM_TITLE })).toContainText(`${EXPECTED_SCORE - 1}/50점`);
     await verifyOriginalOnlyRescan(page, request, markedPdf);
+    if (defaults.auto_apply_supported) {
+      await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess);
+    }
   });
 
   test("3·5·3+5를 실제 제출하고 수기 보정 재채점의 확인 경로를 연다", async ({ page, request }) => {

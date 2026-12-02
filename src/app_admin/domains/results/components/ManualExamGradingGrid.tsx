@@ -2041,7 +2041,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
           </div>
           {showOmrFill && omrFillPlan && (
             <div className={omrFillStyles.omrFill} role="group" aria-label="OMR 서술형 점수">
-              <Button
+              {(!data.omr_essay_score_marks?.auto_apply_supported || omrFillPlan.changes.length > 0) && <Button
                 type="button"
                 intent="secondary"
                 size="sm"
@@ -2051,7 +2051,10 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
                 title="OMR 교사 채점란에서 읽은 점수로 비어 있는 서술형 칸만 채웁니다. 저장해야 반영됩니다."
               >
                 OMR 점수 {omrFillPlan.changes.length}칸 채우기
-              </Button>
+              </Button>}
+              {data.omr_essay_score_marks?.auto_apply_supported && (
+                <span>OMR 교사 채점란{omrFillPlan.keptDifferent > 0 ? ` · 기존 점수 ${omrFillPlan.keptDifferent}칸 유지` : ""}</span>
+              )}
               <Badge tone="info" size="xs" variant="soft">Beta</Badge>
               {omrFillPlan.needsCheck > 0 && (
                 <span className={omrFillStyles.omrFillWarning}>확인 필요 {omrFillPlan.needsCheck}칸</span>

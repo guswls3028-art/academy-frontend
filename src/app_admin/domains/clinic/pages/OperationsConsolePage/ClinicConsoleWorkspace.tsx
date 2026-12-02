@@ -642,32 +642,22 @@ export default function ClinicConsoleWorkspace({
     [rosterParticipants]
   );
 
-  /* ── filtered list — 미확인 우선, 불참 다음, 출석 마지막 ── */
+  // Keep the API roster order when attendance changes or the list refreshes.
   const filteredParticipants = useMemo(() => {
-    let list: ClinicParticipant[];
-    if (statusFilter === "history") list = [...historyParticipants];
-    else if (statusFilter === "all") list = [...rosterParticipants];
-    else if (statusFilter === "requests")
-      list = rosterParticipants.filter((p) => isApprovalPending(p.status));
-    else if (statusFilter === "attended")
-      list = rosterParticipants.filter((p) => p.status === "attended");
-    else if (statusFilter === "no_show")
-      list = rosterParticipants.filter((p) => p.status === "no_show");
-    else
-      list = rosterParticipants.filter((p) => isAttendancePending(p.status));
-    if (workspaceMode === "onsite") {
-      list.sort((a, b) =>
-        (a.checked_in_at ?? "").localeCompare(b.checked_in_at ?? "") ||
-        a.session_start_time.localeCompare(b.session_start_time) ||
-        a.id - b.id
-      );
-      return list;
+    switch (statusFilter) {
+      case "all":
+        return rosterParticipants;
+      case "history":
+        return historyParticipants;
+      case "requests":
+        return rosterParticipants.filter((p) => isApprovalPending(p.status));
+      case "pending":
+        return rosterParticipants.filter((p) => isAttendancePending(p.status));
+      case "attended":
+      case "no_show":
+        return rosterParticipants.filter((p) => p.status === statusFilter);
     }
-    // Sort: approval requests → attendance queue → no_show → attended.
-    const ORDER: Record<string, number> = { pending: 0, booked: 1, no_show: 2, attended: 3 };
-    list.sort((a, b) => (ORDER[a.status] ?? 0) - (ORDER[b.status] ?? 0));
-    return list;
-  }, [rosterParticipants, historyParticipants, statusFilter, workspaceMode]);
+  }, [rosterParticipants, historyParticipants, statusFilter]);
   const filteredParticipantGroups = useMemo(
     () => groupParticipantsByStudent(filteredParticipants),
     [filteredParticipants],
@@ -752,12 +742,15 @@ export default function ClinicConsoleWorkspace({
     }
   }, [closeDrawer, drawerParticipantId, drawerParticipant]);
 
-  // Modal keyboard contract: initial focus, Escape close, and focus trap.
+  // Opening a nested dialog must not move focus back to the workbench.
   useEffect(() => {
-    if (drawerParticipantId == null) return;
-    drawerHeadingRef.current?.focus();
+    if (drawerParticipantId != null) drawerHeadingRef.current?.focus();
+  }, [drawerParticipantId]);
+
+  useEffect(() => {
+    if (drawerParticipantId == null || actionDialog || rescheduleParticipant) return;
     function handleKeyDown(e: KeyboardEvent) {
-      if (actionDialog || rescheduleParticipant) return;
+      if (e.defaultPrevented) return;
       if (e.key === "Escape") {
         e.preventDefault();
         closeDrawer();

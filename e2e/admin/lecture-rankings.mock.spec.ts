@@ -1,5 +1,8 @@
+import { readFile } from "node:fs/promises";
 import type { Page, Route } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 
+import { buildHallOfFameHtml } from "../../src/app_admin/domains/lectures/pages/rankings/hallOfFameHtml";
 import { expect, test } from "../fixtures/strictTest";
 import { installLocalAuthApiStubs, installTenantOneInitScript } from "../helpers/localAuthApiStubs";
 
@@ -209,6 +212,26 @@ test.describe("강의 순위 · 명예의 전당", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => poster.locator(".page").evaluate((paper) =>
       paper.getBoundingClientRect().right - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    const frame = page.locator("iframe[title='명예의 전당 미리보기']");
+    await expect.poll(() => frame.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThan(390);
+    expect(await poster.locator(".page").evaluate((el) => el.clientWidth)).toBeGreaterThan(790);
+    const restoreCanvas = await page.evaluateHandle(() => {
+      const original = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = () => { throw new Error("Canvas unavailable"); };
+      return () => { HTMLCanvasElement.prototype.toDataURL = original; };
+    });
+    await page.getByRole("button", { name: "PDF 저장" }).click();
+    await expect(page.getByRole("dialog").getByRole("alert")).toContainText("다시 시도");
+    await restoreCanvas.evaluate((restore) => restore());
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "PDF 저장" }).click();
+    const saved = await downloading;
+    expect(saved.suggestedFilename()).toBe("명예의 전당.pdf");
+    const path = testInfo.outputPath("selected.pdf");
+    await saved.saveAs(path);
+    const pdf = await PDFDocument.load(await readFile(path));
+    expect(pdf.getPageCount()).toBe(1);
+    expect(pdf.getPage(0).getWidth()).toBeCloseTo(595, 0);
     await page.screenshot({ path: testInfo.outputPath("rankings-selected-print-390.png"), animations: "disabled" });
     await page.keyboard.press("Escape");
     await filter.locator("summary").click();
@@ -285,3 +308,56 @@ test.describe("강의 순위 · 명예의 전당", () => {
     await page.screenshot({ path: testInfo.outputPath("rankings-390.png"), animations: "disabled", fullPage: true });
   });
 });
+
+for (const count of [9, 10, 11, 21]) {
+  test(`명예의 전당 · 공동 등수 포함 ${count}명 A4 인쇄`, async ({ page }) => {
+    const showScores = count !== 11;
+    const lectureTitle = "고등학교 통합과학 심화반 · 2학기 기말고사 대비 핵심 개념 정리 및 실전 문제 풀이";
+    const entries = Array.from({ length: count }, (_, index) => {
+      const rank = index < 2 ? 1 : Math.min(index + 1, 10);
+      return {
+        enrollmentId: index + 1, lectureChipLabel: null, lectureColor: null,
+        studentName: index === 0 ? "김알렉산드라엘리자베스" : `학생${index + 1}`,
+        scoredCount: 4, selectedCount: 4, score: 400.5 - rank, maxScore: 400,
+        rank, tied: rank === 1 || (rank === 10 && count > 10),
+      };
+    });
+    await page.setContent(buildHallOfFameHtml({
+      lectureTitle, periodLabel: "1주차 ~ 4주차", scopeLabel: "수요일반 · 시험",
+      topN: 10, showScores, entries, printedAt: "2026. 12. 2.",
+    }));
+    const sheets = page.locator(".page");
+    const sheetCount = Math.ceil(count / 10);
+    await expect(sheets).toHaveCount(sheetCount);
+    await expect(page.locator(".entry .name")).toContainText(entries.map((entry) => entry.studentName));
+    await expect(page.locator(".score")).toHaveCount(showScores ? count : 0);
+
+    await page.emulateMedia({ media: "print" });
+    const sizes = [];
+    for (const sheet of await sheets.all()) {
+      sizes.push(await sheet.locator(".entry").count());
+      await expect(sheet.locator(".subtitle")).toContainText(lectureTitle);
+      await expect(sheet.locator("footer")).toBeVisible();
+      const overflow = await sheet.evaluate((paper) => {
+        const bounds = paper.getBoundingClientRect();
+        return Array.from(paper.querySelectorAll(".subtitle, .entry, .name, .score, footer")).filter((el) => {
+          const box = el.getBoundingClientRect();
+          return box.top < bounds.top || box.bottom > bounds.bottom + 1
+            || box.left < bounds.left || box.right > bounds.right + 1
+            || el.scrollWidth > el.clientWidth + 1;
+        }).map((el) => el.textContent);
+      });
+      expect(overflow).toEqual([]);
+    }
+    expect(sizes.reduce((sum, n) => sum + n, 0)).toBe(count);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(10);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+
+    const pdf = await PDFDocument.load(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
+    expect(pdf.getPageCount()).toBe(sheetCount);
+    for (const sheet of pdf.getPages()) {
+      expect(Math.abs(sheet.getWidth() - 595)).toBeLessThan(2);
+      expect(Math.abs(sheet.getHeight() - 842)).toBeLessThan(2);
+    }
+  });
+}

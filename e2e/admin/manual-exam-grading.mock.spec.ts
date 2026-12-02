@@ -503,7 +503,7 @@ for (const width of [390, 1366]) {
 }
 
 for (const width of [390, 1366]) {
-  for (const initialMode of ["choice", "mixed"] as const) {
+  for (const initialMode of ["choice", "mixed", "auto"] as const) {
   test(`${width}px ${initialMode} 주관식 바로가기에서 확정한 점수가 강의별 문항 통계에 즉시 반영된다`, async ({ page }, testInfo) => {
     test.skip(!isLocalBase(BASE), "Local route-mock spec.");
     await page.setViewportSize({ width, height: 900 });
@@ -513,7 +513,10 @@ for (const width of [390, 1366]) {
       lecture_title: "공통수학2 정규반", lecture_chip_label: "수2",
     };
     const conflictOnSetup = initialMode === "choice" && width === 390;
-    const apiState = await installApi(page, { gradingMode: initialMode, manualGradingMethod: "score", resultRows: [result], conflictOnGradingSetup: conflictOnSetup });
+    const apiState = await installApi(page, {
+      gradingMode: initialMode === "auto" ? "mixed" : initialMode, manualGradingMethod: "score",
+      omrAutoApply: initialMode === "auto", resultRows: [result], conflictOnGradingSetup: conflictOnSetup,
+    });
     await page.route(`**/exams/${EXAM_ID}/lecture-assignments/`, (route) => route.fulfill({ json: {
       exam_id: EXAM_ID, total_selected_count: 1, assignments: [{
         lecture_id: LECTURE_ID, lecture_title: "공통수학2 정규반", pass_score: 60,
@@ -553,6 +556,10 @@ for (const width of [390, 1366]) {
       });
     }
     await entry.getByRole("button", { name: "주관식·서술형 입력하기" }).click();
+    if (initialMode === "auto") {
+      await expect(entry).toContainText("자동 확정");
+      expect(apiState.examPatches).toEqual([]);
+    }
     const grid = page.getByRole("region", { name: "혼합 채점 워크스페이스", exact: true });
     await expect(grid.locator("..")).toBeFocused();
     await page.getByRole("group", { name: "성적 조회 강의 필터" }).getByRole("button", { name: /공통수학2 정규반/ }).click();
@@ -922,6 +929,7 @@ type InstallApiOptions = {
   objectiveStatus?: "omr_pending" | "omr_restore" | "omr_review_required" | "omr_processing";
   /** Beta OMR 교사 채점란에서 읽은 서술형(QUESTION_IDS[1]) 점수 제안 */
   omrEssayScore?: { status: "ok" | "out_of_range" | "needs_check"; score: number | null };
+  omrAutoApply?: boolean;
 };
 
 async function installApi(page: Page, options: InstallApiOptions = {}) {
@@ -1186,8 +1194,8 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
         max_attempts: 1,
         pass_score: 60,
         max_score: 100,
-        grading_mode: gradingMode,
-        manual_grading_method: manualGradingMethod,
+        grading_mode: options.omrAutoApply ? "choice" : gradingMode,
+        manual_grading_method: options.omrAutoApply ? "correctness" : manualGradingMethod,
         choice_question_count: options.answerKeyScenario?.questions?.filter(({ question_kind }) => question_kind === "choice").length
           ?? (options.answerKeyScenario ? 2 : 0),
         segmentation_status: segmentationStatus,
@@ -1587,6 +1595,9 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
           exam_id: EXAM_ID,
           exam_title: "7월 진단평가",
           grading_mode: gradingMode,
+          ...(options.omrAutoApply ? { omr_essay_score_marks: {
+            enabled: true, beta: true, auto_apply_supported: true, proposal_count: 0, needs_check_count: 0,
+          } } : {}),
           manual_grading_method: manualGradingMethod,
           has_manual_questions:
             hasQuestions && questionEditable().some(Boolean),

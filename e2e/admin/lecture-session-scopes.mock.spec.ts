@@ -542,6 +542,7 @@ async function installApi(page: Page, state: MockState) {
         }
         return json({
           enabled: marks.enabled, available: marks.available, printed: marks.enabled && marks.available,
+          auto_apply_supported: true,
           reason: marks.reason, essay_count: state.guidedEssayNumbers?.length ?? 0, max_score: 36, beta: true,
         });
       }
@@ -1555,7 +1556,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 
     await expect(option.getByRole("radio", { name: "사용", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByText(/서술형 교사 채점란을 켰습니다/)).toBeVisible();
     await expect.poll(() => state.omrPreviewPosts ?? 0).toBeGreaterThan(previewsBefore);
-    await expect(dialog.getByText(/스캔 후 채점표에서 확인하세요/)).toBeVisible();
+    await expect(dialog.getByText(/스캔 후 자동으로 합산·확정합니다/)).toBeVisible();
     const pdf = page.waitForRequest(request => request.url().endsWith("/omr/pdf/"));
     const download = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "OMR PDF 다운로드" }).click();

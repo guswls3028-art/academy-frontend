@@ -35,7 +35,7 @@ export type ManualGradeObjectiveStatus =
   | "omr_processing";
 
 /**
- * Beta: 교사가 OMR 채점란에 칠한 서술형 점수. 채점표 제안일 뿐이며 저장해야 반영된다.
+ * 교사 채점란 판독값. 저장 여부는 cells의 점수로 확인한다.
  * - ok: 배점 안의 점수
  * - out_of_range: 읽은 점수가 현재 배점을 넘음
  * - needs_check: 겹쳐 칠했거나 일의 자리가 없어 읽지 못함
@@ -76,6 +76,7 @@ export type ManualGradeSheet = {
   questions: ManualGradeQuestion[];
   rows: ManualGradeRow[];
   omr_essay_score_marks?: {
+    auto_apply_supported?: boolean;
     enabled: boolean;
     beta: boolean;
     proposal_count: number;
