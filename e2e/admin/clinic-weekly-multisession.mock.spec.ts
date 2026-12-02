@@ -4084,6 +4084,12 @@ for (const width of [1366, 390]) {
     const undo = page.getByRole("dialog", { name: "등원 취소" });
     await expect(undo).toContainText("첫번째 학생");
     await expect(undo.getByRole("button", { name: "취소", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(undo).toBeHidden();
+    await expect(actions.getByRole("button", { name: "등원 취소" })).toBeFocused();
+    expect(state.statusPayloads).toHaveLength(2);
+    await page.keyboard.press("Enter");
+    await expect(undo.getByRole("button", { name: "취소", exact: true })).toBeFocused();
     await expect(undo.getByText(/이미 접수된 알림톡은 회수할 수 없습니다/)).toBeVisible();
     await undo.getByRole("button", { name: "미등원으로 되돌리기" }).click();
     await expect(card.locator(".clinic-ops__status-badge")).toHaveText("미등원");

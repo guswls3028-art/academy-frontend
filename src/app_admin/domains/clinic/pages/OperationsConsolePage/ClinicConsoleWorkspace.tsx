@@ -742,12 +742,15 @@ export default function ClinicConsoleWorkspace({
     }
   }, [closeDrawer, drawerParticipantId, drawerParticipant]);
 
-  // Modal keyboard contract: initial focus, Escape close, and focus trap.
+  // Opening a nested dialog must not move focus back to the workbench.
   useEffect(() => {
-    if (drawerParticipantId == null) return;
-    drawerHeadingRef.current?.focus();
+    if (drawerParticipantId != null) drawerHeadingRef.current?.focus();
+  }, [drawerParticipantId]);
+
+  useEffect(() => {
+    if (drawerParticipantId == null || actionDialog || rescheduleParticipant) return;
     function handleKeyDown(e: KeyboardEvent) {
-      if (actionDialog || rescheduleParticipant) return;
+      if (e.defaultPrevented) return;
       if (e.key === "Escape") {
         e.preventDefault();
         closeDrawer();
