@@ -2206,9 +2206,16 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       [/^전체 순서대로/, ["31", "32"]],
       [/^서술형끼리/, ["1", "2"]],
     ] as const) {
-      const saved = page.waitForResponse(response => matchesApiResponse(response, "PATCH", `/exams/${created.examId}/`));
-      await numbering.getByRole("radio", { name: label }).check();
-      expect((await saved).status()).toBe(200);
+      // This radio follows the async exam mutation. Verify the saved selection,
+      // after the fieldset unlocks, instead of checking during the click.
+      const option = numbering.getByRole("radio", { name: label });
+      const [saved] = await Promise.all([
+        page.waitForResponse(response => matchesApiResponse(response, "PATCH", `/exams/${created.examId}/`)),
+        option.click(),
+      ]);
+      expect(saved.status()).toBe(200);
+      await expect(option).toBeEnabled();
+      await expect(option).toBeChecked();
       await expect(answerDialog.frameLocator("iframe").locator(".dr-n")).toHaveText([...expectedNumbers]);
     }
     const marks = answerDialog.getByRole("radiogroup", { name: "서술형 교사 채점란" });
