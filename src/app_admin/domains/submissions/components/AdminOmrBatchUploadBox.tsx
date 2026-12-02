@@ -517,6 +517,9 @@ export default function AdminOmrBatchUploadBox({
 
   return (
     <div className="admin-omr-upload">
+      <p className="text-sm">
+        서술형 교사 채점란이 있으면 업로드 전에 점수를 확인하세요. 자동 확정이 지원되는 답안지는 서술형도 함께 확정되며 성적 공개는 시험 설정을 따릅니다.
+      </p>
       <fieldset
         className="admin-omr-upload__zone"
         disabled={busy || loadingResume || resumeUploadBlocked}

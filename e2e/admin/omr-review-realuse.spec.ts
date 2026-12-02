@@ -499,6 +499,7 @@ async function verifyUnattendedOmr(page: Page, request: APIRequestContext, admin
   await loginBrowserAsRealUser(page, `/workspace/mobile/exams/${id}/omr`,
     { role: "teacher", username: "ymath-qa-resource-publisher", password: ADMIN_PASS });
   await expect(page.getByText(/스캔 후 자동으로 합산·확정합니다/)).toBeVisible();
+  await expect(page.getByText(/업로드 전 교사 채점란을 확인하세요/)).toBeVisible();
   const preview = await request.post(`${API}/api/v1/exams/${id}/omr/preview/`, {
     headers: { ...headers(admin), Accept: "text/html" }, data: { ...omrPrintOptions, exam_title: title },
   });
@@ -1630,6 +1631,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await revealScoreManagement(page);
     await page.getByRole("button", { name: "OMR 스캔 등록" }).click();
     const uploadDialog = page.getByRole("dialog").filter({ hasText: "OMR 스캔 등록" });
+    await expect(uploadDialog.getByText(/업로드 전에 점수를 확인하세요/)).toBeVisible();
     await expect(uploadDialog.locator(".admin-omr-upload").getByText("스캔본·촬영 사진 선택")).toBeVisible({ timeout: 10_000 });
 
     await uploadDialog.locator(".admin-omr-upload input[type='file']").setInputFiles({

@@ -41,7 +41,7 @@ export function useOmrEssayScoreMarks(examId: number | undefined, hasEssays: boo
       ? "선생님이 모든 문항의 점수를 칠하면 스캔 후 자동으로 합산·확정합니다. 학생이나 점수가 불분명하면 채점·결과에서 확인하세요."
       : "PDF에 0~8점 칸이 들어갑니다. 칠한 점수는 스캔 후 채점표에서 확인하세요.";
   } else if (grid === "paper") {
-    help = [state?.reason, "수기용 0~8점 칸은 스캔해도 점수가 반영되지 않습니다. 시험에서 답안지를 출력하거나 채점표에 직접 입력하세요."].filter(Boolean).join(" ");
+    help = [state?.reason, "수기용 0~8점 칸을 인쇄합니다. 시험과 배치가 맞으면 스캔 후 자동 확정될 수 있으니 업로드 전에 점수란을 확인하세요."].filter(Boolean).join(" ");
   }
   return {
     grid, busy, help, maxScore: state?.max_score,

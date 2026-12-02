@@ -294,7 +294,7 @@ export default function OmrPage() {
               ? "스캔하려면 문항 수를 시험과 같게 맞추세요."
               : defaults.essay_score_marks
                 ? "선생님이 문항마다 점수를 칠하면 스캔 후 자동으로 합산·확정합니다. 0점도 칠하세요. 9점 이상은 숫자를 더합니다(15점 = 7+8). 판독이 어려우면 채점·결과에서 확인하세요."
-                : "이 답안지는 서술형 점수를 자동으로 반영하지 않습니다. 시험의 서술형 배점과 교사 채점란 설정을 확인하세요."}
+                : "자동 확정용 답안지를 출력하려면 시험의 서술형 배점과 교사 채점란 설정을 확인하세요."}
           </p>
         )}
         <button
@@ -315,6 +315,9 @@ export default function OmrPage() {
             <Badge tone="info" size="xs">자동 채점 중 {pendingCount}건</Badge>
           )}
         </div>
+        {defaults?.auto_apply_supported && defaults.essay_count > 0 && (
+          <p className="text-sm mb-2">업로드 전 교사 채점란을 확인하세요. 서술형 점수도 자동 확정되며 성적 공개는 시험 설정을 따릅니다.</p>
+        )}
         <p className={`${styles.description} text-[11px] mb-3`}>
           학생별로 작성된 OMR을 카메라로 찍거나 갤러리에서 선택하여 업로드하면 자동 채점됩니다. 업로드 후 화면이 자동 갱신됩니다.
         </p>
