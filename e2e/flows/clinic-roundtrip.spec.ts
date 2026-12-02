@@ -170,8 +170,8 @@ test.describe.serial("클리닉 왕복: 선생→학생→선생", () => {
       "/students/?page_size=100&ordering=name,id",
       adminAccess,
     );
-    const primaryStudent = (Array.isArray(students) ? students : students.results ?? [])
-      .find((student) => student.ps_number === "QA-0001");
+    const studentRows = Array.isArray(students) ? students : students.results ?? [];
+    const primaryStudent = studentRows.find((student) => student.ps_number === "QA-0001");
     expect(primaryStudent, "the fixed qa-* scenario student is required").toBeTruthy();
 
     await adminPage.setViewportSize({ width: 1366, height: 850 });
@@ -422,6 +422,42 @@ test.describe.serial("클리닉 왕복: 선생→학생→선생", () => {
     await expect(historyCard).toContainText("23:00");
     await expect(adminPage.locator(".clinic-ops__header-meta-item--count")).toHaveText(/학생\s*1명/);
     expect(await adminPage.locator("html").evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+
+    const sibling = studentRows.find((student) => student.ps_number === "QA-0002");
+    if (!primaryStudent || !sibling) throw new Error("The two fixed clinic QA students are required");
+    const added = await expectApi<{ participants: ParticipantRow[] }>(
+      adminPage.request, "POST", "/clinic/participants/bulk-create/", adminAccess,
+      { session_ids: [overnight.id], student_ids: [sibling.id], booking_start_time: "23:00", booking_end_time: "23:30" },
+    );
+    expect(added.participants).toEqual([expect.objectContaining({ student: sibling.id, session: overnight.id, status: "booked" })]);
+    await gotoAndSettle(adminPage, `${BASE}/workspace/clinic/operations?scope=day&date=${sessionDate}`);
+    const primaryRow = adminPage.getByRole("group", { name: `${primaryStudent.name} 클리닉 운영 행`, exact: true });
+    const siblingRow = adminPage.getByRole("group", { name: `${sibling.name} 클리닉 운영 행`, exact: true });
+    await primaryRow.getByRole("button", { name: "등원 취소", exact: true }).click();
+    await adminPage.getByRole("dialog", { name: "등원 취소", exact: true })
+      .getByRole("button", { name: "미등원으로 되돌리기" }).click();
+    await expect(primaryRow.locator(".clinic-ops__status-badge")).toHaveText("미등원");
+
+    const rosterNames = adminPage.getByTestId("clinic-participant-row").locator(".clinic-ops__card-name .student-name-chip__name");
+    const expectedOrder = [sibling.name, primaryStudent.name];
+    await expect(rosterNames).toHaveText(expectedOrder);
+    await siblingRow.getByRole("button", { name: "등원", exact: true }).click();
+    await adminPage.getByRole("dialog", { name: "등원 처리", exact: true })
+      .getByRole("button", { name: "등원 확정", exact: true }).click();
+    await expect(siblingRow.locator(".clinic-ops__status-badge")).toHaveText("등원");
+    await expect(rosterNames).toHaveText(expectedOrder);
+    await siblingRow.getByRole("button", { name: "하원", exact: true }).click();
+    await adminPage.getByRole("dialog", { name: "하원 처리", exact: true })
+      .getByRole("button", { name: "하원 확정", exact: true }).click();
+    await expect(siblingRow.locator(".clinic-ops__status-badge")).toHaveText("하원 완료");
+    await expect(rosterNames).toHaveText(expectedOrder);
+    await adminPage.setViewportSize({ width: 390, height: 844 });
+    await adminPage.reload({ waitUntil: "domcontentloaded" });
+    await expect(rosterNames).toHaveText(expectedOrder);
+    await expect(primaryRow.locator(".clinic-ops__status-badge")).toHaveText("미등원");
+    await expect(siblingRow.locator(".clinic-ops__status-badge")).toHaveText("하원 완료");
+    const siblingAttendance = await expectApi(adminPage.request, "GET", `/clinic/participants/${added.participants[0].id}/`, siblingTokens.access);
+    expect(siblingAttendance).toMatchObject({ student: sibling.id, status: "attended", checked_in_at: expect.any(String), checked_out_at: expect.any(String) });
   });
 
   test.afterAll(async () => {

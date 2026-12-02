@@ -3198,6 +3198,9 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
     "title",
     "등원 기록을 만들지 않고 하원 시각만 남깁니다.",
   );
+  const rosterNames = page.locator(".clinic-ops__queue .clinic-ops__card-name");
+  await expect(rosterNames).toHaveCount(4);
+  const originalOrder = await rosterNames.allTextContents();
   await studentCard.getByRole("button", { name: "등원", exact: true }).click();
   await page.getByRole("dialog", { name: "등원 처리" }).getByLabel("둘 다").check();
   await page.keyboard.press("Enter");
@@ -3205,11 +3208,14 @@ test("클리닉 운영은 최근 할 일과 등원·지각·하원·재촉·결�
     id: 801, status: "attended", is_late: false, send_to: "both",
   });
   await expect(studentCard.getByRole("button", { name: "하원", exact: true })).toBeEnabled();
+  await expect(studentCard.locator(".clinic-ops__status-badge")).toHaveText("등원");
+  await expect(rosterNames).toHaveText(originalOrder);
   await studentCard.getByRole("button", { name: "하원", exact: true }).click();
   await page.getByRole("dialog", { name: "하원 처리" }).getByLabel("학부모").check();
   await page.keyboard.press("Enter");
   await expect.poll(() => state.checkoutPayloads?.[0]).toEqual({ id: 801, send_to: "parent" });
   await expect(studentCard).toContainText("하원 완료");
+  await expect(rosterNames).toHaveText(originalOrder);
 
   const lateCard = page.locator(".clinic-ops__card").filter({ hasText: "지각 학생" });
   await lateCard.getByRole("button", { name: "지각 등원", exact: true }).click();
@@ -4053,9 +4059,27 @@ for (const width of [1366, 390]) {
     const card = page.locator(".clinic-ops__card").filter({ hasText: "첫번째 학생" });
     const workbench = page.getByRole("dialog", { name: "첫번째 학생 클리닉 워크벤치" });
     const actions = width === 390 ? workbench : card;
+    const rosterNames = page.locator(".clinic-ops__queue .clinic-ops__card-name");
+    await expect(rosterNames).toHaveCount(5);
+    const originalOrder = await rosterNames.allTextContents();
     if (width === 390) await card.getByRole("button", { name: /학생 작업대 열기/ }).click();
     await actions.getByRole("button", { name: "등원", exact: true }).click();
-    await page.getByRole("dialog", { name: "등원 처리" }).getByRole("button", { name: "등원 확정" }).click();
+    const arrival = page.getByRole("dialog", { name: "등원 처리" });
+    const confirmArrival = arrival.getByRole("button", { name: "등원 확정" });
+    state.statusFailures = [1701];
+    await confirmArrival.click();
+    await expect(page.getByText("temporary status failure", { exact: true })).toBeVisible();
+    await expect(arrival).toContainText("첫번째 학생");
+    await expect(card.locator(".clinic-ops__status-badge")).toHaveText("미등원");
+    await expect(rosterNames).toHaveText(originalOrder);
+    state.statusFailures = [];
+    await confirmArrival.click();
+    await expect(card.locator(".clinic-ops__status-badge")).toHaveText("등원");
+    await expect(rosterNames).toHaveText(originalOrder);
+    expect(state.statusPayloads).toEqual([
+      expect.objectContaining({ id: 1701, status: "attended" }),
+      expect.objectContaining({ id: 1701, status: "attended" }),
+    ]);
     await actions.getByRole("button", { name: "등원 취소" }).click();
     const undo = page.getByRole("dialog", { name: "등원 취소" });
     await expect(undo).toContainText("첫번째 학생");
@@ -4063,13 +4087,15 @@ for (const width of [1366, 390]) {
     await expect(undo.getByText(/이미 접수된 알림톡은 회수할 수 없습니다/)).toBeVisible();
     await undo.getByRole("button", { name: "미등원으로 되돌리기" }).click();
     await expect(card.locator(".clinic-ops__status-badge")).toHaveText("미등원");
-    expect(state.statusPayloads?.[1]).toEqual({
+    expect(state.statusPayloads?.[2]).toEqual({
       id: 1701, status: "booked", expected_checked_in_at: saturday + "T13:30:00+09:00",
     });
     expect(state.checkoutPayloads).toEqual([]);
+    await expect(rosterNames).toHaveText(originalOrder);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(entry).toBeVisible({ timeout: 45_000 });
     await expect(card.locator(".clinic-ops__status-badge")).toHaveText("미등원");
+    await expect(rosterNames).toHaveText(originalOrder);
   });
 }
 
