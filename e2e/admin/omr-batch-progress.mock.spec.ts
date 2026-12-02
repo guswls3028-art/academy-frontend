@@ -565,13 +565,27 @@ async function emittedOmrTaskAfterSessionSwitch(page: Page): Promise<boolean> {
 }
 
 test.describe("OMR durable batch progress", () => {
-  for (const width of [1366, 390]) {
-    test(`@omr-results ${width}px 업로드한 자리에서 점수와 미확정 사유를 보고 빠진 점수만 복구한다`, async ({ page }, testInfo) => {
+  for (const [width, mobile] of [[1366, false], [390, false], [390, true]] as const) {
+    test(`@omr-results ${width}px ${mobile ? "교사" : "관리자"} 업로드한 자리에서 빠진 점수만 복구한다`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       await installDashboardApi(page, { uploadFlow: true });
       let uploaded = false;
       let saved = false;
       let attempts = 0;
+      const size = mobile ? "teacher-390" : String(width);
+      if (mobile) {
+        await page.route("**/api/v1/core/me/", route => safeJson(route, {
+          id: 12, username: "teacher", name: "선생님", tenantRole: "teacher",
+          is_staff: true, is_superuser: false, must_change_password: false,
+        }));
+        await page.route(`**/api/v1/exams/${EXAM_ID}/`, route => safeJson(route, { id: EXAM_ID, title: "주간 시험", session_ids: [SESSION_ID] }));
+        await page.route(`**/api/v1/exams/${EXAM_ID}/omr/defaults/`, route => safeJson(route, {
+          exam_title: "주간 시험", mc_count: 30, essay_count: 2, n_choices: 5,
+          auto_apply_supported: true, essay_score_marks: true, print_by_default: true,
+        }));
+        await page.route(`**/api/v1/exams/${EXAM_ID}/enrollments/**`, route => safeJson(route, { items: [] }));
+        await page.route(`**/api/v1/results/admin/exams/${EXAM_ID}/results/**`, route => safeJson(route, []));
+      }
       const summary = () => ({
         ...admissionSummary("received", 5), terminal: true, overall_status: "needs_identification",
         completion_notice_claimed: true, grading_status: saved ? "pending" : "subjective_pending",
@@ -602,7 +616,9 @@ test.describe("OMR durable batch progress", () => {
       await page.route(`**/api/v1/submissions/submissions/exams/${EXAM_ID}/omr/batch/`, async route => {
         expect(route.request().headers().accept).toContain("view=omr-results");
         uploaded = true;
-        await safeJson(route, { ...summary(), created_count: 4, submission_ids: [2001, 2002, 2003, 2004] }, 201);
+        const receiving = admissionSummary("received", 5);
+        await safeJson(route, { ...receiving, items: receiving.items.map(item => ({ ...item, result: null })),
+          created_count: 4, submission_ids: [2001, 2002, 2003, 2004] }, 201);
       });
       let previewReady = false;
       const image = '<svg xmlns="http://www.w3.org/2000/svg" width="297" height="210"><text x="240" y="35">32</text></svg>';
@@ -617,21 +633,27 @@ test.describe("OMR durable batch progress", () => {
         saved = true;
         return safeJson(route, summary().items[1].result);
       });
-      await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
-      await openOmrUpload(page);
-      const dialog = page.getByRole("dialog").filter({ hasText: "OMR 스캔 등록" });
+      await page.goto(mobile ? `${BASE}/workspace/mobile/exams/${EXAM_ID}/omr`
+        : `${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+      if (!mobile) await openOmrUpload(page);
+      else {
+        await expect(page.getByRole("button", { name: "OMR PDF 다운로드" })).toBeEnabled();
+        await expect(page.getByText(/자동으로 합산·확정합니다/)).toBeVisible();
+        await expect(page.getByText("객관식 문항 수", { exact: true })).toBeHidden();
+      }
+      const dialog = mobile ? page.locator(".admin-omr-upload") : page.getByRole("dialog").filter({ hasText: "OMR 스캔 등록" });
       await dialog.locator('input[type="file"]').setInputFiles(Array.from({ length: 5 }, (_, index) => ({
         name: `scan-${index}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.6"),
       })));
       await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
       const results = dialog.getByRole("region", { name: "OMR 채점 결과" });
       const pending = results.getByRole("listitem", { name: "2번 답안지" });
-      await expect(results).toContainText("기존 점수");
+      await expect(results).toContainText("기존 점수", { timeout: 30_000 });
       await expect(pending).toContainText("미확정");
       await expect(pending).toContainText("서술형0일부");
       await expect(results.getByRole("button", { name: /학생 확인/ })).toBeVisible();
       await expect(results.getByRole("button", { name: /정답표 확인/ })).toBeVisible();
-      await results.screenshot({ path: testInfo.outputPath(`omr-results-${width}.png`) });
+      await results.screenshot({ path: testInfo.outputPath(`omr-results-${size}.png`) });
       await results.getByRole("button", { name: /확인 필요 3장만 보기/ }).click();
       await expect(results.getByRole("listitem")).toHaveCount(3);
       await pending.getByRole("button", { name: /1칸 입력/ }).click();
@@ -646,7 +668,7 @@ test.describe("OMR durable batch progress", () => {
       await expect(pending.getByRole("alert")).toContainText("다시 저장");
       await expect(input).toHaveValue("9");
       await expect.poll(() => pending.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
-      await results.screenshot({ path: testInfo.outputPath(`omr-recovery-${width}.png`) });
+      await results.screenshot({ path: testInfo.outputPath(`omr-recovery-${size}.png`) });
       previewReady = true;
       await pending.getByRole("button", { name: "다시 불러오기" }).click();
       await expect(pending.getByRole("img", { name: "제출된 답안지" })).toBeVisible();
@@ -663,13 +685,13 @@ test.describe("OMR durable batch progress", () => {
       await save.click();
       await expect(pending).toContainText("33 / 50");
       await expect(input).toHaveCount(0);
-      await results.screenshot({ path: testInfo.outputPath(`omr-final-${width}.png`) });
-      await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+      await results.screenshot({ path: testInfo.outputPath(`omr-final-${size}.png`) });
+      if (!mobile) await dialog.getByRole("button", { name: "닫기", exact: true }).click();
       await page.reload();
-      await openOmrUpload(page);
+      if (!mobile) await openOmrUpload(page);
       await expect(pending).toContainText("33 / 50");
       expect(attempts).toBe(3);
-      expect(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).not.toContain("version-1");
+      expect(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).not.toMatch(/강한별|정아름|version-[12]/);
     });
   }
 

@@ -11,6 +11,7 @@ import { useNavigate } from "react-router";
 import { useAdminExam } from "../hooks/useAdminExam";
 import {
   listOmrUploadBatchesApi,
+  hasBatchResults,
   type ExamSubmissionRow,
   type OmrUploadBatchItemStatus,
 } from "@/shared/api/contracts/submissions";
@@ -28,7 +29,7 @@ import { useLectureSessionParams } from "@/shared/hooks/useLectureSessionParams"
 import { adminExamsQueryKeys } from "../queryKeys";
 import styles from "./ExamSubmissionsPanel.module.css";
 
-import OmrBatchResults, { hasBatchResults } from "@admin/domains/submissions/components/OmrBatchResults";
+import OmrBatchResults from "@admin/domains/submissions/components/OmrBatchResults";
 
 const OmrReviewWorkspace = lazy(
   () => import("@admin/domains/results/components/omr-review/OmrReviewWorkspace"),

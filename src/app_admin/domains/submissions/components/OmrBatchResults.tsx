@@ -53,10 +53,6 @@ export function OmrGradeSheetDialog({ examId, enrollmentId, onClose }: {
   );
 }
 
-export function hasBatchResults(batch: OmrUploadBatchSummary) {
-  return batch.items?.some(item => "result" in item) ?? false;
-}
-
 function rowState(item: OmrUploadBatchItemSummary): keyof typeof labels {
   if (item.status === "needs_identification") return "identify";
   if (item.status === "superseded") return "archived";

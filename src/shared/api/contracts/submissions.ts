@@ -116,6 +116,10 @@ export type OmrUploadBatchSummary = {
   updated_at: string;
 };
 
+export function hasBatchResults(batch: OmrUploadBatchSummary) {
+  return batch.items?.some(item => "result" in item) ?? false;
+}
+
 export type OmrUploadBatchUploadResult = OmrUploadBatchSummary & {
   created_count: number;
   submission_ids: number[];

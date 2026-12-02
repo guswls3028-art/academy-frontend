@@ -12,6 +12,7 @@ import {
   fetchOmrUploadBatchApi,
   initializeOmrUploadBatchApi,
   listOmrUploadBatchesApi,
+  hasBatchResults,
   uploadOmrBatchApi,
 } from "@/shared/api/contracts/submissions";
 import type { OmrUploadBatchSummary } from "@/shared/api/contracts/submissions";
@@ -26,7 +27,7 @@ import { isHeicPhoto } from "@/shared/ui/media/photoType";
 import FileUploadZone from "@/shared/ui/upload/FileUploadZone";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
 import { getRejectionMessage } from "@admin/domains/submissions/contracts/aiJobContract";
-import OmrBatchResults, { hasBatchResults } from "./OmrBatchResults";
+import OmrBatchResults from "./OmrBatchResults";
 import "./AdminOmrBatchUploadBox.css";
 
 type Props = {
