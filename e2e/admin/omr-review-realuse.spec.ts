@@ -1,5 +1,6 @@
 import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 import { revealScoreManagement } from "../helpers/revealScoreManagement";
+import { expectOmrUploadRetry } from "../helpers/omrUploadRetry";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * OMR 업로드/검토/재채점 실사용 canary.
@@ -1731,12 +1732,9 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
           session_id: created.sessionId,
           total_count: 1,
         });
-        await expect(uploadDialog.getByText(
-          "등록 작업 응답을 확인하지 못했습니다. 선택한 파일로 올리고 채점하기을 다시 눌러 주세요.", { exact: true },
-        )).toBeVisible();
+        await expectOmrUploadRetry(uploadDialog);
         expect(await ackLoss.evaluate((state) => state.losses)).toBe(1);
         await expect(uploadDialog.getByText(`omr-realuse-${TS}.pdf`)).toBeVisible();
-        await expect(startUpload).toBeEnabled();
         expect(multipartPosts).toBe(0);
 
         const pending = await scopedBatches();

@@ -1,4 +1,5 @@
 import { revealScoreManagement } from "../helpers/revealScoreManagement";
+import { expectOmrUploadRetry } from "../helpers/omrUploadRetry";
 import type { Page, Route } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
@@ -1166,7 +1167,7 @@ test.describe("OMR durable batch progress", () => {
       );
       const start = dialog.getByRole("button", { name: "올리고 채점하기" });
       await start.click();
-      await expect(dialog.getByText("등록 작업 응답을 확인하지 못했습니다", { exact: false })).toBeVisible();
+      await expectOmrUploadRetry(dialog);
       await expect(dialog.locator(".admin-omr-upload__file")).toHaveCount(2);
       expect(api.uploadState()).toMatchObject({ initializePosts: 1, initializedBatchCount: 1, uploadPosts: 0 });
 
