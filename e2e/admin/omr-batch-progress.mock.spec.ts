@@ -565,6 +565,103 @@ async function emittedOmrTaskAfterSessionSwitch(page: Page): Promise<boolean> {
 }
 
 test.describe("OMR durable batch progress", () => {
+  for (const width of [1366, 390]) {
+    test(`@omr-results ${width}px 업로드한 자리에서 점수와 미확정 사유를 보고 빠진 점수만 복구한다`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await installDashboardApi(page, { uploadFlow: true });
+      let uploaded = false;
+      let saved = false;
+      let attempts = 0;
+      const summary = () => ({
+        ...admissionSummary("received", 5), terminal: true, overall_status: "needs_identification",
+        completion_notice_claimed: true, grading_status: saved ? "pending" : "subjective_pending",
+        grading_counts: { completed: saved ? 2 : 1, subjective_pending: saved ? 0 : 1, manual_review_required: 1, grading_pending: 0 },
+        counts: { ...admissionSummary("received", 5).counts, received: 0, completed: 3, duplicate: 1, needs_identification: 1 },
+        subjective_pending_ordinals: saved ? [] : [2],
+        items: admissionSummary("received", 5).items.map((item, index) => ({
+          ...item, submission_id: index === 4 ? null : 2001 + index,
+          status: index === 2 ? "needs_identification" : index === 4 ? "duplicate" : "completed",
+          review_reason: index === 3 ? "answer_key" : null,
+          result: index === 2 || index === 3 ? null : {
+            student_name: index === 1 ? "강한별" : "정아름",
+            enrollment_id: index === 1 ? 502 : 501,
+            grading_status: index === 1 && !saved ? "subjective_pending" : "completed",
+            objective_score: 24, subjective_score: index === 1 && !saved ? 0 : 9,
+            total_score: index === 1 && !saved ? null : 33, max_score: 50,
+            expected_version: attempts < 2 ? "version-1" : "version-2", missing_scores: index === 1 && !saved
+              ? [{ question_id: 932, number: 32, max_score: 10, reason: "blank" }] : [],
+          },
+        })),
+      });
+      await page.route("**/api/v1/submissions/submissions/omr/batches/**", async route => {
+        expect(route.request().headers().accept).toContain("view=omr-results");
+        const path = new URL(route.request().url()).pathname;
+        await safeJson(route, path.endsWith("/batches/") ? uploaded ? [summary()] : []
+          : uploaded ? summary() : admissionSummary("pending", 5));
+      });
+      await page.route(`**/api/v1/submissions/submissions/exams/${EXAM_ID}/omr/batch/`, async route => {
+        expect(route.request().headers().accept).toContain("view=omr-results");
+        uploaded = true;
+        await safeJson(route, { ...summary(), created_count: 4, submission_ids: [2001, 2002, 2003, 2004] }, 201);
+      });
+      await page.route("**/api/v1/submissions/submissions/2002/manual-edit/", route => safeJson(route, { scan_image_url: null }));
+      await page.route(`**/api/v1/results/admin/exams/${EXAM_ID}/manual-grading/`, async route => {
+        expect(route.request().method()).toBe("PATCH");
+        expect(route.request().postDataJSON()).toEqual({ submission_id: 2002, expected_version: attempts < 2 ? "version-1" : "version-2", scores: { 932: 9 } });
+        if (++attempts === 1) return safeJson(route, { detail: "다시 저장해 주세요." }, 503);
+        if (attempts === 2) return safeJson(route, { detail: "답안지가 변경되었습니다." }, 409);
+        saved = true;
+        return safeJson(route, summary().items[1].result);
+      });
+      await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+      await openOmrUpload(page);
+      const dialog = page.getByRole("dialog").filter({ hasText: "OMR 스캔 등록" });
+      await dialog.locator('input[type="file"]').setInputFiles(Array.from({ length: 5 }, (_, index) => ({
+        name: `scan-${index}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.6"),
+      })));
+      await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
+      const results = dialog.getByRole("region", { name: "OMR 채점 결과" });
+      const pending = results.getByRole("listitem", { name: "2번 답안지" });
+      await expect(results).toContainText("기존 점수");
+      await expect(pending).toContainText("미확정");
+      await expect(pending).toContainText("서술형0일부");
+      await expect(results.getByRole("button", { name: /학생 확인/ })).toBeVisible();
+      await expect(results.getByRole("button", { name: /정답표 확인/ })).toBeVisible();
+      await results.screenshot({ path: testInfo.outputPath(`omr-results-${width}.png`) });
+      await results.getByRole("button", { name: /확인 필요 3장만 보기/ }).click();
+      await expect(results.getByRole("listitem")).toHaveCount(3);
+      await pending.getByRole("button", { name: /1칸 입력/ }).click();
+      const input = pending.getByLabel("32번 점수");
+      const save = pending.getByRole("button", { name: "점수 저장" });
+      await input.fill("11");
+      await save.click();
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(attempts).toBe(0);
+      await input.fill("9");
+      await save.click();
+      await expect(pending.getByRole("alert")).toContainText("다시 저장");
+      await expect(input).toHaveValue("9");
+      await expect.poll(() => pending.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+      await results.screenshot({ path: testInfo.outputPath(`omr-recovery-${width}.png`) });
+      await save.click();
+      await expect(input).toHaveValue("9");
+      await pending.getByRole("button", { name: "최신 결과 보기" }).click();
+      await page.getByRole("button", { name: "입력 버리기", exact: true }).click();
+      await pending.getByRole("button", { name: /1칸 입력/ }).click();
+      await input.fill("9");
+      await save.click();
+      await expect(pending).toContainText("33 / 50");
+      await expect(input).toHaveCount(0);
+      await results.screenshot({ path: testInfo.outputPath(`omr-final-${width}.png`) });
+      await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+      await page.reload();
+      await openOmrUpload(page);
+      await expect(pending).toContainText("33 / 50");
+      expect(attempts).toBe(3);
+      expect(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).not.toContain("version-1");
+    });
+  }
+
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE),
     "OMR durable progress route-mock is local-only",
@@ -897,7 +994,7 @@ test.describe("OMR durable batch progress", () => {
         buffer: Buffer.from(`scan-${index + 1}`),
       })),
     );
-    await dialog.getByRole("button", { name: "등록 시작" }).click();
+    await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
     await expect(dialog.getByText("접수 확인 22장", { exact: false })).toBeVisible();
 
     const { uploadPosts, uploadBodies } = api.uploadState();
@@ -936,7 +1033,7 @@ test.describe("OMR durable batch progress", () => {
     await expect(first.getByText("업로드 회전 90°", { exact: true })).toBeVisible();
     await dialog.locator(".admin-omr-upload__file").filter({ hasText: "remove.png" })
       .getByRole("button", { name: "삭제" }).click();
-    await dialog.getByRole("button", { name: "등록 시작" }).click();
+    await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
 
     await expect.poll(() => api.uploadState().uploadPosts).toBe(1);
     const body = api.uploadState().uploadBodies[0];
@@ -962,7 +1059,7 @@ test.describe("OMR durable batch progress", () => {
     const scanner = dialog.getByRole("listitem").filter({ hasText: "scanner.png" });
     await scanner.getByRole("button", { name: "오른쪽 회전" }).click();
     await expect(scanner).toContainText("업로드 회전 90°");
-    await dialog.getByRole("button", { name: "등록 시작" }).click();
+    await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
     await expect(dialog.getByText("접수 확인 2장", { exact: false })).toBeVisible();
     const upload = api.uploadState();
     expect(upload).toMatchObject({ initializePosts: 1, uploadPosts: 1 });
@@ -1003,7 +1100,7 @@ test.describe("OMR durable batch progress", () => {
         };
         return files;
       });
-      await dialog.getByRole("button", { name: "등록 시작" }).click();
+      await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
       await expect(dialog.getByText("접수 확인 1장", { exact: false })).toBeVisible();
       const encoded = await capturedFiles.evaluate(async ([file]) => {
         if (!file) throw new Error("No image was sent in the OMR multipart request");
@@ -1020,7 +1117,7 @@ test.describe("OMR durable batch progress", () => {
       expect(upload.uploadBodies[0]).toContain('filename="phone.jpg"');
     });
 
-    test(`${width}px OMR 등록 시작 응답이 끊겨도 기존 작업에 두 장을 접수한다`, async ({ page }) => {
+    test(`${width}px OMR 올리고 채점하기 응답이 끊겨도 기존 작업에 두 장을 접수한다`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const api = await installDashboardApi(page, { uploadFlow: true, failFirstInitializeAfterCreation: true });
       await page.goto(
@@ -1034,7 +1131,7 @@ test.describe("OMR durable batch progress", () => {
           name, mimeType: "image/jpeg", buffer: Buffer.from(name),
         })),
       );
-      const start = dialog.getByRole("button", { name: "등록 시작" });
+      const start = dialog.getByRole("button", { name: "올리고 채점하기" });
       await start.click();
       await expect(dialog.getByText("등록 작업 응답을 확인하지 못했습니다", { exact: false })).toBeVisible();
       await expect(dialog.locator(".admin-omr-upload__file")).toHaveCount(2);
@@ -1074,7 +1171,7 @@ test.describe("OMR durable batch progress", () => {
         buffer: Buffer.from(`partial-${index + 1}`),
       })),
     );
-    await dialog.getByRole("button", { name: "등록 시작" }).click();
+    await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
     await expect(dialog.getByText("서버의 접수 결과를 복구했습니다", { exact: false })).toBeVisible();
     await expect(dialog.locator(".admin-omr-upload__file")).toHaveCount(0);
 
@@ -1143,7 +1240,7 @@ test.describe("OMR durable batch progress", () => {
 
     await expect(dialog.getByText("10개 중 1개 파일 형식을 확인해 주세요.", { exact: true })).toBeVisible();
     await expect(dialog.locator(".admin-omr-upload__file")).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "등록 시작" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "올리고 채점하기" })).toBeDisabled();
     expect(api.uploadState().initializePosts).toBe(0);
   });
 
@@ -1163,7 +1260,7 @@ test.describe("OMR durable batch progress", () => {
 
     await expect(dialog.getByText("빈 파일 1개가 있어 선택을 중단했습니다.", { exact: true })).toBeVisible();
     await expect(dialog.locator(".admin-omr-upload__file")).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "등록 시작" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "올리고 채점하기" })).toBeDisabled();
     expect(api.uploadState().initializePosts).toBe(0);
   });
 
@@ -1282,14 +1379,14 @@ test.describe("OMR durable batch progress", () => {
       mimeType: "image/jpeg",
       buffer: Buffer.from("first-batch"),
     });
-    await dialog.getByRole("button", { name: "등록 시작" }).click();
+    await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
     await expect(dialog.getByText("접수 확인 1장", { exact: false })).toBeVisible();
     await input.setInputFiles({
       name: "second-batch.jpg",
       mimeType: "image/jpeg",
       buffer: Buffer.from("second-batch"),
     });
-    await dialog.getByRole("button", { name: "등록 시작" }).click();
+    await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
 
     await expect.poll(() => api.uploadState().uploadPosts).toBe(2);
     const uploadState = api.uploadState();
@@ -1309,7 +1406,7 @@ test.describe("OMR durable batch progress", () => {
       await installDashboardApi(page, scenario.options);
       const dialog = await openResumeOmrUpload(page);
       await expect(dialog.locator('input[type="file"]')).toBeDisabled();
-      await expect(dialog.getByRole("button", { name: "등록 시작" })).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: "올리고 채점하기" })).toBeDisabled();
     });
   }
 
@@ -1349,7 +1446,7 @@ test.describe("OMR durable batch progress", () => {
       mimeType: "image/jpeg",
       buffer: Buffer.from("held-upload"),
     });
-    await dialog.getByRole("button", { name: "등록 시작" }).click();
+    await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
     await expect.poll(() => api.uploadState().uploadPosts).toBe(1);
     expect(api.uploadState().uploadResponses).toBe(0);
 

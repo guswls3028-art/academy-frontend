@@ -11,6 +11,7 @@ import {
 import {
   fetchOmrUploadBatchApi,
   initializeOmrUploadBatchApi,
+  listOmrUploadBatchesApi,
   uploadOmrBatchApi,
 } from "@/shared/api/contracts/submissions";
 import type { OmrUploadBatchSummary } from "@/shared/api/contracts/submissions";
@@ -25,10 +26,13 @@ import { isHeicPhoto } from "@/shared/ui/media/photoType";
 import FileUploadZone from "@/shared/ui/upload/FileUploadZone";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
 import { getRejectionMessage } from "@admin/domains/submissions/contracts/aiJobContract";
+import OmrBatchResults, { hasBatchResults } from "./OmrBatchResults";
 import "./AdminOmrBatchUploadBox.css";
 
 type Props = {
   examId: number;
+  examTitle: string;
+  onDirtyChange?: (dirty: boolean) => void;
   sessionId?: number | null;
   resumeBatchId?: string | null;
   onUploaded?: () => void;
@@ -204,6 +208,8 @@ function hasExactOrdinals(items: UploadItem[], expectedOrdinals: number[]): bool
  */
 export default function AdminOmrBatchUploadBox({
   examId,
+  examTitle,
+  onDirtyChange,
   sessionId,
   resumeBatchId,
   onUploaded,
@@ -216,7 +222,30 @@ export default function AdminOmrBatchUploadBox({
   const [ledgerBatchId, setLedgerBatchId] = useState<string | null>(null);
   const [ledgerFileNames, setLedgerFileNames] = useState<Record<number, string>>({});
   const tasks = useAsyncStatus();
-  const ledgerBatch = tasks.find((task) => task.omrBatch?.id === ledgerBatchId)?.omrBatch;
+  const recent = tasks.flatMap(({ omrBatch }) =>
+    omrBatch?.exam_id === examId && (sessionId == null || omrBatch.session_id === sessionId)
+      && (hasBatchResults(omrBatch) || omrBatch.id === ledgerBatchId) ? [omrBatch] : []
+  ).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const ledgerBatch = recent.find(batch => batch.id === ledgerBatchId)
+    ?? (!resumeBatchId && !ledgerBatchId ? recent[0] : undefined);
+  const [editing, setEditing] = useState(false);
+  const scoreSection = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLFieldSetElement>(null);
+  const jumpToResult = useRef(false);
+  const refreshParent = useRef(onUploaded);
+  refreshParent.current = onUploaded;
+  useEffect(() => {
+    if (busy || !ledgerBatch || !hasBatchResults(ledgerBatch)) return;
+    if (jumpToResult.current) {
+      jumpToResult.current = false;
+      scoreSection.current?.focus({ preventScroll: true });
+      scoreSection.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [busy, ledgerBatch]);
+  const completedBatch = ledgerBatch?.terminal && hasBatchResults(ledgerBatch) ? ledgerBatch.id : null;
+  useEffect(() => {
+    if (completedBatch) refreshParent.current?.();
+  }, [completedBatch]);
   const [resumeOrdinals, setResumeOrdinals] = useState<number[]>([]);
   const [validatedResumeBatchId, setValidatedResumeBatchId] = useState<string | null>(null);
   const mountedRef = useRef(false);
@@ -235,6 +264,28 @@ export default function AdminOmrBatchUploadBox({
     && asyncStatusStore.getSessionGeneration() === generation
     && (getTenantCodeForApiRequest() ?? "") === tenant
   ), []);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyRetry, setHistoryRetry] = useState(0);
+  const needsHistory = !resumeBatchId && !ledgerBatchId && !recent.length;
+  useEffect(() => {
+    if (!needsHistory || !examId) return;
+    let active = true;
+    const tenant = getTenantCodeForApiRequest() ?? "";
+    const generation = asyncStatusStore.getSessionGeneration();
+    setHistoryError(false);
+    listOmrUploadBatchesApi().then(batches => {
+      if (!active || !isCurrentSession(tenant, generation)) return;
+      for (const batch of batches) {
+        if (batch.exam_id === examId && (sessionId == null || batch.session_id === sessionId)
+          && hasBatchResults(batch)) {
+          asyncStatusStore.upsertOmrBatch(batch, { awaitCompletionClaim: batch.terminal && !batch.completion_notice_claimed });
+        }
+      }
+    }).catch(() => {
+      if (active && isCurrentSession(tenant, generation)) setHistoryError(true);
+    });
+    return () => { active = false; };
+  }, [needsHistory, examId, sessionId, historyRetry, isCurrentSession]);
   const resumeUploadBlocked = Boolean(
     resumeBatchId && validatedResumeBatchId !== resumeBatchId,
   );
@@ -416,6 +467,7 @@ export default function AdminOmrBatchUploadBox({
       setLedgerFileNames((previous) => ({ ...previous, ...names }));
     };
     const showReceipt = (batch: OmrUploadBatchSummary) => {
+      jumpToResult.current = true;
       const fileRetryOrdinals = getFileRetryOrdinals(batch);
       asyncStatusStore.upsertOmrBatch(batch);
       setItems([]);
@@ -506,7 +558,7 @@ export default function AdminOmrBatchUploadBox({
           item.status === "uploading" ? { ...item, status: "fail", message } : item
         ));
         setNotice(initializationSent && (!err.response || err.response.status >= 500)
-          ? "등록 작업 응답을 확인하지 못했습니다. 선택한 파일로 등록 시작을 다시 눌러 주세요."
+          ? "등록 작업 응답을 확인하지 못했습니다. ‘올리고 채점하기’를 다시 눌러 주세요."
           : message);
       }
     } finally {
@@ -518,9 +570,10 @@ export default function AdminOmrBatchUploadBox({
   return (
     <div className="admin-omr-upload">
       <p className="text-sm">
-        서술형 교사 채점란이 있으면 업로드 전에 점수를 확인하세요. 자동 확정이 지원되는 답안지는 서술형도 함께 확정되며 성적 공개는 시험 설정을 따릅니다.
+        교사 채점란이 있으면 업로드 전에 점수를 확인하세요. 모든 점수를 읽으면 자동 확정합니다. 성적 공개는 시험 설정을 따릅니다.
       </p>
       <fieldset
+        ref={picker}
         className="admin-omr-upload__zone"
         disabled={busy || loadingResume || resumeUploadBlocked}
       >
@@ -554,11 +607,11 @@ export default function AdminOmrBatchUploadBox({
           type="button"
           intent={items.length === 0 ? "secondary" : "primary"}
           size="lg"
-          disabled={busy || loadingResume || resumeUploadBlocked || items.length === 0 || !resumeSelectionComplete}
+          disabled={busy || editing || loadingResume || resumeUploadBlocked || items.length === 0 || !resumeSelectionComplete}
           onClick={() => void upload()}
           leftIcon={<UploadCloud size={ICON_FOR_BUTTON.lg} />}
         >
-          {busy ? "접수 중..." : resuming ? "미접수 파일 다시 접수" : "등록 시작"}
+          {busy ? "접수 중..." : resuming ? "미접수 파일 다시 접수" : "올리고 채점하기"}
         </Button>
         {items.length > 0 && (
           <Button type="button" intent="secondary" size="md" disabled={busy} onClick={clear}>
@@ -655,6 +708,52 @@ export default function AdminOmrBatchUploadBox({
         </ul>
       ) : null}
 
+      {editing && items.length > 0 && <p className="text-sm">점수 입력을 마친 뒤 새 답안지를 등록하세요.</p>}
+      {historyError && needsHistory && (
+        <p role="alert">최근 채점 결과를 불러오지 못했습니다.
+          <Button type="button" size="sm" intent="secondary" onClick={() => setHistoryRetry(value => value + 1)}>다시 시도</Button>
+        </p>
+      )}
+      {ledgerBatch && !busy && hasBatchResults(ledgerBatch) && (
+        <div ref={scoreSection} tabIndex={-1}>
+          {recent.length > 1 && !resumeBatchId && (
+            <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              업로드 내역
+              <select value={ledgerBatch.id} disabled={editing || items.length > 0}
+                onChange={(event) => {
+                  setBatchId(null);
+                  setResumeOrdinals([]);
+                  setLedgerFileNames({});
+                  setLedgerBatchId(event.target.value);
+                }}>
+                {recent.map(batch => (
+                  <option key={batch.id} value={batch.id}>
+                    {new Date(batch.created_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" })} · {batch.total_count}장
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <OmrBatchResults key={ledgerBatch.id} batch={ledgerBatch} examTitle={examTitle} revalidate
+            onRefresh={onUploaded} onDirtyChange={(dirty) => {
+              if (dirty) setLedgerBatchId(ledgerBatch.id);
+              setEditing(dirty);
+              onDirtyChange?.(dirty);
+            }}
+            onPickFiles={() => {
+              if (items.length > 0) {
+                setNotice("현재 선택한 파일을 비우고 다시 선택해 주세요.");
+              } else {
+                setLedgerBatchId(ledgerBatch.id);
+                setBatchId(ledgerBatch.id);
+                setResumeOrdinals(getFileRetryOrdinals(ledgerBatch));
+                picker.current?.querySelector<HTMLInputElement>("input[type=file]")?.click();
+              }
+              picker.current?.scrollIntoView({ block: "nearest" });
+            }}
+          />
+        </div>
+      )}
       {ledgerBatch && !busy && (
         <section className="admin-omr-upload__receipt" aria-label="OMR 등록 결과">
           <div className="admin-omr-upload__summary" role="status">
@@ -671,7 +770,7 @@ export default function AdminOmrBatchUploadBox({
             <p>아래 접수 내역에서 미접수 파일을 확인하고 답안지 번호 순서대로 다시 선택해 주세요.</p>
           )}
           {ledgerBatch.duplicate_ordinals.length > 0 && <p>동일 파일은 기존에 접수된 답안지를 사용합니다.</p>}
-          <p>채점 진행과 검토가 필요한 답안은 작업박스에서 확인할 수 있습니다.</p>
+          {!hasBatchResults(ledgerBatch) && <p>채점 진행과 검토가 필요한 답안은 작업박스에서 확인할 수 있습니다.</p>}
           <OmrBatchLedger batch={ledgerBatch} fileNames={ledgerFileNames} inline />
         </section>
       )}

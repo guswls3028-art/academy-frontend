@@ -477,8 +477,11 @@ async function downloadDisplayedSheet(page: Page): Promise<Buffer> {
   return readFile(path);
 }
 
-async function verifyUnattendedOmr(page: Page, request: APIRequestContext, admin: string, student: string, parent: string) {
-  const title = `교사 채점란 자동 확정 검증 ${TS}`;
+async function verifyUnattendedOmr(
+  page: Page, request: APIRequestContext, admin: string, student: string, parent: string,
+  mode: "legacy" | "automatic" | "missing",
+) {
+  const title = `교사 채점란 ${mode === "missing" ? "누락 복구" : "자동 확정"} 검증 ${TS}`;
   const { id } = await expectApi<{ id: number }>(request, "POST", "/exams/", admin, {
     title, exam_type: "regular", session_id: created.sessionId, pass_score: 15, max_score: 50,
     grading_mode: "choice", manual_grading_method: "correctness",
@@ -499,24 +502,46 @@ async function verifyUnattendedOmr(page: Page, request: APIRequestContext, admin
   await loginBrowserAsRealUser(page, `/workspace/mobile/exams/${id}/omr`,
     { role: "teacher", username: "ymath-qa-resource-publisher", password: ADMIN_PASS });
   await expect(page.getByText(/스캔 후 자동으로 합산·확정합니다/)).toBeVisible();
-  await expect(page.getByText(/업로드 전 교사 채점란을 확인하세요/)).toBeVisible();
+  await expect(page.getByText(/업로드 전에 점수를 확인하세요/)).toBeVisible();
   const preview = await request.post(`${API}/api/v1/exams/${id}/omr/preview/`, {
     headers: { ...headers(admin), Accept: "text/html" }, data: { ...omrPrintOptions, exam_title: title },
   });
   expect(preview.ok()).toBe(true);
-  const bubbles = await essayBubblesFromPreview(page, await preview.text(), [[0], [5, 4]]);
+  const bubbles = await essayBubblesFromPreview(page, await preview.text(), [[0], mode === "missing" ? [] : [5, 4]]);
   const pdf = await markOmrPdf(await downloadDisplayedSheet(page), answers, CONTROLLED_PHONE.slice(-8), bubbles);
-  const upload = await request.post(`${API}/api/v1/submissions/submissions/exams/${id}/omr/batch/`, {
-    headers: { Authorization: `Bearer ${admin}`, "X-Tenant-Code": CODE },
-    multipart: { session_id: String(created.sessionId), files: { name: "auto.pdf", mimeType: "application/pdf", buffer: pdf } },
-    timeout: 90_000,
-  });
+  const uploader = page.locator(".admin-omr-upload");
+  await uploader.locator('input[type="file"]').setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: pdf });
+  const [upload] = await Promise.all([
+    page.waitForResponse(response => matchesApiResponse(response, "POST", `/submissions/submissions/exams/${id}/omr/batch/`),
+      { timeout: 90_000 }),
+    uploader.getByRole("button", { name: "올리고 채점하기", exact: true }).click(),
+  ]);
   expect(upload.status()).toBe(201);
   const { submission_ids: ids } = await upload.json() as { submission_ids: number[] };
   created.submissionIds.push(...ids);
   expect(ids).toHaveLength(1);
   await waitForOmrAnswers(request, admin, ids[0], 30);
-  // No teacher save, preview or grading request between upload and publication.
+  const receipt = uploader.getByRole("region", { name: "OMR 채점 결과" });
+  const row = receipt.getByRole("listitem", { name: "1번 답안지", exact: true });
+  if (mode === "missing") {
+    await expect(row).toContainText("미확정", { timeout: 90_000 });
+    await expect(row).toContainText("서술형0");
+    const pending = await expectApi<{ exams: Array<{ exam_id: number; total_score: number | null }> }>(
+      request, "GET", "/student/grades/", student,
+    );
+    expect(pending.exams.find(entry => Number(entry.exam_id) === id)?.total_score).toBeNull();
+    await row.getByRole("button", { name: /1칸 입력/ }).click();
+    await row.getByLabel("32번 점수", { exact: true }).fill("9");
+    await row.getByRole("button", { name: "점수 저장" }).click();
+  }
+  if (mode !== "legacy") {
+    await expect(row).toContainText("39 / 50", { timeout: 90_000 });
+    await expect(row).toContainText("객관식30");
+    await expect(row).toContainText("서술형9");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(row).toContainText("39 / 50", { timeout: 30_000 });
+  }
+  // Complete scans reach publication without a teacher save or grading request.
   await expect.poll(async () => (await waitForStudentResult(request, student, id)).total_score,
     { timeout: 90_000 }).toBe(39);
   const grades = await expectParentApi<{ exams: Array<{ exam_id: number; total_score: number }> }>(
@@ -1564,7 +1589,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       timeout: 90_000,
     });
     expect(teacherPreview.status()).toBe(200);
-    const capability = await expectApi<{ auto_apply_supported?: boolean }>(
+    const capability = await expectApi<{ auto_apply_supported?: boolean; partial_apply_supported?: boolean }>(
       request, "GET", `/exams/${created.examId}/omr/defaults/`, adminTokens.access,
     );
     const teacherBubbles = await essayBubblesFromPreview(page, await teacherPreview.text(), [
@@ -1641,7 +1666,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     });
     await expect(uploadDialog.getByText(`omr-realuse-${TS}.pdf`)).toBeVisible();
     await waitForRenderSettled(page);
-    const startUpload = uploadDialog.getByRole("button", { name: "등록 시작", exact: true });
+    const startUpload = uploadDialog.getByRole("button", { name: "올리고 채점하기", exact: true });
     await expect(startUpload).toBeEnabled();
 
     const initializePath = `/submissions/submissions/exams/${created.examId}/omr/batches/`;
@@ -1663,7 +1688,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     const waitForInitialize = () => page.waitForResponse(
       (response) => isPost(response.request(), `/api/v1${initializePath}`), { timeout: 90_000 },
     );
-    await test.step("등록 시작 응답이 끊겨도 같은 접수 작업으로 다시 시도한다", async () => {
+    await test.step("올리고 채점하기 응답이 끊겨도 같은 접수 작업으로 다시 시도한다", async () => {
       // The release route checks and forwards the real request. Drop the
       // first 201 in the page's XHR after its headers reach the browser.
       const ackLoss = await page.evaluateHandle((pathname) => {
@@ -1707,7 +1732,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
           total_count: 1,
         });
         await expect(uploadDialog.getByText(
-          "등록 작업 응답을 확인하지 못했습니다. 선택한 파일로 등록 시작을 다시 눌러 주세요.", { exact: true },
+          "등록 작업 응답을 확인하지 못했습니다. 선택한 파일로 올리고 채점하기을 다시 눌러 주세요.", { exact: true },
         )).toBeVisible();
         expect(await ackLoss.evaluate((state) => state.losses)).toBe(1);
         await expect(uploadDialog.getByText(`omr-realuse-${TS}.pdf`)).toBeVisible();
@@ -1987,11 +2012,13 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     const secondWrittenCell = gradingDialog.getByRole("spinbutton", {
       name: `${STUDENT_NAME} 32번 10점 만점 점수`,
     });
-    await expect(firstWrittenCell).toHaveValue("", { timeout: 30_000 });
+    await expect(firstWrittenCell).toHaveValue(capability.partial_apply_supported ? "8" : "", { timeout: 30_000 });
     await expect(secondWrittenCell).toHaveValue("");
-    await gradingDialog.getByRole("button", {
-      name: capability.auto_apply_supported ? "OMR 점수 1칸 채우기" : "OMR 점수 2칸 채우기", exact: true,
-    }).click();
+    if (!capability.partial_apply_supported) {
+      await gradingDialog.getByRole("button", {
+        name: capability.auto_apply_supported ? "OMR 점수 1칸 채우기" : "OMR 점수 2칸 채우기", exact: true,
+      }).click();
+    }
     if (capability.auto_apply_supported) {
       await expect(secondWrittenCell).toHaveValue("");
       await secondWrittenCell.fill(String(EXPECTED_WRITTEN_SCORES[1]));
@@ -2225,7 +2252,10 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await expect(answerDialog.frameLocator("iframe").locator(".essay-score-bubble")).toHaveCount(18);
     const examPdf = await downloadDisplayedSheet(page);
 
-    const defaults = await expectApi<{ essay_numbering: string; essay_question_numbers: number[]; auto_apply_supported?: boolean }>(
+    const defaults = await expectApi<{
+      essay_numbering: string; essay_question_numbers: number[];
+      auto_apply_supported?: boolean; partial_apply_supported?: boolean;
+    }>(
       request, "GET", `/exams/${created.examId}/omr/defaults/`, adminAccess,
     );
     expect(defaults.essay_numbering).toBe("separate");
@@ -2289,7 +2319,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     const uploaded = page.waitForResponse((response) => response.request().method() === "POST"
       && response.url().includes(`/submissions/submissions/exams/${created.examId}/omr/batch/`),
     { timeout: 90_000 });
-    await uploadDialog.getByRole("button", { name: "등록 시작", exact: true }).click();
+    await uploadDialog.getByRole("button", { name: "올리고 채점하기", exact: true }).click();
     const uploadResponse = await uploaded;
     expect(uploadResponse.status()).toBe(201);
     const uploadBody = await uploadResponse.json() as OmrUploadBatchSummary & { submission_ids: number[] };
@@ -2451,7 +2481,11 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await expect(page.getByRole("link").filter({ hasText: EXAM_TITLE })).toContainText(`${EXPECTED_SCORE - 1}/50점`);
     await verifyOriginalOnlyRescan(page, request, markedPdf);
     if (defaults.auto_apply_supported) {
-      await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess);
+      await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess,
+        defaults.partial_apply_supported ? "automatic" : "legacy");
+      if (defaults.partial_apply_supported) {
+        await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess, "missing");
+      }
     }
   });
 

@@ -1,6 +1,6 @@
 // PATH: src/app_teacher/domains/exams/pages/OmrPage.tsx
 // OMR 관리 — 답안지 PDF 다운로드 + 카메라/파일로 스캔 업로드
-import { useState, useEffect, useId, useMemo, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useId, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Switch } from "antd";
@@ -17,8 +17,16 @@ import { normalizeExam } from "../normalizers";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import { teacherExamsQueryKeys } from "../queryKeys";
 import styles from "./OmrPage.module.css";
+import AdminOmrBatchUploadBox from "@admin/domains/submissions/components/AdminOmrBatchUploadBox";
+import { OmrGradeSheetDialog } from "@admin/domains/submissions/components/OmrBatchResults";
+
+const Review = lazy(() => import("@admin/domains/results/public/OmrReviewWorkspace"));
 
 type TeacherExamResultRow = {
+  submission_id?: number | null;
+  submission_status?: string | null;
+  is_provisional?: boolean | null;
+  grading_status?: string | null;
   id?: number | string | null;
   enrollment?: number | string | null;
   enrollment_id?: number | string | null;
@@ -53,6 +61,8 @@ export default function OmrPage() {
   const [includeOptionalEssayArea, setIncludeOptionalEssayArea] = useState(true);
   const [nChoices, setNChoices] = useState(5);
   const [uploadTarget, setUploadTarget] = useState<number | null>(null);
+  const [gradeTarget, setGradeTarget] = useState<number>();
+  const [reviewTarget, setReviewTarget] = useState<number>();
   /** 업로드 후 자동 채점 진행 중인 enrollment 추적 — 결과 도착 시 자동 해제 */
   const [pendingScoring, setPendingScoring] = useState<Set<number>>(new Set());
   /** 무한 폴링 차단: enrollment_id별 시작 시각 (ms). 5분 후 강제 해제. */
@@ -150,7 +160,7 @@ export default function OmrPage() {
       let changed = false;
       for (const eid of prev) {
         const row = resultRows.find((r) => getEnrollmentId(r) === eid);
-        const completed = !!(row && getResultScore(row) != null);
+        const completed = !!(row && (getResultScore(row) != null || needsReview(row)));
         const startedAt = pendingStartedAtRef.current.get(eid) ?? now;
         const expired = now - startedAt > TIMEOUT_MS;
         if (completed || expired) {
@@ -164,7 +174,7 @@ export default function OmrPage() {
       }
       return changed ? next : prev;
     });
-  }, [resultRows, pendingScoring]);
+  }, [resultRows, resultsQ.dataUpdatedAt, pendingScoring]);
 
   const pendingCount = pendingScoring.size;
 
@@ -247,9 +257,16 @@ export default function OmrPage() {
         </h1>
       </div>
 
+      <Card>
+        <h2 className={`${styles.title} text-sm font-bold mb-2`}>스캔 업로드 · 학생 자동 연결</h2>
+        <AdminOmrBatchUploadBox key={eid} examId={eid} examTitle={defaults?.exam_title ?? exam?.title ?? "시험"}
+          sessionId={sessionIds.length === 1 ? sessionIds[0] : undefined}
+          onUploaded={() => void resultsQ.refetch()} />
+      </Card>
       {/* OMR 설정 */}
       <Card>
-        <div className={`${styles.title} text-sm font-bold mb-2`}>OMR 답안지 설정</div>
+        <details>
+        <summary className={`${styles.title} text-sm font-bold mb-2 cursor-pointer`}>답안지 문항 수와 인쇄 설정</summary>
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
             <Fld label="객관식 문항 수" value={mcCount} onChange={setMcCount} min={0} max={MAX_MC_COUNT} />
@@ -286,6 +303,7 @@ export default function OmrPage() {
           </div>
           <Fld label="객관식 선택지 수" value={nChoices} onChange={setNChoices} min={5} max={5} />
         </div>
+        </details>
 
         {essayCount > 0 && defaults?.auto_apply_supported && (
           <p role="status" className="mt-3 text-sm">
@@ -307,19 +325,16 @@ export default function OmrPage() {
         </button>
       </Card>
 
-      {/* 학생 제출 목록 */}
+      {/* 개별 촬영·학생 지정 경로 */}
       <Card>
         <div className="flex items-center justify-between mb-2">
-          <div className={`${styles.title} text-sm font-bold`}>스캔 업로드</div>
+          <div className={`${styles.title} text-sm font-bold`}>학생별 촬영·성적</div>
           {pendingCount > 0 && (
             <Badge tone="info" size="xs">자동 채점 중 {pendingCount}건</Badge>
           )}
         </div>
-        {defaults?.auto_apply_supported && defaults.essay_count > 0 && (
-          <p className="text-sm mb-2">업로드 전 교사 채점란을 확인하세요. 서술형 점수도 자동 확정되며 성적 공개는 시험 설정을 따릅니다.</p>
-        )}
         <p className={`${styles.description} text-[11px] mb-3`}>
-          학생별로 작성된 OMR을 카메라로 찍거나 갤러리에서 선택하여 업로드하면 자동 채점됩니다. 업로드 후 화면이 자동 갱신됩니다.
+          학생 번호가 없으면 학생을 골라 한 장씩 촬영하거나 사진을 올리세요.
         </p>
         {resultsQ.isLoading || (sessionIds.length > 0 && rosterQ.isLoading) ? (
           <EmptyState scope="panel" tone="loading" title="응시 학생을 불러오는 중…" />
@@ -346,8 +361,8 @@ export default function OmrPage() {
             {resultRows.map((r) => {
               const enrollmentId = getEnrollmentId(r);
               const score = getResultScore(r);
-              const maxScore = getResultMaxScore(r) ?? 100;
-              const hasSubmission = !!(r.submitted_at || score != null);
+              const maxScore = getResultMaxScore(r);
+              const hasSubmission = !!(r.submitted_at || r.submission_id || score != null);
               const isScoring = enrollmentId != null && pendingScoring.has(enrollmentId) && score == null;
               const studentName = r.student_name ?? r.student?.name ?? "학생";
               return (
@@ -369,17 +384,16 @@ export default function OmrPage() {
                       />
                       {(isScoring || hasSubmission) && (
                         <span className={styles.resultStatus}>
-                          {isScoring
-                            ? <Badge tone="info" size="xs">채점 중…</Badge>
-                            : <Badge tone="success" size="xs"><Check size={9} /> 제출됨</Badge>}
+                          {score != null ? <Badge tone="success" size="xs"><Check size={9} /> 확정</Badge>
+                            : <Badge tone="info" size="xs">{needsReview(r) ? "확인 필요" : "채점 중…"}</Badge>}
                         </span>
                       )}
                     </div>
-                    {score != null && (
-                      <div className={`${styles.mutedText} text-[11px] mt-0.5`}>
-                        점수: {score}/{maxScore}
-                      </div>
-                    )}
+                    {score != null && <strong className="text-sm">총점 {score}{maxScore != null && ` / ${maxScore}`}</strong>}
+                    {r.grading_status === "subjective_pending" && enrollmentId != null
+                      ? <button type="button" className={styles.scanButton} onClick={() => setGradeTarget(enrollmentId)}>서술형 입력</button>
+                      : score == null && r.submission_id && <button type="button" className={styles.scanButton}
+                        onClick={() => setReviewTarget(r.submission_id!)}>답안 확인</button>}
                   </div>
                   <button
                     type="button"
@@ -410,6 +424,12 @@ export default function OmrPage() {
         )}
       </Card>
 
+      {gradeTarget != null && <OmrGradeSheetDialog examId={eid} enrollmentId={gradeTarget}
+        onClose={() => { setGradeTarget(undefined); void resultsQ.refetch(); }} />}
+      {reviewTarget != null && <Suspense fallback={<p role="status">답안지를 여는 중…</p>}>
+        <Review open exactInitialSelection examId={eid} examTitle={exam?.title ?? "시험"} initialSubmissionId={reviewTarget}
+          onClose={() => { setReviewTarget(undefined); void resultsQ.refetch(); }} />
+      </Suspense>}
       {/* Upload modal */}
       <UploadSheet
         open={uploadTarget != null}
@@ -536,7 +556,12 @@ function firstFiniteNumber(...values: Array<number | null | undefined>): number 
   return null;
 }
 
+function needsReview(row: TeacherExamResultRow): boolean {
+  return row.grading_status === "subjective_pending" || ["needs_identification", "failed"].includes(row.submission_status ?? "");
+}
+
 function getResultScore(row: TeacherExamResultRow): number | null {
+  if (row.is_provisional || needsReview(row)) return null;
   return firstFiniteNumber(row.final_score, row.exam_score, row.total_score);
 }
 

@@ -995,7 +995,7 @@ test(`reload의 기존 셀 잠금을 자동 점유하지 않고 OMR 재전송의
   })).toBeLessThanOrEqual(1);
   await expectNoModalOverflow();
   await testInfo.attach("OMR 파일 선택", { body: await dialog.screenshot(), contentType: "image/png" });
-  await dialog.getByRole("button", { name: "등록 시작", exact: true }).click();
+  await dialog.getByRole("button", { name: "올리고 채점하기", exact: true }).click();
   await expect(dialog).toContainText("전체 2장");
   await expect(dialog).toContainText("접수 확인 2장");
   await expect(dialog).not.toContainText("0건을 접수했습니다");

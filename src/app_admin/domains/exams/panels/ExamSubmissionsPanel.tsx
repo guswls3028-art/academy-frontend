@@ -28,6 +28,8 @@ import { useLectureSessionParams } from "@/shared/hooks/useLectureSessionParams"
 import { adminExamsQueryKeys } from "../queryKeys";
 import styles from "./ExamSubmissionsPanel.module.css";
 
+import OmrBatchResults, { hasBatchResults } from "@admin/domains/submissions/components/OmrBatchResults";
+
 const OmrReviewWorkspace = lazy(
   () => import("@admin/domains/results/components/omr-review/OmrReviewWorkspace"),
 );
@@ -221,7 +223,7 @@ export default function ExamSubmissionsPanel({ examId, sessionId: sessionIdProp,
                 <span className="text-sm font-semibold text-[var(--color-text-primary)]">OMR {batch.total_count}장</span>
                 <Badge variant="soft" tone="info">접수 {batch.counts.received}</Badge>
                 <Badge variant="soft" tone="info">처리 {batch.counts.processing}</Badge>
-                <Badge variant="soft" tone="success">완료 {batch.counts.completed}</Badge>
+                {!hasBatchResults(batch) && <Badge variant="soft" tone="neutral">처리 완료 {batch.counts.completed}</Badge>}
                 <Badge variant="soft" tone="warning">식별 필요 {batch.counts.needs_identification}</Badge>
                 <Badge variant="soft" tone={batch.counts.failed > 0 ? "danger" : "neutral"}>실패 {batch.counts.failed}</Badge>
                 {needsFileRetry && (
@@ -235,7 +237,11 @@ export default function ExamSubmissionsPanel({ examId, sessionId: sessionIdProp,
                   이 작업의 장별 원장 {batchItems.length}/{batch.total_count}건을 확인했습니다. 새로고침으로 다시 확인해 주세요.
                 </p>
               )}
-              {batchItems.length > 0 && (
+              {hasBatchResults(batch) ? (
+                <OmrBatchResults batch={batch} examTitle={examTitle}
+                  onRefresh={() => { void batchQ.refetch(); void q.refetch(); }}
+                  onPickFiles={() => openBatchRetry(batch.id)} />
+              ) : batchItems.length > 0 && (
                 <ol className="divide-y divide-[var(--color-border-divider)]" aria-label={`OMR ${batch.total_count}장 상태`}>
                   {batchItems.map((item) => (
                     <li key={item.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5" data-testid="omr-ledger-item">

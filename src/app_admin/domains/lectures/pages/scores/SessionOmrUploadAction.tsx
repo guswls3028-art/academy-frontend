@@ -6,6 +6,7 @@ import AdminOmrBatchUploadBox from "@admin/domains/submissions/components/AdminO
 import type { SessionScoreMeta } from "@/shared/api/contracts/sessionScores";
 import { Badge, Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
+import { useConfirm } from "@/shared/ui/confirm";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
 import { useLectureSessionParams } from "@/shared/hooks/useLectureSessionParams";
 
@@ -38,9 +39,15 @@ export function SessionOmrUploadModal({
   onRefresh,
 }: SessionOmrUploadModalProps) {
   const { sessionId } = useLectureSessionParams();
+  const confirm = useConfirm();
+  const dirty = useRef(false);
   if (target == null) return null;
 
-  const closeUpload = () => {
+  const closeUpload = async () => {
+    if (dirty.current && !await confirm({
+      title: "점수를 아직 저장하지 않았습니다", message: "입력을 버리고 닫을까요?", confirmText: "저장하지 않고 닫기",
+    })) return;
+    dirty.current = false;
     onClose();
     onRefresh();
   };
@@ -61,6 +68,8 @@ export function SessionOmrUploadModal({
           </div>
           <AdminOmrBatchUploadBox
             examId={target.examId}
+            examTitle={target.title}
+            onDirtyChange={(value) => { dirty.current = value; }}
             sessionId={sessionId}
             resumeBatchId={resumeBatchId}
             onUploaded={onRefresh}

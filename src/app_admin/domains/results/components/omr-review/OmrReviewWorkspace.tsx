@@ -138,6 +138,7 @@ type Props = {
   examId: number;
   examTitle: string;
   initialSubmissionId?: number;
+  sessionId?: number;
   exactInitialSelection?: boolean;
   open: boolean;
   onClose: () => void;
@@ -156,13 +157,15 @@ export default function OmrReviewWorkspace({
   examId,
   examTitle,
   initialSubmissionId,
+  sessionId: scanSessionId,
   exactInitialSelection = false,
   open,
   onClose,
   onOpenUpload,
 }: Props) {
   const qc = useQueryClient();
-  const { sessionId } = useLectureSessionParams();
+  const { sessionId: routeSessionId } = useLectureSessionParams();
+  const sessionId = scanSessionId ?? routeSessionId;
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
