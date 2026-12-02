@@ -20,90 +20,94 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function medalClass(rank: number): string {
-  if (rank === 1) return "medal medal--gold";
-  if (rank === 2) return "medal medal--silver";
-  if (rank === 3) return "medal medal--bronze";
-  return "medal";
+// Keep each sheet complete, even when the last qualifying rank has many ties.
+export function sheetCount(count: number): number {
+  return Math.max(1, Math.ceil(count / 10));
 }
 
-function density(count: number): "hero" | "list" | "dense" {
-  if (count <= 3) return "hero";
-  if (count <= 6) return "list";
-  return "dense";
+function laurel(mirrored: boolean): string {
+  const leaves = [0, 12, 24, 36, 48, 60].map((angle) => `
+    <g transform="rotate(${angle} 82 16)">
+      <path d="M65 86 Q46 96 35 83 Q49 79 65 86 M63 85 Q47 79 49 64 Q61 68 63 85"/>
+    </g>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 0 100 100" width="100" height="100" aria-hidden="true">
+    <g fill="#99702e" transform="${mirrored ? "translate(80 0) scale(-1 1)" : "translate(0)"}">
+      <path d="M84 88 A72 72 0 0 1 10 17" fill="none" stroke="#99702e" stroke-width="2"/>
+      ${leaves}
+    </g></svg>`;
+}
+
+function row(entry: PeriodRankingEntry, showScores: boolean, nameSize: number): string {
+  const size = Math.min(nameSize, Math.max(12, (showScores ? 235 : 360) / entry.studentName.length));
+  return `<li class="entry${entry.rank === 1 ? " first" : ""}">
+    <span class="rank">${entry.tied ? '<small>공동</small>' : ""}<b>${entry.rank}</b>등</span>
+    <span class="name" style="font-size:${size}pt">${escapeHtml(entry.studentName)}</span>
+    ${showScores ? `<span class="score">${formatRankingScore(entry.score)}<small> / ${formatRankingScore(entry.maxScore)}점</small></span>` : ""}
+  </li>`;
 }
 
 export function buildHallOfFameHtml(doc: HallOfFameDocument): string {
-  const mode = density(doc.entries.length);
-  const rows = doc.entries.map((entry) => `
-    <li class="entry entry--rank-${Math.min(entry.rank ?? 99, 4)}">
-      <span class="${medalClass(entry.rank ?? 0)}">${entry.rank ?? ""}<small>등</small></span>
-      <span class="name">${escapeHtml(entry.studentName)}${entry.tied ? ' <small class="tie">공동 등수</small>' : ""}</span>
-      ${doc.showScores
-        ? `<span class="score">${escapeHtml(formatRankingScore(entry.score))}<small>/${escapeHtml(formatRankingScore(entry.maxScore))}점</small></span>`
-        : ""}
-    </li>`).join("");
-  const empty = doc.entries.length === 0
-    ? `<p class="empty">확정된 점수가 있는 학생이 없습니다.</p>`
-    : "";
+  const count = doc.entries.length;
+  const pages = sheetCount(count);
+  const perSheet = Math.ceil(count / pages);
+  const nameSize = perSheet <= 3 ? 50 : perSheet <= 6 ? 40 : 29;
+  const sheets = Array.from({ length: pages }, (_, i) => {
+    const entries = doc.entries.slice(Math.ceil(count * i / pages), Math.ceil(count * (i + 1) / pages));
+    return `<section class="page">
+      <header>
+        <div class="crest">${laurel(false)}
+          <div><div class="distinction">TOP ${doc.topN}</div><h1>명예의 전당</h1></div>
+          ${laurel(true)}</div>
+        <div class="subtitle"><strong>${escapeHtml(doc.lectureTitle)}</strong>
+          <div>${escapeHtml(doc.periodLabel)} · ${escapeHtml(doc.scopeLabel)}</div>
+        </div>
+      </header>
+      <ol>${entries.map((entry) => row(entry, doc.showScores, nameSize)).join("")}</ol>
+      ${count === 0 ? "<p>확정된 점수가 있는 학생이 없습니다.</p>" : ""}
+      <footer>${escapeHtml(doc.printedAt)} 기준${pages > 1 ? `　·　${i + 1} / ${pages}` : ""}</footer>
+    </section>`;
+  }).join("");
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
 <title>명예의 전당</title>
 <style>
-  @page { size: A4 portrait; margin: 14mm; }
-  @media screen { body { zoom: var(--preview-scale, 1); } }
+  @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #fff; color: #1f2937;
-    font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  body { margin: 0; color: #173f39; font-family: "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .page { width: 182mm; min-height: 269mm; margin: 0 auto; padding: 10mm 6mm 8mm;
-    border: 2.5mm solid #c8a24a; border-radius: 4mm; display: flex; flex-direction: column; }
-  header { text-align: center; margin-bottom: ${mode === "dense" ? "6mm" : "10mm"}; }
-  .eyebrow { font-size: 13pt; letter-spacing: 0.4em; color: #8a6d1f; font-weight: 700; }
-  h1 { margin: 2mm 0 3mm; font-size: ${mode === "hero" ? "44pt" : "38pt"}; letter-spacing: 0.12em; color: #111827; }
-  .subtitle { font-size: 14pt; color: #374151; font-weight: 600; overflow-wrap: anywhere; }
-  .subtitle span + span::before { content: "·"; margin: 0 2.5mm; color: #9ca3af; }
-  ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
-    gap: ${mode === "hero" ? "7mm" : mode === "list" ? "4.5mm" : "2.6mm"}; flex: 1; }
-  .entry { display: flex; align-items: center; gap: 6mm; border-radius: 3mm;
-    padding: ${mode === "hero" ? "7mm 8mm" : mode === "list" ? "4.5mm 7mm" : "2.6mm 6mm"};
-    background: #f9fafb; border: 0.4mm solid #e5e7eb; break-inside: avoid; }
-  .entry--rank-1 { background: #fff8e1; border-color: #e7c35a; }
-  .entry--rank-2 { background: #f3f4f6; border-color: #c7ccd4; }
-  .entry--rank-3 { background: #fbefe6; border-color: #dfae86; }
-  .medal { flex: none; display: inline-flex; align-items: baseline; justify-content: center;
-    width: ${mode === "hero" ? "24mm" : mode === "list" ? "18mm" : "14mm"};
-    height: ${mode === "hero" ? "24mm" : mode === "list" ? "18mm" : "14mm"};
-    line-height: ${mode === "hero" ? "24mm" : mode === "list" ? "18mm" : "14mm"};
-    border-radius: 50%; background: #e5e7eb; color: #374151; font-weight: 800;
-    font-size: ${mode === "hero" ? "26pt" : mode === "list" ? "19pt" : "14pt"}; }
-  .medal small { font-size: 45%; margin-left: 0.5mm; }
-  .medal--gold { background: #e2b33b; color: #fff; }
-  .medal--silver { background: #9aa3ae; color: #fff; }
-  .medal--bronze { background: #c07a46; color: #fff; }
-  .name { flex: 1; min-width: 0; font-weight: 800; color: #111827; word-break: keep-all; overflow-wrap: anywhere;
-    font-size: ${mode === "hero" ? "34pt" : mode === "list" ? "26pt" : "19pt"}; }
-  .score { flex: none; font-weight: 700; color: #374151;
-    font-size: ${mode === "hero" ? "22pt" : mode === "list" ? "17pt" : "13pt"}; }
-  .score small { font-size: 60%; color: #6b7280; margin-left: 1mm; font-weight: 600; }
-  .tie { display: inline-block; color: #525b69; font-size: 10pt; font-weight: 600; }
-  .empty { text-align: center; font-size: 16pt; color: #6b7280; margin-top: 30mm; }
-  footer { margin-top: 6mm; text-align: right; font-size: 10pt; color: #9ca3af; }
+  .page { background: white; width: 210mm; height: 297mm; padding: 12mm 15mm;
+    display: flex; flex-direction: column; break-inside: avoid; }
+  .page + .page { break-before: page; }
+  @media screen { body { background: #e5e7eb; } .page + .page { margin-top: 6mm; } }
+  /* Leave room for print engine rounding. Scale only the enclosing preview iframe. */
+  @media print { .page { height: 296mm; } }
+  header { border-top: 1mm solid; text-align: center; padding: 8mm 0 6mm; }
+  .crest { display: flex; gap: 5mm; justify-content: center; align-items: center; }
+  .crest svg { width: 23mm; height: 23mm; }
+  .distinction { font: bold 15pt Georgia, serif; letter-spacing: .22em; color: #805821; }
+  h1 { font: bold 51pt/1.3 "Nanum Myeongjo", "AppleMyungjo", "Batang", "바탕", serif;
+    margin: 1mm 0 0; letter-spacing: .015em; }
+  .subtitle { margin: 3mm auto 0; font-size: 13pt; line-height: 1.45; color: #394d49; }
+  .subtitle strong { font-size: 1.2em; }
+  .subtitle, .name { word-break: keep-all; overflow-wrap: anywhere; }
+  ol { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0;
+    border-block: .5mm solid #99702e; display: flex; flex-direction: column; }
+  .entry { flex: 1; min-height: 0; display: flex; align-items: center; gap: 7mm; padding: 0 5mm; }
+  .entry + .entry { border-top: .25mm solid #b7c2bd; }
+  .rank { width: 32mm; flex: none; text-align: right; font-size: 13pt; white-space: nowrap; }
+  .rank small { font-size: 11pt; }
+  .rank b { display: inline-block; min-width: .75em; margin: 0 1mm;
+    font: bold ${nameSize}pt/1 Georgia, serif; text-align: center; }
+  .first .rank { color: #805821; }
+  .name { flex: 1; min-width: 0; text-align: center; color: #172a27; line-height: 1.2; font-weight: 700; }
+  .score { width: 43mm; text-align: right; white-space: nowrap; font-size: ${nameSize * .7}pt;
+    font-weight: 700; font-variant-numeric: tabular-nums; }
+  .score small { font-size: .57em; font-weight: 500; color: #394d49; }
+  footer { padding: 4mm 0; text-align: center; font-size: 11pt; border-bottom: 1mm solid; }
 </style>
 </head>
-<body>
-  <main class="page">
-    <header>
-      <div class="eyebrow">TOP ${doc.topN}</div>
-      <h1>명예의 전당</h1>
-      <div class="subtitle"><span>${escapeHtml(doc.lectureTitle)}</span><span>${escapeHtml(doc.periodLabel)}</span><span>${escapeHtml(doc.scopeLabel)}</span></div>
-    </header>
-    <ol>${rows}</ol>
-    ${empty}
-    <footer>${escapeHtml(doc.printedAt)} 기준</footer>
-  </main>
-</body>
+<body>${sheets}</body>
 </html>`;
 }
