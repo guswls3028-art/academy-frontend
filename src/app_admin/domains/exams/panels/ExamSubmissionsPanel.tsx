@@ -29,7 +29,7 @@ import { useLectureSessionParams } from "@/shared/hooks/useLectureSessionParams"
 import { adminExamsQueryKeys } from "../queryKeys";
 import styles from "./ExamSubmissionsPanel.module.css";
 
-import OmrBatchResults from "@admin/domains/submissions/components/OmrBatchResults";
+import { OmrBatchResults } from "@admin/domains/submissions/public/omrUpload";
 
 const OmrReviewWorkspace = lazy(
   () => import("@admin/domains/results/components/omr-review/OmrReviewWorkspace"),

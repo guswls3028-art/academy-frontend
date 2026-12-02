@@ -17,8 +17,7 @@ import { normalizeExam } from "../normalizers";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import { teacherExamsQueryKeys } from "../queryKeys";
 import styles from "./OmrPage.module.css";
-import AdminOmrBatchUploadBox from "@admin/domains/submissions/components/AdminOmrBatchUploadBox";
-import { OmrGradeSheetDialog } from "@admin/domains/submissions/components/OmrBatchResults";
+import { AdminOmrBatchUploadBox, OmrGradeSheetDialog } from "@admin/domains/submissions/public/omrUpload";
 
 const Review = lazy(() => import("@admin/domains/results/public/OmrReviewWorkspace"));
 

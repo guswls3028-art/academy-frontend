@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ChevronDown, Upload } from "lucide-react";
 
-import AdminOmrBatchUploadBox from "@admin/domains/submissions/components/AdminOmrBatchUploadBox";
+import { AdminOmrBatchUploadBox } from "@admin/domains/submissions/public/omrUpload";
 import type { SessionScoreMeta } from "@/shared/api/contracts/sessionScores";
 import { Badge, Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";

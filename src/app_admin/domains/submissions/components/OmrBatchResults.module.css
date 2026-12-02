@@ -38,6 +38,16 @@
   scrollbar-gutter: stable;
 }
 .list li { border-top: 1px solid var(--color-border-divider); }
+.list:has(> li[data-editing]) {
+  max-height: min(66dvh, 610px);
+  scroll-padding-top: 58px;
+}
+.list > li[data-editing] > .row {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-bg-surface);
+}
 .columns, .row {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.3fr) 116px;
@@ -67,6 +77,7 @@
 @container (max-width: 540px) {
   .columns { display: none; }
   .list { scrollbar-gutter: auto; }
+  .list:has(> li[data-editing]) { scroll-padding-top: 116px; }
   .row {
     grid-template-columns: 1fr 1fr minmax(96px, 1.35fr);
     padding: 10px 0;

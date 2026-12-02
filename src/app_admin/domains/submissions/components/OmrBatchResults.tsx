@@ -8,13 +8,14 @@ import { useConfirm } from "@/shared/ui/confirm";
 import { Button } from "@/shared/ui/ds";
 import { AdminModal, ModalBody, ModalHeader } from "@/shared/ui/modal";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
-import { useAdminExam } from "@admin/domains/exams/hooks/useAdminExam";
+import { loadAnswerKeyRegisterModal, useAdminExam } from "@admin/domains/exams/public/sessionExamActions";
+import { loadManualExamGradingGrid } from "@admin/domains/results/public/manualExamGrading";
 import OmrMissingScores from "./OmrMissingScores";
 import styles from "./OmrBatchResults.module.css";
 
 const Review = lazy(() => import("@admin/domains/results/public/OmrReviewWorkspace"));
-const GradeSheet = lazy(() => import("@admin/domains/results/components/ManualExamGradingGrid"));
-const AnswerKey = lazy(() => import("@admin/domains/exams/components/AnswerKeyRegisterModal"));
+const GradeSheet = lazy(loadManualExamGradingGrid);
+const AnswerKey = lazy(loadAnswerKeyRegisterModal);
 
 function OmrAnswerKey({ examId, onClose }: { examId: number; onClose: () => void }) {
   const { data: exam, isError, refetch } = useAdminExam(examId);
@@ -203,7 +204,7 @@ export default function OmrBatchResults({ batch, examTitle, onRefresh, onDirtyCh
             } else if (submissionId) setReviewId(submissionId);
           };
           return (
-            <li key={item.id} aria-label={`${item.ordinal}번 답안지`} data-state={state}>
+            <li key={item.id} aria-label={`${item.ordinal}번 답안지`} data-state={state} data-editing={isOpen || undefined}>
               <div className={styles.row}>
                 <strong>{result?.student_name && <small>{item.ordinal}</small>}{name}</strong>
                 <span><small>객관식</small>{score(showScores ? result?.objective_score : null)}</span>
