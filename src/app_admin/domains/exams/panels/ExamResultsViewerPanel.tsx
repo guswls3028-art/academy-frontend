@@ -20,7 +20,7 @@ import ExamResultsPanel from "@admin/domains/results/panels/ExamResultsPanel";
 import OmrReviewEntry from "@admin/domains/results/components/omr-review/OmrReviewEntry";
 import ExamResultExcelImport from "@admin/domains/results/components/ExamResultExcelImport";
 import ManualExamGradingGrid, { type ManualExamGradingGridHandle } from "@admin/domains/results/components/ManualExamGradingGrid";
-import { adminResultsQueryKeys } from "@admin/domains/results/public/manualExamGrading";
+import { adminResultsQueryKeys, fetchManualGradeSheet } from "@admin/domains/results/public/manualExamGrading";
 import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -111,6 +111,16 @@ function ExamResultsViewerContent({
     element.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, []);
   const { data: exam } = useAdminExam(examId);
+  // The sheet owns effective grading for older OMR exams with essay questions.
+  const { data: sheet } = useQuery({
+    queryKey: adminResultsQueryKeys.manualGradeSheet(examId),
+    queryFn: () => fetchManualGradeSheet(examId),
+    enabled: exam?.grading_mode === "choice",
+  });
+  const gradingExam = exam?.grading_mode === "choice" && sheet?.grading_mode === "mixed"
+    && sheet.omr_essay_score_marks?.auto_apply_supported
+    ? { ...exam, grading_mode: sheet.grading_mode, manual_grading_method: sheet.manual_grading_method }
+    : exam;
   const usesSeparateEssayNumbering = exam?.essay_numbering === "separate";
   const questionKindsQ = useQuery({
     queryKey: adminExamsQueryKeys.examQuestions(examId),
@@ -250,10 +260,10 @@ function ExamResultsViewerContent({
   const gradingTools = (
     <>
       <div className={styles.gradingTools}>
-        {exam && (
+        {gradingExam && (
           <SubjectiveGradingEntry
             key={examId}
-            exam={exam}
+            exam={gradingExam}
             onEnter={() => jumpTo(gradingEntryRef.current)}
             onStatistics={() => { setStatisticsOpen(true); jumpTo(statisticsRef.current ?? analysisRef.current); }}
             onOpenSetup={onOpenSetup}
@@ -264,7 +274,7 @@ function ExamResultsViewerContent({
         )}
         <ExamResultExcelImport examId={examId} examTitle={exam?.title ?? "시험"} beforeApply={prepareExcelApply} />
       </div>
-      {exam?.grading_mode !== "choice" && (
+      {gradingExam?.grading_mode !== "choice" && (
         <div ref={gradingEntryRef} tabIndex={-1} className={styles.jumpTarget}>
           <ManualExamGradingGrid ref={manualGridRef} examId={examId} showUnavailableState autoFocusFirstCell={!focusAnalysis} />
         </div>

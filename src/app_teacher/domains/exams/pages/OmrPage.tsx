@@ -287,6 +287,16 @@ export default function OmrPage() {
           <Fld label="객관식 선택지 수" value={nChoices} onChange={setNChoices} min={5} max={5} />
         </div>
 
+        {essayCount > 0 && defaults?.auto_apply_supported && (
+          <p role="status" className="mt-3 text-sm">
+            <Badge tone="info" size="xs">교사 채점란 Beta</Badge>{" "}
+            {mcCount !== defaults.mc_count || essayCount !== defaults.essay_count
+              ? "스캔하려면 문항 수를 시험과 같게 맞추세요."
+              : defaults.essay_score_marks
+                ? "선생님이 문항마다 점수를 칠하면 스캔 후 자동으로 합산·확정합니다. 0점도 칠하세요. 9점 이상은 숫자를 더합니다(15점 = 7+8). 판독이 어려우면 채점·결과에서 확인하세요."
+                : "이 답안지는 서술형 점수를 자동으로 반영하지 않습니다. 시험의 서술형 배점과 교사 채점란 설정을 확인하세요."}
+          </p>
+        )}
         <button
           type="button"
           onClick={() => downloadMut.mutate()}

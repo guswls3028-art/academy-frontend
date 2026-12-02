@@ -71,6 +71,7 @@ function toStaticPreviewHtml(html: string): string {
  * 시험에 저장하는 0~8 배점 버블과 스캔 제안 설정.
  */
 export type OMREssayScoreMarksState = {
+  auto_apply_supported?: boolean;
   enabled: boolean;
   available: boolean;
   printed: boolean;

@@ -187,6 +187,8 @@ export async function deleteHomework(homeworkId: number) {
 
 /* ─── OMR ─── */
 export type OMRDefaults = {
+  auto_apply_supported?: boolean;
+  essay_score_marks?: boolean;
   print_by_default?: boolean;
   choice_question_numbers?: number[];
   essay_question_numbers?: number[];
