@@ -1,0 +1,60 @@
+.panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+  text-align: start;
+  white-space: normal;
+  color: var(--color-text-primary);
+}
+.fields, .paper {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.panel p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.viewport {
+  overflow: auto;
+  max-height: min(55vh, 390px);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+}
+.viewport img {
+  display: block;
+  width: 100%;
+}
+.viewport img.zoom {
+  width: max(210%, 980px);
+  max-width: none;
+}
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.field small {
+  display: block;
+  color: var(--color-text-secondary);
+}
+.field input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: inherit;
+  font-size: 16px;
+  text-align: center;
+}
+.field input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+.error {
+  color: var(--color-danger);
+}

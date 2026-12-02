@@ -921,8 +921,10 @@ export default function AsyncStatusBar({
     return () => clearInterval(id);
   }, [pendingCount]);
 
-  // Local video transfers already show their own progress window.
-  const workboxPendingCount = displayTasks.filter(task => task.status === "pending" && !task.videoUploadBatchId).length;
+  // Keep the upload and its live results visible while scans are processing.
+  const workboxPendingCount = displayTasks.filter(task =>
+    task.status === "pending" && !task.videoUploadBatchId && !task.omrBatch,
+  ).length;
   useEffect(() => {
     if (workboxPendingCount > prevPendingCountRef.current) setExpanded(true);
     prevPendingCountRef.current = workboxPendingCount;

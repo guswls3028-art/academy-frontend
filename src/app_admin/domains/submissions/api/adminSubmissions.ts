@@ -1,5 +1,6 @@
 // PATH: src/app_admin/domains/submissions/api/adminSubmissions.ts
 import api from "@/shared/api/axios";
+import type { components } from "@/shared/api/generated/schema";
 import type { Submission, SubmissionJsonRecord, SubmissionStatus } from "@admin/domains/submissions/types";
 
 type AdminSubmissionsQuery = {
@@ -36,6 +37,19 @@ export type SubmissionManualReviewResponse = {
   scan_image_url?: string;
   meta?: SubmissionJsonRecord | null;
 };
+
+export async function saveMissingOmrScores(
+  examId: number,
+  submissionId: number,
+  expectedVersion: string,
+  scores: Record<number, number>,
+) {
+  const payload: components["schemas"]["PatchedMissingPaperScoresRequest"] = {
+    submission_id: submissionId, expected_version: expectedVersion, scores,
+  };
+  const { data } = await api.patch(`/results/admin/exams/${examId}/manual-grading/`, payload);
+  return data as import("@/shared/api/contracts/submissions").OmrBatchGradeResult;
+}
 
 export type SaveSubmissionManualReviewPayload = {
   identifier?: unknown;

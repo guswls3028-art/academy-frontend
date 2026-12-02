@@ -49,6 +49,28 @@ export type OmrUploadBatchItemStatus =
   | "failed"
   | "superseded";
 
+const scoreHeaders = { Accept: "application/json; view=omr-results" };
+
+export type OmrBatchGradeResult = {
+  student_name: string | null;
+  enrollment_id: number | null;
+  grading_status: "completed" | "subjective_pending" | "manual_review_required" | "grading_pending";
+  objective_score: number | null;
+  subjective_score: number | null;
+  total_score: number | null;
+  max_score: number | null;
+  pending_count?: number;
+  pending_numbers?: number[];
+  expected_version?: string | null;
+  missing_scores?: Array<{
+    question_id: number;
+    number: number;
+    essay_index?: number;
+    max_score: number;
+    reason: "blank" | "check" | "out_of_range" | "unread";
+  }>;
+};
+
 export type OmrUploadBatchItemSummary = {
   id: string;
   ordinal: number;
@@ -57,6 +79,9 @@ export type OmrUploadBatchItemSummary = {
   submission_id: number | null;
   submission_status: SubmissionStatus | null;
   identifier_status: string | null;
+  review_reason?: "answer_key" | "sheet" | "answers" | null;
+  existing_submission_id?: number | null;
+  result?: OmrBatchGradeResult | null;
   failure_code: string | null;
   failure_message: string | null;
 };
@@ -90,6 +115,10 @@ export type OmrUploadBatchSummary = {
   created_at: string;
   updated_at: string;
 };
+
+export function hasBatchResults(batch: OmrUploadBatchSummary) {
+  return batch.items?.some(item => "result" in item) ?? false;
+}
 
 export type OmrUploadBatchUploadResult = OmrUploadBatchSummary & {
   created_count: number;
@@ -432,7 +461,7 @@ export async function uploadOmrBatchApi(input: {
   }
 
   const res = await api.post(`/submissions/submissions/exams/${examId}/omr/batch/`, fd, {
-    headers: { "Content-Type": "multipart/form-data" },
+    headers: { ...scoreHeaders, "Content-Type": "multipart/form-data" },
   });
 
   return res.data as OmrUploadBatchUploadResult;
@@ -460,7 +489,7 @@ export async function initializeOmrUploadBatchApi(input: {
 }
 
 export async function listOmrUploadBatchesApi(): Promise<OmrUploadBatchSummary[]> {
-  const res = await api.get("/submissions/submissions/omr/batches/");
+  const res = await api.get("/submissions/submissions/omr/batches/", { headers: scoreHeaders });
   if (!Array.isArray(res.data)) {
     throw new Error("OMR 업로드 원장 응답이 올바르지 않습니다.");
   }
@@ -468,7 +497,7 @@ export async function listOmrUploadBatchesApi(): Promise<OmrUploadBatchSummary[]
 }
 
 export async function fetchOmrUploadBatchApi(batchId: string): Promise<OmrUploadBatchSummary> {
-  const res = await api.get(`/submissions/submissions/omr/batches/${batchId}/`);
+  const res = await api.get(`/submissions/submissions/omr/batches/${batchId}/`, { headers: scoreHeaders });
   return res.data as OmrUploadBatchSummary;
 }
 
@@ -478,7 +507,7 @@ export async function retryOmrUploadBatchApi(
 ): Promise<OmrUploadBatchRetryResult> {
   const res = await api.post(`/submissions/submissions/omr/batches/${batchId}/retry/`, {
     item_ordinals: itemOrdinals,
-  });
+  }, { headers: scoreHeaders });
   return res.data as OmrUploadBatchRetryResult;
 }
 
@@ -489,6 +518,7 @@ export async function claimOmrUploadBatchCompletionApi(batchId: string): Promise
   const res = await api.post(
     `/submissions/submissions/omr/batches/${batchId}/claim-completion/`,
     {},
+    { headers: scoreHeaders },
   );
   return res.data as { notify: boolean; batch: OmrUploadBatchSummary };
 }

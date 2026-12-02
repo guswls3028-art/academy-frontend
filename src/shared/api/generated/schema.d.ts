@@ -8832,7 +8832,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Complete only missing OMR scores by question ID and return the current grade. A stale version returns 409 without changing any scores. */
+        patch: operations["results_admin_exams_manual_grading_partial_update"];
         trace?: never;
     };
     "/api/v1/results/admin/exams/{exam_id}/questions/": {
@@ -16504,11 +16505,16 @@ export interface components {
         };
         OmrUploadBatchItemSummary: {
             admission_status: string;
+            existing_submission_id?: number;
             failure_code: string | null;
             failure_message: string | null;
             id: string;
             identifier_status: string | null;
             ordinal: number;
+            result: {
+                [key: string]: unknown;
+            } | null;
+            review_reason: string | null;
             status: string;
             submission_id: number | null;
             submission_status: string | null;
@@ -18006,6 +18012,14 @@ export interface components {
         /** @description 학원 대표/관리자가 직접 제어하는 알림톡 전체 사용 설정. */
         PatchedMessagingActivationRequest: {
             tenant_messaging_enabled?: boolean;
+        };
+        PatchedMissingPaperScoresRequest: {
+            expected_version?: string;
+            scores?: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            submission_id?: number;
         };
         PatchedPostEntityRequest: {
             /** @description 작성자 역할 (staff/student) */
@@ -37344,6 +37358,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    results_admin_exams_manual_grading_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMissingPaperScoresRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMissingPaperScoresRequest"];
+                "multipart/form-data": components["schemas"]["PatchedMissingPaperScoresRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
         };
     };
