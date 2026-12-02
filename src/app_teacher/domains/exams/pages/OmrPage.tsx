@@ -311,8 +311,8 @@ export default function OmrPage() {
             {mcCount !== defaults.mc_count || essayCount !== defaults.essay_count
               ? "스캔하려면 문항 수를 시험과 같게 맞추세요."
               : defaults.essay_score_marks
-                ? "선생님이 문항마다 점수를 칠하면 스캔 후 자동으로 합산·확정합니다. 0점도 칠하세요. 9점 이상은 숫자를 더합니다(15점 = 7+8). 판독이 어려우면 채점·결과에서 확인하세요."
-                : "자동 확정용 답안지를 출력하려면 시험의 서술형 배점과 교사 채점란 설정을 확인하세요."}
+                ? "선생님이 문항마다 점수를 칠하면 스캔 후 자동으로 합산·확정합니다. 0점도 칠하세요. 9점 이상은 숫자를 더합니다(15점 = 7+8)."
+                : "교사 채점란이 없는 답안지는 스캔 후 채점 결과에서 서술형 점수를 입력하세요."}
           </p>
         )}
         <button
@@ -343,7 +343,7 @@ export default function OmrPage() {
             scope="panel"
             tone="error"
             title="응시 학생과 채점 결과를 불러오지 못했습니다"
-            description="기존 제출을 빈 목록으로 오인하지 않도록 복구 전에는 스캔 업로드를 할 수 없습니다."
+            description="학생별로 촬영하려면 목록을 다시 불러오세요. 위에서 파일을 올리면 학생 번호로 자동 연결합니다."
             actions={
               <EmptyActionButton
                 variant="secondary"

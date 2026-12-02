@@ -604,7 +604,11 @@ test.describe("OMR durable batch progress", () => {
         uploaded = true;
         await safeJson(route, { ...summary(), created_count: 4, submission_ids: [2001, 2002, 2003, 2004] }, 201);
       });
-      await page.route("**/api/v1/submissions/submissions/2002/manual-edit/", route => safeJson(route, { scan_image_url: null }));
+      let previewReady = false;
+      const image = '<svg xmlns="http://www.w3.org/2000/svg" width="297" height="210"><text x="240" y="35">32</text></svg>';
+      await page.route("**/api/v1/submissions/submissions/2002/manual-edit/", route => safeJson(route, {
+        scan_image_url: previewReady ? `data:image/svg+xml,${encodeURIComponent(image)}` : null,
+      }));
       await page.route(`**/api/v1/results/admin/exams/${EXAM_ID}/manual-grading/`, async route => {
         expect(route.request().method()).toBe("PATCH");
         expect(route.request().postDataJSON()).toEqual({ submission_id: 2002, expected_version: attempts < 2 ? "version-1" : "version-2", scores: { 932: 9 } });
@@ -643,6 +647,13 @@ test.describe("OMR durable batch progress", () => {
       await expect(input).toHaveValue("9");
       await expect.poll(() => pending.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
       await results.screenshot({ path: testInfo.outputPath(`omr-recovery-${width}.png`) });
+      previewReady = true;
+      await pending.getByRole("button", { name: "다시 불러오기" }).click();
+      await expect(pending.getByRole("img", { name: "제출된 답안지" })).toBeVisible();
+      await pending.getByRole("button", { name: "점수란 확대" }).click();
+      await expect.poll(() => pending.getByLabel("답안지 이미지").evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+      await pending.getByRole("button", { name: "전체 보기" }).click();
+      await expect(input).toHaveValue("9");
       await save.click();
       await expect(input).toHaveValue("9");
       await pending.getByRole("button", { name: "최신 결과 보기" }).click();

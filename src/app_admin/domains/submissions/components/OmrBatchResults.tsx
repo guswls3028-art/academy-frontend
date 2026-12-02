@@ -85,7 +85,7 @@ export default function OmrBatchResults({ batch, examTitle, onRefresh, onDirtyCh
   revalidate?: boolean;
 }) {
   const [exceptionsOnly, setExceptionsOnly] = useState(false);
-  const [expanded, setExpanded] = useState<string>();
+  const [expanded, setExpanded] = useState<{ itemId: string; enrollmentId: number; submissionId: number }>();
   const [reviewId, setReviewId] = useState<number>();
   const [keyOpen, setKeyOpen] = useState(false);
   const [enrollmentId, setEnrollmentId] = useState<number>();
@@ -97,7 +97,19 @@ export default function OmrBatchResults({ batch, examTitle, onRefresh, onDirtyCh
   const exceptions = rows.filter(({ state }) => !["final", "processing", "archived", "duplicate"].includes(state));
   const final = rows.filter(({ state }) => state === "final").length;
   const processing = rows.filter(({ state }) => state === "processing").length;
-  const filtered = exceptionsOnly && exceptions.length > 0;
+  const current = rows.find(({ item }) => item.id === expanded?.itemId);
+  const mappingChanged = expanded != null && (
+    current?.item.result?.enrollment_id !== expanded.enrollmentId
+    || (current.item.submission_id ?? current.item.existing_submission_id) !== expanded.submissionId
+  );
+  const filtered = exceptionsOnly && exceptions.length > 0 && (!expanded || current?.state === "essay");
+  useEffect(() => {
+    if (!mappingChanged) return;
+    setExpanded(undefined);
+    setError("학생 연결이나 답안지가 바뀌어 입력을 중단했습니다. 새로고침 후 확인해 주세요.");
+    dirty.current = false;
+    onDirtyChange?.(false);
+  }, [mappingChanged, onDirtyChange]);
 
   const changeDirty = (value: boolean) => {
     dirty.current = value;
@@ -172,7 +184,7 @@ export default function OmrBatchResults({ batch, examTitle, onRefresh, onDirtyCh
         {(filtered ? exceptions : rows).map(({ item, state }) => {
           const result = state === "identify" || state === "archived" ? null : item.result;
           const showScores = state === "final" || state === "essay";
-          const isOpen = expanded === item.id;
+          const isOpen = !mappingChanged && expanded?.itemId === item.id;
           const submissionId = item.submission_id ?? item.existing_submission_id;
           const action = state === "final" && item.status === "duplicate" ? "기존 점수"
             : state === "duplicate" && submissionId ? "기존 답안 보기"
@@ -190,7 +202,7 @@ export default function OmrBatchResults({ batch, examTitle, onRefresh, onDirtyCh
             else if (state === "review" && ["answer_key", "sheet"].includes(item.review_reason ?? "")) setKeyOpen(true);
             else if (state === "essay" && result?.enrollment_id) {
               if (result.missing_scores?.length && result.expected_version && submissionId) {
-                if (!isOpen) setExpanded(item.id);
+                if (!isOpen) setExpanded({ itemId: item.id, enrollmentId: result.enrollment_id, submissionId });
               } else setEnrollmentId(result.enrollment_id);
             } else if (submissionId) setReviewId(submissionId);
           };

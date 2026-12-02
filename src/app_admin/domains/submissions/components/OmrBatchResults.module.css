@@ -54,7 +54,10 @@
 .row em { margin-left: 4px; color: var(--color-text-secondary); font-size: 11px; font-style: normal; }
 .total { font-weight: 700; }
 .action { justify-content: flex-end; font-size: 13px; }
-.list li[data-state="final"] .action { color: var(--color-success); font-weight: 650; }
+.list li[data-state="final"] .action {
+  color: color-mix(in srgb, var(--color-success) 46%, var(--color-text-primary));
+  font-weight: 650;
+}
 .list li[data-state="final"] .total { animation: reveal 180ms ease-out; }
 .error { margin-bottom: 8px; color: var(--color-danger); font-size: 13px; }
 @keyframes reveal { from { opacity: .4; transform: translateY(3px); } }
