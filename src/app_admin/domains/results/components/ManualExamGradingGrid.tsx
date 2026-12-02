@@ -1157,13 +1157,13 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
         return;
       }
       const focusRowIndex = draftRows.findIndex((row) => row.enrollment_id === focusEnrollmentId);
+      if (focusEnrollmentId != null && focusRowIndex < 0) return;
+      const selector = focusRowIndex >= 0
+        ? `[data-manual-grade-cell][data-row-index="${focusRowIndex}"]:not(:disabled)`
+        : "[data-manual-grade-cell]:not(:disabled)";
       const firstCell = (focusRowIndex >= 0
-        ? tableWrapRef.current?.querySelector<HTMLElement>(
-          `[data-manual-grade-cell][data-row-index="${focusRowIndex}"]:not(:disabled)`,
-        )
-        : null) ?? tableWrapRef.current?.querySelector<HTMLElement>(
-        "[data-manual-grade-cell]:not(:disabled)",
-      );
+        ? tableWrapRef.current?.querySelector<HTMLElement>(`${selector}[data-missing-score]`)
+        : null) ?? tableWrapRef.current?.querySelector<HTMLElement>(selector);
       if (!firstCell) return;
       firstCell.focus();
       autoFocusedExamRef.current = examId;
@@ -2825,6 +2825,7 @@ function CorrectnessCell({
       aria-label={`${studentName} ${questionLabel} ${value ? STATE_LABEL[value] : "미입력"}`}
       aria-keyshortcuts={`${shortcuts.correct} ${shortcuts.incorrect} ${shortcuts.review}`}
       data-manual-grade-cell
+      data-missing-score={value == null ? "" : undefined}
       data-row-index={rowIndex}
       data-column-index={columnIndex}
       onClick={cycle}
@@ -2972,6 +2973,7 @@ function ScoreCell({
         disabled={disabled}
         aria-label={`${studentName} ${questionLabel} ${formatScoreInput(maxScore)}점 만점 점수`}
         data-manual-grade-cell
+        data-missing-score={value == null ? "" : undefined}
         data-row-index={rowIndex}
         data-column-index={columnIndex}
         onFocus={(event) => event.currentTarget.select()}

@@ -37,6 +37,18 @@ export type SubmissionManualReviewResponse = {
   meta?: SubmissionJsonRecord | null;
 };
 
+export async function saveMissingOmrScores(
+  examId: number,
+  submissionId: number,
+  expectedVersion: string,
+  scores: Record<number, number>,
+) {
+  const { data } = await api.patch(`/results/admin/exams/${examId}/manual-grading/`, {
+    submission_id: submissionId, expected_version: expectedVersion, scores,
+  });
+  return data as import("@/shared/api/contracts/submissions").OmrBatchGradeResult;
+}
+
 export type SaveSubmissionManualReviewPayload = {
   identifier?: unknown;
   answers: Array<{ question_id?: number; question_no?: number; answer: string }>;
