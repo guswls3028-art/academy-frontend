@@ -64,7 +64,7 @@ export function buildHallOfFameHtml(doc: HallOfFameDocument): string {
       </header>
       <ol>${entries.map((entry) => row(entry, doc.showScores, nameSize)).join("")}</ol>
       ${count === 0 ? "<p>확정된 점수가 있는 학생이 없습니다.</p>" : ""}
-      <footer>${escapeHtml(doc.printedAt)} 기준${pages > 1 ? `　·　${i + 1} / ${pages}` : ""}</footer>
+      <footer>${escapeHtml(doc.printedAt)} 기준${pages > 1 ? `\u3000·\u3000${i + 1} / ${pages}` : ""}</footer>
     </section>`;
   }).join("");
   return `<!doctype html>
