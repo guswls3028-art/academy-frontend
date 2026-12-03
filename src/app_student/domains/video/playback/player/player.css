@@ -1305,7 +1305,7 @@
 
   position: absolute;
   inset: 0;
-  z-index: 15;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1314,7 +1314,7 @@
 
 .svpSeekOverlay__ripple {
   position: absolute;
-  width: 120px;
+  width: min(120px, 100%);
   height: 120px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.25);
@@ -1322,20 +1322,13 @@
   pointer-events: none;
 }
 
-.svpSeekOverlay__ripple[data-side="left"] {
-  left: 50%;
-  top: 50%;
-  margin-left: -140px;
-  margin-top: -60px;
+.svpSeekOverlay[data-side="left"] {
+  right: 65%;
 }
 
-.svpSeekOverlay__ripple[data-side="right"] {
-  left: 50%;
-  top: 50%;
-  margin-left: 20px;
-  margin-top: -60px;
+.svpSeekOverlay[data-side="right"] {
+  left: 65%;
 }
-
 .svpSeekOverlay__content {
   position: relative;
   z-index: 1;
@@ -1350,14 +1343,6 @@
 
 .svpSeekOverlay[data-phase="out"] .svpSeekOverlay__content {
   animation: svpSeekContentOut 0.4s var(--svp-seek-ease) forwards;
-}
-
-.svpSeekOverlay__content[data-side="left"] {
-  margin-right: 40px;
-}
-
-.svpSeekOverlay__content[data-side="right"] {
-  margin-left: 40px;
 }
 
 .svpSeekOverlay__label {
