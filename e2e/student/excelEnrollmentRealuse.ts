@@ -192,14 +192,49 @@ export async function verifyExcelEnrollment(
     await result.getByRole("button", { name: "확인", exact: true }).click();
     await expect(page.getByText(matched.name, { exact: true }).first()).toBeVisible();
   }
-  // Give the selected third session a historical attendance row but no current membership.
-  // A later whole-lecture withdrawal retains the first two memberships and all three memos.
+  // Use the previous lesson's real roster to register only the first sibling.
+  // Later withdrawals exercise the same saved attendance and membership.
   if (firstEnrollmentId === undefined) throw new Error("Excel fixture is missing the first enrollment");
   const enrollmentId = firstEnrollmentId;
   const [firstSession, , thirdSession] = state.sessionIds;
-  await expectApi(request, "POST", "/enrollments/session-enrollments/bulk_create/", token, {
-    session: thirdSession, enrollments: [enrollmentId],
-  }, [201]);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await gotoAndSettle(page, `${QA_BASE}/workspace/lectures/${lecture.id}/sessions/${thirdSession}/attendance`);
+  await page.getByRole("button", { name: "수강생 등록", exact: true }).first().click();
+  const picker = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  const firstChoice = picker.getByRole("checkbox", { name: `${first.name} 선택`, exact: true });
+  const secondChoice = picker.getByRole("checkbox", { name: `${second.name} 선택`, exact: true });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect(firstChoice).toBeChecked();
+    await expect(secondChoice).toBeChecked();
+    await expect(picker.getByText(/추가 가능 2명.*이번 차시에 이미 등록 0명/)).toBeVisible();
+    await expect(picker.getByRole("button", { name: "학원 전체에서 찾기", exact: true })).toBeInViewport();
+    await expect(picker.getByRole("button", { name: "2명 검토 후 등록", exact: true })).toBeInViewport();
+    expect(await picker.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await capture(page, testInfo, `real-excel-session-roster-${width}`);
+  }
+  await secondChoice.uncheck();
+  await picker.getByRole("button", { name: "1명 검토 후 등록", exact: true }).click();
+  const confirmation = page.getByRole("alertdialog", { name: "차시 수강생으로 등록할까요?", exact: true });
+  await expect(confirmation).toContainText(first.name);
+  await expect(confirmation).not.toContainText(second.name);
+  expect(await sessionRows(thirdSession)).toEqual([]);
+  expect(await list(request, token, `/lectures/attendance/?session=${thirdSession}`)).toEqual([]);
+  const [registered] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "POST"
+      && new URL(response.url()).pathname === "/api/v1/lectures/attendance/bulk_create/"),
+    confirmation.getByRole("button", { name: "1명 등록", exact: true }).click(),
+  ]);
+  expect(registered.status()).toBe(201);
+  expect(registered.request().postDataJSON()).toMatchObject({ session: thirdSession, students: [first.id] });
+  await expect(picker).toHaveCount(0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("group", { name: `${first.name} 출결 상태 선택`, exact: true })
+    .getByRole("button", { name: "미입력", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: `${second.name} 출결 상태 선택`, exact: true })).toHaveCount(0);
+  expect(await sessionRows(thirdSession)).toEqual([expect.objectContaining({ enrollment: enrollmentId, student_id: first.id })]);
+  expect(await list<Attendance>(request, token, `/lectures/attendance/?session=${thirdSession}`))
+    .toEqual([expect.objectContaining({ enrollment_id: enrollmentId, status: "UNSET" })]);
   const readAttendance = async () => (await list<Attendance>(
     request, token, `/lectures/attendance/?enrollment=${enrollmentId}`,
   )).map(({ id, session, enrollment_id, status, memo }) => ({ id, session, enrollment_id, status, memo }))

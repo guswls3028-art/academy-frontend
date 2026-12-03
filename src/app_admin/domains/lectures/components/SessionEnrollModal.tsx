@@ -7,10 +7,11 @@ import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Dropdown } from "antd";
 import { Redo2, Undo2 } from "lucide-react";
-import { fetchSessionEnrollments, fetchActiveSessionEnrollments, fetchLectureEnrollments, lectureEnrollFromExcelUpload } from "../api/enrollments";
-import type { SessionEnrollmentRow } from "../api/enrollments";
-import { fetchSessions } from "../api/sessions";
-import { bulkCreateAttendance, updateAttendance, fetchAttendanceEnrolledStudentIds } from "../api/attendance";
+import { fetchSessionEnrollments, fetchLectureEnrollments, lectureEnrollFromExcelUpload } from "../api/enrollments";
+import SessionRosterPicker, { type RosterCandidate } from "./SessionRosterPicker";
+import { fetchRosterSectionMembers } from "@/shared/api/contracts/lectureSections";
+import { fetchLecture, fetchSessions } from "../api/sessions";
+import { bulkCreateAttendance, updateAttendance, fetchSessionRosterAttendance } from "../api/attendance";
 import { fetchStudents, type ClientStudent } from "@/shared/api/contracts/students";
 import StudentCreateModal from "@admin/domains/students/components/StudentCreateModal";
 import EnrollmentNoticeResults from "@/shared/ui/enrollment/EnrollmentNoticeResults";
@@ -38,7 +39,6 @@ import { extractApiError } from "@/shared/utils/extractApiError";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
 import { useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { formatSessionBlockLabel } from "@/shared/ui/session-block";
-import { isSupplementSession, sortSessionsByDisplayOrder } from "@/shared/product/sessions/sessionOrdering";
 import { adminLectureQueryKeys } from "../queryKeys";
 import { sessionScheduleQueryKeys } from "@/shared/api/queryKeys/sessionSchedules";
 import "./session-enroll-modal.css";
@@ -203,16 +203,12 @@ interface Props {
 }
 
 type LectureChipInfo = { lectureName: string; color?: string | null; chipLabel?: string | null };
-type SelectedItem = {
-  id: number;
-  name: string;
+type SelectedItem = RosterCandidate & {
   displayName?: string;
   profilePhotoUrl?: string | null;
   enrollments?: LectureChipInfo[];
   nameHighlightClinicTarget?: boolean;
-  /** 동명이인 식별용 — 우측 명단에 학교·학년 chip 표시. 직전 차시 불러오기 경로는 정보 없어 undefined (백로그) */
-  school?: string | null;
-  grade?: number | null;
+
 };
 
 type SelectionState = {
@@ -272,8 +268,8 @@ export default function SessionEnrollModal({
     return () => { excelReadVersionRef.current += 1; };
   }, [lectureId, sessionId]);
   const selectionConfirmationInFlightRef = useRef(false);
-  const [copyFromPrevLoading, setCopyFromPrevLoading] = useState(false);
-  const [copyFromLectureLoading, setCopyFromLectureLoading] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const defaultApplied = useRef(false);
 
   const updateSelection = useCallback((update: (current: SelectedItem[]) => SelectedItem[]) => {
     setSelectionState((previous) => {
@@ -286,6 +282,15 @@ export default function SessionEnrollModal({
       };
     });
   }, []);
+
+  const addRosterCandidates = useCallback((items: RosterCandidate[], automatic = false) => {
+    if (automatic && defaultApplied.current) return;
+    defaultApplied.current = true;
+    updateSelection((current) => {
+      const ids = new Set(current.map((item) => item.id));
+      return [...current, ...items.filter((item) => !ids.has(item.id))];
+    });
+  }, [updateSelection]);
 
   const resetSelection = useCallback(() => {
     setSelectionState({ current: [], undo: [], redo: [] });
@@ -375,64 +380,57 @@ export default function SessionEnrollModal({
   // ── Queries ────────────────────────────────────────────────────────────────
   /** 퇴원 보관행을 제외한 등록 학생 ID 전체. 엑셀 일괄업로드 멱등은 별도. */
   const {
-    data: attendanceEnrolledIds = [],
+    data: rosterAttendance,
     isPending: attendanceIdsPending,
+    isFetching: attendanceIdsRefreshing,
     isError: attendanceIdsError,
     refetch: refetchAttendanceIds,
   } = useQuery({
-    queryKey: adminLectureQueryKeys.attendanceEnrolledIds(sessionId),
-    queryFn: () => fetchAttendanceEnrolledStudentIds(sessionId),
+    queryKey: [...adminLectureQueryKeys.attendanceEnrolledIds(sessionId), "registration"],
+    queryFn: () => fetchSessionRosterAttendance(sessionId),
     enabled: isOpen && Number.isFinite(sessionId),
-    staleTime: 10_000, // 10초 — 모달 내 탭 전환 시 불필요한 refetch 방지
+    refetchOnMount: "always",
   });
 
   const {
     data: sessionEnrollments = [],
     isPending: sessionEnrollmentsPending,
+    isFetching: sessionEnrollmentsRefreshing,
     isError: sessionEnrollmentsError,
     refetch: refetchSessionEnrollments,
   } = useQuery({
     queryKey: adminLectureQueryKeys.sessionEnrollments(sessionId),
     queryFn: () => fetchSessionEnrollments(sessionId),
     enabled: isOpen && Number.isFinite(sessionId),
-    staleTime: 10_000,
+    refetchOnMount: "always",
   });
 
   const {
     data: sessions = [],
     isPending: sessionsPending,
+    isFetching: sessionsRefreshing,
     isError: sessionsError,
     refetch: refetchSessions,
   } = useQuery({
     queryKey: adminLectureQueryKeys.lectureSessionsForLecture(lectureId),
     queryFn: () => fetchSessions(lectureId),
+    refetchOnMount: "always",
     enabled: isOpen && Number.isFinite(lectureId),
   });
 
-  const sortedSessions = useMemo(
-    () => sortSessionsByDisplayOrder(sessions),
-    [sessions]
-  );
-  const prevSession = useMemo(() => {
-    const idx = sortedSessions.findIndex((s) => s.id === sessionId);
-    if (idx <= 0) return null;
-    // 보강 세션은 건너뛰고 가장 가까운 정규 차시를 찾음
-    for (let i = idx - 1; i >= 0; i--) {
-      if (!isSupplementSession(sortedSessions[i])) return sortedSessions[i];
-    }
-    return sortedSessions[idx - 1]; // 전부 보강이면 직전 세션 사용
-  }, [sortedSessions, sessionId]);
-
-  const alreadyEnrolledIds = useMemo(
-    () => new Set(sessionEnrollments.map((se) => se.enrollment)),
-    [sessionEnrollments]
-  );
-
-  /** 이미 등록된 학생은 표기/등록 모두에서 제외하며 차시 퇴원 학생은 재등록할 수 있다. */
+  const { data: lecture } = useQuery({
+    queryKey: adminLectureQueryKeys.lecture(lectureId),
+    queryFn: () => fetchLecture(lectureId),
+    enabled: isOpen,
+    staleTime: 60_000,
+  });
+  const targetSession = sessions.find((session) => session.id === sessionId);
   const alreadyEnrolledStudentIds = useMemo(
-    () => new Set(attendanceEnrolledIds.filter((studentId) => Number.isFinite(studentId))),
-    [attendanceEnrolledIds]
+    () => new Set([...(rosterAttendance?.enrolled ?? []), ...sessionEnrollments.flatMap((row) => row.student_id == null ? [] : [row.student_id])]),
+    [rosterAttendance, sessionEnrollments],
   );
+
+  const withdrawn = useMemo(() => new Set(rosterAttendance?.withdrawn), [rosterAttendance]);
 
   const apiFilters = useMemo(() => {
     const base: Record<string, unknown> = { page_size: PAGE_SIZE };
@@ -449,7 +447,7 @@ export default function SessionEnrollModal({
   } = useQuery({
     queryKey: adminLectureQueryKeys.sessionEnrollModalStudentsList(search, apiFilters, sort, page),
     queryFn: ({ signal }) => fetchStudents(search, apiFilters, sort, page, false, signal),
-    enabled: isOpen,
+    enabled: isOpen && directoryOpen,
     refetchOnMount: "always",
     staleTime: 0,
   });
@@ -457,14 +455,14 @@ export default function SessionEnrollModal({
   const students = useMemo(() => studentsData?.data ?? [], [studentsData?.data]);
   const totalCount = studentsData?.count ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const prerequisiteLoading = attendanceIdsPending
+  const prerequisiteLoading = attendanceIdsRefreshing || sessionEnrollmentsRefreshing || sessionsRefreshing || attendanceIdsPending
     || sessionEnrollmentsPending
     || sessionsPending
-    || loadingStudents;
+    || (directoryOpen && loadingStudents);
   const prerequisiteError = attendanceIdsError
     || sessionEnrollmentsError
     || sessionsError
-    || studentsError;
+    || (directoryOpen && studentsError);
 
   const inactiveLectureStudentIds = useMemo(
     () => new Set(
@@ -604,107 +602,6 @@ export default function SessionEnrollModal({
     );
   }, [sort]);
 
-  /**
-   * 강의 수강생(ACTIVE)을 selectedItems에 시드.
-   * 1차시 또는 새 강의 첫 등록 시 빠른 경로. 자동 X — 학원장이 버튼 누를 때만 동작.
-   * 직전 차시 불러오기와 달리 "강의에 누적된 활성 학생 전원"이 대상이므로 학기 시작 시 자연.
-   */
-  const handleCopyFromLectureToSelection = useCallback(async () => {
-    setCopyFromLectureLoading(true);
-    try {
-      const lectureList = await fetchLectureEnrollments(lectureId);
-      // ACTIVE 만 시드 — 퇴원(INACTIVE)/대기(PENDING) 자동 제외
-      const active = lectureList.filter((e) => e.status === "ACTIVE");
-      // backend EnrollmentSerializer는 student 를 StudentShortSerializer 로 nested.
-      // student.id / student.name / student.grade / student.high_school | middle_school | elementary_school
-      const toAddRows = active.filter((e) => {
-        const sid = e.student?.id;
-        return typeof sid === "number" && Number.isFinite(sid) && !alreadyEnrolledStudentIds.has(sid);
-      });
-      const itemsToAdd: SelectedItem[] = toAddRows.map((e) => {
-        const s = e.student;
-        const studentId = Number(s?.id);
-        const school = s?.high_school || s?.middle_school || s?.elementary_school || null;
-        return {
-          id: studentId,
-          name: s?.name ?? "-",
-          profilePhotoUrl: s?.profile_photo_url ?? undefined,
-          nameHighlightClinicTarget: s?.name_highlight_clinic_target === true,
-          school,
-          grade: s?.grade ?? null,
-        };
-      });
-      if (itemsToAdd.length === 0) {
-        feedback.info("강의 수강생 중 추가할 학생이 없습니다. (이미 모두 등록되어 있거나 활성 학생이 없습니다)");
-        return;
-      }
-      updateSelection((prev) => {
-        const byId = new Map(prev.map((s) => [s.id, s]));
-        itemsToAdd.forEach((item) => byId.set(item.id, item));
-        return Array.from(byId.values());
-      });
-      feedback.success(`강의 수강생 ${itemsToAdd.length}명을 선택 목록에 추가했습니다. 아래에서 확인·편집 후 'N명 검토 후 등록'으로 저장하세요.`);
-    } catch (e) {
-      feedback.error(e instanceof Error ? e.message : "강의 수강생 불러오기에 실패했습니다.");
-    } finally {
-      setCopyFromLectureLoading(false);
-    }
-  }, [lectureId, alreadyEnrolledStudentIds, updateSelection]);
-
-  const handleCopyFromPrevToSelection = useCallback(async () => {
-    if (!prevSession) return;
-    setCopyFromPrevLoading(true);
-    try {
-      const [prevList, activePrevList] = await Promise.all([
-        fetchSessionEnrollments(prevSession.id),
-        fetchActiveSessionEnrollments(prevSession.id),
-      ]);
-      const activeEnrollmentIds = new Set(
-        activePrevList.map((row) => row.enrollment),
-      );
-      const availableRows = prevList.filter(
-        (se) => !alreadyEnrolledIds.has(se.enrollment) && se.student_id != null && !alreadyEnrolledStudentIds.has(se.student_id),
-      );
-      const toAddRows = availableRows.filter(
-        (se) => activeEnrollmentIds.has(se.enrollment),
-      );
-      const inactiveCount = availableRows.length - toAddRows.length;
-      const itemsToAdd: SelectedItem[] = toAddRows
-        .filter((se) => se.student_id != null)
-        .map((se) => {
-          const row = se as SessionEnrollmentRow;
-          return {
-            id: row.student_id as number,
-            name: row.student_name ?? "-",
-            school: row.student_school ?? null,
-            grade: row.student_grade ?? null,
-          };
-        });
-      if (itemsToAdd.length === 0) {
-        feedback.info(
-          inactiveCount > 0
-            ? `현재 비활성·대기 수강생 ${inactiveCount}명은 제외했습니다. 가져올 활성 수강생이 없습니다.`
-            : "가져올 새 수강생이 없습니다. (이미 모두 등록됨)",
-        );
-        return;
-      }
-      updateSelection((prev) => {
-        const byId = new Map(prev.map((s) => [s.id, s]));
-        itemsToAdd.forEach((item) => byId.set(item.id, item));
-        return Array.from(byId.values());
-      });
-      if (inactiveCount > 0) {
-        feedback.warning(`직전 차시에서 ${itemsToAdd.length}명을 추가했고, 현재 비활성·대기 수강생 ${inactiveCount}명은 제외했습니다.`);
-      } else {
-        feedback.success(`직전 차시에서 ${itemsToAdd.length}명을 선택 목록에 추가했습니다. 아래에서 확인 후 'N명 검토 후 등록'으로 저장하세요.`);
-      }
-    } catch (e) {
-      feedback.error(e instanceof Error ? e.message : "가져오기 실패");
-    } finally {
-      setCopyFromPrevLoading(false);
-    }
-  }, [prevSession, alreadyEnrolledIds, alreadyEnrolledStudentIds, updateSelection]);
-
   const toggleSelect = useCallback((student: ClientStudent) => {
     const id = student.id;
     const name = student.name ?? "-";
@@ -735,22 +632,24 @@ export default function SessionEnrollModal({
   }, [updateSelection]);
 
   /** 현재 페이지(studentsToShow) 기준 전체 선택 여부 — DB 호출 없음 */
+  const batchPage = useMemo(() => studentsToShow.filter((student) => !withdrawn.has(student.id)), [studentsToShow, withdrawn]);
   const isCurrentPageAllSelected =
-    studentsToShow.length > 0 &&
-    studentsToShow.every((s) => selectedIds.has(s.id));
+    batchPage.length > 0 &&
+    batchPage.every((s) => selectedIds.has(s.id));
 
   /** 전체선택: 현재 페이지만 선택/해제. DB 안 때림. 실제 등록은 'N명 추가' 시에만. */
   const toggleSelectCurrentPage = useCallback(() => {
     if (isCurrentPageAllSelected) {
       updateSelection((prev) => {
-        const pageIds = new Set(studentsToShow.map((s) => s.id));
+        const pageIds = new Set(batchPage.map((s) => s.id));
         return prev.filter((s) => !pageIds.has(s.id));
       });
       return;
     }
     updateSelection((prev) => {
       const byId = new Map(prev.map((s) => [s.id, s]));
-      studentsToShow.forEach((s) => {
+      batchPage.forEach((s) => {
+        if (byId.has(s.id)) return;
         byId.set(s.id, {
           id: s.id,
           name: s.name ?? "-",
@@ -769,7 +668,7 @@ export default function SessionEnrollModal({
       });
       return Array.from(byId.values());
     });
-  }, [isCurrentPageAllSelected, studentsToShow, updateSelection]);
+  }, [isCurrentPageAllSelected, batchPage, updateSelection]);
 
   const handleExcelFileSelect = useCallback(async (file: File) => {
     if (excelUploading || excelReadLockRef.current || excelConfirmationInFlightRef.current) return;
@@ -899,15 +798,39 @@ export default function SessionEnrollModal({
     ) return;
     selectionConfirmationInFlightRef.current = true;
     try {
-      const currentLectureEnrollments = await fetchLectureEnrollments(lectureId);
+      const section = targetSession.section;
+      const needsAssignments = section != null && selectedItems.some((student) => student.scopedSection === section);
+      const [currentLectureEnrollments, assignments, currentAttendance] = await Promise.all([
+        fetchLectureEnrollments(lectureId),
+        needsAssignments ? fetchRosterSectionMembers(lectureId, section, targetSession.section_type === "CLINIC") : null,
+        fetchSessionRosterAttendance(sessionId),
+      ]);
+      const assigned = new Set(assignments?.map((row) => row.student_id));
+      const moved = new Set(selectedItems.filter((student) => assignments && student.scopedSection === section && !assigned.has(student.id)).map((student) => student.id));
+      if (moved.size) {
+        updateSelection((current) => current.filter((student) => !moved.has(student.id)));
+        feedback.warning(`반 배정이 변경된 ${moved.size}명은 제외했습니다.`);
+      }
       const blockedStudentIds = new Set(
         currentLectureEnrollments
           .filter((enrollment) => enrollment.status !== "ACTIVE")
           .map((enrollment) => enrollment.student?.id)
           .filter((studentId): studentId is number => studentId != null),
       );
-      const eligibleIds = idsToAdd.filter((studentId) => !blockedStudentIds.has(studentId));
-      const excludedCount = idsToAdd.length - eligibleIds.length;
+      const activeIds = new Set(currentLectureEnrollments.filter((row) => row.status === "ACTIVE").map((row) => row.student?.id));
+      for (const student of selectedItems) {
+        if (student.fromRoster && !activeIds.has(student.id)) blockedStudentIds.add(student.id);
+      }
+      const currentEnrolled = new Set(currentAttendance.enrolled);
+      const newlyWithdrawn = new Set(currentAttendance.withdrawn.filter((id) => !withdrawn.has(id)));
+      const changed = new Set(idsToAdd.filter((id) => currentEnrolled.has(id) || newlyWithdrawn.has(id)));
+      if (changed.size) {
+        updateSelection((current) => current.filter((student) => !changed.has(student.id)));
+        void refetchAttendanceIds();
+        feedback.info(`이번 차시의 등록·퇴원 상태가 변경된 ${changed.size}명을 제외했습니다.`);
+      }
+      const eligibleIds = idsToAdd.filter((studentId) => !blockedStudentIds.has(studentId) && !moved.has(studentId) && !changed.has(studentId));
+      const excludedCount = idsToAdd.filter((id) => blockedStudentIds.has(id)).length;
       if (excludedCount > 0) {
         setBlockedSearch(search);
         updateSelection((current) => current.filter((student) => !blockedStudentIds.has(student.id)));
@@ -947,7 +870,7 @@ export default function SessionEnrollModal({
     } finally {
       selectionConfirmationInFlightRef.current = false;
     }
-  }, [addByStudentMutation, confirm, excelStatusByStudentId, idsToAdd, lectureId, prerequisiteError, prerequisiteLoading, search, selectedItems, sessionId, sessions, updateSelection]);
+  }, [addByStudentMutation, confirm, excelStatusByStudentId, idsToAdd, lectureId, prerequisiteError, prerequisiteLoading, search, selectedItems, sessionId, sessions, updateSelection, withdrawn, refetchAttendanceIds]);
 
   // ── Keyboard shortcut ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -973,7 +896,7 @@ export default function SessionEnrollModal({
         else undoSelection();
         return;
       }
-      if (!isFormControl && (e.ctrlKey || e.metaKey) && e.key === "Enter" && !excelPendingFile && idsToAdd.length > 0 && !prerequisiteError && !prerequisiteLoading && sessions.some((session) => session.id === sessionId) && !addByStudentMutation.isPending && !copyFromPrevLoading && !copyFromLectureLoading) {
+      if (!isFormControl && (e.ctrlKey || e.metaKey) && e.key === "Enter" && !excelPendingFile && idsToAdd.length > 0 && !prerequisiteError && !prerequisiteLoading && sessions.some((session) => session.id === sessionId) && !addByStudentMutation.isPending) {
         e.preventDefault();
         void handleAddSelected();
       }
@@ -984,8 +907,6 @@ export default function SessionEnrollModal({
     isOpen,
     idsToAdd,
     addByStudentMutation,
-    copyFromLectureLoading,
-    copyFromPrevLoading,
     excelPendingFile,
     handleAddSelected,
     lecturePickerOpen,
@@ -1032,7 +953,7 @@ export default function SessionEnrollModal({
               tone="error"
               title="등록에 필요한 명단을 불러오지 못했습니다"
               description="기존 출결·수강 정보를 확인하기 전에는 중복 등록을 막기 위해 저장할 수 없습니다."
-              actions={
+              actions={<>
                 <Button
                   intent="secondary"
                   size="sm"
@@ -1040,12 +961,13 @@ export default function SessionEnrollModal({
                     void refetchAttendanceIds();
                     void refetchSessionEnrollments();
                     void refetchSessions();
-                    void refetchStudents();
+                    if (directoryOpen) void refetchStudents();
                   }}
                 >
                   다시 시도
                 </Button>
-              }
+                {directoryOpen && studentsError && <Button intent="secondary" size="sm" onClick={() => setDirectoryOpen(false)}>반 명단으로 돌아가기</Button>}
+              </>}
             />
           )}
           <div
@@ -1058,23 +980,19 @@ export default function SessionEnrollModal({
           >
             {/* 좌측: 헤더 + 필터바 + 테이블 */}
             <div className="flex flex-col gap-2 min-h-0 overflow-hidden">
-              {/* 학원장 안내 헤더 + 새 학생 등록 명시적 버튼 (구 "신규 학생 추가" 탭 함정 제거) */}
-              <div className="flex items-center justify-between gap-3 pb-1">
-                <div className="text-[12px] text-[var(--color-text-muted)]">
-                  전체 학생 명단에서 선택하세요. 명단에 없는 학생은 오른쪽에서 새로 등록할 수 있어요.
-                </div>
-                <Button
-                  type="button"
-                  intent="secondary"
-                  size="sm"
-                  onClick={() => setStudentCreateOpen(true)}
-                  className="shrink-0"
-                >
-                  + 새 학생 등록
+              <div className="session-roster-toolbar">
+                <strong>{directoryOpen ? "학원 전체 학생" : targetSession ? `${targetSession.section_label || lecture?.title || "이 강의"} · ${formatSessionBlockLabel(targetSession)}` : "차시 수강생"}</strong>
+                <Button type="button" intent="secondary" size="sm" aria-pressed={directoryOpen}
+                  onClick={() => { defaultApplied.current = true; setDirectoryOpen((open) => !open); }}>
+                  {directoryOpen ? "반 명단으로 돌아가기" : "학원 전체에서 찾기"}
                 </Button>
+                {directoryOpen && <Button type="button" intent="secondary" size="sm" onClick={() => setStudentCreateOpen(true)}>+ 새 학생 등록</Button>}
               </div>
-
-              <>
+              {!directoryOpen && (prerequisiteLoading ? <p role="status">차시 명단을 확인하는 중…</p> :
+                targetSession ? <SessionRosterPicker lectureId={lectureId} target={targetSession} lectureTitle={lecture?.title} sessions={sessions}
+                  registered={alreadyEnrolledStudentIds} withdrawn={withdrawn} selected={selectedIds} add={addRosterCandidates} remove={removeSelected} />
+                : <p role="alert">대상 차시를 확인할 수 없습니다. 차시 목록에서 다시 열어 주세요.</p>)}
+              {directoryOpen && <>
                   {/* 툴바 — 학생 도메인과 동일: 총계 | 검색+필터 */}
                   {(() => {
                     const activeFilterCount = [sort !== "name", schoolType !== "", grade !== 0].filter(Boolean).length;
@@ -1093,7 +1011,7 @@ export default function SessionEnrollModal({
                               marginRight: 4,
                             }}
                           >
-                            총 {showCount}명
+                            현재 페이지 {showCount}명
                           </span>
                           <div className="flex items-center gap-2 flex-1 min-w-0" style={{ maxWidth: 420 }}>
                             <input
@@ -1148,52 +1066,6 @@ export default function SessionEnrollModal({
                             <Button type="button" intent="secondary" size="sm" onClick={() => setLecturePickerOpen(true)}>강의 수강 등록 열기</Button>
                           </div>
                         )}
-                        {/* 빠른 불러오기 — 매주 가장 자주 누르는 액션. 좌측 상단 prominent CTA.
-                            • 직전 차시 있음 (2차시~) → 직전 차시 불러오기 primary, 강의 수강생은 보조
-                            • 직전 차시 없음 (1차시·새 강의) → 강의 수강생 가져오기 primary */}
-                        <div
-                          className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
-                          style={{
-                            borderColor: "color-mix(in srgb, var(--color-brand-primary) 30%, var(--color-border-divider))",
-                            background: "color-mix(in srgb, var(--color-brand-primary) 4%, var(--color-bg-surface))",
-                          }}
-                        >
-                          <div className="min-w-0">
-                            <div className="text-[13px] font-semibold text-[var(--color-text-primary)]">
-                              {prevSession ? "지난주 수강생을 한 번에 불러올 수 있어요" : "강의 수강생을 한 번에 불러올 수 있어요"}
-                            </div>
-                            <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)] leading-snug">
-                              {prevSession ? (
-                                <>직전 차시(<strong>{formatSessionBlockLabel(prevSession)}</strong>) 수강생을 선택 목록에 추가합니다. 합류·퇴원자는 아래에서 편집 후 검토·등록합니다.</>
-                              ) : (
-                                <>이 강의의 활성 수강생 전원을 선택 목록에 추가합니다. 1차시·새 강의 시작에 추천. 아래에서 편집 후 검토·등록합니다.</>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex flex-col items-stretch gap-1 shrink-0">
-                            {prevSession && (
-                              <Button
-                                type="button"
-                                intent="primary"
-                                size="sm"
-                                disabled={copyFromPrevLoading || copyFromLectureLoading}
-                                onClick={() => handleCopyFromPrevToSelection()}
-                              >
-                                {copyFromPrevLoading ? "불러오는 중…" : "직전 차시 불러오기"}
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              intent={prevSession ? "secondary" : "primary"}
-                              size="sm"
-                              disabled={copyFromLectureLoading || copyFromPrevLoading}
-                              onClick={() => handleCopyFromLectureToSelection()}
-                              title="이 강의의 활성 수강생을 모두 선택 목록에 추가"
-                            >
-                              {copyFromLectureLoading ? "불러오는 중…" : "강의 수강생 가져오기"}
-                            </Button>
-                          </div>
-                        </div>
                       </div>
                     );
                   })()}
@@ -1414,7 +1286,7 @@ export default function SessionEnrollModal({
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="text-[13px] font-semibold text-[var(--color-text-primary)] shrink-0">
-                            총 {studentsToShow.length}명
+                            검색 결과 {totalCount}명
                           </span>
                           {hiddenAlreadyEnrolledInPage > 0 && studentsToShow.length > 0 && (
                             <span className="text-[11px] text-[var(--color-text-muted)] truncate">
@@ -1474,7 +1346,7 @@ export default function SessionEnrollModal({
                       </div>
                     )}
                   </div>
-                </>
+                </>}
             </div>
 
             {/* 우측: 불러오기 + 선택 목록 */}
@@ -1622,7 +1494,7 @@ export default function SessionEnrollModal({
                     <p className="text-[13px] text-[var(--color-text-muted)] py-4 text-center">
                       선택한 학생이 없어요.
                       <span className="block mt-1.5 text-[11px] text-[var(--color-text-muted)]">
-                        왼쪽 테이블에서 체크 후 추가하세요.
+                        명단에서 등록할 학생을 선택하세요.
                       </span>
                     </p>
                   ) : (
@@ -1685,14 +1557,12 @@ export default function SessionEnrollModal({
                 intent="primary"
                 className="text-[13px]"
                 onClick={() => { void handleAddSelected(); }}
-                disabled={prerequisiteError || prerequisiteLoading || !sessions.some((session) => session.id === sessionId) || addByStudentMutation.isPending || copyFromPrevLoading || idsToAdd.length === 0}
-                title={copyFromPrevLoading ? "직전 차시 불러오기 진행 중…" : idsToAdd.length === 0 ? "왼쪽 테이블에서 학생을 선택하세요" : undefined}
+                disabled={prerequisiteError || prerequisiteLoading || !sessions.some((session) => session.id === sessionId) || addByStudentMutation.isPending || idsToAdd.length === 0}
+                title={idsToAdd.length === 0 ? "왼쪽 테이블에서 학생을 선택하세요" : undefined}
               >
                 {addByStudentMutation.isPending
                   ? "등록 중…"
-                  : copyFromPrevLoading
-                    ? "불러오는 중…"
-                    : `${idsToAdd.length}명 검토 후 등록`}
+                  : `${idsToAdd.length}명 검토 후 등록`}
               </Button>
             </>
           }
