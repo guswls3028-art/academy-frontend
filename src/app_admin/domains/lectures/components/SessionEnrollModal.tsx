@@ -386,7 +386,7 @@ export default function SessionEnrollModal({
     isError: attendanceIdsError,
     refetch: refetchAttendanceIds,
   } = useQuery({
-    queryKey: [...adminLectureQueryKeys.attendanceEnrolledIds(sessionId), "registration"],
+    queryKey: adminLectureQueryKeys.sessionRosterAttendance(sessionId),
     queryFn: () => fetchSessionRosterAttendance(sessionId),
     enabled: isOpen && Number.isFinite(sessionId),
     refetchOnMount: "always",

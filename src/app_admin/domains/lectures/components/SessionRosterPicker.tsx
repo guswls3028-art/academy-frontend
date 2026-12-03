@@ -53,7 +53,7 @@ export default function SessionRosterPicker({ lectureId, target, lectureTitle, s
     refetchOnMount: "always",
   });
   const assignments = useQuery({
-    queryKey: ["session-roster-section", lectureId, section, target.section_type],
+    queryKey: adminLectureQueryKeys.sessionRosterSection(lectureId, section, target.section_type),
     queryFn: () => fetchRosterSectionMembers(lectureId, section!, target.section_type === "CLINIC"),
     enabled: section != null,
     refetchOnMount: "always",
@@ -65,7 +65,7 @@ export default function SessionRosterPicker({ lectureId, target, lectureTitle, s
     refetchOnMount: "always",
   });
   const older = useQuery({
-    queryKey: ["session-roster-older", lectureId, target.id, history.slice(1).map((s) => s.id)],
+    queryKey: adminLectureQueryKeys.olderSessionRoster(lectureId, target.id, history.slice(1).map((s) => s.id)),
     queryFn: async ({ signal }) => {
       for (const session of history.slice(1)) {
         signal.throwIfAborted();
