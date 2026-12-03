@@ -523,7 +523,7 @@ export default function OmrReviewWorkspace({
                       {r.student_name || <span className="orw-list-row__noname">미식별 학생</span>}
                     </div>
                     <div className="orw-list-row__score">
-                      {r.score != null ? `${r.score}점` : (cat === "noid" ? "식별 후 채점" : "—")}
+                      {r.score != null ? `저장 ${r.score}점` : (cat === "noid" ? "식별 후 채점" : "—")}
                     </div>
                     <div className="orw-list-row__sub">
                       <Badge tone={tone}>{label}</Badge>
@@ -631,18 +631,13 @@ export default function OmrReviewWorkspace({
                 feedback.warning(result.detail ?? "답안은 저장했습니다. 시험의 문항과 정답을 설정해 주세요.");
               } else if (result?.absence_preserved) {
                 feedback.warning("답안지는 저장했지만 이 학생은 결시 상태라 점수에 반영하지 않았습니다.");
-              } else if (result?.absence_resumed) {
-                feedback.success(
-                  result.projection_ready === false
-                    ? `결시를 해제했습니다. 객관식 ${savedScore ?? 0}점 저장 · 서술형 채점 대기`
-                    : `결시를 해제하고 채점했습니다: ${savedScore ?? 0}점`,
-                );
               } else if (result?.projection_ready === false) {
-                feedback.warning(
-                  savedScore != null
-                    ? `객관식 답안 저장 완료: ${savedScore}점 · 서술형 채점 대기`
-                    : "객관식 답안은 저장됐지만, 서술형 채점이 남아 있습니다.",
-                );
+                const saved = savedScore == null ? "답안 저장 완료" : `저장 소계 ${savedScore}점`;
+                feedback.warning(`${result.absence_resumed ? "결시 해제 · " : ""}${saved} · 서술형 채점 대기`);
+              } else if (result?.absence_resumed) {
+                feedback.success(savedScore == null
+                  ? "결시를 해제하고 답안을 저장했습니다."
+                  : `결시를 해제하고 채점했습니다: ${savedScore}점`);
               } else {
                 feedback.success(
                   savedScore != null

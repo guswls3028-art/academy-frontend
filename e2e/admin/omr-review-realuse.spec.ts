@@ -1847,9 +1847,12 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     const blankSaveResponse = await blankSaveResponsePromise;
     expect(blankSaveResponse.status()).toBe(200);
     const blankSaveBody = await blankSaveResponse.json() as { score?: number; total_score?: number };
-    expect(blankSaveBody.score ?? blankSaveBody.total_score).toBe(EXPECTED_OBJECTIVE_SCORE - 1);
+    const pendingSubtotal = EXPECTED_OBJECTIVE_SCORE
+      + (capability.partial_apply_supported ? EXPECTED_WRITTEN_SCORES[0] : 0);
+    expect(blankSaveBody).toMatchObject({ projection_ready: false });
+    expect(blankSaveBody.score ?? blankSaveBody.total_score).toBe(pendingSubtotal - 1);
     await expect(page.getByText(
-      `객관식 답안 저장 완료: ${EXPECTED_OBJECTIVE_SCORE - 1}점 · 서술형 채점 대기`,
+      `저장 소계 ${pendingSubtotal - 1}점 · 서술형 채점 대기`,
     ))
       .toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "변경 사항 없음" }))
@@ -1873,12 +1876,13 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     expect(saveResponse.status()).toBe(200);
     const saveBody = await saveResponse.json() as { graded?: boolean; score?: number; total_score?: number };
     expect(saveBody.graded).toBe(true);
-    expect(saveBody.score ?? saveBody.total_score).toBe(EXPECTED_OBJECTIVE_SCORE);
+    expect(saveBody).toMatchObject({ projection_ready: false });
+    expect(saveBody.score ?? saveBody.total_score).toBe(pendingSubtotal);
 
     await expect(page.getByText(
-      `객관식 답안 저장 완료: ${EXPECTED_OBJECTIVE_SCORE}점 · 서술형 채점 대기`,
+      `저장 소계 ${pendingSubtotal}점 · 서술형 채점 대기`,
     )).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".orw-list-row__score").filter({ hasText: `${EXPECTED_OBJECTIVE_SCORE}점` }))
+    await expect(page.locator(".orw-list-row__score").filter({ hasText: `저장 ${pendingSubtotal}점` }))
       .toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: `e2e/screenshots/omr-review-realuse-admin-${TS}.png`, fullPage: true });
 
@@ -1959,6 +1963,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await expect(pendingCard).toContainText("채점 진행 중", { timeout: 20_000 });
     await expect(pendingCard).toContainText("서술형 채점 중");
     await expect(pendingCard).not.toContainText(`${EXPECTED_OBJECTIVE_SCORE}/50점`);
+    await expect(pendingCard).not.toContainText(`${pendingSubtotal}/50점`);
 
     await loginBrowserAsRealUser(
       page,
@@ -1970,6 +1975,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await expect(pendingParentCard).toContainText("채점 진행 중", { timeout: 20_000 });
     await expect(pendingParentCard).toContainText("서술형 채점 중");
     await expect(pendingParentCard).not.toContainText(`${EXPECTED_OBJECTIVE_SCORE}/50점`);
+    await expect(pendingParentCard).not.toContainText(`${pendingSubtotal}/50점`);
 
     await loginBrowserAsRealUser(
       page,
