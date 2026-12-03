@@ -13,6 +13,7 @@ export default function AttendanceGuide({ api, queryKey, rosterPath, historyPath
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<{ time: string; version: number }>();
+  const [setupOpen, setSetupOpen] = useState<boolean>();
   const [saved, setSaved] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [uncertain, setUncertain] = useState(false);
@@ -56,6 +57,12 @@ export default function AttendanceGuide({ api, queryKey, rosterPath, historyPath
     {plan && <><div className={styles.summary}><strong>이 강의 자동 발송 {plan.enabled ? "켜짐" : "꺼짐"}</strong>
       <span>{plan.detail}</span>{plan.due_at && <span>수업 기준 발송 시각 · {new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" }).format(new Date(plan.due_at))}</span>}
       <span>발송 대상 상태 {plan.checked}명 · 미체크 {plan.unchecked}명 · 접수 {plan.accepted}건</span></div>
+      <details open={setupOpen ?? (!plan.enabled && !plan.default_time)} onToggle={event => setSetupOpen(event.currentTarget.open)}><summary>이 강의 자동 발송 설정</summary>
+        <p>수업일이나 반에 등록된 시작 시각을 우선합니다. 시각이 없는 차시에 사용할 기본 시각을 입력하고 자동 발송을 켜세요.</p>
+        <label className={styles.field}>기본 수업 시작 시각<input type="time" disabled={saving} value={draft?.time ?? plan.default_time} onChange={e => setDraft({ time: e.target.value, version: plan.version })} /></label>
+        <div className={styles.actions}>{plan.enabled && <Button disabled={saving} onClick={() => void configure(plan, false)}>자동 발송 끄기</Button>}
+          <Button intent="primary" disabled={saving || !(draft?.time ?? plan.default_time)} onClick={() => void configure(plan, true)}>{plan.enabled ? "시각 저장" : "이 강의 자동 발송 켜기"}</Button></div>
+      </details>
       {preview && <div className={styles.section}><h4>학부모 출결 문구 확인</h4>
         {preview.recipients.length ? <><label className={styles.field}>미리볼 학생<select value={view} onChange={e => setView(Number(e.target.value))}>
           {preview.recipients.map((r, i) => <option key={r.enrollment_id} value={i}>{r.student_name}{r.eligible ? "" : " · 제외"}</option>)}</select></label>
@@ -67,12 +74,7 @@ export default function AttendanceGuide({ api, queryKey, rosterPath, historyPath
         <Button disabled={saving || Boolean(preview && !preview.eligible_count)} intent="primary" onClick={() => void sendRemaining()}>
           {uncertain ? "같은 요청으로 결과 확인" : preview ? `학부모에게 ${preview.eligible_count}건 발송` : "남은 출결 미리보기"}</Button>
       </div>
-      <details><summary>이 강의 자동 발송 설정</summary>
-        <p>이 강의의 정규 수업에 적용합니다. 수업일에 등록된 시작 시각을 우선하고, 시각이 없는 수업은 아래 시각을 사용합니다.</p>
-        <label className={styles.field}>기본 수업 시작 시각<input type="time" disabled={saving} value={draft?.time ?? plan.default_time} onChange={e => setDraft({ time: e.target.value, version: plan.version })} /></label>
-        <div className={styles.actions}>{plan.enabled && <Button disabled={saving} onClick={() => void configure(plan, false)}>자동 발송 끄기</Button>}
-          <Button intent="primary" disabled={saving || !(draft?.time ?? plan.default_time)} onClick={() => void configure(plan, true)}>{plan.enabled ? "시각 저장" : "이 강의 자동 발송 켜기"}</Button></div>
-      </details></>}
+</>}
     {error && <p role="alert" className={styles.error}>{error} <Button onClick={() => { setDraft(undefined); void query.refetch(); }}>현재 설정 확인</Button></p>}
     {saved && <p role="status">{saved}</p>}
     {accepted && <Link className={styles.link} to={historyPath}>발송 내역 보기</Link>}

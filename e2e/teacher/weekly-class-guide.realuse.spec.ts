@@ -64,7 +64,7 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await expect(assistant).toHaveURL(url);
       await assistant.getByRole("button", { name: "출결 안내", exact: true }).click();
       await expect(assistant.getByText("이 강의 자동 발송 꺼짐", { exact: true })).toBeVisible();
-      await assistant.getByText("이 강의 자동 발송 설정", { exact: true }).click();
+      await expect(assistant.getByLabel("기본 수업 시작 시각")).toBeVisible();
       await assistant.getByLabel("기본 수업 시작 시각").fill("23:58");
       await assistant.getByRole("button", { name: "이 강의 자동 발송 켜기" }).click();
       await expect(assistant.getByRole("status")).toHaveText("이 강의 출결 알림 시간을 저장했습니다.");
