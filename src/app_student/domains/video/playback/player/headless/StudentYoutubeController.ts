@@ -513,7 +513,7 @@ export class StudentYoutubeController {
 
   private syncTimeFromPlayer() {
     if (this.disposed || !this.player) return;
-    const current = this.safeCurrent();
+    const current = this.getSeekPosition();
     const duration = this.safeDuration();
     const playing = this.player.getPlayerState?.() === 1;
     this.observeProgressActivity(current);
@@ -611,7 +611,7 @@ export class StudentYoutubeController {
 
   private flushProgress(force = false) {
     if ((!force && this.disposed) || !this.opts.onLeaveProgress) return;
-    const currentTime = this.safeCurrent();
+    const currentTime = this.getSeekPosition();
     this.observeProgressActivity(currentTime);
     if (!this.hasProgressActivity) return;
     const progress = progressFromPlayhead(currentTime, this.safeDuration(), this.maxWatchedRef, this.opts.initialProgress);
@@ -620,7 +620,7 @@ export class StudentYoutubeController {
 
   private flushProgressIfChanged() {
     if (this.disposed) return;
-    const cur = Math.round(this.safeCurrent());
+    const cur = Math.round(this.getSeekPosition());
     if (Math.abs(cur - this.lastSavedPosition) < 5) return;
     this.lastSavedPosition = cur;
     this.flushProgress();

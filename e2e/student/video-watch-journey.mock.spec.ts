@@ -1085,6 +1085,7 @@ for (const width of [390, 1366]) {
     });
     expect(positions).toEqual([45, 35, 25, 15, 5, 0, 0]);
     await expect(page.getByRole("status", { name: "뒤로 45초" })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath(`rewind-${width}.png`), animations: "disabled" });
     // A queued seeked event can belong to the initial resume on WebKit.
     await expect.poll(seekState).toEqual({ position: 0, seeking: false });
     await page.evaluate(() => {
