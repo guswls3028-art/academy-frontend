@@ -116,7 +116,8 @@ export default function StudentVideoPlayer({
   ]);
   const [skipBudget, setSkipBudget] = useState<ForwardSkipBudgetState>(policySkipBudget);
   const [skipPending, setSkipPending] = useState(false);
-  const skipPendingRef = useRef(false);
+  const skipRequestRef = useRef<symbol | null>(null);
+  const seekSequence = useRef(0);
 
   const gestureLayerRef = useRef<HTMLDivElement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -125,7 +126,6 @@ export default function StudentVideoPlayer({
   const savedRateRef = useRef<number | null>(null);
   const swipeHandledRef = useRef(false);
   const touchStartRef = useRef<{ y: number; volume: number; rightHalf: boolean } | null>(null);
-  const currentRef = useRef(0);
   const onFatalRef = useRef(onFatal);
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
@@ -139,10 +139,6 @@ export default function StudentVideoPlayer({
     onFatalRef.current?.(reason);
   }, onReviewSummary);
   const watchSummary = reviewSummary ?? bootstrap.review_watch_summary;
-
-  useEffect(() => {
-    currentRef.current = current;
-  }, [current]);
 
   useEffect(() => {
     setSkipBudget(policySkipBudget);
@@ -229,6 +225,8 @@ export default function StudentVideoPlayer({
       ctrl.attach(attachTarget as HTMLVideoElement);
     }
     controllerRef.current = ctrl;
+    skipRequestRef.current = null;
+    setSkipPending(false);
 
     const unsub = ctrl.subscribe(setCtrlState);
 
@@ -286,7 +284,8 @@ export default function StudentVideoPlayer({
   const setTime = useCallback((t: number) => {
     const ctrl = controllerRef.current;
     if (!ctrl) return;
-    ctrl.seek(t);
+    seekSequence.current++;
+    void ctrl.seek(t);
   }, []);
 
   const onScrub = useCallback((v: number) => {
@@ -316,68 +315,61 @@ export default function StudentVideoPlayer({
     ctrl.setRate(clamp(r, 0.25, maxRate));
   }, [maxRate, speedLocked]);
 
-  const skip = useCallback((delta: number) => {
+  const skip = useCallback(async (delta: number): Promise<number> => {
     const ctrl = controllerRef.current;
-    if (!ctrl) return;
-    if (delta > 0 && budgetedForward) {
-      const target = Number(currentRef.current || 0) + skipBudget.step_seconds;
-      const graceSeconds = Math.max(0, Number(policy.seek?.grace_seconds || 0));
-      if (target <= ctrl.getMaxWatched() + graceSeconds) {
-        ctrl.seek(target);
-        return;
-      }
-      if (skipPendingRef.current) return;
-      if (skipBudget.remaining_seconds <= 0) {
-        const message = skipBudget.unavailable_reason === "duration_unavailable"
-          ? "영상 길이를 확인할 수 없어 앞으로 건너뛰기를 사용할 수 없습니다."
-          : "이 영상에서 사용할 수 있는 건너뛰기 시간을 모두 사용했습니다.";
-        ctrl.showToast(message, "warn");
-        return;
-      }
-      skipPendingRef.current = true;
-      setSkipPending(true);
-      void requestVideoForwardSkip(video.id, enrollmentId)
-        .then((result) => {
-          const grantedSeconds = result.granted_seconds;
-          const nextBudget: ForwardSkipBudgetState = {
-            enabled: result.enabled,
-            step_seconds: result.step_seconds,
-            limit_seconds: result.limit_seconds,
-            used_seconds: result.used_seconds,
-            remaining_seconds: result.remaining_seconds,
-            unavailable_reason: result.unavailable_reason,
-          };
-          setSkipBudget(nextBudget);
-          if (grantedSeconds <= 0) {
-            ctrl.showToast("이 영상에서 사용할 수 있는 건너뛰기 시간을 모두 사용했습니다.", "warn");
-            return;
-          }
-          ctrl.seekApprovedForward(Number(currentRef.current || 0) + grantedSeconds);
-          ctrl.showToast(
-            `${grantedSeconds}초 건너뛰었습니다. ${formatClock(nextBudget.remaining_seconds)} 남았습니다.`,
-            "info",
-          );
-        })
-        .catch((error: unknown) => {
-          ctrl.showToast(forwardSkipErrorMessage(error), "warn");
-        })
-        .finally(() => {
-          skipPendingRef.current = false;
-          setSkipPending(false);
-        });
-      return;
+    if (!ctrl) return 0;
+    const { duration } = ctrl.getState();
+    if (!(duration > 0 && Number.isFinite(duration))) return 0;
+    const position = ctrl.getSeekPosition();
+    const step = delta > 0 && budgetedForward ? skipBudget.step_seconds : delta;
+    const target = clamp(position + step, 0, duration);
+    if (target === position) return 0;
+    const grace = Math.max(0, Number(policy.seek?.grace_seconds ?? 3));
+    if (!allowSeek || delta < 0 || !budgetedForward || target <= ctrl.getMaxWatched() + grace) {
+      seekSequence.current++;
+      return ctrl.seek(target);
     }
-    const t = Number(currentRef.current || 0) + Number(delta || 0);
-    ctrl.seek(t);
-  }, [
-    budgetedForward,
-    enrollmentId,
-    policy.seek?.grace_seconds,
-    skipBudget.remaining_seconds,
-    skipBudget.step_seconds,
-    skipBudget.unavailable_reason,
-    video.id,
-  ]);
+    if (skipRequestRef.current) return 0;
+    if (skipBudget.remaining_seconds <= 0) {
+      ctrl.showToast(skipBudget.unavailable_reason === "duration_unavailable"
+        ? "영상 길이를 확인할 수 없어 앞으로 건너뛰기를 사용할 수 없습니다."
+        : "이 영상에서 사용할 수 있는 건너뛰기 시간을 모두 사용했습니다.", "warn");
+      return 0;
+    }
+    const sequence = seekSequence.current;
+    const request = Symbol();
+    skipRequestRef.current = request;
+    setSkipPending(true);
+    try {
+      const result = await requestVideoForwardSkip(video.id, enrollmentId);
+      if (controllerRef.current !== ctrl || skipRequestRef.current !== request) return 0;
+      setSkipBudget(result);
+      if (result.granted_seconds <= 0) {
+        ctrl.showToast("이 영상에서 사용할 수 있는 건너뛰기 시간을 모두 사용했습니다.", "warn");
+        return 0;
+      }
+      // The server approved this step at the original position. A rewind while
+      // waiting must not move the student forward from their new playhead.
+      const now = ctrl.getSeekPosition();
+      if (sequence !== seekSequence.current || now >= position + result.granted_seconds) return 0;
+      const moved = ctrl.seekApprovedForward(position + result.granted_seconds);
+      if (moved > 0) ctrl.showToast(`${Math.round(moved)}초 건너뛰었습니다. ${formatClock(result.remaining_seconds)} 남았습니다.`, "info");
+      return moved;
+    } catch (error) {
+      if (controllerRef.current === ctrl) ctrl.showToast(forwardSkipErrorMessage(error), "warn");
+      return 0;
+    } finally {
+      if (skipRequestRef.current === request && controllerRef.current === ctrl) {
+        skipRequestRef.current = null;
+        setSkipPending(false);
+      }
+    }
+  }, [allowSeek, budgetedForward, enrollmentId, policy.seek?.grace_seconds, skipBudget, video.id]);
+  const canSeek = allowSeek && duration > 0;
+  const forwardWithinWatched = Math.min(duration, current + skipBudget.step_seconds) <=
+    (controllerRef.current?.getMaxWatched() ?? 0) + (policy.seek?.grace_seconds ?? 3);
+  const forwardDisabled = !canSeek || (budgetedForward &&
+    (skipPending || (skipBudget.remaining_seconds <= 0 && !forwardWithinWatched)));
 
   const getRect = useCallback(() => gestureLayerRef.current?.getBoundingClientRect() ?? null, []);
   const onSingleTap = useCallback(
@@ -499,7 +491,7 @@ export default function StudentVideoPlayer({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const nativeSpace = e.code === "Space" && target?.closest?.(".svpFullscreenTopButton, .svpFullscreenButton, .svpPlaybackRateBtn, .svpSettingsPanel");
+      const nativeSpace = e.code === "Space" && target?.closest?.("button, a, .svpSettingsPanel");
       if (target?.matches?.("input, textarea, select") || target?.isContentEditable || nativeSpace) return;
       if (e.code === "Space") {
         e.preventDefault();
@@ -709,7 +701,7 @@ export default function StudentVideoPlayer({
                     step={0.1}
                     onChange={(v) => onScrub(v)}
                     ariaLabel="진행 바"
-                    disabled={budgetedForward}
+                    disabled={!canSeek}
                   />
                   <div className="svpTime">
                     <span className="svpTimeCur">{formatClock(current)}</span>
@@ -725,14 +717,14 @@ export default function StudentVideoPlayer({
                 <div className="svpControlRow">
                   <div className="svpLeftControls">
                     <IconButton icon={playing ? "pause" : "play"} label={playing ? "일시정지" : "재생"} onClick={togglePlay} />
-                    <IconButton icon="replay10" label="-10초" onClick={() => skip(-10)} />
+                    <IconButton icon="replay10" label="-10초" disabled={!canSeek} onClick={() => skip(-10)} />
                     <IconButton
                       icon="forward10"
                       label={budgetedForward
                         ? `10초 앞으로 건너뛰기 (${formatClock(skipBudget.remaining_seconds)} 남음)`
                         : "+10초"}
                       onClick={() => skip(10)}
-                      disabled={budgetedForward && (skipPending || skipBudget.remaining_seconds <= 0)}
+                      disabled={forwardDisabled}
                     />
                     <div className="svpVolume">
                       <IconButton icon={muted || volume <= 0.0001 ? "mute" : "volume"} label="음소거" onClick={toggleMute} />

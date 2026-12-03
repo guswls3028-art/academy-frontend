@@ -279,6 +279,44 @@ test('native HLS releases the previous source once when its controller is dispos
   next.dispose();
 });
 
+test('paused YouTube rewinds stack and persist while the iframe still reports the old playhead', () => {
+  const h = harness();
+  let reported = 45;
+  const targets = [];
+  const saved = [];
+  const controller = h.controller('youtube', '', {
+    initialProgress: 45,
+    policy: { access_mode: 'FREE_REVIEW', monitoring_enabled: false, allow_seek: true },
+    onLeaveProgress: (value) => saved.push(value),
+  });
+  controller.player = {
+    getCurrentTime: () => reported, getDuration: () => 100, getPlayerState: () => 2,
+    seekTo: (target) => targets.push(target), destroy() {},
+  };
+  controller.startIntervals();
+  h.sampleIntervals(500);
+  const deltas = [];
+  for (let tap = 0; tap < 5; tap++) {
+    deltas.push(controller.seek(controller.getSeekPosition() - 10));
+  }
+  assert.deepEqual(targets, [35, 25, 15, 5, 0]);
+  assert.deepEqual(deltas, [-10, -10, -10, -10, -5]);
+  h.advance(500);
+  h.sampleIntervals(500);
+  h.document.hidden = true;
+  h.document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual([controller.getState().current, saved.at(-1)?.last_position, saved.at(-1)?.progress],
+    [0, 0, 45], 'poll and exit keep the accepted rewind and existing watched progress');
+
+  reported = 0;
+  h.sampleIntervals(500);
+  reported = 2;
+  h.sampleIntervals(500);
+  assert.equal(controller.getState().current, 2, 'the iframe supplies the clock again after catching up');
+  controller.dispose();
+  assert.equal(saved.at(-1)?.last_position, 2);
+});
+
 for (const kind of ['hls', 'youtube']) {
   test(`${kind}: completed replay progress and disposal never announce a new playback end`, async () => {
     const h = harness();

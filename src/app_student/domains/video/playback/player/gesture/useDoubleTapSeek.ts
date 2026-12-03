@@ -1,8 +1,4 @@
-/**
- * YouTube-style double-tap seek gesture controller.
- * State machine: IDLE | WAITING_FOR_SECOND_TAP | STACKING | ANIMATING | COOLDOWN
- * Uses pointer events; 300ms double-tap window; 600ms stacking; 35% left / 30% center / 35% right zones.
- */
+/** Pointer-based double-tap and stacked seeking on the outer 35% of the player. */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const DOUBLE_TAP_MS = 300;
@@ -19,7 +15,13 @@ export type SeekOverlayState = {
   key: number;
 } | null;
 
-type State = "IDLE" | "WAITING_FOR_SECOND_TAP" | "STACKING" | "ANIMATING" | "COOLDOWN";
+type SeekStack = {
+  zone: 0 | 2;
+  stackUntil: number;
+  cooldownUntil: number;
+  secondsMoved: number;
+  pending: number;
+};
 
 function getZone(clientX: number, rect: DOMRect): TapZone {
   const third = rect.width * 0.35;
@@ -28,13 +30,17 @@ function getZone(clientX: number, rect: DOMRect): TapZone {
   return 1;
 }
 
+function isDrag(e: React.PointerEvent, origin: { x: number; y: number }) {
+  return Math.abs(e.clientX - origin.x) + Math.abs(e.clientY - origin.y) > DRAG_THRESHOLD_PX;
+}
+
 export interface UseDoubleTapSeekOptions {
   getRect: () => DOMRect | null;
   allowSeek: boolean;
   onSingleTap: (zone: TapZone) => void;
-  onSeek: (deltaSeconds: number) => void;
+  /** Signed seconds actually moved, or zero when the player stays put. */
+  onSeek: (deltaSeconds: number) => number | Promise<number>;
   shouldIgnorePointer: (target: EventTarget | null) => boolean;
-  /** When true, this pointer up is treated as drag (e.g. volume swipe) and not as tap */
   getIsDrag?: () => boolean;
 }
 
@@ -47,192 +53,123 @@ export function useDoubleTapSeek({
   getIsDrag,
 }: UseDoubleTapSeekOptions) {
   const [overlay, setOverlayState] = useState<SeekOverlayState>(null);
-
-  const stateRef = useRef<State>("IDLE");
-  const lastTapRef = useRef<{ time: number; x: number; y: number; zone: TapZone } | null>(null);
-  const stackAccumRef = useRef<number>(0);
-  const stackSideRef = useRef<"left" | "right" | null>(null);
-  const pointersRef = useRef<Map<number, { x: number; y: number; time: number }>>(new Map());
-  const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const overlayHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearWaitTimer = useCallback(() => {
-    if (waitTimerRef.current) {
-      clearTimeout(waitTimerRef.current);
-      waitTimerRef.current = null;
-    }
-  }, []);
-
-  const clearStackTimer = useCallback(() => {
-    if (stackTimerRef.current) {
-      clearTimeout(stackTimerRef.current);
-      stackTimerRef.current = null;
-    }
-  }, []);
-
-  const clearOverlayHideTimer = useCallback(() => {
-    if (overlayHideTimerRef.current) {
-      clearTimeout(overlayHideTimerRef.current);
-      overlayHideTimerRef.current = null;
-    }
-  }, []);
-
-  const clearCooldownTimer = useCallback(() => {
-    if (cooldownTimerRef.current) {
-      clearTimeout(cooldownTimerRef.current);
-      cooldownTimerRef.current = null;
-    }
-  }, []);
+  const tapRef = useRef<{ at: number; zone: TapZone; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const stackRef = useRef<SeekStack | null>(null);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const pointers = pointersRef.current;
+    if (!allowSeek) setOverlayState(null);
     return () => {
-      clearWaitTimer();
-      clearStackTimer();
-      clearOverlayHideTimer();
-      clearCooldownTimer();
+      if (tapRef.current) clearTimeout(tapRef.current.timer);
+      if (hideTimerRef.current !== null) clearTimeout(hideTimerRef.current);
+      tapRef.current = null;
+      stackRef.current = null;
+      hideTimerRef.current = null;
+      pointers.clear();
     };
-  }, [clearCooldownTimer, clearOverlayHideTimer, clearStackTimer, clearWaitTimer]);
+  }, [allowSeek]);
 
-  const showOverlay = useCallback((delta: number, side: "left" | "right") => {
-    clearOverlayHideTimer();
-    setOverlayState({ delta, side, key: Date.now() });
-    overlayHideTimerRef.current = setTimeout(() => {
-      overlayHideTimerRef.current = null;
+  const seek = useCallback(async (stack: SeekStack) => {
+    const delta = stack.zone === 0 ? -10 : 10;
+    stack.stackUntil = Date.now() + STACK_WINDOW_MS;
+    stack.pending++;
+    let moved = 0;
+    try {
+      moved = await onSeek(delta);
+    } catch {
+      // The player owns error feedback. A failed seek adds no movement.
+    }
+    stack.pending--;
+    if (stackRef.current !== stack) return;
+    if (!Number.isFinite(moved) || Math.sign(moved) !== Math.sign(delta)) {
+      if (stack.pending === 0 && stack.secondsMoved === 0) stackRef.current = null;
+      return;
+    }
+
+    stack.secondsMoved += Math.abs(moved);
+    const displaySeconds = Math.round(stack.secondsMoved * 10) / 10;
+    if (displaySeconds === 0) return;
+    const now = Date.now();
+    stack.cooldownUntil = now + OVERLAY_FADE_AFTER_MS + COOLDOWN_MS;
+    if (hideTimerRef.current !== null) clearTimeout(hideTimerRef.current);
+    setOverlayState({
+      delta: displaySeconds,
+      side: stack.zone === 0 ? "left" : "right",
+      key: now,
+    });
+    hideTimerRef.current = setTimeout(() => {
+      hideTimerRef.current = null;
       setOverlayState(null);
-      stateRef.current = "COOLDOWN";
-      cooldownTimerRef.current = setTimeout(() => {
-        cooldownTimerRef.current = null;
-        stateRef.current = "IDLE";
-      }, COOLDOWN_MS);
     }, OVERLAY_FADE_AFTER_MS);
-  }, [clearOverlayHideTimer]);
+  }, [onSeek]);
 
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (shouldIgnorePointer(e.target)) return;
-      const rect = getRect();
-      if (!rect) return;
-      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY, time: Date.now() });
-    },
-    [getRect, shouldIgnorePointer]
-  );
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0 || shouldIgnorePointer(e.target)) return;
+    const rect = getRect();
+    if (!rect) return;
+    const stack = stackRef.current;
+    const now = Date.now();
+    if (stack && now >= stack.cooldownUntil && (now >= stack.stackUntil || getZone(e.clientX, rect) !== stack.zone)) {
+      // A delayed result must not start a cooldown in the middle of a new touch.
+      stackRef.current = null;
+    }
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }, [getRect, shouldIgnorePointer]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    const rec = pointersRef.current.get(e.pointerId);
-    if (rec) {
-      rec.x = e.clientX;
-      rec.y = e.clientY;
-    }
+    const origin = pointersRef.current.get(e.pointerId);
+    if (origin && isDrag(e, origin)) pointersRef.current.delete(e.pointerId);
   }, []);
 
-  const handlePointerUp = useCallback(
-    (e: React.PointerEvent) => {
-      const rec = pointersRef.current.get(e.pointerId);
-      pointersRef.current.delete(e.pointerId);
-      if (!rec) return;
-      if (shouldIgnorePointer(e.target)) return;
-      const rect = getRect();
-      if (!rect) return;
+  const handlePointerUp = useCallback((e: React.PointerEvent) => {
+    const origin = pointersRef.current.get(e.pointerId);
+    pointersRef.current.delete(e.pointerId);
+    if (!origin || isDrag(e, origin) || getIsDrag?.() || shouldIgnorePointer(e.target)) return;
+    const rect = getRect();
+    if (!rect) return;
 
-      const zone = getZone(e.clientX, rect);
-      const now = Date.now();
-      const moved = Math.abs(e.clientX - rec.x) + Math.abs(e.clientY - rec.y) > DRAG_THRESHOLD_PX;
-      if (moved || getIsDrag?.()) return;
-
-      const state = stateRef.current;
-
-      if (state === "COOLDOWN" || state === "ANIMATING") return;
-
-      if (state === "IDLE") {
-        lastTapRef.current = { time: now, x: e.clientX, y: e.clientY, zone };
-        stateRef.current = "WAITING_FOR_SECOND_TAP";
-        clearWaitTimer();
-        waitTimerRef.current = setTimeout(() => {
-          waitTimerRef.current = null;
-          const singleZone = lastTapRef.current?.zone ?? 1;
-          lastTapRef.current = null;
-          stateRef.current = "IDLE";
-          onSingleTap(singleZone);
-        }, DOUBLE_TAP_MS);
+    const zone = getZone(e.clientX, rect);
+    const now = Date.now();
+    const stack = stackRef.current;
+    if (stack) {
+      if (allowSeek && zone === stack.zone && now < stack.stackUntil) {
+        void seek(stack);
         return;
       }
+      if (now < stack.cooldownUntil) return;
+      // A new gesture supersedes any grant still pending for the previous one.
+      stackRef.current = null;
+    }
 
-      if (state === "WAITING_FOR_SECOND_TAP") {
-        const first = lastTapRef.current;
-        if (!first) return;
-        const elapsed = now - first.time;
-        if (elapsed > DOUBLE_TAP_MS) {
-          onSingleTap(first.zone);
-          lastTapRef.current = { time: now, x: e.clientX, y: e.clientY, zone };
-          waitTimerRef.current = setTimeout(() => {
-            waitTimerRef.current = null;
-            onSingleTap(zone);
-            lastTapRef.current = null;
-            stateRef.current = "IDLE";
-          }, DOUBLE_TAP_MS);
-          return;
-        }
-        clearWaitTimer();
-        if (!allowSeek || zone === 1) {
-          lastTapRef.current = null;
-          stateRef.current = "IDLE";
+    const first = tapRef.current;
+    if (first) {
+      clearTimeout(first.timer);
+      tapRef.current = null;
+      if (zone === first.zone && now - first.at <= DOUBLE_TAP_MS) {
+        if (allowSeek && zone !== 1) {
+          const next: SeekStack = { zone, stackUntil: 0, cooldownUntil: 0, secondsMoved: 0, pending: 0 };
+          stackRef.current = next;
+          void seek(next);
+        } else {
           onSingleTap(zone);
-          return;
         }
-        const delta = zone === 0 ? -10 : 10;
-        onSeek(delta);
-        stackAccumRef.current = delta;
-        stackSideRef.current = zone === 0 ? "left" : "right";
-        showOverlay(Math.abs(delta), zone === 0 ? "left" : "right");
-        stateRef.current = "STACKING";
-        clearStackTimer();
-        stackTimerRef.current = setTimeout(() => {
-          stackTimerRef.current = null;
-          stateRef.current = "ANIMATING";
-          stackAccumRef.current = 0;
-          stackSideRef.current = null;
-        }, STACK_WINDOW_MS);
         return;
       }
+      onSingleTap(first.zone);
+    }
 
-      if (state === "STACKING") {
-        if (!allowSeek || zone === 1) return;
-        const side = stackSideRef.current;
-        if ((side === "left" && zone !== 0) || (side === "right" && zone !== 2)) return;
-        const delta = zone === 0 ? -10 : 10;
-        stackAccumRef.current += delta;
-        onSeek(delta);
-        showOverlay(Math.abs(stackAccumRef.current), side ?? (zone === 0 ? "left" : "right"));
-        clearStackTimer();
-        stackTimerRef.current = setTimeout(() => {
-          stackTimerRef.current = null;
-          stateRef.current = "ANIMATING";
-          stackAccumRef.current = 0;
-          stackSideRef.current = null;
-        }, STACK_WINDOW_MS);
-      }
-    },
-    [
-      allowSeek,
-      getRect,
-      getIsDrag,
-      onSingleTap,
-      onSeek,
-      shouldIgnorePointer,
-      showOverlay,
-      clearWaitTimer,
-      clearStackTimer,
-    ]
-  );
+    const timer = setTimeout(() => {
+      tapRef.current = null;
+      onSingleTap(zone);
+    }, DOUBLE_TAP_MS);
+    tapRef.current = { at: now, zone, timer };
+  }, [allowSeek, getIsDrag, getRect, onSingleTap, seek, shouldIgnorePointer]);
 
-  const handlePointerCancel = useCallback(
-    (e: React.PointerEvent) => {
-      pointersRef.current.delete(e.pointerId);
-    },
-    []
-  );
+  const handlePointerCancel = useCallback((e: React.PointerEvent) => {
+    pointersRef.current.delete(e.pointerId);
+  }, []);
 
   return {
     onPointerDown: handlePointerDown,

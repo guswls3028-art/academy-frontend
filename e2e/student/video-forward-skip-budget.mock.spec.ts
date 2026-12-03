@@ -1,4 +1,5 @@
 import { expect, test } from "../fixtures/strictTest";
+import { syntheticLongVideoAsset } from "../../scripts/run-development-release-canary.mjs";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 
@@ -61,7 +62,7 @@ test.describe("student proctored video forward-skip budget", () => {
     expect(methods).toEqual(["POST"]);
   });
 
-  test("10초 승인만 이동하고 서버 잔여량을 반영해 소진 시 잠근다", async ({ page }, testInfo) => {
+  test("소진 후에도 이미 본 구간을 되감고 추가 승인 없이 다시 앞으로 이동한다", async ({ page }, testInfo) => {
     const video = {
       id: 901,
       session_id: 71,
@@ -69,10 +70,10 @@ test.describe("student proctored video forward-skip budget", () => {
       title: "수업 중 쉬는 시간이 포함된 미적분 특강",
       status: "READY",
       source_type: "s3",
-      duration: 100,
-      progress: 0,
+      duration: 900,
+      progress: 20,
       completed: false,
-      last_position: 0,
+      last_position: 180,
       allow_skip: false,
       max_speed: 1,
       show_watermark: true,
@@ -89,15 +90,9 @@ test.describe("student proctored video forward-skip budget", () => {
       sessionStorage.setItem("tenantCode", "ymath");
     }, { token: fakeJwt() });
 
-    await page.route("https://cdn.hakwonplus.com/e2e-budget/**", async (route) => {
-      // Keep media loading pending so the test exercises the controls without
-      // coupling this UI contract to a browser codec or HLS transmuxer.
-      await new Promise<void>((resolveClose) => page.once("close", resolveClose));
-      try {
-        await route.abort();
-      } catch {
-        // Page teardown may have already disposed the intercepted request.
-      }
+    await page.route("**/__qa__/video-long/**", (route) => {
+      const asset = syntheticLongVideoAsset(new URL(route.request().url()).pathname);
+      return route.fulfill({ body: asset.body, contentType: asset.contentType });
     });
 
     await page.route("**/api/v1/**", async (route) => {
@@ -139,7 +134,7 @@ test.describe("student proctored video forward-skip budget", () => {
         expect(route.request().method()).toBe("POST");
         return json({
           video,
-          play_url: "https://cdn.hakwonplus.com/e2e-budget/master.m3u8",
+          play_url: BASE + "/__qa__/video-long/master.m3u8",
           playback_token: "student-budget-token",
           policy_version: 1,
           policy: {
@@ -154,8 +149,8 @@ test.describe("student proctored video forward-skip budget", () => {
               step_seconds: 10,
               ratio_percent: 20,
               max_seconds: 1800,
-              limit_seconds: 20,
-              used_seconds: 20 - remainingSeconds,
+              limit_seconds: 180,
+              used_seconds: 180 - remainingSeconds,
               remaining_seconds: remainingSeconds,
               unavailable_reason: remainingSeconds > 0 ? "" : "limit_reached",
             },
@@ -173,8 +168,8 @@ test.describe("student proctored video forward-skip budget", () => {
           step_seconds: 10,
           ratio_percent: 20,
           max_seconds: 1800,
-          limit_seconds: 20,
-          used_seconds: 20 - remainingSeconds,
+          limit_seconds: 180,
+          used_seconds: 180 - remainingSeconds,
           remaining_seconds: remainingSeconds,
           unavailable_reason: remainingSeconds > 0 ? "" : "limit_reached",
           granted_seconds: grantedSeconds,
@@ -193,13 +188,33 @@ test.describe("student proctored video forward-skip budget", () => {
     await expect.poll(() => playbackMethods.length).toBeGreaterThanOrEqual(1);
     expect(new Set(playbackMethods)).toEqual(new Set(["POST"]));
     await expect(page.getByText("10초씩 · 0:20 남음")).toBeVisible({ timeout: 60_000 });
+    const media = page.locator("video.svpVideo");
+    const position = () => media.evaluate((el: HTMLVideoElement) => el.currentTime);
+    await expect.poll(position).toBe(180);
+    await expect(media).toHaveJSProperty("paused", true);
     await page.screenshot({ path: testInfo.outputPath("video-forward-skip-390.png"), fullPage: true });
     const forward = page.getByRole("button", { name: /10초 앞으로 건너뛰기/ });
     await forward.click();
+    await expect.poll(position).toBe(190);
     await expect(page.getByText("10초씩 · 0:10 남음")).toBeVisible();
     await forward.click();
+    await expect.poll(position).toBe(200);
     await expect(page.getByText("사용 가능한 시간을 모두 썼어요")).toBeVisible();
     await expect(forward).toBeDisabled();
+    expect(skipRequests).toBe(2);
+    await page.getByRole("button", { name: "-10초", exact: true }).click();
+    await expect.poll(position).toBe(190);
+    await expect(forward).toBeEnabled();
+    await forward.click();
+    await expect.poll(position).toBe(200);
+    await expect(forward).toBeDisabled();
+    const slider = page.getByRole("slider", { name: "진행 바", exact: true });
+    await slider.press("Home");
+    await expect.poll(position).toBe(0);
+    await slider.press("ArrowRight");
+    await expect.poll(position).toBeCloseTo(0.1, 2);
+    await forward.click();
+    await expect.poll(position).toBeCloseTo(10.1, 2);
     expect(skipRequests).toBe(2);
 
     const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

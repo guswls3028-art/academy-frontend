@@ -59,7 +59,7 @@ export function PlaybackPolicyHints({
       )}
       {budgetedForward && (
         <span className="svpPolicyHintItem">
-          • 앞으로는 10초씩, 영상별 허용 시간 안에서 이동할 수 있습니다
+          • 이미 본 구간은 진행 바로 이동하고, 새 구간은 10초씩 건너뛸 수 있습니다
         </span>
       )}
       {speedLocked && <span className="svpPolicyHintItem">• 배속 변경이 제한됩니다</span>}

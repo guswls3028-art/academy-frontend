@@ -11,6 +11,7 @@ import { resolveStudentVideoPlayUrl } from "../playbackUrl";
 import { PlaybackSessionEnd } from "./playbackSessionEnd";
 import { PlaybackStallWatch, readStallPlayhead } from "./playbackStallWatch";
 import { NativePlaybackRecovery } from "./nativePlaybackRecovery";
+import { seekRestriction } from "./playbackSeek";
 import { createStudentHls } from "./studentHlsEngine";
 import { capturePlaybackSource, progressFromPlayhead, restorePlaybackSource, type PlaybackSourceSnapshot } from "./playbackMediaSettings";
 import { normalizeControllerPolicy as normalizePolicy } from "./controllerTypes";
@@ -27,6 +28,8 @@ export class StudentHlsController {
   private hls: Hls | null = null;
   private nativeEngineRecovery: "idle" | "loading" | "recovering" | "used" = "idle";
   private playGeneration = 0;
+  private reviewSeek: { generation: number; target: number; origin: number } | null = null;
+  private cancelReviewRetry?: () => void;
   private pendingPreparation: Promise<number> = Promise.resolve(0);
   private nativeGestureUntil = 0;
   private disposed = false;
@@ -153,7 +156,8 @@ export class StudentHlsController {
     });
   }
 
-  private async startReviewPlayback(generation: number, stream: string, seekTo?: number) {
+  private async startReviewPlayback(generation: number, stream: string, seekTo?: number): Promise<boolean> {
+    this.cancelReviewRetry?.();
     try {
       const position = seekTo ?? this.pendingSourceResume?.position ?? (this.el?.readyState ? this.el.currentTime : this.opts.initialPosition || 0);
       // Serialize admission: a slow earlier drag must never replace the grant for the final playhead.
@@ -161,13 +165,20 @@ export class StudentHlsController {
         this.disposed || generation !== this.playGeneration ? 0 :
           prepareReviewPlayback(this.opts.videoId, this.opts.enrollmentId, stream, position));
       const wait = await this.pendingPreparation;
-      if (this.disposed || generation !== this.playGeneration) return;
+      if (this.disposed || generation !== this.playGeneration) return false;
       if (wait > 0) {
         this.showToast(`약 ${Math.ceil(wait / 1000)}초 후 재생을 준비합니다.`, "info");
-        this.timeouts.push(setTimeout(() => {
-          if (!this.disposed && generation === this.playGeneration) void this.startReviewPlayback(generation, stream, seekTo);
-        }, wait + 50));
-        return;
+        return new Promise<boolean>((resolve) => {
+          const timer = setTimeout(() => {
+            this.cancelReviewRetry = undefined;
+            resolve(!this.disposed && generation === this.playGeneration && this.startReviewPlayback(generation, stream, seekTo));
+          }, wait + 50);
+          this.cancelReviewRetry = () => {
+            clearTimeout(timer);
+            this.cancelReviewRetry = undefined;
+            resolve(false);
+          };
+        });
       }
       if (!this.hls && this.el && !this.el.getAttribute("src")) {
         const url = resolveStudentVideoPlayUrl(this.opts.playUrl || "");
@@ -188,17 +199,20 @@ export class StudentHlsController {
         this.hls?.startLoad(position);
         this.playPreparedMedia(generation);
       }
+      return true;
     } catch (error) {
       if (!this.disposed && generation === this.playGeneration) {
         this.opts.onFatal?.(error instanceof Error && error.message === REVIEW_EXHAUSTED ?
           REVIEW_EXHAUSTED : "복습 재생 권한을 확인하지 못했습니다. 다시 열어 주세요.");
       }
+      return false;
     }
   }
 
   pause() {
     if (this.disposed || !this.el) return;
     this.playGeneration++;
+    this.cancelReviewRetry?.();
     this.nativeGestureUntil = 0;
     if (this.pendingSourceResume) this.pendingSourceResume.wasPlaying = false;
     if (this.stallWatch?.retrying || this.pendingSourceResume) {
@@ -213,41 +227,68 @@ export class StudentHlsController {
     }
   }
 
-  seek(t: number) {
-    if (this.disposed || !this.el) return;
-    const d = Number(this.el.duration) || this.state.duration || 0;
-    const safe = clamp(t, 0, Math.max(0, d));
-    if (this.pendingSourceResume) this.pendingSourceResume.position = safe;
+  getSeekPosition(): number {
+    if (this.reviewSeek?.generation === this.playGeneration) return this.reviewSeek.target;
+    return this.pendingSourceResume?.position ?? Number(this.el?.currentTime || 0);
+  }
+
+  private rejectSeek(target: number, restriction = seekRestriction(this.policy, target, this.maxWatchedRef)) {
+    if (!restriction) return null;
+    if (Date.now() - this.lastSeekWarningAt > 900) {
+      this.lastSeekWarningAt = Date.now();
+      this.showToast(restriction.message, "warn");
+    }
+    this.queueEvent("SEEK_ATTEMPT", {
+      mode: restriction.mode, target, max_watched: this.maxWatchedRef, grace: restriction.grace,
+    });
+    return restriction;
+  }
+
+  seek(t: number): number | Promise<number> {
+    if (this.disposed || !this.el) return 0;
+    const duration = Number(this.el.duration) || this.state.duration;
+    if (!(duration > 0 && Number.isFinite(duration))) return 0;
+    const target = clamp(t, 0, duration);
+    if (this.rejectSeek(target)) return 0;
+    const before = this.reviewSeek?.generation === this.playGeneration
+      ? this.reviewSeek.origin : this.pendingSourceResume?.position ?? this.el.currentTime;
+    if (this.pendingSourceResume) this.pendingSourceResume.position = target;
     if (this.opts.reviewStream) {
       this.nativeGestureUntil = 0;
-      void this.startReviewPlayback(++this.playGeneration, this.opts.reviewStream, safe);
-      return;
+      const generation = ++this.playGeneration;
+      this.reviewSeek = { generation, target, origin: before };
+      return this.startReviewPlayback(generation, this.opts.reviewStream, target).then((applied) => {
+        if (this.reviewSeek?.generation === generation) this.reviewSeek = null;
+        return applied ? target - before : 0;
+      });
     }
+    return this.applySeek(target, before);
+  }
+
+  private applySeek(target: number, before: number) {
+    if (!this.el) return 0;
     try {
       this.stallWatch?.resetSample();
-      this.el.currentTime = safe;
+      this.el.currentTime = target;
+      this.automaticSeekTarget = target;
+      this.hasProgressActivity = true;
+      this.setState({ current: target });
+      return target - before;
     } catch {
-      ignoreBestEffortError();
+      return 0;
     }
   }
 
   seekApprovedForward(t: number) {
-    if (this.disposed || !this.el) return;
-    const duration = Number(this.el.duration) || 0;
-    const target = clamp(t, 0, Math.max(0, duration));
-    this.maxWatchedRef = Math.max(this.maxWatchedRef, target);
-    this.lastTimeRef = target;
-    try {
-      this.stallWatch?.resetSample();
-      this.automaticSeekTarget = target;
-      this.el.currentTime = target;
-      this.hasProgressActivity = true;
-      this.setState({ current: target });
-    } catch {
-      ignoreBestEffortError();
+    if (this.disposed || !this.el || !this.policy.allow_seek || this.policy.seek?.mode !== "budgeted_forward") return 0;
+    const target = clamp(t, 0, Number(this.el.duration) || 0);
+    const delta = this.applySeek(target, this.getSeekPosition());
+    if (delta > 0) {
+      this.maxWatchedRef = Math.max(this.maxWatchedRef, target);
+      this.lastTimeRef = target;
     }
+    return delta;
   }
-
   setRate(r: number) {
     if (this.disposed || !this.el) return;
     const maxRate = Math.max(1, Number(this.policy.playback_rate?.max) || 1);
@@ -845,56 +886,16 @@ export class StudentHlsController {
         if (Math.abs(target - automaticTarget) < 0.01) return;
       }
       if (this.pendingSourceResume) return;
-      const allowSeek = !!this.policy.allow_seek && this.policy.seek?.mode !== "blocked";
-      const seekMode = this.policy.seek?.mode || "free";
-      const grace = Math.max(0, Number(this.policy.seek?.grace_seconds ?? 3));
-      const boundedForward = seekMode === "bounded_forward";
-      const budgetedForward = seekMode === "budgeted_forward";
-      if (allowSeek && !boundedForward && !budgetedForward) {
-        this.hasProgressActivity = true;
-        return;
-      }
-
-      const now = Date.now();
-      const maxWatched = this.maxWatchedRef;
-      const allowedMax = (boundedForward || budgetedForward) ? maxWatched + grace : maxWatched;
-      const isForwardBeyond = target > allowedMax + 0.001;
-
-      if (!allowSeek || seekMode === "blocked") {
-        if (target === maxWatched) return;
+      const restriction = seekRestriction(this.policy, target, this.maxWatchedRef);
+      if (restriction) {
+        if (target === restriction.limit) return;
+        this.rejectSeek(target, restriction);
         try {
-          this.automaticSeekTarget = maxWatched;
-          el.currentTime = maxWatched;
+          this.automaticSeekTarget = restriction.limit;
+          el.currentTime = restriction.limit;
         } catch {
           ignoreBestEffortError();
         }
-        if (now - this.lastSeekWarningAt > 900) {
-          this.lastSeekWarningAt = now;
-          this.setState({ toast: { text: "탐색이 제한된 영상입니다.", kind: "warn" } });
-        }
-        this.queueEvent("SEEK_ATTEMPT", { mode: "blocked", target, max_watched: maxWatched });
-        return;
-      }
-
-      if ((boundedForward || budgetedForward) && isForwardBeyond) {
-        try {
-          this.automaticSeekTarget = allowedMax;
-          el.currentTime = allowedMax;
-        } catch {
-          ignoreBestEffortError();
-        }
-        if (now - this.lastSeekWarningAt > 900) {
-          this.lastSeekWarningAt = now;
-          this.setState({
-            toast: {
-              text: budgetedForward
-                ? "앞으로는 10초 건너뛰기 버튼으로 이동해 주세요."
-                : "아직 시청하지 않은 구간으로 이동할 수 없습니다.",
-              kind: "warn",
-            },
-          });
-        }
-        this.queueEvent("SEEK_ATTEMPT", { mode: seekMode, target, max_watched: maxWatched, grace });
         return;
       }
       this.hasProgressActivity = true;
@@ -955,6 +956,7 @@ export class StudentHlsController {
     const token = this.tokenRef;
     const batch = this.eventQueue.splice(0, this.eventQueue.length);
     this.disposed = true;
+    this.cancelReviewRetry?.();
 
     this.listeners.clear();
     this.stallWatch?.stop();
