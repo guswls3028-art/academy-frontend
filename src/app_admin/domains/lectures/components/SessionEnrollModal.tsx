@@ -719,7 +719,7 @@ export default function SessionEnrollModal({
       review: {
         eyebrow: "차시 일괄 수강등록 검토",
         items: [
-          { label: "대상 차시", value: formatSessionBlockLabel(targetSession) },
+          { label: "대상 차시", value: [targetSession.section_label || lecture?.title, formatSessionBlockLabel(targetSession)].filter(Boolean).join(" · ") },
           { label: "파일", value: excelPendingFile.name },
           { label: "매칭 요청", value: `${excelPendingRowCount}명`, tone: "accent" },
           ...(excelIssues.length ? [{ label: "입력 확인", value: `${excelIssues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
@@ -756,7 +756,7 @@ export default function SessionEnrollModal({
       excelConfirmationInFlightRef.current = false;
       setExcelUploading(false);
     }
-  }, [confirm, excelPendingFile, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
+  }, [confirm, lecture?.title, excelPendingFile, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
 
   const requestClose = useCallback(async () => {
     if (addByStudentMutation.isPending || excelUploading || excelConfirmationInFlightRef.current) {
@@ -850,7 +850,7 @@ export default function SessionEnrollModal({
         review: {
           eyebrow: "차시 수강등록 검토",
           items: [
-            { label: "대상 차시", value: formatSessionBlockLabel(targetSession) },
+            { label: "대상 차시", value: [targetSession.section_label || lecture?.title, formatSessionBlockLabel(targetSession)].filter(Boolean).join(" · ") },
             { label: "등록 인원", value: `${eligibleIds.length}명`, tone: "accent" },
             { label: "선택 학생", value: `${selectedNameSummary}${remainingCount > 0 ? ` 외 ${remainingCount}명` : ""}` },
             { label: "초기 출결", value: "미입력" },
@@ -870,7 +870,7 @@ export default function SessionEnrollModal({
     } finally {
       selectionConfirmationInFlightRef.current = false;
     }
-  }, [addByStudentMutation, confirm, excelStatusByStudentId, idsToAdd, lectureId, prerequisiteError, prerequisiteLoading, search, selectedItems, sessionId, sessions, updateSelection, withdrawn, refetchAttendanceIds]);
+  }, [addByStudentMutation, confirm, lecture?.title, excelStatusByStudentId, idsToAdd, lectureId, prerequisiteError, prerequisiteLoading, search, selectedItems, sessionId, sessions, updateSelection, withdrawn, refetchAttendanceIds]);
 
   // ── Keyboard shortcut ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -1357,84 +1357,6 @@ export default function SessionEnrollModal({
                 background: "var(--color-bg-surface)",
               }}
             >
-              <section className="shrink-0 space-y-5">
-                {/* 직전 차시 불러오기 — 좌측 상단 prominent CTA로 이동. 여기서는 엑셀만 노출. */}
-                <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-semibold text-[var(--color-text-secondary)]">
-                    엑셀로 일괄 등록
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void downloadStudentExcelTemplate(slm.mode).catch(() => feedback.error("엑셀 양식 다운로드에 실패했습니다."));
-                    }}
-                    className="text-[11px] text-[var(--color-brand-primary)] hover:underline inline-flex items-center gap-1"
-                    title="엑셀 양식 샘플 다운로드"
-                  >
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="7 10 12 15 17 10" />
-                      <line x1="12" y1="15" x2="12" y2="3" />
-                    </svg>
-                    샘플 양식
-                  </button>
-                </div>
-                {excelPendingFile ? (
-                  <div className="excel-upload-zone excel-upload-zone--filled flex flex-col items-stretch justify-center gap-3 py-4 px-3">
-                    <p className="text-[13px] font-medium text-[var(--color-text-primary)] truncate text-center" title={excelPendingFile.name}>
-                      {excelPendingFile.name}
-                    </p>
-                    <p className="text-[11px] leading-[1.45] text-[var(--color-text-secondary)] text-center">
-                      학생 명부의 기존 활성 학생만 등록합니다. 명부에 없으면 먼저 학생 등록을 완료해 주세요.
-                    </p>
-                    <p className="text-sm">정상 {excelPendingRowCount}명 · 입력 확인 {excelIssues.length}명</p>
-                    <ExcelRowIssues issues={excelIssues} />
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        intent="primary"
-                        size="sm"
-                        onClick={handleExcelEnrollSubmit}
-                        disabled={excelUploading || !excelPendingRowCount || prerequisiteLoading || Boolean(prerequisiteError) || !sessions.some((session) => session.id === sessionId)}
-                      >
-                        {excelUploading ? "등록 중…" : prerequisiteLoading ? "차시 확인 중…" : "엑셀로 일괄 등록"}
-                      </Button>
-                      <Button
-                        type="button"
-                        intent="secondary"
-                        size="sm"
-                        onClick={() => {
-                          setExcelPendingFile(null);
-                          setExcelPendingRowCount(0);
-                          setExcelIssues([]);
-                          excelReadVersionRef.current += 1;
-                        }}
-                        disabled={excelUploading}
-                      >
-                        취소
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <ExcelUploadZone onFileSelect={handleExcelFileSelect} disabled={excelUploading} />
-                )}
-              </section>
-
-              <div
-                className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 shrink-0"
-                style={{
-                  borderColor: "color-mix(in srgb, var(--color-brand-primary) 24%, var(--color-border-divider))",
-                  background: "color-mix(in srgb, var(--color-brand-primary) 4%, var(--color-bg-surface))",
-                }}
-                aria-label="등록 후 출결 시작 상태"
-              >
-                <AttendanceStatusBadge status="UNSET" variant="2ch" />
-                <span className="min-w-0 text-[11px] leading-[1.45] text-[var(--color-text-secondary)]">
-                  <strong className="block text-[12px] text-[var(--color-text-primary)]">등록 후 출결: 미입력</strong>
-                  등원 뒤 현장·영상·결석을 직접 기록합니다.
-                </span>
-              </div>
-
               {/* 선택 목록은 서버 저장 전 단계이며, 최근 선택 변경을 되돌릴 수 있다. */}
               <section className="flex flex-col min-h-0 flex-1 overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0 pl-0.5">
@@ -1543,6 +1465,83 @@ export default function SessionEnrollModal({
                   )}
                 </div>
               </section>
+
+              <section className="shrink-0 space-y-5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] font-semibold text-[var(--color-text-secondary)]">
+                    엑셀로 일괄 등록
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void downloadStudentExcelTemplate(slm.mode).catch(() => feedback.error("엑셀 양식 다운로드에 실패했습니다."));
+                    }}
+                    className="text-[11px] text-[var(--color-brand-primary)] hover:underline inline-flex items-center gap-1"
+                    title="엑셀 양식 샘플 다운로드"
+                  >
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                    샘플 양식
+                  </button>
+                </div>
+                {excelPendingFile ? (
+                  <div className="excel-upload-zone excel-upload-zone--filled flex flex-col items-stretch justify-center gap-3 py-4 px-3">
+                    <p className="text-[13px] font-medium text-[var(--color-text-primary)] truncate text-center" title={excelPendingFile.name}>
+                      {excelPendingFile.name}
+                    </p>
+                    <p className="text-[11px] leading-[1.45] text-[var(--color-text-secondary)] text-center">
+                      학생 명부의 기존 활성 학생만 등록합니다. 명부에 없으면 먼저 학생 등록을 완료해 주세요.
+                    </p>
+                    <p className="text-sm">정상 {excelPendingRowCount}명 · 입력 확인 {excelIssues.length}명</p>
+                    <ExcelRowIssues issues={excelIssues} />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        intent="primary"
+                        size="sm"
+                        onClick={handleExcelEnrollSubmit}
+                        disabled={excelUploading || !excelPendingRowCount || prerequisiteLoading || Boolean(prerequisiteError) || !sessions.some((session) => session.id === sessionId)}
+                      >
+                        {excelUploading ? "등록 중…" : prerequisiteLoading ? "차시 확인 중…" : "엑셀로 일괄 등록"}
+                      </Button>
+                      <Button
+                        type="button"
+                        intent="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setExcelPendingFile(null);
+                          setExcelPendingRowCount(0);
+                          setExcelIssues([]);
+                          excelReadVersionRef.current += 1;
+                        }}
+                        disabled={excelUploading}
+                      >
+                        취소
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <ExcelUploadZone onFileSelect={handleExcelFileSelect} disabled={excelUploading} />
+                )}
+              </section>
+
+              <div
+                className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 shrink-0"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--color-brand-primary) 24%, var(--color-border-divider))",
+                  background: "color-mix(in srgb, var(--color-brand-primary) 4%, var(--color-bg-surface))",
+                }}
+                aria-label="등록 후 출결 시작 상태"
+              >
+                <AttendanceStatusBadge status="UNSET" variant="2ch" />
+                <span className="min-w-0 text-[11px] leading-[1.45] text-[var(--color-text-secondary)]">
+                  <strong className="block text-[12px] text-[var(--color-text-primary)]">등록 후 출결: 미입력</strong>
+                  등원 뒤 현장·영상·결석을 직접 기록합니다.
+                </span>
+              </div>
             </div>
           </div>
         </ModalBody>

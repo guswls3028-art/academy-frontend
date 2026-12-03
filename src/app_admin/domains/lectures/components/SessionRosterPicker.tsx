@@ -139,7 +139,7 @@ export default function SessionRosterPicker({ lectureId, target, lectureTitle, s
   return <section className="session-roster-picker" aria-label={`${sectionLabel} 수강생`}>
     <div className="session-roster-source" aria-live="polite">
       {previous && <strong>{immediateEmpty ? `${sourceLabel(previous, lectureTitle)}에 등록된 학생이 없습니다.` : `${sourceLabel(previous, lectureTitle)}에서 불러온 명단`}</strong>}
-      {origin && <p>{sourceLabel(origin, lectureTitle)}에서 추가 가능 {summary.eligible.length}명 · 이번 차시에 이미 등록 {summary.already}명
+      {origin && <p>{immediateEmpty ? `${sourceLabel(origin, lectureTitle)}에서 ` : ""}추가 가능 {summary.eligible.length}명 · 이번 차시에 이미 등록 {summary.already}명
         {summary.inactive > 0 && ` · 비활성·대기 수강생 ${summary.inactive}명 제외`}
         {summary.seceded > 0 && ` · 이번 차시 퇴원 ${summary.seceded}명 제외`}
         {summary.moved > 0 && ` · 현재 반 미배정 ${summary.moved}명 제외`}</p>}
