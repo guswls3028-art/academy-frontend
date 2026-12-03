@@ -66,7 +66,10 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await expect(page.getByRole("checkbox", { name: first.name, exact: true })).toBeChecked();
       await expect(page.getByRole("checkbox", { name: second.name, exact: true })).not.toBeChecked();
       await page.getByText("이 강의의 발송 담당자 관리", { exact: true }).click();
-      await page.getByRole("checkbox", { name: staffName, exact: true }).check();
+      const grantBox = page.getByRole("checkbox", { name: staffName, exact: true });
+      await expect(grantBox).not.toBeChecked();
+      await grantBox.click();
+      await expect(grantBox).toBeChecked();
       await expect.poll(async () => (await api(request, "GET", base, staffToken.access)).status).toBe(200);
       await assistant.getByRole("button", { name: "다시 확인" }).click();
       await expect(assistant.getByRole("heading", { name: "학생별 리포트" })).toBeVisible();
