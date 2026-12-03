@@ -14,8 +14,9 @@ function studentEdit(student: Student) {
   return { enrollment_id, completion_percent, exam_feedback, homework_feedback, dimensions };
 }
 
-export default function ReportEditor({ initial, api, onDirty, onSave, initialSelection, historyPath, gradePath }: {
+export default function ReportEditor({ initial, api, onDirty, onSave, initialSelection, onSelectionChange, historyPath, gradePath }: {
   gradePath: string; historyPath: string; initial: Report; api: GuideApi; onDirty: (dirty: boolean) => void; onSave: (record: Report) => void; initialSelection: number[] | null;
+  onSelectionChange: (selected: Set<number>) => void;
 }) {
   const [saved, setSaved] = useState(initial);
   const [common, setCommon] = useState(initial.common);
@@ -34,14 +35,17 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
   const form = useRef<HTMLFormElement>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const dirty = common !== saved.common || students !== saved.students;
+  useEffect(() => { onSelectionChange(selected); }, [selected, onSelectionChange]);
   useEffect(() => { onDirty(dirty || uncertain || busy); return () => onDirty(false); }, [dirty, uncertain, busy, onDirty]);
   useEffect(() => { if (preview) reviewTitle.current?.focus(); }, [preview]);
 
   function load(record: Report) {
     onSave(record);
     setSaved(record); setCommon(record.common); setStudents(record.students);
-    setSelected(previous => new Set(record.students.filter(s => previous.has(s.enrollment_id)).map(s => s.enrollment_id)));
+    const recipients = new Set(record.students.filter(s => selected.has(s.enrollment_id)).map(s => s.enrollment_id));
+    setSelected(recipients);
     setConflict(false);
+    return recipients;
   }
   function editStudent(id: number, change: Partial<Student>) {
     setStudents(current => current.map(s => s.enrollment_id === id ? { ...s, ...change } : s));
@@ -63,9 +67,15 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
         setSuccess(`학부모 알림톡 ${result.accepted_count}건이 접수되었습니다. 최종 결과는 발송 내역에서 확인하세요.`);
         setSelected(new Set());
       } else {
-        if (dirty) load(await api.save(saved.version, common, students.filter((s, i) => s !== saved.students[i]).map(studentEdit)));
+        const recipients = dirty
+          ? load(await api.save(saved.version, common, students.filter((s, i) => s !== saved.students[i]).map(studentEdit)))
+          : selected;
         if (action === "preview") {
-          const result = await api.preview([...selected]);
+          if (!recipients.size) {
+            setError("선택한 학생이 현재 수강생 명단에 없습니다. 발송할 학생을 다시 선택해 주세요.");
+            return;
+          }
+          const result = await api.preview([...recipients]);
           setPreview(result);
           setViewId((result.recipients.find(r => r.eligible) ?? result.recipients[0])?.enrollment_id);
         } else {

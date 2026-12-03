@@ -542,6 +542,50 @@ function createState(overrides: Partial<MockState> = {}): MockState {
   };
 }
 
+test("주간 리포트는 선택한 수신자를 기억하고 저장 중 명단에서 빠진 학생을 미리보기에서 제외한다", async ({ page }) => {
+  await openAttendance(page, createState());
+  await page.route("**/api/v1/core/program/", route => route.fulfill({ json: {
+    tenantCode: "movementhui", display_name: "검증 학원", ui_config: {}, feature_flags: {}, is_active: true,
+  } }));
+  let students = ["첫학생", "둘째학생"].map((student_name, index) => ({
+    enrollment_id: 3001 + index, student_id: 2001 + index, student_name, completion_percent: null,
+    homework_feedback: "", exam_feedback: "", dimensions: {}, published_at: null,
+  }));
+  let common = { this_lesson: "", this_exam: "", this_homework: "", next_lesson: "", next_exam: "", next_homework: "" };
+  const previews: number[][] = [];
+  await page.route(`**/api/v1/results/admin/sessions/${SESSION_ID}/weekly-guide/**`, route => {
+    const request = route.request();
+    if (new URL(request.url()).pathname.endsWith("/preview/")) {
+      const ids: number[] = request.postDataJSON().enrollment_ids;
+      previews.push(ids);
+      const recipients = students.filter(s => ids.includes(s.enrollment_id)).map(s => ({ ...s, eligible: true, body: "주간 안내", reason: "" }));
+      return route.fulfill({ json: { token: "qa-preview", recipients, eligible_count: recipients.length } });
+    }
+    if (request.method() === "PUT") {
+      common = request.postDataJSON().common;
+      students = students.slice(1);
+    }
+    return route.fulfill({ json: { session_id: SESSION_ID, lecture_id: LECTURE_ID, version: 2 - students.length,
+      can_manage_grants: false, common, students } });
+  });
+  await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/weekly-guide`);
+  const first = page.getByRole("checkbox", { name: "첫학생", exact: true });
+  await first.uncheck();
+  await page.reload();
+  await expect(first).not.toBeChecked();
+  await first.check();
+  await page.getByLabel("이번 수업 내용").fill("첫 수업");
+  await page.getByRole("button", { name: "저장하고 미리보기" }).click();
+  await expect(page.getByLabel("미리볼 학생").locator("option")).toHaveText(["둘째학생"]);
+  expect(previews).toEqual([[3002]]);
+  await page.getByRole("button", { name: "작성으로 돌아가기" }).click();
+  await page.getByLabel("이번 수업 내용").fill("수업 내용 수정");
+  await page.getByRole("button", { name: "저장하고 미리보기" }).click();
+  await expect(page.getByRole("alert")).toContainText("선택한 학생이 현재 수강생 명단에 없습니다");
+  await expect(page.getByRole("button", { name: "학생별 미리보기" })).toBeDisabled();
+  expect(previews).toEqual([[3002]]);
+});
+
 test("차시 헤더 집계는 탭 이동에도 남고 공지는 커뮤니티로 튕기지 않는다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   const state = createState();

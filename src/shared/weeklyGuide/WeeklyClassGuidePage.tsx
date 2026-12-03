@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { isAxiosError } from "axios";
-import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { Link, type To, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -16,7 +16,6 @@ import GrantSettings from "./GrantSettings";
 import { weeklyGuideQueryKeys } from "./queryKeys";
 import styles from "./WeeklyGuide.module.css";
 
-const leavesEditor = () => false;
 const approveLeave = () => window.confirm("저장하지 않은 입력 또는 확인 중인 발송이 있습니다. 이 화면에서 나갈까요?");
 
 export default function WeeklyClassGuidePage() {
@@ -31,7 +30,8 @@ export default function WeeklyClassGuidePage() {
 }
 function Guide({ scope, session }: { scope: string; session: number }) {
   const [params, setParams] = useSearchParams();
-  const { pathname, state } = useLocation();
+  const { pathname, search, hash, state } = useLocation();
+  const navigate = useNavigate();
   const schedule = params.get("schedule");
   const api = useMemo(() => reportApi(session, schedule), [session, schedule]);
   const queryKey = weeklyGuideQueryKeys.editor(scope);
@@ -39,7 +39,10 @@ function Guide({ scope, session }: { scope: string; session: number }) {
   const query = useQuery({ queryKey, queryFn: api.read, retry: false, refetchOnWindowFocus: false });
   const [dirty, setDirty] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
-  useRouteLeaveGuard(dirty, leavesEditor, approveLeave);
+  // A history-state replacement for recipient checkboxes leaves the editor mounted.
+  const staysInEditor = useCallback((to: To) => typeof to !== "string" && to.pathname === pathname
+    && (to.search ?? "") === search && (to.hash ?? "") === hash, [pathname, search, hash]);
+  useRouteLeaveGuard(dirty, staysInEditor, approveLeave);
   useEffect(() => {
     if (!dirty) return;
     const listener = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -47,8 +50,18 @@ function Guide({ scope, session }: { scope: string; session: number }) {
   }, [dirty]);
   const attendance = params.get("task") === "attendance";
   const mobile = pathname.startsWith("/workspace/mobile/");
+  const rememberRecipients = useCallback((selected: Set<number>) => {
+    const ids = [...selected];
+    const previous: unknown = state?.weeklyEnrollments;
+    if (state?.weeklyGuideScope === scope && Array.isArray(previous)
+      && previous.length === ids.length && ids.every((id, index) => previous[index] === id)) return;
+    void navigate({ pathname, search, hash }, { replace: true, preventScrollReset: true,
+      state: { ...state, weeklyGuideScope: scope, weeklyEnrollments: ids } });
+  }, [state, scope, pathname, search, hash, navigate]);
+  const initialSelection = state?.weeklyGuideScope && state.weeklyGuideScope !== scope
+    ? null : Array.isArray(state?.weeklyEnrollments) ? state.weeklyEnrollments : null;
   function changeTask(task: string) {
-    const next = new URLSearchParams(params); next.set("task", task); setParams(next, { replace: true });
+    const next = new URLSearchParams(params); next.set("task", task); setParams(next, { replace: true, state });
   }
   const suffix = schedule === null ? "" : "?schedule=" + encodeURIComponent(schedule);
   const back = mobile ? `/workspace/mobile/classes/${query.data?.lecture_id}/sessions/${session}${suffix}` : "../scores" + suffix;
@@ -67,7 +80,7 @@ function Guide({ scope, session }: { scope: string; session: number }) {
       <button type="button" aria-pressed={!attendance} onClick={() => attendance && changeTask("report")}>주간 리포트</button>
     </div>
     {attendance ? <AttendanceGuide api={api} queryKey={queryKey} rosterPath={rosterPath} historyPath={historyPath} onDirty={setDirty} /> :
-      <ReportEditor gradePath={gradePath} historyPath={historyPath} api={api} initial={query.data} onDirty={setDirty} onSave={record => client.setQueryData(queryKey, record)} initialSelection={Array.isArray(state?.weeklyEnrollments) ? state.weeklyEnrollments : null} />}
+      <ReportEditor gradePath={gradePath} historyPath={historyPath} api={api} initial={query.data} onDirty={setDirty} onSave={record => client.setQueryData(queryKey, record)} initialSelection={initialSelection} onSelectionChange={rememberRecipients} />}
     {query.data.can_manage_grants && <GrantSettings api={api} queryKey={queryKey} />}</>}
   </div>;
 }

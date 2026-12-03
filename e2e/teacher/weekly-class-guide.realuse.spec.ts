@@ -55,8 +55,16 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await acknowledgeInitialAccountPromptsIfVisible(assistant);
       await expect(assistant.getByRole("alert")).toContainText("발송 담당자 지정을 요청");
       await seedBrowserAuth(page, admin);
-      await gotoAndSettle(page, QA_BASE + `/workspace/lectures/${lecture.id}/sessions/${session.id}/weekly-guide`);
+      await page.setViewportSize({ width: 1366, height: 900 });
+      await gotoAndSettle(page, QA_BASE + `/workspace/lectures/${lecture.id}/sessions/${session.id}/scores`);
       await acknowledgeInitialAccountPromptsIfVisible(page);
+      await page.getByRole("checkbox", { name: first.name + " 선택", exact: true }).check();
+      await page.getByRole("button", { name: "주간 리포트 작성", exact: true }).click();
+      await expect(page.getByRole("checkbox", { name: first.name, exact: true })).toBeChecked();
+      await page.getByRole("button", { name: "출결 안내", exact: true }).click();
+      await page.getByRole("button", { name: "주간 리포트", exact: true }).click();
+      await expect(page.getByRole("checkbox", { name: first.name, exact: true })).toBeChecked();
+      await expect(page.getByRole("checkbox", { name: second.name, exact: true })).not.toBeChecked();
       await page.getByText("이 강의의 발송 담당자 관리", { exact: true }).click();
       await page.getByRole("checkbox", { name: staffName, exact: true }).check();
       await expect.poll(async () => (await api(request, "GET", base, staffToken.access)).status).toBe(200);
@@ -76,6 +84,9 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await expect(assistant.getByRole("status")).toHaveText("이 강의의 자동 발송을 껐습니다.");
       await assistant.getByRole("button", { name: "주간 리포트", exact: true }).click();
       await assistant.getByLabel("이번 수업 내용").fill("가상 과학 수업");
+      const firstRecipient = assistant.getByRole("checkbox", { name: first.name, exact: true });
+      const secondRecipient = assistant.getByRole("checkbox", { name: second.name, exact: true });
+      await secondRecipient.uncheck();
       await assistant.getByLabel("다음 과제", { exact: true }).fill("가상 교재 연습문제");
       for (const { student, completion, exam, homework } of feedback) {
         await assistant.getByRole("spinbutton", { name: student.name + " 숙제 이행률" }).fill(completion);
@@ -86,9 +97,22 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       }
       await assistant.getByRole("button", { name: "작성 내용 저장" }).click();
       await expect(assistant.getByRole("status")).toHaveText("작성한 내용을 저장했습니다.");
+      await assistant.getByRole("button", { name: "출결 안내", exact: true }).click();
       await assistant.reload();
+      await assistant.getByRole("button", { name: "주간 리포트", exact: true }).click();
       await expect(assistant.getByLabel("이번 수업 내용")).toHaveValue("가상 과학 수업");
       await expect(assistant.getByRole("spinbutton", { name: first.name + " 숙제 이행률" })).toHaveValue("0");
+      await expect(firstRecipient).toBeChecked();
+      await expect(secondRecipient).not.toBeChecked();
+      await firstRecipient.uncheck();
+      await assistant.reload();
+      await expect(assistant.getByRole("button", { name: "학생별 미리보기" })).toBeDisabled();
+      await firstRecipient.check();
+      await assistant.getByRole("button", { name: "학생별 미리보기" }).click();
+      await expect(assistant.getByLabel("미리볼 학생").locator("option")).toHaveText([first.name]);
+      await expect(assistant.getByRole("button", { name: "학부모에게 1건 발송" })).toBeVisible();
+      await assistant.getByRole("button", { name: "작성으로 돌아가기" }).click();
+      await secondRecipient.check();
       await assertNoHorizontalOverflow(assistant);
       await assistant.screenshot({path: info.outputPath("weekly-editor-390.png")});
       await assistant.setViewportSize({ width: 1366, height: 900 });
