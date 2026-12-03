@@ -46,6 +46,7 @@ import { useBeforeScheduleChange, useSessionScheduleScope } from "@/shared/hooks
 import { formatSessionBlockLabel } from "@/shared/ui/session-block";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { useProgram } from "@/shared/program";
+import { isWeeklyGuideSession, useWeeklyGuideEnabled } from "@/shared/weeklyGuide/api";
 import { InlineHelp } from "@/shared/ui/guide";
 import type { SessionOmrUploadTarget } from "./SessionOmrUploadAction";
 import { sessionAssessmentQueryKeys } from "@admin/domains/sessions/api/sessionAssessmentQueries";
@@ -159,6 +160,7 @@ export default function SessionScoresEntryPage({
   const isMobile = useIsMobile();
   const { user } = useAuth();
   const { program } = useProgram();
+  const weeklyGuide = useWeeklyGuideEnabled();
   const includeVideoInScoreAlimtalk = usesVideoHomeworkLabelInScoreAlimtalk(program?.tenantCode);
   const isAnonymousBillboardMode = program?.feature_flags?.score_output_mode === "anonymous_billboard";
   const defaultSummaryColumnMode: SessionScoresSummaryColumnMode =
@@ -305,7 +307,7 @@ export default function SessionScoresEntryPage({
   const { data: sessionData } = useQuery({
     queryKey: adminLectureQueryKeys.sessionDetail(numericSessionId),
     queryFn: async () => (await api.get(`/lectures/sessions/${numericSessionId}/`)).data,
-    enabled: shouldLoadPrintData && Number.isFinite(numericSessionId),
+    enabled: (shouldLoadPrintData || weeklyGuide) && Number.isFinite(numericSessionId),
   });
   /** 출결 (PDF 출결 열 + 클리닉 현황용) */
   const {
@@ -1181,9 +1183,13 @@ export default function SessionScoresEntryPage({
           범용 발송 버튼 제거 (2026-05-12) — 학원장 임근혁 보고:
           "메세지 발송기능 프로그램에서 그냥 지워". 알림톡 발송은 "수업결과 알림톡 발송" 단일 경로.
         */}
+        {weeklyGuide && isWeeklyGuideSession(sessionData) && showSelectionActions && <Button intent="primary" size="sm" disabled={!selectedEnrollmentIds.length}
+          onClick={() => navigate(`../weekly-guide${schedule == null ? "" : "?schedule=" + schedule}`, { relative: "path", state: { weeklyEnrollments: selectedEnrollmentIds } })}>
+          주간 리포트 작성
+        </Button>}
         {showSelectionActions && (
           <Button
-            intent="primary"
+            intent={weeklyGuide && isWeeklyGuideSession(sessionData) ? "secondary" : "primary"}
             size="sm"
             title={scoreAlimtalkTitle}
             onClick={handleOpenScoreAlimtalk}

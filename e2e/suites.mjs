@@ -194,6 +194,7 @@ export const e2eGateSpecs = [
 export const controlledWriteSpecs = [
   "e2e/flows/survey-collection.realuse.spec.ts",
   "e2e/teacher/teacher-score-parent-realuse.spec.ts",
+  "e2e/teacher/weekly-class-guide.realuse.spec.ts",
   "e2e/admin/public-video-realuse.spec.ts",
   "e2e/admin/public-resource-realuse.spec.ts",
   "e2e/admin/alimtalk-withdrawal-realuse.spec.ts",
@@ -223,6 +224,7 @@ export const developmentRealUseCases = Object.freeze({
   "admin/lecture-range-wrong-notes.realuse.spec.ts": 1,
   "flows/survey-collection.realuse.spec.ts": 1,
   "teacher/teacher-score-parent-realuse.spec.ts": 1,
+  "teacher/weekly-class-guide.realuse.spec.ts": 1,
   "admin/problem-conversion-realuse.spec.ts": 1,
   "admin/public-video-realuse.spec.ts": 1,
   "admin/public-resource-realuse.spec.ts": 2,

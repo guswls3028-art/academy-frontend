@@ -9,6 +9,7 @@ import { DomainLayout } from "@/shared/ui/layout";
 import { formatSessionBlockLabel } from "@/shared/ui/session-block";
 import { useLectureSessionParams } from "@/shared/hooks/useLectureSessionParams";
 import { useSectionMode } from "@/shared/hooks/useSectionMode";
+import { isWeeklyGuideSession, useWeeklyGuideEnabled } from "@/shared/weeklyGuide/api";
 import { adminSessionQueryKeys } from "./queryKeys";
 import { fetchSessionSchedules, sessionSchedulesKey } from "@/shared/api/contracts/sessionSchedules";
 import SessionAttendanceSummary from "./components/SessionAttendanceSummary";
@@ -19,6 +20,7 @@ import { CompactSessionScheduleCard } from "./components/SessionScheduleControls
 export default function SessionLayout() {
   const { lectureId, sessionId } = useLectureSessionParams();
   const { sectionMode } = useSectionMode();
+  const weeklyGuide = useWeeklyGuideEnabled();
   const location = useLocation();
   const scheduleScope = new URLSearchParams(location.search).get("schedule");
   const { data: session, isLoading, isError, refetch } = useQuery({
@@ -55,6 +57,7 @@ export default function SessionLayout() {
     const items = [
       { key: "attendance", label: "출결", path: `${base}/attendance` },
       { key: "scores", label: "성적", path: `${base}/scores` },
+      ...(weeklyGuide && isWeeklyGuideSession(session) ? [{ key: "weekly-guide", label: "수업 알림", path: `${base}/weekly-guide` }] : []),
       { key: "exams", label: "시험", path: `${base}/exams` },
       { key: "assignments", label: "과제", path: `${base}/assignments` },
       {
@@ -75,7 +78,7 @@ export default function SessionLayout() {
       if (schedule !== null) params.set("schedule", schedule);
       return { ...item, path: `${path}${params.size ? `?${params}` : ""}`, activePaths: [path] };
     });
-  }, [base, lectureId, sectionMode, session?.section_type, sessionId, location.search]);
+  }, [base, lectureId, sectionMode, session, sessionId, location.search, weeklyGuide]);
 
   const parentCrumbs = [
     { label: "강의 목록", to: "/workspace/lectures" },

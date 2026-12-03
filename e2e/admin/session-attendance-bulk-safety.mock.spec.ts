@@ -27,6 +27,45 @@ async function chooseAttendanceStatus(page: Page, student: string, label: string
 }
 
 if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
+  test("@guide-recording 조교의 주간 리포트 작성과 발송", async ({ page }, info) => {
+    const recording = await guideRecording(page, info, { id: "weekly-class-guide", title: "주간 리포트 작성과 발송", topics: ["admin/weekly-class-guide"] });
+    await openAttendance(page, createState());
+    await page.route("**/api/v1/core/program/", route => route.fulfill({ json: {
+      tenantCode: "movementhui", display_name: "예시 과학학원", ui_config: {}, feature_flags: {}, is_active: true,
+    } }));
+    const fields = { this_lesson: "", this_exam: "", this_homework: "", next_lesson: "", next_exam: "", next_homework: "" };
+    const student = { student_id: 2001, enrollment_id: 3001, student_name: "예시학생", completion_percent: null,
+      dimensions: {}, exam_feedback: "", homework_feedback: "", published_at: null };
+    let report = { session_id: SESSION_ID, lecture_id: LECTURE_ID, version: 0, can_manage_grants: false, common: fields, students: [student] };
+    await page.route("**/weekly-guide/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      if (!path.includes("/api/v1/")) return route.fallback();
+      if (path.endsWith("/confirm/")) return route.fulfill({ json: { accepted_count: 1 } });
+      if (path.endsWith("/preview/")) return route.fulfill({ json: { token: "local-example", eligible_count: 1, recipients: [{
+        enrollment_id: 3001, student_name: "예시학생", eligible: true, reason: "",
+        body: "예시학생 학부모님께\n이번 수업 · 몰과 질량의 관계\n시험 · 단원 평가 80/100점\n과제 수행률 · 80%\n시험 피드백 · 식을 세운 뒤 단위를 확인해 주세요.",
+      }] } });
+      if (route.request().method() === "PUT") {
+        const draft = route.request().postDataJSON();
+        report = { ...report, version: report.version + 1, common: draft.common, students: [{ ...student, ...draft.students[0] }] };
+      }
+      return route.fulfill({ json: report });
+    });
+    await page.goto(BASE + "/workspace/lectures/" + LECTURE_ID + "/sessions/" + SESSION_ID + "/weekly-guide");
+    const common = page.getByLabel("이번 수업 내용");
+    await common.fill("몰과 질량의 관계");
+    await recording.screen("반 공통 안내 작성", "이번 수업과 다음 수업 안내는 반 전체에 한 번만 입력합니다.", common);
+    await page.getByLabel("예시학생 숙제 이행률").fill("80");
+    await page.getByText("피드백 · 영역별 성취도 입력", { exact: true }).click();
+    const feedback = page.getByLabel("시험에서 보완할 점");
+    await feedback.fill("식을 세운 뒤 단위를 확인해 주세요.");
+    await recording.screen("학생별 수행률과 피드백", "확인한 수행률을 쓰고 학생에게만 해당하는 조언을 입력합니다. 빈칸과 0%는 다릅니다.", feedback);
+    await page.getByRole("button", { name: "저장하고 미리보기" }).click();
+    await recording.screen("학생별 실제 문구 확인", "미리볼 학생을 바꿔 점수와 피드백이 맞는지 확인합니다.", page.locator("pre"));
+    await page.getByRole("button", { name: "학부모에게 1건 발송" }).click();
+    await recording.screen("접수 결과 확인", "이 예시는 실제 발송하지 않습니다. 실제 수신 결과는 발송 내역에서 확인합니다.", page.getByRole("status").filter({ hasText: "1건이 접수" }));
+    await recording.finish();
+  });
   test("@guide-recording 차시 출결 입력과 저장 확인", async ({ page }, info) => {
     const recording = await guideRecording(page, info, { id: "admin-attendance", title: "차시 출결 입력과 저장 확인", topics: ["admin/attendance"] });
     const state = createState();

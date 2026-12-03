@@ -12,7 +12,7 @@
  * React Query의 prefix 매칭은 ["student"]로 student-* 를 잡지 못하므로 predicate 사용.
  */
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import { cx } from "@/shared/utils/cx";
@@ -35,6 +35,7 @@ export default function ParentChildSwitcher({
 }: Props) {
   const { user } = useAuthContext();
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
 
   const isParent = user?.tenantRole === "parent";
@@ -56,7 +57,10 @@ export default function ParentChildSwitcher({
       qc.removeQueries({ predicate: studentScopePredicate });
       setParentStudentId(id, user.id);
       onSelectionChange(id);
-      navigate("/student/dashboard");
+      const targetChild = new URLSearchParams(location.search).get("student");
+      if (!(/^\/student\/weekly-reports\/[1-9]\d*\/?$/.test(location.pathname) && targetChild === String(id))) {
+        navigate("/student/dashboard");
+      }
     })().finally(() => setSwitchingId(null));
   };
 

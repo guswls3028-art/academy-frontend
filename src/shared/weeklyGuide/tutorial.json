@@ -1,0 +1,35 @@
+{
+  "title": "주간 리포트 작성과 발송",
+  "screens": [
+    {
+      "src": "/guide-media/weekly-class-guide-71e396abd1b1/01.jpg",
+      "title": "반 공통 안내 작성",
+      "description": "이번 수업과 다음 수업 안내는 반 전체에 한 번만 입력합니다.",
+      "alt": "주간 리포트 작성과 발송: 반 공통 안내 작성. 이번 수업과 다음 수업 안내는 반 전체에 한 번만 입력합니다."
+    },
+    {
+      "src": "/guide-media/weekly-class-guide-71e396abd1b1/02.jpg",
+      "title": "학생별 수행률과 피드백",
+      "description": "확인한 수행률을 쓰고 학생에게만 해당하는 조언을 입력합니다. 빈칸과 0%는 다릅니다.",
+      "alt": "주간 리포트 작성과 발송: 학생별 수행률과 피드백. 확인한 수행률을 쓰고 학생에게만 해당하는 조언을 입력합니다. 빈칸과 0%는 다릅니다."
+    },
+    {
+      "src": "/guide-media/weekly-class-guide-71e396abd1b1/03.jpg",
+      "title": "학생별 실제 문구 확인",
+      "description": "미리볼 학생을 바꿔 점수와 피드백이 맞는지 확인합니다.",
+      "alt": "주간 리포트 작성과 발송: 학생별 실제 문구 확인. 미리볼 학생을 바꿔 점수와 피드백이 맞는지 확인합니다."
+    },
+    {
+      "src": "/guide-media/weekly-class-guide-71e396abd1b1/04.jpg",
+      "title": "접수 결과 확인",
+      "description": "이 예시는 실제 발송하지 않습니다. 실제 수신 결과는 발송 내역에서 확인합니다.",
+      "alt": "주간 리포트 작성과 발송: 접수 결과 확인. 이 예시는 실제 발송하지 않습니다. 실제 수신 결과는 발송 내역에서 확인합니다."
+    }
+  ],
+  "video": {
+    "src": "/guide-media/weekly-class-guide-71e396abd1b1/walkthrough.mp4",
+    "captions": "/guide-media/weekly-class-guide-71e396abd1b1/captions.vtt",
+    "poster": "/guide-media/weekly-class-guide-71e396abd1b1/01.jpg",
+    "duration": "31초"
+  }
+}

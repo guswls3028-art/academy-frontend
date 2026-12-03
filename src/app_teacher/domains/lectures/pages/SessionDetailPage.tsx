@@ -14,6 +14,7 @@ import LectureChip from "@/shared/ui/chips/LectureChip";
 import StudentNameWithLectureChip, { type LectureInfo } from "@/shared/ui/chips/StudentNameWithLectureChip";
 import StudentLectureMemo from "@/shared/ui/enrollment/StudentLectureMemo";
 import { useSectionMode } from "@/shared/hooks/useSectionMode";
+import { isWeeklyGuideSession, useWeeklyGuideEnabled } from "@/shared/weeklyGuide/api";
 import { AchievementBadge } from "@teacher/shared/ui/Badge";
 import { EmptyActionButton } from "@teacher/shared/ui/EmptyActionButton";
 import { fetchSession, fetchSessionAttendance } from "../api";
@@ -49,6 +50,7 @@ export default function SessionDetailPage() {
   const sid = Number(sessionId);
   const validSessionId = Number.isInteger(sid) && sid > 0;
   const { sectionMode } = useSectionMode();
+  const weeklyGuide = useWeeklyGuideEnabled();
   const [searchParams, setSearchParams] = useSearchParams();
   const schedule = searchParams.get('schedule') ?? undefined;
   const scopedRoster = useSessionScheduleRoster(sid, schedule);
@@ -198,6 +200,8 @@ export default function SessionDetailPage() {
           color="var(--tc-success)"
           onClick={() => navigate(`/workspace/mobile/attendance/${sessionId}${scheduleSuffix}`)}
         />
+        {weeklyGuide && isWeeklyGuideSession(session) && <ActionBtn label="수업 알림" color="var(--tc-primary)"
+          onClick={() => navigate(`/workspace/mobile/classes/${session.lecture}/sessions/${sid}/weekly-guide${scheduleSuffix}`)} />}
         <ActionBtn
           label="성적 입력"
           color="var(--tc-primary)"

@@ -34,6 +34,7 @@ const SubmitAssignmentPage = lazy(() => import("@student/domains/submit/pages/Su
 const MyInventoryPage = lazy(() => import("@student/domains/inventory/pages/MyInventoryPage"));
 
 const GradesPage = lazy(() => import("@student/domains/grades/pages/GradesPage"));
+const ParentWeeklyReportPage = lazy(() => import("@student/domains/grades/pages/ParentWeeklyReportPage"));
 const ProfilePage = lazy(() => import("@student/domains/profile/pages/ProfilePage"));
 const CommunityPage = lazy(() => import("@student/domains/community/pages/CommunityPage"));
 const NoticesPage = lazy(() => import("@student/domains/notices/pages/NoticesPage"));
@@ -107,6 +108,7 @@ export default function StudentRouter({ loadedDashboard }: { loadedDashboard?: C
         <Route path="exams/:examId/result" element={<ExamResultPage />} />
 
         <Route path="grades" element={<GradesPage />} />
+        <Route path="weekly-reports/:sessionId" element={<ParentWeeklyReportPage />} />
         <Route path="grades/all" element={<Navigate to="/student/grades" replace />} />
         <Route path="grades/exams/:examId" element={<GradeDetailRedirect />} />
         <Route path="profile" element={<ProfilePage />} />
