@@ -16,6 +16,10 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
   const stamp = Date.now();
   const family = await createQaFamily(request, admin.access, "weekly-guide-" + stamp, 2);
   const [first, second] = family.students;
+  const feedback = [
+    { student: first, completion: "0", exam: "계산식 다시 확인", homework: "단위까지 적어 보기" },
+    { student: second, completion: "80", exam: "풀이 순서 정리", homework: "틀린 문제 다시 풀기" },
+  ] as const;
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const lecture = await expectApi<{id:number}>(request, "POST", "/lectures/lectures/", admin.access, {
     title: "QA 주간 과학 " + stamp, name: "QA 과학", subject: "과학", start_date: date, is_active: true,
@@ -73,11 +77,12 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await assistant.getByRole("button", { name: "주간 리포트", exact: true }).click();
       await assistant.getByLabel("이번 수업 내용").fill("가상 과학 수업");
       await assistant.getByLabel("다음 과제", { exact: true }).fill("가상 교재 연습문제");
-      for (const [student, percent, note] of [[first, "0", "계산식 다시 확인"], [second, "80", "풀이 순서 정리"]] as const) {
-        await assistant.getByRole("spinbutton", { name: student.name + " 숙제 이행률" }).fill(percent);
+      for (const { student, completion, exam, homework } of feedback) {
+        await assistant.getByRole("spinbutton", { name: student.name + " 숙제 이행률" }).fill(completion);
         const row = assistant.getByRole("checkbox", { name: student.name, exact: true }).locator("xpath=ancestor::div[details][1]");
-        await row.locator("summary").click();
-        await row.getByLabel("시험에서 보완할 점").fill(note);
+        await row.getByText("피드백 · 영역별 성취도 입력", { exact: true }).click();
+        await row.getByLabel("시험에서 보완할 점").fill(exam);
+        await row.getByLabel("과제에서 보완할 점").fill(homework);
       }
       await assistant.getByRole("button", { name: "작성 내용 저장" }).click();
       await expect(assistant.getByRole("status")).toHaveText("작성한 내용을 저장했습니다.");
@@ -89,10 +94,13 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await assistant.setViewportSize({ width: 1366, height: 900 });
       await assistant.getByRole("button", { name: "학생별 미리보기" }).click();
       const selected = await expectApi<Report>(request, "GET", base, staffToken.access);
-      for (const [student, own, peer] of [[first, "계산식 다시 확인", "풀이 순서 정리"], [second, "풀이 순서 정리", "계산식 다시 확인"]] as const) {
-        await assistant.getByLabel("미리볼 학생").selectOption(String(selected.students.find(s => s.student_id === student.id)!.enrollment_id));
-        await expect(assistant.locator("pre")).toContainText(own);
-        await expect(assistant.locator("pre")).not.toContainText(peer);
+      for (const [own, sibling] of [[feedback[0], feedback[1]], [feedback[1], feedback[0]]]) {
+        await assistant.getByLabel("미리볼 학생").selectOption(String(selected.students.find(s => s.student_id === own.student.id)!.enrollment_id));
+        const preview = assistant.locator("pre");
+        await expect(preview).toContainText(own.exam);
+        await expect(preview).toContainText(own.homework);
+        await expect(preview).not.toContainText(sibling.exam);
+        await expect(preview).not.toContainText(sibling.homework);
       }
       await assertNoHorizontalOverflow(assistant);
       await assistant.screenshot({path: info.outputPath("weekly-preview-1366.png")});
@@ -112,8 +120,11 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
     await gotoAndSettle(parentPage, QA_BASE + `/student/weekly-reports/${session.id}?student=${first.id}`);
     await acknowledgeInitialAccountPromptsIfVisible(parentPage);
     await selectParentStudentThroughUi(parentPage, first);
-    await expect(parentPage.locator("article")).toContainText("계산식 다시 확인");
-    await expect(parentPage.locator("article")).not.toContainText("풀이 순서 정리");
+    const report = parentPage.locator("article");
+    await expect(report).toContainText(feedback[0].exam);
+    await expect(report).toContainText(feedback[0].homework);
+    await expect(report).not.toContainText(feedback[1].exam);
+    await expect(report).not.toContainText(feedback[1].homework);
     await parentPage.reload();
     await expect(parentPage.locator("article")).toContainText("0%");
     await assertNoHorizontalOverflow(parentPage);
