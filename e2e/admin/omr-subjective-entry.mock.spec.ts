@@ -554,6 +554,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
     let editRevision = "edit-1";
     let detailMode: "ok" | "failure" | "mismatch" | "retired" = "ok";
     let firstAnswer = "1";
+    const subtotal = () => (firstAnswer === "1" ? 27 : 26) + 8;
     let reviewVersion: string | null = "review-1";
     const scan = "data:image/svg+xml," + encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="white"/></svg>',
@@ -565,7 +566,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
       if (url.pathname.endsWith(`/exams/${MIXED_EXAM_ID}/`)) {
         const row = {
           id: submissionId, enrollment_id: 9911, student_name: "테스트 학생",
-          status, source: "omr_scan", score: review.required ? null : 27, created_at: "2026-09-01T12:00:00+09:00",
+          status, source: "omr_scan", score: review.required ? null : subtotal(), created_at: "2026-09-01T12:00:00+09:00",
           has_file: true, manual_review_required: review.required, manual_review_reasons: review.reasons,
           identifier_status: "matched",
         };
@@ -594,7 +595,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
             }
             expect(body.answer_review_version).toBe("review-2");
             reviewVersion = null;
-            return route.fulfill({ json: { status: "done", graded: true, score: 27 } });
+            return route.fulfill({ json: { status: "done", graded: true, projection_ready: false, score: subtotal() } });
           }
           expect(body.answers).toEqual([{ exam_question_id: 10001, answer: expect.any(String) }]);
           editVersions.push(body.expected_edit_revision);
@@ -610,7 +611,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
           expect(body.expected_edit_revision).toBe(editRevision);
           firstAnswer = body.answers![0].answer;
           savedAnswers.push(firstAnswer);
-          return route.fulfill({ json: { graded: true, score: firstAnswer === "1" ? 27 : 26 } });
+          return route.fulfill({ json: { graded: true, projection_ready: false, score: subtotal() } });
         }
         if (detailMode === "failure") return route.fulfill({ status: 503, json: {} });
         return route.fulfill({ json: {
@@ -708,6 +709,8 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
     await compare.getByRole("button", { name: "내 수정 유지" }).press("Enter");
     expect(savedAnswers).toEqual([]);
     await saveEdit.click();
+    await expect(page.getByText("저장 소계 34점 · 서술형 채점 대기", { exact: true })).toBeVisible();
+    await expect(dialog.locator(".orw-list-row__score")).toHaveText("저장 34점");
     await expect(dialog.getByRole("button", { name: "변경 사항 없음", exact: true })).toBeDisabled();
     expect(editVersions.slice(0, 2)).toEqual(["edit-1", "edit-2"]);
     for (const [choice, expected] of [["2", "1"], ["1", ""], ["1", "1"]]) {
