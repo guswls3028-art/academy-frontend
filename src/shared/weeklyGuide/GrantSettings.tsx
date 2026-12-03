@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import type { GuideApi } from "./api";
+import { weeklyGuideQueryKeys } from "./queryKeys";
 import styles from "./WeeklyGuide.module.css";
 
 export default function GrantSettings({ api, queryKey }: { api: GuideApi; queryKey: string[] }) {
@@ -10,7 +11,7 @@ export default function GrantSettings({ api, queryKey }: { api: GuideApi; queryK
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const key = [...queryKey, "grants"];
+  const key = weeklyGuideQueryKeys.grants(queryKey);
   const query = useQuery({ queryKey: key, queryFn: api.grants, enabled: open, retry: false });
   async function change(id: number, enabled: boolean) {
     setBusy(true); setError("");

@@ -14,8 +14,8 @@ function studentEdit(student: Student) {
   return { enrollment_id, completion_percent, exam_feedback, homework_feedback, dimensions };
 }
 
-export default function ReportEditor({ initial, api, onDirty, onSave, initialSelection, historyPath }: {
-  historyPath: string; initial: Report; api: GuideApi; onDirty: (dirty: boolean) => void; onSave: (record: Report) => void; initialSelection: number[] | null;
+export default function ReportEditor({ initial, api, onDirty, onSave, initialSelection, historyPath, gradePath }: {
+  gradePath: string; historyPath: string; initial: Report; api: GuideApi; onDirty: (dirty: boolean) => void; onSave: (record: Report) => void; initialSelection: number[] | null;
 }) {
   const [saved, setSaved] = useState(initial);
   const [common, setCommon] = useState(initial.common);
@@ -101,7 +101,7 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
             </label>)}</div>)}</div>
       </section>
       <section className={styles.section}>
-        <h3>학생별 리포트</h3><p>숙제 이행률은 실제 수행한 비율입니다. 아직 확인하지 않은 값은 비워 두세요. 시험 점수와 공개된 평가 코멘트는 미리보기에 함께 표시됩니다.</p>
+        <h3>학생별 리포트</h3><p>숙제 이행률은 실제 수행한 비율입니다. 아직 확인하지 않은 값은 비워 두세요. 시험 점수와 공개된 평가 코멘트는 미리보기에 함께 표시됩니다. <Link className={styles.link} to={gradePath}>이 차시 성적 확인</Link></p>
         {students.length > 0 && <label className={styles.select}><input type="checkbox" checked={students.every(s => selected.has(s.enrollment_id))}
           onChange={e => setSelected(new Set(e.target.checked ? students.map(s => s.enrollment_id) : []))} />전체 선택 · {selected.size}명 선택</label>}
         {!students.length && <p>이 수업에 배정된 학생이 없습니다. 차시 수강생과 선택한 수업일을 확인해 주세요.</p>}
@@ -137,7 +137,7 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
     </section>}
     {error && <p className={styles.error} role="alert">{error}</p>}
     {success && <p role="status" className={styles.status}>{success}</p>}
-    {accepted.size > 0 && <Link className={styles.link} to={historyPath}>발송 내역 보기</Link>}
+    {(accepted.size > 0 || students.some(s => s.published_at)) && <Link className={styles.link} to={historyPath}>발송 내역 보기</Link>}
     {conflict && <Button onClick={() => { if (window.confirm("내 입력을 버리고 최근 저장 내용을 불러올까요?")) void execute("reload"); }}>최근 저장 내용 불러오기</Button>}
     <div className={styles.actions}>{preview ? <>
       <Button disabled={busy || uncertain} onClick={() => { setPreview(undefined); setError(""); }}>작성으로 돌아가기</Button>

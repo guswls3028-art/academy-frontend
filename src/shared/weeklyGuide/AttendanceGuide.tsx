@@ -5,10 +5,11 @@ import { Button } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import type { AttendancePlan, GuideApi, Preview } from "./api";
 import { isAxiosError } from "axios";
+import { weeklyGuideQueryKeys } from "./queryKeys";
 import styles from "./WeeklyGuide.module.css";
 
 export default function AttendanceGuide({ api, queryKey, rosterPath, historyPath, onDirty }: { historyPath: string; onDirty: (dirty: boolean) => void; api: GuideApi; queryKey: string[]; rosterPath: string }) {
-  const query = useQuery({ queryKey: [...queryKey, "attendance"], queryFn: api.attendance, retry: false, refetchOnWindowFocus: false });
+  const query = useQuery({ queryKey: weeklyGuideQueryKeys.attendance(queryKey), queryFn: api.attendance, retry: false, refetchOnWindowFocus: false });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<{ time: string; version: number }>();

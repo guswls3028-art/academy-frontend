@@ -5,6 +5,8 @@ import api from "@/shared/api/axios";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import { Button } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
+import { getTenantCodeForApiRequest } from "@/shared/tenant";
+import { weeklyGuideQueryKeys } from "@/shared/weeklyGuide/queryKeys";
 import styles from "@/shared/weeklyGuide/WeeklyGuide.module.css";
 
 type Published = { session_id: number; student_id: number; student_name: string; lecture_title: string; session_title: string; published_at: string; body: string };
@@ -19,7 +21,7 @@ export default function ParentWeeklyReportPage() {
   const matches = !!child && (intended === null || String(child) === intended);
   const valid = /^[1-9]\d*$/.test(sessionId ?? "");
   const query = useQuery({
-    queryKey: ["student-weekly-report", user?.id, child, sessionId],
+    queryKey: weeklyGuideQueryKeys.published(getTenantCodeForApiRequest(), user?.id, child, sessionId),
     queryFn: async () => (await api.get<Published>(`/results/me/weekly-guides/${sessionId}/`, { headers: { "X-Student-Id": String(child) } })).data,
     enabled: parent && matches && valid,
     retry: false,
