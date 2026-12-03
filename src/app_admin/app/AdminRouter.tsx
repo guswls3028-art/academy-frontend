@@ -47,6 +47,7 @@ const SectionManagementPage = lazy(() => import("@admin/domains/lectures/pages/s
 
 /* ================= Lazy: Sessions ================= */
 const SessionLayout = lazy(() => import("@admin/domains/sessions/SessionLayout"));
+const WeeklyClassGuidePage = lazy(() => import("@/shared/weeklyGuide/WeeklyClassGuidePage"));
 const SessionDetailPage = lazy(() => import("@admin/domains/sessions/pages/SessionDetailPage"));
 
 /* ================= Lazy: Video ================= */
@@ -225,6 +226,7 @@ export default function AdminRouter() {
           <Route index element={<Navigate to="attendance" replace />} />
           <Route path="attendance" element={renderLazyRoute(SessionDetailPage)} />
           <Route path="scores" element={renderLazyRoute(SessionDetailPage)} />
+          <Route path="weekly-guide" element={renderLazyRoute(WeeklyClassGuidePage)} />
           <Route path="exams" element={renderLazyRoute(SessionDetailPage)} />
           <Route path="assignments" element={renderLazyRoute(SessionDetailPage)} />
           <Route path="notice" element={renderLazyRoute(SessionDetailPage)} />

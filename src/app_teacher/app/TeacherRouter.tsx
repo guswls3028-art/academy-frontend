@@ -22,6 +22,7 @@ const TeacherMenuPage = lazy(() => import("@teacher/layout/TeacherMenuPage"));
 const LectureListPage = lazy(() => import("@teacher/domains/lectures/pages/LectureListPage"));
 const LectureDetailPage = lazy(() => import("@teacher/domains/lectures/pages/LectureDetailPage"));
 const SessionDetailPage = lazy(() => import("@teacher/domains/lectures/pages/SessionDetailPage"));
+const WeeklyClassGuidePage = lazy(() => import("@/shared/weeklyGuide/WeeklyClassGuidePage"));
 const SwipeAttendancePage = lazy(() => import("@teacher/domains/attendance/pages/SwipeAttendancePage"));
 const MobileScoreEntryPage = lazy(() => import("@teacher/domains/scores/pages/MobileScoreEntryPage"));
 const StudentListPage = lazy(() => import("@teacher/domains/students/pages/StudentListPage"));
@@ -114,6 +115,7 @@ export default function TeacherRouter() {
           <Route path="classes" element={<LectureListPage />} />
           <Route path="classes/:lectureId" element={<LectureDetailPage />} />
           <Route path="classes/:lectureId/sessions/:sessionId" element={<SessionDetailPage />} />
+          <Route path="classes/:lectureId/sessions/:sessionId/weekly-guide" element={<WeeklyClassGuidePage />} />
           <Route path="classes/:lectureId/attendance-matrix" element={<AttendanceMatrixPage />} />
 
           {/* 출석 (세션 기반) */}

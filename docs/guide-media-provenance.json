@@ -185,5 +185,22 @@
     "frames": 5,
     "durationSeconds": 33.92,
     "folder": "upload-video-84172b6ffcba"
+  },
+  {
+    "id": "weekly-class-guide",
+    "topics": [
+      "admin/weekly-class-guide"
+    ],
+    "sourceRevision": "local",
+    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "test": "@guide-recording 조교의 주간 리포트 작성과 발송",
+    "synthetic": true,
+    "viewport": {
+      "width": 1366,
+      "height": 900
+    },
+    "frames": 4,
+    "durationSeconds": 35.52,
+    "folder": "weekly-class-guide-d0f948042109"
   }
 ]
