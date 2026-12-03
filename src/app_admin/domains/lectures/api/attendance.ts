@@ -6,7 +6,7 @@ export {
   deleteAttendance,
   downloadAttendanceExcel,
   fetchAttendance,
-  fetchAttendanceEnrolledStudentIds,
+  fetchSessionRosterAttendance,
   fetchAttendanceMatrix,
   updateAttendance,
   type AttendanceListItem,

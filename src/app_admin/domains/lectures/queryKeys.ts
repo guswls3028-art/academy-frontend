@@ -27,6 +27,11 @@ export const adminLectureQueryKeys = {
   lectureEnrollments: (lectureId: number | null | undefined) => ["lecture-enrollments", lectureId] as const,
   sessionEnrollments: (sessionId: number | null | undefined) => ["session-enrollments", sessionId] as const,
 
+  sessionRosterAttendance: (sessionId: number) => [...attendanceQueryKeys.enrolledIds(sessionId), "registration"] as const,
+  sessionRosterSection: (lectureId: number, section: number | null | undefined, type?: string | null) =>
+    ["session-roster-section", lectureId, section, type] as const,
+  olderSessionRoster: (lectureId: number, sessionId: number, earlierIds: number[]) =>
+    ["session-roster-older", lectureId, sessionId, earlierIds] as const,
   sessionVideos: (sessionId: number | null | undefined) => ["session-videos", sessionId] as const,
   lectureEnrollStudents: (lectureId: number, search: string, page: number, filters: object = {}) =>
     ["lecture-enroll-students", lectureId, search, page, filters] as const,

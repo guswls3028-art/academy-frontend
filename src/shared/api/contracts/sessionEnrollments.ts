@@ -51,9 +51,11 @@ function asEnrollmentStatus(value: unknown): SessionEnrollmentStatus | null {
 function unwrapList(data: unknown): unknown[] {
   if (Array.isArray(data)) return data;
   const record = asRecord(data);
-  if (Array.isArray(record.results)) return record.results;
-  if (Array.isArray(record.data)) return record.data;
-  return [];
+  const rows = Array.isArray(record.results) ? record.results : record.data;
+  if (!Array.isArray(rows) || record.next || (record.count !== undefined && record.count !== rows.length)) {
+    throw new Error("차시 수강생 명단 전체를 확인하지 못했습니다. 다시 시도해 주세요.");
+  }
+  return rows;
 }
 
 function normalizeSessionEnrollment(raw: unknown): SessionEnrollmentRow {
@@ -88,10 +90,11 @@ export async function fetchActiveSessionEnrollments(
 }
 
 export async function fetchSessionEnrollments(
-  sessionId: number
+  sessionId: number,
+  signal?: AbortSignal,
 ): Promise<SessionEnrollmentRow[]> {
   const res = await api.get("/enrollments/session-enrollments/", {
-    params: { session: sessionId },
+    params: { session: sessionId }, signal,
   });
   return unwrapList(res.data).map(normalizeSessionEnrollment);
 }
