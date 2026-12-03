@@ -1024,10 +1024,10 @@ for (const width of [390, 1366]) {
 }
 
 for (const width of [390, 1366]) {
-  test(`resume keeps a failed rewind on the same revision and yields to a newer server checkpoint at ${width}px`, async ({ page }) => {
+  test(`stacked HLS rewind reaches zero before timeupdate, survives a failed save and yields to a newer checkpoint at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 840 });
     await installWatchScenario(page);
-    let checkpoint = { position: 42, revision: "revision-a" };
+    let checkpoint = { position: 45, revision: "revision-a" };
     let failedPosition: number | undefined;
     await page.route("**/__qa__/video-long/**", async (route) => {
       const asset = syntheticLongVideoAsset(new URL(route.request().url()).pathname);
@@ -1058,8 +1058,33 @@ for (const width of [390, 1366]) {
     const video = page.locator("video.svpVideo");
     const currentTime = () => video.evaluate((el: HTMLVideoElement) => el.currentTime);
     const seekState = () => video.evaluate((el: HTMLVideoElement) => ({ position: el.currentTime, seeking: el.seeking }));
-    await expect.poll(seekState).toEqual({ position: 42, seeking: false });
-    await video.evaluate((el: HTMLVideoElement) => { el.currentTime = 0; });
+    await expect.poll(seekState).toEqual({ position: 45, seeking: false });
+    await expect(video).toHaveJSProperty("paused", true);
+    const layer = page.locator(".svpGestureLayer");
+    await layer.scrollIntoViewIfNeeded();
+    // Deliver the burst in one browser task. Native media events cannot update
+    // the displayed position between taps; every step still moves the real video.
+    const positions = await layer.evaluate((node) => {
+      const media = document.querySelector<HTMLVideoElement>("video.svpVideo")!;
+      const rect = node.getBoundingClientRect();
+      const clientX = rect.left + rect.width * 0.15;
+      const clientY = rect.top + rect.height / 2;
+      const target = document.elementFromPoint(clientX, clientY);
+      if (target !== node) throw new Error("Left rewind zone is covered");
+      const positions: number[] = [];
+      for (let tap = 0; tap < 7; tap++) {
+        for (const type of ["pointerdown", "pointerup"]) {
+          target.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerId: 1, pointerType: "touch", isPrimary: true,
+            button: 0, buttons: type === "pointerdown" ? 1 : 0, clientX, clientY,
+          }));
+        }
+        positions.push(media.currentTime);
+      }
+      return positions;
+    });
+    expect(positions).toEqual([45, 35, 25, 15, 5, 0, 0]);
+    await expect(page.getByRole("status", { name: "뒤로 45초" })).toBeVisible();
     // A queued seeked event can belong to the initial resume on WebKit.
     await expect.poll(seekState).toEqual({ position: 0, seeking: false });
     await page.evaluate(() => {

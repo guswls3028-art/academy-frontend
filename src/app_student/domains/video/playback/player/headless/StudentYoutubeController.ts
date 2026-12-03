@@ -1,3 +1,4 @@
+import { seekRestriction } from "./playbackSeek";
 import { progressFromPlayhead } from "./playbackMediaSettings";
 import { postEvents, postHeartbeat, postRefresh } from "./playbackTransport";
 import { extractYouTubeVideoId } from "@/shared/media/video/youtube";
@@ -123,6 +124,7 @@ export class StudentYoutubeController {
   private playbackEnd: PlaybackSessionEnd;
   private readonly eventBatches?: PlaybackEventBatches;
   private maxWatchedRef = 0;
+  private pendingSeek: { position: number; until: number } | null = null;
   private lastSavedPosition = -1;
   private hasProgressActivity = false;
   private initialSeekTarget: number | null = null;
@@ -218,64 +220,52 @@ export class StudentYoutubeController {
     }
   }
 
+  getSeekPosition(): number {
+    // IFrame seekTo is asynchronous. Stack commands against the accepted target
+    // until the provider catches up, then use its live clock again.
+    const actual = this.safeCurrent();
+    if (this.pendingSeek && performance.now() < this.pendingSeek.until && Math.abs(actual - this.pendingSeek.position) >= 0.5) {
+      return this.pendingSeek.position;
+    }
+    this.pendingSeek = null;
+    return actual;
+  }
+
   seek(t: number) {
-    if (this.disposed || !this.player) return;
-    const duration = this.safeDuration();
-    const target = clamp(t, 0, Math.max(0, duration));
-    const allowSeek = !!this.policy.allow_seek && this.policy.seek?.mode !== "blocked";
-    const seekMode = this.policy.seek?.mode || "free";
-    const boundedForward = seekMode === "bounded_forward";
-    const budgetedForward = seekMode === "budgeted_forward";
-    const grace = Math.max(0, Number(this.policy.seek?.grace_seconds ?? 3));
-
-    if (!allowSeek || seekMode === "blocked") {
-      const fallback = Math.max(0, this.maxWatchedRef);
-      this.player.seekTo(fallback, true);
-      this.showToast("탐색이 제한된 영상입니다.", "warn");
-      this.queueEvent("SEEK_ATTEMPT", { mode: "blocked", target, max_watched: this.maxWatchedRef });
-      return;
-    }
-
-    if ((boundedForward || budgetedForward) && target > this.maxWatchedRef + grace) {
-      const allowed = Math.min(duration, this.maxWatchedRef + grace);
-      this.player.seekTo(allowed, true);
-      this.showToast(
-        budgetedForward
-          ? "앞으로는 10초 건너뛰기 버튼으로 이동해 주세요."
-          : "아직 시청하지 않은 구간으로 이동할 수 없습니다.",
-        "warn",
-      );
+    if (this.disposed || !this.player) return 0;
+    const target = clamp(t, 0, this.safeDuration());
+    const restriction = seekRestriction(this.policy, target, this.maxWatchedRef);
+    if (restriction) {
+      this.showToast(restriction.message, "warn");
       this.queueEvent("SEEK_ATTEMPT", {
-        mode: seekMode,
-        target,
-        max_watched: this.maxWatchedRef,
-        grace,
+        mode: restriction.mode, target, max_watched: this.maxWatchedRef, grace: restriction.grace,
       });
-      return;
+      return 0;
     }
+    return this.applySeek(target);
+  }
 
+  private applySeek(target: number) {
+    if (!this.player) return 0;
+    const before = this.getSeekPosition();
     try {
       this.player.seekTo(target, true);
+      this.pendingSeek = { position: target, until: performance.now() + 1500 };
       this.hasProgressActivity = true;
       this.setState({ current: target });
+      return target - before;
     } catch {
-      ignoreBestEffortError();
+      return 0;
     }
   }
 
   seekApprovedForward(t: number) {
-    if (this.disposed || !this.player) return;
-    const target = clamp(t, 0, Math.max(0, this.safeDuration()));
-    this.maxWatchedRef = Math.max(this.maxWatchedRef, target);
-    try {
-      this.player.seekTo(target, true);
-      this.hasProgressActivity = true;
-      this.setState({ current: target });
-    } catch {
-      ignoreBestEffortError();
-    }
+    if (this.disposed || !this.player || !this.policy.allow_seek || this.policy.seek?.mode !== "budgeted_forward") return 0;
+    const target = clamp(t, 0, this.safeDuration());
+    const delta = this.applySeek(target);
+    if (delta > 0) this.maxWatchedRef = Math.max(this.maxWatchedRef, target);
+    return delta;
   }
-
   setRate(r: number) {
     if (this.disposed || !this.player) return;
     const maxRate = Math.max(1, Number(this.policy.playback_rate?.max) || 1);

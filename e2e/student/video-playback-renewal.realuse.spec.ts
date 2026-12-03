@@ -755,9 +755,20 @@ async function finishStudent(
   }, { timeout: 35_000, intervals: [500] }).toBe(true);
   emitLongVideoCheckpoint(state.viewport, "progress-observed");
   await video.evaluate((element) => (element as HTMLVideoElement).pause());
-  const persistedPosition = state.progressPositions.at(-1)!;
   state.playbackSeconds = Math.floor(await video.evaluate((element) => (element as HTMLVideoElement).currentTime));
   state.wallSeconds = Math.floor((Date.now() - state.startedAt) / 1_000);
+
+  // Use the student's control after the continuous-playback proof. Confirm the
+  // earlier playhead reaches the real API and is the one restored after reload.
+  const beforeRewind = await video.evaluate((el: HTMLVideoElement) => el.currentTime);
+  const rewind = page.getByRole("button", { name: "-10초", exact: true });
+  await rewind.focus();
+  for (let step = 0; step < 3; step++) await rewind.press("Enter");
+  await expect.poll(async () => Math.abs(
+    await video.evaluate((el: HTMLVideoElement) => el.currentTime) - (beforeRewind - 30),
+  )).toBeLessThan(1);
+  const persistedPosition = Math.round(await video.evaluate((el: HTMLVideoElement) => el.currentTime));
+  await expect.poll(() => state.progressPositions.at(-1), { timeout: 35_000 }).toBe(persistedPosition);
 
   await runReloadProof(async () => {
     expect(state.sessionPosterCaptureCount).toBe(1);

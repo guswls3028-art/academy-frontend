@@ -4,7 +4,7 @@ import type { ControllerState, QualityLevel } from "./controllerTypes";
 
 export function capturePlaybackSource(el: HTMLVideoElement, state: ControllerState) {
   return {
-    position: Number(el.currentTime || state.current || 0),
+    position: Number.isFinite(el.currentTime) ? el.currentTime : state.current,
     wasPlaying: !el.paused,
     rate: Number(el.playbackRate || state.rate || 1),
     volume: Number(el.volume ?? state.volume),
