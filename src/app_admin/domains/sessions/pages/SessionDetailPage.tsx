@@ -271,6 +271,7 @@ export default function SessionDetailPage() {
 
       {showEnrollModal && (
         <SessionEnrollModal
+          key={`${lecId}:${sId}`}
           lectureId={lecId}
           sessionId={sId}
           isOpen={showEnrollModal}

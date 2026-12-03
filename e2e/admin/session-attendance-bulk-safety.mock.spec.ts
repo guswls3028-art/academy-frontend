@@ -100,6 +100,10 @@ type MockState = {
   attendancePageRequests: number[];
   incompleteAttendancePage: boolean;
   studentPageRequests: number[];
+  studentDirectoryReads: number;
+  sessionRosterReads: string[];
+  failSourceRoster: boolean;
+  secondEnrollmentBecameInactive: boolean;
   attendanceStatuses: Record<number, string>;
   attendanceStatusUpdates: Array<{ id: number; status: string }>;
   secessionPayloads: Array<Record<string, unknown>>;
@@ -130,6 +134,9 @@ type MockOptions = {
   statusUpdateReady?: Promise<void>;
   omitTargetSessionFromList?: boolean;
   previousRosterWithInactive?: boolean;
+  previousActivePair?: boolean;
+  sectionWithEmptyPredecessor?: boolean;
+  firstSession?: boolean;
   currentLectureWithInactive?: boolean;
   largeLectureEnrollmentRoster?: boolean;
   reregisterSessionStudent?: boolean;
@@ -140,6 +147,16 @@ type MockOptions = {
 };
 
 async function installApi(page: Page, state: MockState, options: MockOptions = {}) {
+  const currentOrder = options.firstSession ? 1 : options.sectionWithEmptyPredecessor ? 3 : 2;
+  const regularSession = (id: number, order: number, section: number | null = null) => ({
+    id, lecture: LECTURE_ID, title: `안전 검증 ${order}차시`, order, regular_order: order,
+    session_type: "REGULAR", section, section_label: section === 71 ? "A" : section === 72 ? "B" : null,
+    section_type: section === null ? null : "CLASS", date: id === SESSION_ID ? "2026-07-31" : "2026-07-24",
+  });
+  const currentSession = {
+    ...regularSession(SESSION_ID, currentOrder, options.sectionWithEmptyPredecessor ? 71 : null),
+    order: options.sectionWithEmptyPredecessor ? 4 : currentOrder,
+  };
   let returningEnrollmentStatus = "ACTIVE";
   const schoolType = options.returningSchool ?? "HIGH";
   const [schoolField, schoolName] = {
@@ -181,29 +198,25 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
       return json({ version: "qa-v1", schedules: [], roster: [], unassigned_enrollment_ids: [] });
     }
     if (path === `/lectures/sessions/${SESSION_ID}/`) {
-      return json({
-        id: SESSION_ID,
-        lecture: LECTURE_ID,
-        title: "안전 검증 2차시",
-        order: 2,
-        regular_order: 2,
-        session_type: "REGULAR",
-        date: "2026-07-31",
-      });
+      return json(currentSession);
     }
     if (path === `/lectures/lectures/${LECTURE_ID}/`) {
       return json({ id: LECTURE_ID, title: "일괄 작업 안전반", color: "#2563eb", chip_label: "안전" });
     }
     if (path === "/lectures/sessions/") {
-      return json({
-        count: options.omitTargetSessionFromList ? 1 : 2,
-        results: [
-          { id: 9900, lecture: LECTURE_ID, title: "안전 검증 1차시", order: 1, regular_order: 1, session_type: "REGULAR", date: "2026-07-24" },
-          ...(!options.omitTargetSessionFromList
-            ? [{ id: SESSION_ID, lecture: LECTURE_ID, title: "안전 검증 2차시", order: 2, regular_order: 2, session_type: "REGULAR", date: "2026-07-31" }]
-            : []),
-        ],
-      });
+      const prior = options.sectionWithEmptyPredecessor
+        ? [regularSession(9897, 1, 71), regularSession(9898, 1, 72),
+          regularSession(9900, 2, 71), regularSession(9901, 2, 72),
+          { ...regularSession(9899, 3, 71), title: "A반 보강", regular_order: null, session_type: "SUPPLEMENT" }]
+        : options.firstSession ? [] : [regularSession(9900, 1)];
+      const results = options.omitTargetSessionFromList ? prior : [...prior, currentSession];
+      return json({ count: results.length, results });
+    }
+    if (path === "/lectures/section-assignments/") {
+      if (url.searchParams.get("class_section") !== "71" || url.searchParams.get("enrollment__lecture") !== String(LECTURE_ID)) {
+        return json([]);
+      }
+      return json([{ id: 9001, enrollment: 3001, student_id: 2001, class_section: 71, clinic_section: null, lecture_id: LECTURE_ID }]);
     }
     if (path === "/lectures/attendance/" && method === "GET") {
       state.attendanceFetches += 1;
@@ -319,15 +332,24 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
       return json({ restored: 2, session: SESSION_ID });
     }
     if (path === "/enrollments/session-enrollments/") {
+      const session = url.searchParams.get("session") ?? "";
+      state.sessionRosterReads.push(session);
+      if (session === "9900" && state.failSourceRoster) return json({ detail: "차시 명단 조회 실패" }, 503);
+      if (options.sectionWithEmptyPredecessor && ["9897", "9898", "9901"].includes(session)) {
+        const first = { id: 8101, session: Number(session), enrollment: 3001, enrollment_status: "ACTIVE", student_id: 2001, student_name: "김가람" };
+        const second = { id: 8102, session: Number(session), enrollment: 3002, enrollment_status: "ACTIVE", student_id: 2002, student_name: "이도윤" };
+        return json(session === "9897" ? [first, second] : [second]);
+      }
       if (options.reregisterSessionStudent && url.searchParams.get("session") === String(SESSION_ID)) {
         return json(state.attendanceStatuses[502] === "SECESSION" ? [] : [
           { id: 8101, session: SESSION_ID, enrollment: 3001, enrollment_status: "ACTIVE", student_id: 2001, student_name: "김가람", student_school: "한빛고", student_grade: 1 },
         ]);
       }
-      if (options.previousRosterWithInactive && url.searchParams.get("session") === "9900") {
+      if ((options.previousRosterWithInactive || options.previousActivePair) && session === "9900") {
         return json([
           { id: 8101, session: 9900, enrollment: 3001, enrollment_status: "ACTIVE", student_id: 2001, student_name: "김가람", student_school: "한빛고", student_grade: 1 },
-          { id: 8102, session: 9900, enrollment: 3002, enrollment_status: "INACTIVE", student_id: 2002, student_name: "이도윤", student_school: "한빛고", student_grade: 1 },
+          { id: 8102, session: 9900, enrollment: 3002, enrollment_status: options.previousActivePair ? "ACTIVE" : "INACTIVE", student_id: 2002, student_name: "이도윤", student_school: "한빛고", student_grade: 1 },
+          { id: 8103, session: 9900, enrollment: 3003, enrollment_status: "ACTIVE", student_id: 1001, student_name: "미입력학생" },
         ]);
       }
       return json([]);
@@ -366,6 +388,7 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
         ? json(state.noticeReceipt) : route.fulfill({status:204});
     }
     if (path === "/enrollments/") {
+      if (url.searchParams.get("lecture") !== String(LECTURE_ID)) return json([]);
       state.lectureEnrollmentPageSizes.push(url.searchParams.get("page_size") || "");
       state.lectureEnrollmentPages.push(url.searchParams.get("page") || "");
       if (options.largeLectureEnrollmentRoster) {
@@ -385,19 +408,22 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
           }),
         });
       }
-      if (options.previousRosterWithInactive || options.currentLectureWithInactive) {
-        return json({
-          count: 2,
-          results: [
-            { id: 3001, status: "ACTIVE", student: { id: 2001, name: "김가람", high_school: "한빛고", grade: 1 } },
-            { id: 3002, status: state.lectureRegistrations.some(ids => ids.includes(2002)) ? "ACTIVE" : "INACTIVE",
-              student: { id: 2002, name: "이도윤", high_school: "한빛고", grade: 1 } },
-          ],
-        });
-      }
-      return json([]);
+      const secondIsInactive = state.secondEnrollmentBecameInactive
+        || ((options.previousRosterWithInactive || options.currentLectureWithInactive) && !state.lectureRegistrations.some(ids => ids.includes(2002)));
+      return json({
+        count: options.previousRosterWithInactive ? 3 : 2,
+        results: [
+          { id: 3001, status: "ACTIVE", student: { id: 2001, name: "김가람", high_school: "한빛고", grade: 1 } },
+          { id: 3002, status: secondIsInactive ? "INACTIVE" : "ACTIVE",
+            student: { id: 2002, name: "이도윤", high_school: "한빛고", grade: 1 } },
+          ...(options.previousRosterWithInactive
+            ? [{ id: 3003, status: "ACTIVE", student: { id: 1001, name: "미입력학생", high_school: "한빛고", grade: 1 } }]
+            : []),
+        ],
+      });
     }
     if (path === "/students/") {
+      state.studentDirectoryReads += 1;
       if (options.paginatedStudents) {
         const pageNumber = Number(url.searchParams.get("page") || "1");
         state.studentPageRequests.push(pageNumber);
@@ -445,6 +471,9 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
             custom_fields: {},
           },
       ];
+      if (options.firstSession) {
+        students.push({ ...students[0], id: 2010, name: "다른강의학생", ps_number: "OTHER", enrollments: [] });
+      }
       const search = url.searchParams.get("search") ?? "";
       const type = url.searchParams.get("school_type");
       const results = options.returningSchool
@@ -489,6 +518,10 @@ function createState(overrides: Partial<MockState> = {}): MockState {
     attendancePageRequests: [],
     incompleteAttendancePage: false,
     studentPageRequests: [],
+    studentDirectoryReads: 0,
+    sessionRosterReads: [],
+    failSourceRoster: false,
+    secondEnrollmentBecameInactive: false,
     attendanceStatuses: { 501: "UNSET", 502: "ABSENT" },
     attendanceStatusUpdates: [],
     secessionPayloads: [],
@@ -845,32 +878,134 @@ test("차시 수강생은 선택 목록에서 undo/redo와 최종 확인 후 미
   await expect(page.getByText("차시 수강생 등록", { exact: true })).toHaveCount(0);
 });
 
-test("직전 차시 불러오기는 현재 활성 수강생만 등록 대상으로 가져온다", async ({ page }) => {
+test("직전 차시를 열면 미등록·활성 수강생만 자동 선택하고 최종 확인 뒤 등록한다", async ({ page }) => {
   const state = createState();
   await openAttendance(page, state, { previousRosterWithInactive: true });
 
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
-  await page.getByRole("button", { name: "직전 차시 불러오기" }).click();
-
-  await expect(page.getByText("1명 선택됨", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText(/현재 비활성·대기 수강생 1명은 제외/)).toBeVisible();
-  expect(state.lectureEnrollmentPageSizes).toHaveLength(0);
+  const dialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  await expect(dialog.getByRole("checkbox", { name: "김가람 선택" })).toBeChecked();
+  await expect(dialog.getByText(/추가 가능 1명.*이번 차시에 이미 등록 1명.*비활성·대기 수강생 1명 제외/)).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "이도윤 선택" })).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: "미입력학생 선택" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "1명 검토 후 등록" })).toBeEnabled();
+  expect(state.bulkCreatePayloads).toEqual([]);
 
   await page.getByRole("button", { name: "1명 검토 후 등록" }).click();
   const confirmation = page.getByRole("alertdialog", { name: "차시 수강생으로 등록할까요?" });
   await expect(confirmation).toContainText("김가람");
   await expect(confirmation).not.toContainText("이도윤");
+  await expect(confirmation).not.toContainText("미입력학생");
+  expect(state.bulkCreatePayloads).toEqual([]);
   await confirmation.getByRole("button", { name: "1명 등록", exact: true }).click();
 
   await expect.poll(() => state.bulkCreatePayloads).toEqual([[2001]]);
   await expect.poll(() => state.lectureEnrollmentPageSizes).toContain("500");
 });
 
-test("전체 학생 선택은 현재 강의의 비활성 수강 이력을 자동 제외한다", async ({ page }) => {
+test("첫 차시에는 강의 수강생 후보만 보이고 학원 명부는 명시적으로 연다", async ({ page }) => {
+  const state = createState();
+  await openAttendance(page, state, { firstSession: true });
+  const previousDirectoryReads = state.studentDirectoryReads;
+  await page.getByRole("button", { name: "수강생 등록" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  await expect(dialog.getByRole("checkbox", { name: "김가람 선택" })).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "이도윤 선택" })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "다른강의학생 선택" })).toHaveCount(0);
+  expect(state.studentDirectoryReads).toBe(previousDirectoryReads);
+  await dialog.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
+  await expect(dialog.getByRole("checkbox", { name: "다른강의학생 선택" })).toBeVisible();
+  expect(state.studentDirectoryReads).toBeGreaterThan(previousDirectoryReads);
+  await dialog.getByRole("checkbox", { name: "다른강의학생 선택" }).check();
+  await dialog.getByRole("button", { name: "취소", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "수강생 등록을 닫을까요?" })
+    .getByRole("button", { name: "등록하지 않고 닫기" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.lectureRegistrations).toEqual([]);
+  expect(state.bulkCreatePayloads).toEqual([]);
+});
+
+test("직전 차시가 빈 A반은 이전에 명단이 있는 A반을 지정해서 가져온다", async ({ page }) => {
+  const state = createState();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAttendance(page, state, { sectionWithEmptyPredecessor: true });
+  const previousDirectoryReads = state.studentDirectoryReads;
+  await page.getByRole("button", { name: "수강생 등록" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  await expect(dialog.getByText(/2차시.*등록된 학생이 없습니다/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "0명 검토 후 등록" })).toBeDisabled();
+  await expect(dialog.getByRole("checkbox", { name: "이도윤 선택" })).toHaveCount(0);
+  const older = dialog.getByRole("button", { name: /1차시.*1명 불러오기/ });
+  await expect(older).toBeVisible();
+  await expect(dialog.getByText(/현재 반 미배정 1명 제외/)).toBeVisible();
+  await older.click();
+  await expect(dialog.getByRole("checkbox", { name: "김가람 선택" })).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "1명 검토 후 등록" })).toBeEnabled();
+  expect(state.sessionRosterReads).toContain("9900");
+  expect(state.sessionRosterReads).toContain("9897");
+  expect(state.sessionRosterReads).not.toContain("9901");
+  expect(state.sessionRosterReads).not.toContain("9898");
+  expect(state.sessionRosterReads).not.toContain("9899");
+  expect(state.studentDirectoryReads).toBe(previousDirectoryReads);
+  expect(state.bulkCreatePayloads).toEqual([]);
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
+test("직전 명단 조회 실패는 빈 차시처럼 처리하지 않고 재시도로 복구한다", async ({ page }) => {
+  const state = createState({ failSourceRoster: true });
+  await openAttendance(page, state, { previousRosterWithInactive: true });
+  const previousDirectoryReads = state.studentDirectoryReads;
+  await page.getByRole("button", { name: "수강생 등록" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  const retry = dialog.getByRole("button", { name: "다시 시도", exact: true });
+  await expect(dialog.getByRole("alert")).toContainText("반 수강생 명단을 불러오지 못했습니다");
+  await expect(retry).toBeVisible();
+  await expect(dialog.getByText(/차시에 등록된 학생이 없습니다/)).toHaveCount(0);
+  expect(state.bulkCreatePayloads).toEqual([]);
+  state.failSourceRoster = false;
+  await retry.click();
+  await expect(dialog.getByRole("checkbox", { name: "김가람 선택" })).toBeChecked();
+  expect(state.studentDirectoryReads).toBe(previousDirectoryReads);
+  expect(state.bulkCreatePayloads).toEqual([]);
+});
+
+for (const firstSession of [false, true]) {
+  test(`${firstSession ? "첫 차시 강의 명단" : "직전 차시 명단"} 일괄 선택은 이 차시만 퇴원한 학생을 명시 선택할 때까지 보존한다`, async ({ page }) => {
+    const state = createState({ attendanceStatuses: { 501: "UNSET", 502: "SECESSION" } });
+    await openAttendance(page, state, { reregisterSessionStudent: true, previousActivePair: !firstSession, firstSession });
+    await page.getByRole("button", { name: "수강생 등록" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+    const withdrawn = dialog.getByRole("checkbox", { name: "김가람 선택", exact: true });
+    const ordinary = dialog.getByRole("checkbox", { name: "이도윤 선택", exact: true });
+    await expect(withdrawn).toBeEnabled();
+    if (!firstSession) {
+      await expect(ordinary).toBeChecked();
+      await expect(withdrawn).not.toBeChecked();
+      await ordinary.uncheck();
+    }
+    await dialog.getByRole("button", { name: firstSession ? "강의 수강생 가져오기" : /1차시.*1명 불러오기/ }).click();
+    await expect(ordinary).toBeChecked();
+    await expect(withdrawn).not.toBeChecked();
+    await ordinary.uncheck();
+    await withdrawn.check();
+    await dialog.getByRole("button", { name: "1명 검토 후 등록" }).click();
+    const confirmation = page.getByRole("alertdialog", { name: "차시 수강생으로 등록할까요?" });
+    await expect(confirmation).toContainText("김가람");
+    await expect(confirmation).not.toContainText("이도윤");
+    expect(state.attendanceStatuses[502]).toBe("SECESSION");
+    expect(state.bulkCreatePayloads).toEqual([]);
+    await confirmation.getByRole("button", { name: "1명 등록", exact: true }).click();
+    await expect.poll(() => state.bulkCreatePayloads).toEqual([[2001]]);
+    await expect(attendanceOption(page, "김가람", "미입력")).toHaveAttribute("aria-pressed", "true");
+  });
+}
+
+test("학원 전체에서 찾기도 현재 강의의 비활성 수강 이력을 자동 제외한다", async ({ page }) => {
   const state = createState();
   await openAttendance(page, state, { currentLectureWithInactive: true });
 
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
+  await page.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
 
   await expect(page.getByRole("checkbox", { name: "김가람 선택" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "이도윤 선택" })).toHaveCount(0);
@@ -905,6 +1040,7 @@ for (const scenario of [
   await openAttendance(page, state, { currentLectureWithInactive: true, returningSchool:scenario.school,interrupted:scenario.interrupted });
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
   const session = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  await session.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
   await session.getByLabel("이름 또는 전화번호로 검색").fill("이도윤");
   await session.getByRole("button", { name: "강의 수강 등록 열기" }).click();
   const lecture = page.getByRole("dialog", { name: "수강생 등록", exact: true });
@@ -1008,11 +1144,12 @@ for (const width of [390, 1366]) {
 
 test("선택 뒤 수강 상태가 바뀌어도 최종 확인 전에 비활성 학생을 다시 제외한다", async ({ page }) => {
   const state = createState();
-  await openAttendance(page, state, { previousRosterWithInactive: true });
+  await openAttendance(page, state, { firstSession: true });
 
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
   await page.getByRole("checkbox", { name: "김가람 선택" }).check();
   await page.getByRole("checkbox", { name: "이도윤 선택" }).check();
+  state.secondEnrollmentBecameInactive = true;
   await page.getByRole("button", { name: "2명 검토 후 등록" }).click();
 
   await expect(page.getByText(/현재 강의의 비활성·대기 수강생 1명은 제외/)).toBeVisible();
@@ -1027,13 +1164,13 @@ test("선택 뒤 수강 상태가 바뀌어도 최종 확인 전에 비활성 �
 
 test("강의 활성 수강생 500명 초과도 다음 페이지까지 모두 불러온다", async ({ page }) => {
   const state = createState();
-  await openAttendance(page, state, { largeLectureEnrollmentRoster: true });
+  await openAttendance(page, state, { largeLectureEnrollmentRoster: true, firstSession: true });
 
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
   await page.getByRole("button", { name: "강의 수강생 가져오기" }).click();
 
   await expect(page.getByText("501명 선택됨", { exact: true }).last()).toBeVisible();
-  expect(state.lectureEnrollmentPages).toEqual(["1", "2"]);
+  expect(state.lectureEnrollmentPages).toContain("2");
 });
 
 test("대상 차시를 확인할 수 없으면 단축키로도 수강등록 확인을 우회하지 못한다", async ({ page }) => {
@@ -1041,6 +1178,9 @@ test("대상 차시를 확인할 수 없으면 단축키로도 수강등록 확�
   await openAttendance(page, state, { omitTargetSessionFromList: true });
 
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  await expect(dialog.getByRole("alert")).toContainText("대상 차시를 확인할 수 없습니다");
+  await dialog.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
   await page.getByRole("checkbox", { name: "김가람 선택" }).check();
   await expect(page.getByRole("button", { name: "1명 검토 후 등록" })).toBeDisabled();
 
@@ -1253,6 +1393,7 @@ test("모바일 수강생 페이지 이동은 인원 표기와 겹치지 않고 
   await openAttendance(page, state, { paginatedStudents: true });
   await page.getByRole("button", { name: "수강생 등록" }).first().click();
   const dialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+  await dialog.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
   const firstPage = dialog.getByRole("button", { name: "첫 페이지", exact: true });
   const controls = firstPage.locator("..");
   const summary = controls.locator("..").locator(":scope > div").first().locator("span").first();
@@ -1297,6 +1438,7 @@ for (const width of [1366, 390]) {
     const enrollmentDialog = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
     if (startFromScores) {
       await page.getByRole("button", { name: "수강생 등록" }).first().click();
+      await enrollmentDialog.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
       await expect(enrollmentDialog.getByText(/검색된 1명은 이미 이 차시에 등록되어/)).toBeVisible();
       await enrollmentDialog.getByRole("button", { name: "취소", exact: true }).click();
       await page.getByRole("tab", { name: "성적", exact: true }).click();
@@ -1318,7 +1460,7 @@ for (const width of [1366, 390]) {
     await expect(enrollmentDialog.getByRole("checkbox", { name: "김가람 선택" })).toBeVisible();
     await expect(enrollmentDialog.getByRole("checkbox", { name: "이도윤 선택" })).toHaveCount(0);
     await enrollmentDialog.getByRole("checkbox", { name: "김가람 선택" }).check();
-    const studentRow = enrollmentDialog.getByRole("row").filter({ has: page.getByRole("checkbox", { name: "김가람 선택" }) });
+    const studentRow = enrollmentDialog.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: "김가람 선택" }) });
     await expect.poll(async () => (await studentRow.boundingBox())?.height ?? 0).toBeGreaterThan(20);
     await expect(enrollmentDialog.getByRole("button", { name: "1명 검토 후 등록" })).toBeInViewport();
     await expect.poll(() => enrollmentDialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

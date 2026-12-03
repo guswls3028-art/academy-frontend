@@ -1,3 +1,60 @@
+.session-roster-toolbar, .session-roster-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.session-roster-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  font-size: 14px;
+}
+.session-roster-source {
+  display: grid;
+  justify-items: start;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  gap: 6px;
+  padding: 12px;
+  background: var(--color-bg-surface-soft);
+  border-radius: 8px;
+}
+.session-roster-source p, .session-roster-candidates small {
+  color: var(--color-text-secondary);
+}
+.session-roster-search input {
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 6px;
+}
+.session-roster-candidates {
+  overflow-y: auto;
+  min-height: 0;
+}
+.session-roster-candidates label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-border-divider);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.session-roster-candidates label:has(:checked) {
+  background: color-mix(in srgb, var(--color-brand-primary) 7%, var(--color-bg-surface));
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-roster-candidates label { transition: none; }
+}
+@media (max-width: 639px) {
+  .session-roster-candidates { max-height: 300px; }
+  .session-roster-candidates label { min-height: 44px; }
+}
 @media (max-width: 639px) {
   .admin-modal.session-enroll-modal .modal-body {
     overflow-y: auto;

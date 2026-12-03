@@ -2,6 +2,7 @@
 // Lecture section API contract.
 
 import api from "@/shared/api/axios";
+import { fetchRosterPages } from "./rosterPages";
 
 export interface Section {
   id: number;
@@ -85,6 +86,18 @@ export async function fetchSectionAssignments(lectureId: number): Promise<Sectio
   });
   const data = res.data;
   return Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
+}
+
+/** Current assignments for one class or clinic, including every result page. */
+export async function fetchRosterSectionMembers(lectureId: number, sectionId: number, clinic: boolean) {
+  const field = clinic ? "clinic_section" : "class_section";
+  const rows = await fetchRosterPages<SectionAssignment>("/lectures/section-assignments/", {
+    enrollment__lecture: lectureId, [field]: sectionId,
+  });
+  if (rows.some((row) => row.lecture_id !== lectureId || row[field] !== sectionId || !Number.isSafeInteger(row.enrollment) || row.enrollment <= 0)) {
+    throw new Error("이 반에 배정된 학생을 확인하지 못했습니다. 다시 조회해 주세요.");
+  }
+  return rows;
 }
 
 export async function autoAssignSections(

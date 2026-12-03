@@ -193,11 +193,12 @@ export async function fetchAttendanceSummary(
   return { total, counts };
 }
 
-/** 퇴원 보관행을 제외한 차시 등록 학생 ID 전체 조회. 불완전한 명단은 반환하지 않는다. */
-export async function fetchAttendanceEnrolledStudentIds(
+/** 등록 중인 학생과 명시적으로 퇴원한 학생을 구분한다. */
+export async function fetchSessionRosterAttendance(
   sessionId: number
-): Promise<number[]> {
-  const studentIds: number[] = [];
+) {
+  const enrolled: number[] = [];
+  const withdrawn: number[] = [];
   let page = 1;
   const pageSize = 500;
   const MAX_PAGES = 100; // 안전 한계: 최대 50,000명
@@ -209,9 +210,10 @@ export async function fetchAttendanceEnrolledStudentIds(
     const items = res.data ?? [];
     if (items.length === 0) break;
     for (const row of items) {
-      if (row.status === "SECESSION") continue;
       const sid = row?.student_id ?? row?.enrollment?.student_id;
-      if (typeof sid === "number" && Number.isFinite(sid)) studentIds.push(sid);
+      if (typeof sid === "number" && Number.isFinite(sid)) {
+        (row.status === "SECESSION" ? withdrawn : enrolled).push(sid);
+      }
     }
     collected += items.length;
     if (items.length < pageSize || collected >= res.count) break;
@@ -220,7 +222,7 @@ export async function fetchAttendanceEnrolledStudentIds(
   if (collected !== (expectedTotal ?? 0)) {
     throw new Error(`수강생 등록 명단을 완성하지 못했습니다. (${collected}/${expectedTotal})`);
   }
-  return studentIds;
+  return { enrolled, withdrawn };
 }
 
 /* =========================================================
