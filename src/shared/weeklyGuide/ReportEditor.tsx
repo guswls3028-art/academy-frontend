@@ -93,7 +93,7 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
     {!preview && <fieldset disabled={busy} className={styles.plain}>
       <section className={styles.section}>
         <h3>반 공통 안내</h3>
-        <p>이 차시의 모든 수업일이 함께 사용하는 내용입니다. 선택한 학생의 리포트에 들어갑니다.</p>
+        <p>이 차시의 모든 수업일이 함께 사용하는 내용입니다. 입력한 항목만 학부모에게 보냅니다.</p>
         <div className={styles.columns}>{(["이번 주", "다음 주"] as const).map((week, index) =>
           <div key={week}><h4>{week}</h4>{(Object.keys(commonFields) as (keyof Common)[]).slice(index * 3, index * 3 + 3).map(key =>
             <label key={key} className={styles.field}>{commonFields[key]}
@@ -116,19 +116,20 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
               <label key={key} className={styles.field}>{index ? "과제에서 보완할 점" : "시험에서 보완할 점"}
                 <textarea maxLength={400} rows={2} value={student[key] ?? ""} onChange={e => editStudent(student.enrollment_id, { [key]: e.target.value })} />
               </label>)}</div>
+            <details><summary>영역별 성취도 입력 (선택)</summary>
             <div className={styles.areas}>{areas.map(area => <label key={area} className={styles.field}>{area} (%)
               <input type="number" min="0" max="100" step="1" value={student.dimensions?.[area] ?? ""} onChange={e => {
                 const dims = { ...student.dimensions }; const value = percentage(e.target.value);
                 if (value === null) delete dims[area]; else dims[area] = value;
                 editStudent(student.enrollment_id, { dimensions: dims });
-              }} /></label>)}</div>
+              }} /></label>)}</div></details>
           </details>
         </div>)}
       </section>
     </fieldset>}
     {preview && <section className={styles.section}>
       <h3 ref={reviewTitle} tabIndex={-1}>보내기 전 학생별 확인</h3>
-      <p>학부모 {preview.eligible_count}명에게 보낼 문구입니다. 학생을 바꿔 개인 점수와 피드백을 확인하세요.</p>
+      <p>학생 {preview.eligible_count}명의 학부모에게 각각 보낼 문구입니다. 학생을 바꿔 개인 점수와 피드백을 확인하세요.</p>
       <label className={styles.field}>미리볼 학생<select value={viewId ?? ""} onChange={e => setViewId(Number(e.target.value))}>
         {preview.recipients.map(r => <option key={r.enrollment_id} value={r.enrollment_id}>{r.student_name}{r.eligible ? "" : " · 제외"}</option>)}
       </select></label>
@@ -141,7 +142,7 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
     {conflict && <Button onClick={() => { if (window.confirm("내 입력을 버리고 최근 저장 내용을 불러올까요?")) void execute("reload"); }}>최근 저장 내용 불러오기</Button>}
     <div className={styles.actions}>{preview ? <>
       <Button disabled={busy || uncertain} onClick={() => { setPreview(undefined); setError(""); }}>작성으로 돌아가기</Button>
-      <Button intent="primary" disabled={!preview.eligible_count || busy} onClick={() => void execute("confirm")}>{uncertain ? "같은 요청으로 결과 확인" : `학부모 ${preview.eligible_count}명에게 발송`}</Button>
+      <Button intent="primary" disabled={!preview.eligible_count || busy} onClick={() => void execute("confirm")}>{uncertain ? "같은 요청으로 결과 확인" : `학부모에게 ${preview.eligible_count}건 발송`}</Button>
     </> : <>
       <Button disabled={!dirty || busy} onClick={() => void execute("save")}>작성 내용 저장</Button>
       <Button intent="primary" disabled={!selected.size || busy || conflict} onClick={() => void execute("preview")}>{dirty ? "저장하고 미리보기" : "학생별 미리보기"}</Button>

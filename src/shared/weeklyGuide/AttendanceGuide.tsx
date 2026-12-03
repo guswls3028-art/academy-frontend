@@ -65,7 +65,7 @@ export default function AttendanceGuide({ api, queryKey, rosterPath, historyPath
       <div className={styles.actions}>
         {preview && <Button disabled={saving || uncertain} onClick={() => setPreview(undefined)}>돌아가기</Button>}
         <Button disabled={saving || Boolean(preview && !preview.eligible_count)} intent="primary" onClick={() => void sendRemaining()}>
-          {uncertain ? "같은 요청으로 결과 확인" : preview ? `학부모 ${preview.eligible_count}명에게 발송` : "남은 출결 미리보기"}</Button>
+          {uncertain ? "같은 요청으로 결과 확인" : preview ? `학부모에게 ${preview.eligible_count}건 발송` : "남은 출결 미리보기"}</Button>
       </div>
       <details><summary>이 강의 자동 발송 설정</summary>
         <p>이 강의의 정규 수업에 적용합니다. 수업일에 등록된 시작 시각을 우선하고, 시각이 없는 수업은 아래 시각을 사용합니다.</p>

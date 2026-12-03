@@ -62,7 +62,7 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
     await recording.screen("학생별 수행률과 피드백", "확인한 수행률을 쓰고 학생에게만 해당하는 조언을 입력합니다. 빈칸과 0%는 다릅니다.", feedback);
     await page.getByRole("button", { name: "저장하고 미리보기" }).click();
     await recording.screen("학생별 실제 문구 확인", "미리볼 학생을 바꿔 점수와 피드백이 맞는지 확인합니다.", page.locator("pre"));
-    await page.getByRole("button", { name: "학부모 1명에게 발송" }).click();
+    await page.getByRole("button", { name: "학부모에게 1건 발송" }).click();
     await recording.screen("접수 결과 확인", "이 예시는 실제 발송하지 않습니다. 실제 수신 결과는 발송 내역에서 확인합니다.", page.getByRole("status").filter({ hasText: "1건이 접수" }));
     await recording.finish();
   });

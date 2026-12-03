@@ -78,7 +78,7 @@ export default function SessionLayout() {
       if (schedule !== null) params.set("schedule", schedule);
       return { ...item, path: `${path}${params.size ? `?${params}` : ""}`, activePaths: [path] };
     });
-  }, [base, lectureId, sectionMode, session?.section_type, session?.session_type, sessionId, location.search, weeklyGuide]);
+  }, [base, lectureId, sectionMode, session, sessionId, location.search, weeklyGuide]);
 
   const parentCrumbs = [
     { label: "강의 목록", to: "/workspace/lectures" },

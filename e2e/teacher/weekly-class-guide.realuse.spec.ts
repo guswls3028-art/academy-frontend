@@ -96,7 +96,7 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       }
       await assertNoHorizontalOverflow(assistant);
       await assistant.screenshot({path: info.outputPath("weekly-preview-1366.png")});
-      await assistant.getByRole("button", { name: "학부모 2명에게 발송" }).click();
+      await assistant.getByRole("button", { name: "학부모에게 2건 발송" }).click();
       await expect(assistant.getByRole("status")).toContainText("2건이 접수되었습니다");
       staffBoundary.assertClean();
     } finally { await assistantContext.close(); }
