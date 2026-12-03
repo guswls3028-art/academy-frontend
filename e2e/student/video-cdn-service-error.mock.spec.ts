@@ -1012,6 +1012,8 @@ test.describe("student video access races on desktop", () => {
   });
 
   test("지연된 A 정책 응답은 B의 403 종료 상태를 해제하지 않는다", async ({ page }) => {
+    const unexpectedYouTubeRequests = await guardUnmockedYouTubeRequests(page);
+    await installYouTubeSdkFixture(page);
     let aPlaybackRequests = 0;
     let aRefetchRequests = 0;
     let aRefetchResponses = 0;
@@ -1164,6 +1166,7 @@ test.describe("student video access races on desktop", () => {
     await expect(page.getByText("B 강의가 종료되어 시청할 수 없습니다.")).toBeVisible();
     await expect(page.getByText("권한 종료 영상 B")).toHaveCount(0);
     expect({ bPlaybackRequests, bAccessChecks }).toEqual(deniedRequestCounts);
+    expect(unexpectedYouTubeRequests).toEqual([]);
   });
 
   test("지연된 A 수동 재시도 성공은 B CDN 403 종료 상태를 해제하지 않는다", async ({ page }) => {
