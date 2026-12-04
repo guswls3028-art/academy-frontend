@@ -1,0 +1,13 @@
+name = "academy-jsw-review-api"
+main = "worker.ts"
+compatibility_date = "2026-06-01"
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "dev.xn--oj4bo6fugp3an0c.com/api/*"
+zone_name = "xn--oj4bo6fugp3an0c.com"
+
+[[routes]]
+pattern = "dev.xn--oj4bo6fugp3an0c.com/review-media/*"
+zone_name = "xn--oj4bo6fugp3an0c.com"
