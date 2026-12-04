@@ -20,11 +20,13 @@
   .report td, .report th { font-size: .8rem; padding: .35rem .17rem; }
 }
 @media print {
+  @page jswExamReport { size: A4; margin: 12mm 14mm; }
   :global(html):has(.print), :global(body):has(> .print) {
     height: auto !important; min-height: 0 !important; overflow: visible !important;
+    background: white !important;
   }
   :global(body):has(> .print) > :not(.print) { display: none !important; }
-  .print { display: block; width: 100%; color: black; background: white; }
+  .print { display: block; width: 100%; page: jswExamReport; color: black; background: white; }
   .print .report { font-size: 9pt; line-height: 1.15; }
   .print .report td, .print .report th { font-size: 8.5pt; padding: .11rem .22rem; }
   .report tr { break-inside: avoid; }
