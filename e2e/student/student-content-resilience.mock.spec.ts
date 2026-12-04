@@ -137,6 +137,7 @@ async function installStudentApi(
       } });
       return;
     }
+    if (path.endsWith("/community/review-chat/rooms/")) return route.fulfill({ json: { rooms: [] } });
     if (options.failDataRequests) {
       await route.fulfill({ status: 503, json: { detail: "temporary student API failure" } });
       return;
@@ -680,7 +681,7 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await expect(page).toHaveURL(/\/student\/community\?tab=materials$/);
       await expect(tabs.getByRole("link", { name: "자료" })).toHaveAttribute("aria-current", "page");
       await tabs.getByRole("link", { name: "메시지" }).click();
-      await expect(page.getByRole("link", { name: "메시지 작성" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "상담 신청" })).toBeVisible();
       await page.getByRole("link", { name: "내 상담 내역" }).click();
       await expect(page).toHaveURL(/\/student\/community\?tab=counsel$/);
       await expect(page.getByRole("button", { name: "상담 신청하기" })).toBeVisible();

@@ -29,6 +29,7 @@ const StudentListPage = lazy(() => import("@teacher/domains/students/pages/Stude
 const StudentDetailPage = lazy(() => import("@teacher/domains/students/pages/StudentDetailPage"));
 const CommunicationPage = lazy(() => import("@teacher/domains/comms/pages/CommunicationPage"));
 const MessageLogPage = lazy(() => import("@teacher/domains/comms/pages/MessageLogPage"));
+const ReviewChatPage = lazy(() => import("@/shared/ui/reviewChat/StaffReviewChatPage"));
 const MessageTemplatesPage = lazy(() => import("@teacher/domains/comms/pages/MessageTemplatesPage"));
 const MessagingSettingsPage = lazy(() => import("@teacher/domains/comms/pages/MessagingSettingsPage"));
 const NotificationsPage = lazy(() => import("@teacher/domains/notifications/pages/NotificationsPage"));
@@ -131,6 +132,7 @@ export default function TeacherRouter() {
           {/* 소통 */}
           <Route path="comms" element={<CommunicationPage />} />
           <Route path="message-log" element={<MessageLogPage />} />
+          <Route path="chat" element={<ReviewChatPage />} />
           <Route path="message-templates" element={<MessageTemplatesPage />} />
           <Route path="messaging-settings" element={<RoleGuard allow={["owner", "admin"]}><MessagingSettingsPage /></RoleGuard>} />
           <Route path="notifications" element={<NotificationsPage />} />

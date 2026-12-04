@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import useAuth from "@/auth/hooks/useAuth";
 import { useFeesEnabled } from "@/shared/hooks/useFeesEnabled";
+import { useReviewChatAccess } from "@/shared/tenant/useReviewChatAccess";
 import { ICON } from "@/shared/ui/ds";
 import { mobileBoardRoot } from "@/core/router/workspaceRoutes";
 import { useTeacherPendingCounts } from "@teacher/shared/hooks/useTeacherPendingCounts";
@@ -50,6 +51,7 @@ export function useTeacherNavigation() {
   const { user } = useAuth();
   const { counts, failures, isLoading, isError } = useTeacherPendingCounts();
   const feesEnabled = useFeesEnabled();
+  const { staff: reviewChat } = useReviewChatAccess();
   const isOwner = user?.tenantRole === "owner";
   const isOwnerOrAdmin = user?.tenantRole === "owner" || user?.tenantRole === "admin";
   const pendingCountsIncomplete = isError || failures.length > 0;
@@ -88,6 +90,7 @@ export function useTeacherNavigation() {
       {
         title: "자료·메시지",
         items: [
+          ...(reviewChat ? [{ label: "대화방", path: "/workspace/mobile/chat", icon: <MessageSquare size={ICON.md} />, keywords: ["메시지", "학생", "교직원"] }] : []),
           { label: "상담 메모", path: "/workspace/mobile/counseling", icon: <FileText size={ICON.md} />, keywords: ["상담", "기록"] },
           { label: "발송 내역", path: "/workspace/mobile/message-log", icon: <Send size={ICON.md} />, keywords: ["알림톡", "문자", "메시지"] },
           { label: "알림톡 문구 관리", path: "/workspace/mobile/message-templates", icon: <FileText size={ICON.md} />, keywords: ["알림톡", "메시지 양식", "문구 수정"] },
@@ -128,7 +131,7 @@ export function useTeacherNavigation() {
         ],
       },
     ],
-    [feesEnabled, isOwner, isOwnerOrAdmin, recentSubmissions, recentSubmissionsLabel, totalNotifications, totalNotificationsLabel],
+    [feesEnabled, isOwner, isOwnerOrAdmin, recentSubmissions, recentSubmissionsLabel, totalNotifications, totalNotificationsLabel, reviewChat],
   );
 
   return { groups };

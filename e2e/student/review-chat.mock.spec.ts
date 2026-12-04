@@ -1,0 +1,119 @@
+import { expect, test, type Page } from "../fixtures/strictTest";
+import { createLocalJwt } from "../helpers/localAuthApiStubs";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
+
+const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173";
+const tenant = "jeongseongwon-lab";
+type Role = "teacher" | "student";
+type Stored = { id: number; body: string; sender_role: Role; sender_name: string; created_at: string };
+const name = { teacher: "QA 강사", student: "QA 학생" };
+
+function syntheticChat() {
+  const rooms = new Set(["lecture-7"]);
+  const streams = new Map<string, Stored[]>();
+  const attempts = new Map<string, Stored>();
+  const read = new Map<string, number>();
+  let nextId = 1;
+  let failAfterSave = true;
+  return async function install(page: Page, role: Role) {
+    const origin = await installPreviewOrigin(page, base);
+    await page.addInitScript(({ token, tenant }) => {
+      localStorage.setItem("access", token); localStorage.setItem("refresh", token); localStorage.setItem("tenant_code", tenant);
+    }, { token: createLocalJwt(tenant), tenant });
+    const render = (item: Stored) => ({ ...item, mine: item.sender_role === role });
+    const room = (id: string) => {
+      const items = streams.get(id) ?? [];
+      const last = items[items.length - 1];
+      return { id, kind: id === "lecture-7" ? "lecture" : "direct", title: id === "lecture-7" ? "QA 영어반" : role === "student" ? name.teacher : id === "direct-2" ? "QA 학생 둘" : name.student,
+        peer_role: id === "lecture-7" ? null : role === "student" ? "teacher" : "student", lecture_id: id === "lecture-7" ? 7 : null,
+        last_message: last ? render(last) : null, unread_count: items.filter(item => item.sender_role !== role && item.id > (read.get(role + id) ?? 0)).length };
+    };
+    await page.route("**/api/v1/**", async route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const path = url.pathname.replace("/api/v1", "");
+      const json = (value: unknown, status = 200) => route.fulfill({ status, json: value });
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "QA 학원", ui_config: {}, feature_flags: {}, is_active: true });
+      if (path === "/core/me/" || path === "/student/me/") return json({ id: role === "teacher" ? 12 : 13, username: "qa-" + role, name: name[role], is_staff: role === "teacher", is_student: role === "student", tenantRole: role, is_superuser: false });
+      if (path === "/community/review-chat/rooms/") return json({ rooms: [...rooms].filter(id => role === "teacher" || id !== "direct-2").map(room) });
+      if (path === "/community/review-chat/contacts/") return json({ contacts: [{ member_id: 1, name: name.student, role: "student" }, { member_id: 2, name: "QA 학생 둘", role: "student" }], has_more: false });
+      if (path === "/community/review-chat/direct/") {
+        expect(req.postDataJSON().member_ids).toEqual([1, 2]);
+        for (const id of ["direct-1", "direct-2"]) rooms.add(id);
+        return json({ rooms: ["direct-1", "direct-2"].map(room) });
+      }
+      const match = path.match(/^\/community\/review-chat\/rooms\/([\w-]+)\/(messages|read)\/$/);
+      if (match) {
+        const [, id, verb] = match;
+        if (verb === "read") { const through = req.postDataJSON().message_id; read.set(role + id, through); return json({ last_read_id: through }); }
+        const items = streams.get(id) ?? [];
+        if (req.method() === "GET") return json({ messages: items.map(render), has_more: false });
+        const { client_id, body } = req.postDataJSON();
+        let message = attempts.get(client_id);
+        if (!message) {
+          message = { id: nextId++, body, sender_name: name[role], sender_role: role, created_at: new Date().toISOString() };
+          attempts.set(client_id, message); streams.set(id, [...items, message]);
+        }
+        if (failAfterSave) { failAfterSave = false; return json({ detail: "저장 응답을 받지 못했습니다." }, 503); }
+        return json(render(message));
+      }
+      if (path.includes("messaging/info")) return json({ alimtalk_available: true });
+      return json({ count: 0, results: [], items: [] });
+    });
+    return origin;
+  };
+}
+
+test.describe("정성원 개발 대화방", () => {
+  test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base), "합성 개발 주소 전용");
+  test.use({ serviceWorkers: "block" });
+  for (const width of [1366, 390]) {
+    test(width + "px 학생과 교직원 대화·읽음·응답 유실 후 재전송", async ({ browser, page }, testInfo) => {
+      const install = syntheticChat();
+      const viewport = { width, height: 900 };
+      await page.setViewportSize(viewport);
+      const teacher = await install(page, "teacher");
+      const studentContext = await browser.newContext({ viewport, serviceWorkers: "block" });
+      try {
+        const student = await studentContext.newPage();
+        const studentOrigin = await install(student, "student");
+        await page.goto(teacher + (width === 390 ? "/workspace/mobile/chat" : "/workspace/message"), { waitUntil: "domcontentloaded" });
+        await page.getByRole("button", { name: "새 대화", exact: true }).click();
+        await page.getByRole("checkbox", { name: /QA 학생(?! 둘)/ }).check();
+        await page.getByRole("checkbox", { name: /QA 학생 둘/ }).check();
+        await page.getByRole("button", { name: "2명과 각각 대화 시작" }).click();
+        await expect(page.getByText("2명의 개인 대화방을 열었습니다.")).toBeVisible();
+        const input = page.getByRole("textbox", { name: "메시지 내용" });
+        await input.fill("다음 시간 자료를 확인하세요.");
+        await input.press("Enter");
+        await expect(page.getByRole("alert").filter({ hasText: "저장 응답을 받지 못했습니다." })).toBeVisible();
+        await page.getByRole("button", { name: "다시 보내기" }).click();
+        await expect(page.locator("article p").filter({ hasText: "다음 시간 자료" })).toHaveCount(1);
+        await student.goto(studentOrigin + "/student/messages", { waitUntil: "domcontentloaded" });
+        const dm = student.getByRole("button", { name: /QA 강사.*안 읽은 메시지 1개/ });
+        await dm.click();
+        await expect(student.locator("article p").filter({ hasText: "다음 시간 자료" })).toHaveCount(1);
+        await student.getByRole("textbox", { name: "메시지 내용" }).fill("확인했습니다.");
+        await student.getByRole("button", { name: "보내기", exact: true }).click();
+        await expect(student.locator("article p").filter({ hasText: "확인했습니다." })).toBeVisible();
+        await student.reload({ waitUntil: "domcontentloaded" });
+        await expect(student.locator("article p").filter({ hasText: "확인했습니다." })).toBeVisible();
+        await student.getByRole("button", { name: "대화 목록으로" }).click();
+        await expect(student.getByRole("button", { name: /QA 강사/ })).not.toContainText("안 읽은");
+        await expect(student.locator('[aria-label="안 읽은 메시지 1개"]')).toHaveCount(0);
+        await student.getByRole("button", { name: /QA 영어반/ }).click();
+        await student.getByRole("textbox", { name: "메시지 내용" }).fill("반 과제도 제출했습니다.");
+        await student.getByRole("button", { name: "보내기", exact: true }).click();
+        await expect(student.getByText("반 과제도 제출했습니다.", { exact: true }).last()).toBeVisible();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await expect(page.locator("article p").filter({ hasText: "확인했습니다." })).toBeVisible();
+        await page.getByRole("button", { name: "대화 목록으로" }).click();
+        await page.getByRole("button", { name: /QA 영어반/ }).click();
+        await expect(page.locator("article p").filter({ hasText: "반 과제도 제출했습니다." })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+        await page.screenshot({ path: testInfo.outputPath("review-chat-" + width + ".png"), animations: "disabled" });
+      } finally { await studentContext.close(); }
+    });
+  }
+});
