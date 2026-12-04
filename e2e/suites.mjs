@@ -136,6 +136,7 @@ export const routeMockSpecs = [
   "e2e/shared/api-document-exit.mock.spec.ts",
   "e2e/student/student-content-resilience.mock.spec.ts",
   "e2e/student/weekly-homework-omr.mock.spec.ts",
+  "e2e/student/review-chat.mock.spec.ts",
   "e2e/student/community-draft-autosave.mock.spec.ts",
   "e2e/student/reported-score-submission.spec.ts",
   "e2e/student/student-score-trend.spec.ts",
