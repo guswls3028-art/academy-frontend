@@ -1,15 +1,13 @@
-import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import type { WeeklyOmrStaffState } from "@/shared/api/contracts/weeklyOmr";
 import { Button } from "@/shared/ui/ds";
-import WeeklyOmrPhoto from "@/shared/ui/assessment/WeeklyOmrPhoto";
+import WeeklyOmrPhotoReview from "./WeeklyOmrPhotoReview";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { downloadWeeklyOmrReport } from "./downloadWeeklyOmrReport";
 
 type StaffDay = NonNullable<WeeklyOmrStaffState["day"]>;
-type StaffRow = WeeklyOmrStaffState["rows"][number];
 
 function Settings({ day, save, pending }: {
   day: StaffDay | null; save: (values: Record<string, unknown>) => void; pending: boolean;
@@ -33,24 +31,6 @@ function Settings({ day, save, pending }: {
     <label><input name="online" type="checkbox" defaultChecked={day?.online ?? true} /> 온라인 OMR 제출 허용</label>
     <div><Button type="submit" intent="primary" disabled={pending}>{day ? "정답 저장·재채점" : "Day OMR 등록"}</Button></div>
   </form>;
-}
-
-function PhotoReview({ day, row, confirm, pending }: {
-  day: StaffDay; row: StaffRow; confirm: (data: Record<string, unknown>) => void; pending: boolean;
-}) {
-  const response = row.response!;
-  return <div className={styles.day}>
-    {response.photo_id && <WeeklyOmrPhoto load={async () =>
-      (await api.get<{ url: string }>(`/submissions/submissions/homework/${day.homework_id}/media/${response.photo_id}/preview/`)).data.url} />}
-    <form className={styles.actions} onSubmit={(event) => {
-      event.preventDefault();
-      const choices = String(new FormData(event.currentTarget).get("choices")).replace(/\s/g, "");
-      confirm({ enrollment_id: row.enrollment_id, choices, revision: response.revision, day_revision: day.revision });
-    }}>
-      <label>사진에서 확인한 {day.count}개 답 <input className={styles.key} name="choices" defaultValue={response.choices} pattern="[1-5 ]+" required /></label>
-      <Button type="submit" disabled={pending}>답안 확인·채점</Button>
-    </form>
-  </div>;
 }
 
 export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
@@ -84,7 +64,8 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
       {!payload.rows.length && <p>과제 대상 학생을 등록하면 제출 현황을 볼 수 있습니다.</p>}
       {payload.rows.map((row) => <details key={row.enrollment_id} className={styles.disclosure}>
         <summary>{row.student_name} · {row.response ? row.response.correct == null ? "사진 확인 대기" : `${row.response.correct}/${day.count} · ${row.response.achieved ? "달성" : "미달성"}` : "미제출"}{row.response?.late ? " · 지각" : ""}</summary>
-        {row.response?.mode === "photo" ? <PhotoReview key={row.response.revision} day={day} row={row} pending={mutation.isPending} confirm={(data) => mutation.mutate({ method: "patch", data })} />
+        {row.response?.mode === "photo" && row.response.photo_id ? <WeeklyOmrPhotoReview key={row.response.revision} day={day} row={row}
+          pending={mutation.isPending} confirm={(data) => mutation.mutateAsync({ method: "patch", data })} />
           : row.response && <p>제출 답안 {row.response.choices.split("").join(" · ")}</p>}
       </details>)}
       <details className={styles.disclosure}><summary>문항별 선택 분포와 정답률</summary>
