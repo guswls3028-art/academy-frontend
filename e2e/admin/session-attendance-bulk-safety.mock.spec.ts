@@ -558,6 +558,11 @@ const weeklyReportApi = `**/api/v1/results/admin/sessions/${SESSION_ID}/weekly-g
 const emptyCommon = { this_lesson: "", this_exam: "", this_homework: "", next_lesson: "", next_exam: "", next_homework: "" };
 const weeklyReport = { session_id: SESSION_ID, lecture_id: LECTURE_ID, version: 0, can_manage_grants: false, common: emptyCommon, students: [] };
 
+async function openWeeklyGuide(page: Page, attendance = false) {
+  await page.goto(weeklyPath + (attendance ? "?task=attendance" : ""), { waitUntil: "domcontentloaded", timeout: 45_000 });
+  await expect(page.getByRole("button", { name: "주간 리포트", exact: true })).toBeVisible({ timeout: 45_000 });
+}
+
 async function reconnectAfterQueryGoesStale(page: Page) {
   const now = await page.evaluate(() => Date.now());
   await page.clock.setFixedTime(new Date(now + 60_000));
@@ -572,8 +577,14 @@ for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await prepareWeeklyGuide(page);
     let status = 200;
-    await page.route(weeklyReportApi, route => route.fulfill({ status, json: status === 200 ? weeklyReport : { detail: "조회할 수 없습니다." } }));
-    await page.goto(weeklyPath);
+    let stored = weeklyReport;
+    await page.route(weeklyReportApi, route => {
+      if (status === 200 && route.request().method() === "PUT") {
+        stored = { ...stored, common: route.request().postDataJSON().common, version: stored.version + 1 };
+      }
+      return route.fulfill({ status, json: status === 200 ? stored : { detail: "조회할 수 없습니다." } });
+    });
+    await openWeeklyGuide(page);
     const field = page.getByLabel("이번 수업 내용");
     await field.fill("작성 중인 수업");
     await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 2));
@@ -589,20 +600,33 @@ for (const width of [1366, 390]) {
     await retry.click();
     await expect(retry).toHaveCount(0);
     await expect(field).toHaveValue("작성 중인 수업");
+    await page.getByRole("button", { name: "작성 내용 저장" }).click();
+    await expect(page.getByText("작성한 내용을 저장했습니다.", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(field).toHaveValue("작성 중인 수업");
 
-    status = width === 1366 ? 403 : 404;
+    for (const denied of [403, 404]) {
+      await field.fill("저장하지 않은 다음 입력");
+      status = denied;
+      await reconnectAfterQueryGoesStale(page);
+      await expect(field).toHaveCount(0);
+      await expect(retry).toBeVisible();
+      if (denied === 403) await expect(page.getByText("발송 담당자 지정을 요청", { exact: false })).toBeVisible();
+      status = 501;
+      const deniedRetry = page.waitForResponse(response => response.url().endsWith(`/sessions/${SESSION_ID}/weekly-guide/`) && response.status() === 501);
+      await retry.click();
+      await deniedRetry;
+      await expect(field).toHaveCount(0);
+      status = 200;
+      await retry.click();
+      await expect(field).toHaveValue("작성 중인 수업");
+    }
+    await page.route("**/api/v1/token/refresh/", route => route.fulfill({ status: 401, json: { detail: "세션이 만료되었습니다." } }));
+    status = 401;
+    const signIn = page.waitForURL(url => url.pathname.startsWith("/login"), { waitUntil: "commit" });
     await reconnectAfterQueryGoesStale(page);
+    await signIn;
     await expect(field).toHaveCount(0);
-    await expect(retry).toBeVisible();
-    if (status === 403) await expect(page.getByText("발송 담당자 지정을 요청", { exact: false })).toBeVisible();
-    status = 501;
-    const deniedRetry = page.waitForResponse(response => response.url().endsWith(`/sessions/${SESSION_ID}/weekly-guide/`) && response.status() === 501);
-    await retry.click();
-    await deniedRetry;
-    await expect(field).toHaveCount(0);
-    status = 200;
-    await retry.click();
-    await expect(field).toHaveValue("");
   });
 
   test(`출결 자동 발송 설정은 저장 응답을 반영하고 이전 조회가 응답해도 유지된다 (${width}px)`, async ({ page }, info) => {
@@ -633,7 +657,7 @@ for (const width of [1366, 390]) {
       }
       return route.fulfill({ json: plan });
     });
-    await page.goto(weeklyPath + "?task=attendance");
+    await openWeeklyGuide(page, true);
     const time = page.getByLabel("기본 수업 시작 시각");
     const enable = page.getByRole("button", { name: "이 강의 자동 발송 켜기" });
     await time.fill("19:00");
@@ -686,7 +710,7 @@ test("주간 리포트는 선택한 수신자를 기억하고 저장 중 명단�
     return route.fulfill({ json: { session_id: SESSION_ID, lecture_id: LECTURE_ID, version: 2 - students.length,
       can_manage_grants: false, common, students } });
   });
-  await page.goto(weeklyPath);
+  await openWeeklyGuide(page);
   const first = page.getByRole("checkbox", { name: "첫학생", exact: true });
   await first.uncheck();
   await page.reload();
