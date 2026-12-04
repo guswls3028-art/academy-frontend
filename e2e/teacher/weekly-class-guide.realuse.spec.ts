@@ -78,14 +78,22 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await acknowledgeInitialAccountPromptsIfVisible(assistant);
       await assistant.getByRole("button", { name: "수업 알림", exact: true }).click();
       await expect(assistant).toHaveURL(url);
+      let attendanceReads = 0;
+      assistant.on("request", req => {
+        if (req.method() === "GET" && new URL(req.url()).pathname === `/api/v1/lectures/weekly-guide/${session.id}/attendance/`) attendanceReads++;
+      });
       await assistant.getByRole("button", { name: "출결 안내", exact: true }).click();
       await expect(assistant.getByText("이 강의 자동 발송 꺼짐", { exact: true })).toBeVisible();
+      expect(attendanceReads).toBe(1);
       await expect(assistant.getByLabel("기본 수업 시작 시각")).toBeVisible();
       await assistant.getByLabel("기본 수업 시작 시각").fill("23:58");
       await assistant.getByRole("button", { name: "이 강의 자동 발송 켜기" }).click();
       await expect(assistant.getByRole("status")).toHaveText("이 강의 출결 알림 시간을 저장했습니다.");
+      await expect(assistant.getByText("이 강의 자동 발송 켜짐", { exact: true })).toBeVisible();
       await assistant.getByRole("button", { name: "자동 발송 끄기", exact: true }).click();
       await expect(assistant.getByRole("status")).toHaveText("이 강의의 자동 발송을 껐습니다.");
+      await expect(assistant.getByText("이 강의 자동 발송 꺼짐", { exact: true })).toBeVisible();
+      expect(attendanceReads).toBe(1);
       await assistant.getByRole("button", { name: "주간 리포트", exact: true }).click();
       await assistant.getByLabel("이번 수업 내용").fill("가상 과학 수업");
       const firstRecipient = assistant.getByRole("checkbox", { name: first.name, exact: true });
@@ -103,6 +111,8 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await expect(assistant.getByRole("status")).toHaveText("작성한 내용을 저장했습니다.");
       await assistant.getByRole("button", { name: "출결 안내", exact: true }).click();
       await assistant.reload();
+      await expect(assistant.getByText("이 강의 자동 발송 꺼짐", { exact: true })).toBeVisible();
+      await expect(assistant.getByLabel("기본 수업 시작 시각")).toHaveValue("23:58");
       await assistant.getByRole("button", { name: "주간 리포트", exact: true }).click();
       await expect(assistant.getByLabel("이번 수업 내용")).toHaveValue("가상 과학 수업");
       await expect(assistant.getByRole("spinbutton", { name: first.name + " 숙제 이행률" })).toHaveValue("0");

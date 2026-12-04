@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Button } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -9,7 +9,9 @@ import { weeklyGuideQueryKeys } from "./queryKeys";
 import styles from "./WeeklyGuide.module.css";
 
 export default function AttendanceGuide({ api, queryKey, rosterPath, historyPath, onDirty }: { historyPath: string; onDirty: (dirty: boolean) => void; api: GuideApi; queryKey: string[]; rosterPath: string }) {
-  const query = useQuery({ queryKey: weeklyGuideQueryKeys.attendance(queryKey), queryFn: api.attendance, retry: false, refetchOnWindowFocus: false });
+  const client = useQueryClient();
+  const attendanceKey = weeklyGuideQueryKeys.attendance(queryKey);
+  const query = useQuery({ queryKey: attendanceKey, queryFn: ({ signal }) => api.attendance(signal), retry: false, refetchOnWindowFocus: false });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<{ time: string; version: number }>();
@@ -44,8 +46,11 @@ export default function AttendanceGuide({ api, queryKey, rosterPath, historyPath
   async function configure(before: AttendancePlan, enabled: boolean) {
     setSaving(true); setError(""); setSaved("");
     try {
-      await api.configure(enabled, draft?.time ?? before.default_time, draft?.version ?? before.version);
-      setDraft(undefined); await query.refetch(); setSaved(enabled ? "이 강의 출결 알림 시간을 저장했습니다." : "이 강의의 자동 발송을 껐습니다.");
+      const updated = await api.configure(enabled, draft?.time ?? before.default_time, draft?.version ?? before.version);
+      // An older GET must not overwrite the committed rule and version returned by this PUT.
+      await client.cancelQueries({ queryKey: attendanceKey, exact: true });
+      client.setQueryData(attendanceKey, updated);
+      setDraft(undefined); setSaved(updated.enabled ? "이 강의 출결 알림 시간을 저장했습니다." : "이 강의의 자동 발송을 껐습니다.");
     } catch (cause) { setError(extractApiError(cause, "설정을 저장하지 못했습니다. 현재 설정을 다시 확인해 주세요.")); }
     finally { setSaving(false); }
   }

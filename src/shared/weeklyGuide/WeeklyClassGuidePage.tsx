@@ -36,7 +36,22 @@ function Guide({ scope, session }: { scope: string; session: number }) {
   const api = useMemo(() => reportApi(session, schedule), [session, schedule]);
   const queryKey = weeklyGuideQueryKeys.editor(scope);
   const client = useQueryClient();
-  const query = useQuery({ queryKey, queryFn: api.read, retry: false, refetchOnWindowFocus: false });
+  const query = useQuery({
+    queryKey, retry: false, refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      try {
+        return { report: await api.read(signal), unavailable: null };
+      } catch (cause) {
+        const status = isAxiosError(cause) ? cause.response?.status : undefined;
+        if (signal.aborted || (isAxiosError(cause) && cause.code !== "ERR_CANCELED" &&
+          (status === undefined || status === 408 || status === 429 || status >= 500))) throw cause;
+        // A definitive response replaces the cached report, including during later network failures.
+        return { report: null, unavailable: { message: extractApiError(cause, "수업 알림을 열지 못했습니다."), forbidden: status === 403 } };
+      }
+    },
+  });
+  const report = query.data?.report;
+  const unavailable = query.data?.unavailable;
   const [dirty, setDirty] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   // A history-state replacement for recipient checkboxes leaves the editor mounted.
@@ -64,23 +79,28 @@ function Guide({ scope, session }: { scope: string; session: number }) {
     const next = new URLSearchParams(params); next.set("task", task); setParams(next, { replace: true, state });
   }
   const suffix = schedule === null ? "" : "?schedule=" + encodeURIComponent(schedule);
-  const back = mobile ? `/workspace/mobile/classes/${query.data?.lecture_id}/sessions/${session}${suffix}` : "../scores" + suffix;
+  const back = mobile ? `/workspace/mobile/classes/${report?.lecture_id}/sessions/${session}${suffix}` : "../scores" + suffix;
   const historyPath = mobile ? "/workspace/mobile/message-log" : "/workspace/message/log";
-  const gradePath = mobile ? `/workspace/mobile/scores/${session}${suffix}` : `/workspace/lectures/${query.data?.lecture_id}/sessions/${session}/scores${suffix}`;
-  const rosterPath = mobile ? `/workspace/mobile/attendance/${session}${suffix}` : `/workspace/lectures/${query.data?.lecture_id}/sessions/${session}/attendance${suffix}`;
+  const gradePath = mobile ? `/workspace/mobile/scores/${session}${suffix}` : `/workspace/lectures/${report?.lecture_id}/sessions/${session}/scores${suffix}`;
+  const rosterPath = mobile ? `/workspace/mobile/attendance/${session}${suffix}` : `/workspace/lectures/${report?.lecture_id}/sessions/${session}/attendance${suffix}`;
   return <div className={styles.guide}>
-    {mobile && query.data && <Link to={back}>차시로 돌아가기</Link>}
+    {mobile && report && <Link to={back}>차시로 돌아가기</Link>}
     <div className={styles.heading}><h2>수업 알림</h2><details onToggle={event => setShowTutorial(event.currentTarget.open)}><summary>처음 사용하시나요?</summary><p>수업 중에는 출석부를 체크하세요. 수업이 끝나면 주간 리포트에서 반 공통 안내와 학생별 피드백을 입력하고, 미리보기에서 받는 학생을 확인한 뒤 학부모에게 발송하세요.</p></details></div>
     {showTutorial && <GuideMedia media={tutorial} />}
-    {query.isPending ? <p role="status">담당 강의와 수강생을 확인하고 있습니다.</p>
-    : query.isError ? <div role="alert"><p>{extractApiError(query.error, "수업 알림을 열지 못했습니다.")}</p>
-      {isAxiosError(query.error) && query.error.response?.status === 403 && <p>학원 관리자에게 이 강의의 발송 담당자 지정을 요청하세요. 관리자는 이 화면 아래의 ‘이 강의의 발송 담당자 관리’에서 선생님을 선택할 수 있습니다.</p>}<Button onClick={() => void query.refetch()}>다시 확인</Button></div>
-    : <><div className={styles.tasks} role="group" aria-label="알림 선택">
+    {query.isPending && <p role="status">담당 강의와 수강생을 확인하고 있습니다.</p>}
+    {(query.isError || unavailable) && <div role="alert"><p>{unavailable?.message ?? (report
+      ? "최신 수업 정보를 불러오지 못했습니다. 작성 중인 내용은 이 화면에 유지됩니다."
+      : extractApiError(query.error, "수업 알림을 열지 못했습니다."))}</p>
+      {unavailable?.forbidden && <p>학원 관리자에게 이 강의의 발송 담당자 지정을 요청하세요. 관리자는 이 화면 아래의 ‘이 강의의 발송 담당자 관리’에서 선생님을 선택할 수 있습니다.</p>}<Button onClick={() => void query.refetch()}>다시 확인</Button></div>}
+    {report && <><div className={styles.tasks} role="group" aria-label="알림 선택">
       <button type="button" aria-pressed={attendance} onClick={() => !attendance && changeTask("attendance")}>출결 안내</button>
       <button type="button" aria-pressed={!attendance} onClick={() => attendance && changeTask("report")}>주간 리포트</button>
     </div>
     {attendance ? <AttendanceGuide api={api} queryKey={queryKey} rosterPath={rosterPath} historyPath={historyPath} onDirty={setDirty} /> :
-      <ReportEditor gradePath={gradePath} historyPath={historyPath} api={api} initial={query.data} onDirty={setDirty} onSave={record => client.setQueryData(queryKey, record)} initialSelection={initialSelection} onSelectionChange={rememberRecipients} />}
-    {query.data.can_manage_grants && <GrantSettings api={api} queryKey={queryKey} />}</>}
+      <ReportEditor gradePath={gradePath} historyPath={historyPath} api={api} initial={report} onDirty={setDirty}
+        onSave={record => client.setQueryData<typeof query.data>(queryKey, current =>
+          current?.report ? { report: record, unavailable: null } : current)}
+        initialSelection={initialSelection} onSelectionChange={rememberRecipients} />}
+    {report.can_manage_grants && <GrantSettings api={api} queryKey={queryKey} />}</>}
   </div>;
 }
