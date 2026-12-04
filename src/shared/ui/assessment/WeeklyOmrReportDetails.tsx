@@ -30,9 +30,16 @@ function Report({ homeworkId, enrollmentId, viewer, name, load }: Props) {
   if (result.isError) return <div role="alert">주간 분석표를 불러오지 못했습니다.{" "}
     <button type="button" className={styles.retry} onClick={() => void result.refetch()}>분석표 다시 불러오기</button></div>;
   if (!data) return <p role="status">분석표를 불러오는 중…</p>;
-  const graded = data.days.some((day) => day.correct !== null);
+  const graded = data.days.filter((day) => day.correct !== null);
+  const correct = graded.reduce((sum, day) => sum + (day.correct ?? 0), 0);
+  const total = graded.reduce((sum, day) => sum + day.count, 0);
   const content = <div className={styles.report}>
     <h4>{name && `${name} · `}{data.lecture} · Week {data.week}</h4>
+    <dl className={styles.reportSummary}>
+      <div><dt>채점 완료</dt><dd>{graded.length} / {data.days.length} Day</dd></div>
+      <div><dt>맞힌 문항</dt><dd>{total ? `${correct} / ${total}` : "—"}</dd></div>
+      <div><dt>주간 정답률</dt><dd>{total ? `${Math.round(1000 * correct / total) / 10}%` : "—"}</dd></div>
+    </dl>
     <div className={styles.ledger}><table>
       <caption>Day별 성취도</caption>
       <thead><tr><th scope="col">과제</th><th scope="col">맞힌 수</th><th scope="col">정답률</th><th scope="col">반 평균</th></tr></thead>
@@ -41,7 +48,7 @@ function Report({ homeworkId, enrollmentId, viewer, name, load }: Props) {
         <td>{day.personal_pct == null ? "—" : `${day.personal_pct}%`}</td><td>{day.class_average_pct == null ? "—" : `${day.class_average_pct}%`}</td>
       </tr>)}</tbody>
     </table></div>
-    {graded ? <>
+    {graded.length > 0 ? <>
       <div><h4>유형별 성취도</h4>
         <ul>{data.types.map((type) => <li key={type.question_type}>{type.question_type || "유형 미지정"} · {type.correct}/{type.attempted}문항 정답</li>)}</ul>
         {data.weak_types.length > 0 && <p><strong>집중 복습</strong> · {data.weak_types.join(" · ")}</p>}

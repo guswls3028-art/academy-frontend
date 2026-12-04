@@ -103,8 +103,8 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
   </div>;
 }
 
-export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homeworkId }: {
-  query: UseQueryResult<MyWeeklyOmrDay[]>; readOnly: boolean; sessionId: number | null; homeworkId: number | null;
+export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homeworkId, studentName }: {
+  query: UseQueryResult<MyWeeklyOmrDay[]>; readOnly: boolean; sessionId: number | null; homeworkId: number | null; studentName?: string;
 }) {
   const [openDay, setOpenDay] = useState<number | null>(homeworkId);
   const days = query.data?.filter((d) => (!sessionId || sessionId === d.session_id) && (!homeworkId || homeworkId === d.homework_id));
@@ -122,7 +122,7 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
       <p>{day.lecture} · {day.count}문항 · 달성 기준 {day.threshold}%{day.due_date ? ` · 마감 ${day.due_date}` : ""}</p>
       <p>우리 반 제출 {day.class_submitted} / {day.class_assigned}명 · 지각 {day.class_late}명 · 미제출 {day.class_assigned - day.class_submitted}명</p>
       {openDay === day.homework_id && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} readOnly={readOnly} refresh={query.refetch} />}
-      {openDay === day.homework_id && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student"
+      {openDay === day.homework_id && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student" name={studentName}
         load={async () => (await studentApi.get<WeeklyOmrReport>(`/homeworks/${day.homework_id}/weekly-omr/report/`, { params: { enrollment_id: day.enrollment_id } })).data} />}
     </details>)}
   </section>;

@@ -21,6 +21,7 @@ import { useAuthContext } from "@/auth/context/AuthContext";
 import { useProgram } from "@/shared/program";
 import { isJeongseongwonLayoutPreview } from "@/shared/tenant/jeongseongwonLayoutPreview";
 import WeeklyOmrAssignments from "./WeeklyOmrAssignments";
+import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import { useMyWeeklyOmrDays } from "../api/useMyWeeklyOmrDays";
 import { setTenantUserLocalItem } from "@/shared/utils/safeLocalStorage";
 import { getStudentSupportSessionInfo } from "@/shared/auth/supportPreviewSession";
@@ -550,6 +551,7 @@ export default function SubmitAssignmentPage() {
     >
       <div className={`stu-section stu-section--nested ${styles.section}`}>
         {showWeeklyOmr && user && <WeeklyOmrAssignments query={weeklyOmr} readOnly={user.tenantRole !== "student"}
+          studentName={user.tenantRole === "parent" ? user.linkedStudents?.find((s) => s.id === getParentStudentId())?.name : user.name ?? undefined}
           sessionId={requestedSessionId} homeworkId={requestedHomeworkId} />}
         {!selectionOutsideRoute && (uploadMut.isError || error) && <div role="alert" className={styles.errorMessage}>{error || apiErrorMessage(uploadMut.error)}</div>}
         {!selectionOutsideRoute && reviewLocked && <div className={styles.scopeNotice}>
