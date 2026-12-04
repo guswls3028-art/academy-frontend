@@ -33,6 +33,7 @@ import type { StudentSession } from "@student/domains/sessions/api/sessions.api"
 import { useWrongCompletionDisplay } from "@/shared/scoring/assessmentStatusDisplay";
 import { learningDate, useLearningClock } from "@student/shared/hooks/useLearningClock";
 import styles from "./DashboardPage.module.css";
+import ReviewAttendance from "./ReviewAttendance";
 import todayStyles from "./StudentToday.module.css";
 
 /* ============================================================================
@@ -459,7 +460,7 @@ export default function DashboardPage() {
   return (
     <div className={styles.page}>
       <div className={todayStyles.todayHeading}>
-        <div><h1>오늘</h1><time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
+        <div><h1>{reviewHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1><time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
           timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
         }).format(now)}</time></div>
         <QrScanLink compact />
@@ -471,6 +472,7 @@ export default function DashboardPage() {
 
       {reviewHome && (
         <>
+          <ReviewAttendance exams={gradesQ.isError ? [] : grades?.exams ?? []} />
           {learningStatus}
           <section className={styles.quickSection} aria-label="자주 쓰는 일">
             <div className={styles.quickGrid}>

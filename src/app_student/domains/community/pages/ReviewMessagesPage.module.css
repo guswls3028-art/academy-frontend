@@ -1,0 +1,23 @@
+.choices {
+  display: grid;
+  gap: var(--stu-space-3);
+}
+.choices section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--stu-space-3);
+  align-items: center;
+  padding: var(--stu-space-4);
+  background: var(--stu-surface-1);
+  border: 1px solid var(--stu-border);
+  border-radius: var(--stu-radius-lg);
+}
+.choices h2, .choices p { width: 100%; margin: 0; }
+.choices h2 { font-size: 1rem; }
+.choices p { color: var(--stu-text-muted); }
+.choices a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--stu-primary);
+}

@@ -640,6 +640,13 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       const learning = page.getByRole("region", { name: "학습 현황" });
       const actions = page.getByRole("region", { name: "자주 쓰는 일" });
       const todo = page.locator("[data-guide='dash-todo']");
+      const attendance = page.getByRole("region", { name: "출석 · 성적" });
+      await expect(attendance.getByText("현장", { exact: true })).toBeVisible();
+      await expect(attendance.getByText("정규 수업")).toBeVisible();
+      await expect(attendance.getByRole("link", { name: "출결 전체 보기" })).toHaveAttribute("href", "/student/attendance");
+      const tabs = page.getByRole("navigation", { name: "하단 메뉴" });
+      await expect(tabs.getByRole("link")).toHaveText(["홈", "영상", "자료", "숙제", "메시지"]);
+      await expect(tabs.getByRole("link", { name: "숙제" })).toHaveAttribute("href", "/student/submit/assignment");
       await expectAbove(failure, urgent);
       await expectAbove(urgent, learning);
       await expectAbove(learning, actions);
@@ -669,6 +676,13 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await expect(page.getByText("내 일정", { exact: true }).first()).toBeVisible();
       await page.goBack();
       await expectAbove(learning, actions);
+      await tabs.getByRole("link", { name: "자료" }).click();
+      await expect(page).toHaveURL(/\/student\/community\?tab=materials$/);
+      await expect(tabs.getByRole("link", { name: "자료" })).toHaveAttribute("aria-current", "page");
+      await tabs.getByRole("link", { name: "메시지" }).click();
+      await expect(page.getByRole("link", { name: "메시지 작성" })).toBeVisible();
+      await page.getByRole("link", { name: "내 상담 내역" }).click();
+      await expect(page).toHaveURL(/\/student\/community\?tab=counsel$/);
     });
   }
 

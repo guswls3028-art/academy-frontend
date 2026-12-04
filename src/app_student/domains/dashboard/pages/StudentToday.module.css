@@ -157,3 +157,26 @@
     min-width: 148px;
   }
 }
+
+.reviewAttendance {
+  padding: var(--stu-space-4);
+  background: var(--stu-surface-1);
+  border: 1px solid var(--stu-border);
+  border-radius: var(--stu-radius-lg);
+}
+
+.reviewAttendance header, .reviewAttendance li {
+  display: flex;
+  gap: var(--stu-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.reviewAttendance h2 { margin: 0; font-size: 1rem; }
+.reviewAttendance ul { padding: 0; margin: 0; list-style: none; }
+.reviewAttendance li { padding: 0.65rem 0; border-bottom: 1px solid var(--stu-border); }
+.reviewAttendance li:last-child { border-bottom: 0; }
+.reviewAttendance li > div { min-width: 0; overflow-wrap: anywhere; }
+.reviewAttendance li > div:nth-child(2) { flex: 1; }
+.reviewAttendance li a, .reviewAttendance small { display: block; }
+.reviewAttendance small { color: var(--stu-text-muted); }
