@@ -20,6 +20,9 @@
   .report td, .report th { font-size: .8rem; padding: .35rem .17rem; }
 }
 @media print {
+  :global(html):has(.print), :global(body):has(> .print) {
+    height: auto !important; min-height: 0 !important; overflow: visible !important;
+  }
   :global(body):has(> .print) > :not(.print) { display: none !important; }
   .print { display: block; width: 100%; color: black; background: white; }
   .print .report { font-size: 9pt; line-height: 1.15; }
