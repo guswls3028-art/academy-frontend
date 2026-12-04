@@ -1,7 +1,7 @@
 // PATH: src/app_admin/domains/lectures/pages/lectures/LecturesPage.tsx
 // Design: docs/DESIGN_SSOT.md (강의 관리만 체크박스 없음 — 유일 예외)
 
-import { useMemo, useState, useCallback, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { lazy, Suspense, useMemo, useState, useCallback, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
@@ -19,6 +19,8 @@ import { adminLectureQueryKeys } from "../../queryKeys";
 import { invalidateLectureStatusCaches } from "@/shared/ui/asyncStatus/asyncStatusQueryInvalidations";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import "./LecturesPage.css";
+
+const CurrentLectureSessions = lazy(() => import("./CurrentLectureSessions"));
 
 /** 강의 목록 테이블 컬럼 정의 (useTableColumnPrefs SSOT) */
 const LECTURES_TABLE_COLUMN_DEFS: TableColumnDef[] = [
@@ -350,6 +352,11 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   return (
     <>
       <div className="flex flex-col gap-4">
+        {layoutPreview && tab === "active" && !error && (
+          <Suspense fallback={null}>
+            <CurrentLectureSessions lectures={activeLectures} loading={isPending} />
+          </Suspense>
+        )}
         {layoutPreview && (
           <section aria-label="강의 현황" className="grid grid-cols-2 gap-2" aria-busy={isPending}>
             <Link to="/workspace/lectures" aria-current={tab === "active" ? "page" : undefined}

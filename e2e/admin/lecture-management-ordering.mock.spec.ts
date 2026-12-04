@@ -126,6 +126,61 @@ async function seedLectureAdmin(page: Page, options?: {
 test.describe("정성원영어 개발 강의 현황", () => {
   test.use({ serviceWorkers: "block" });
   for (const width of [1366, 390]) {
+    test(`한국시간 현재 차시·분반·진행과 수업 바로가기 ${width}px @jsw-current-session`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.clock.install({ time: new Date("2026-08-02T15:10:00Z") });
+      const origin = await installPreviewOrigin(page, BASE);
+      await seedLectureAdmin(page, { preview: { origin, tenantCode: "jeongseongwon-lab" } });
+      const date = "2026-08-03";
+      const base = { lecture: 101, id: 201, title: "독해 2차시", section_label: "심화반", date,
+        start_time: "00:00:00", end_time: "00:20:00" };
+      const session = { ...base, date: "2026-08-01", schedule_dates: [
+        { id: 77, date, label: "월요 수업", start_time: "00:00:00", end_time: "00:20:00" },
+        { id: 78, date: "2026-08-02", label: "어제", start_time: "00:00:00", end_time: "00:20:00" },
+      ] };
+      const rows = [
+        session,
+        { ...base, id: 202, lecture: 102, title: "오전 차시", section_label: "정규반", start_time: "00:30:00", end_time: "01:00:00" },
+        { ...base, id: 203, title: "종료한 수업", end_time: "00:10:00" },
+        { ...base, id: 204, title: "시간 미정", schedule_dates: [{ id: 90, date, label: "시간 확인", start_time: null, end_time: null }] },
+        { ...base, id: 205, lecture: 9999, title: "비활성 강의" },
+      ];
+      const dates: string[] = [];
+      let failDate = true;
+      await page.route("**/api/v1/lectures/sessions/?*", route => {
+        const params = new URL(route.request().url()).searchParams;
+        if (!params.has("date")) return route.fallback();
+        dates.push(params.get("date")!);
+        return route.fulfill(failDate
+          ? { status: 400, json: { detail: "합성 일정 오류" } }
+          : { json: params.get("date") === date ? rows : [] });
+      });
+      await page.route("**/api/v1/lectures/sessions/201/", route => route.fulfill({ json: session }));
+      await page.goto(`${origin}/workspace/lectures`, { waitUntil: "domcontentloaded" });
+      const card = page.getByRole("region", { name: "현재 수업" });
+      await expect(card.getByRole("alert")).toBeVisible();
+      await expect(card.getByRole("link")).toHaveCount(0);
+      failDate = false;
+      await card.getByRole("button", { name: "오늘 일정 다시 불러오기" }).click();
+      const active = card.getByRole("link", { name: /Alpha.*심화반.*독해 2차시.*월요 수업/ });
+      await expect(active).toHaveAttribute("href", "/workspace/lectures/101/sessions/201/attendance?schedule=77");
+      await expect(card.getByRole("link")).toHaveCount(1);
+      await expect(card).toContainText("00:00–00:20");
+      await expect(card.getByRole("progressbar")).toHaveAttribute("value", /^5\d$/);
+      expect(dates.every(day => day === date)).toBeTruthy();
+      expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
+      await card.screenshot({ path: testInfo.outputPath(`jsw-current-session-${width}.png`), animations: "disabled" });
+      await active.click();
+      await expect(page).toHaveURL(/\/workspace\/lectures\/101\/sessions\/201\/attendance\?schedule=77$/);
+      await page.goBack();
+      await expect(card.getByRole("link")).toHaveCount(1);
+      await page.clock.fastForward("00:10:01");
+      await expect(card.getByRole("link")).toHaveCount(0);
+      await expect(card).toContainText("시간 미확정 1건");
+      await page.clock.fastForward("00:10:00");
+      await expect(card.getByRole("link", { name: /Beta.*정규반/ })).toHaveAttribute("href", "/workspace/lectures/102/sessions/202/attendance");
+    });
+
     test(`강의 현황·검색·지난 강의·상세·재조회 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       const origin = await installPreviewOrigin(page, BASE);
@@ -163,13 +218,20 @@ test.describe("정성원영어 개발 강의 현황", () => {
     });
   }
   for (const wrong of ["host", "tenant"] as const) {
-    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다`, async ({ page }) => {
+    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다 @jsw-current-session`, async ({ page }) => {
       const origin = await installPreviewOrigin(page, BASE, wrong === "host" ? new URL(BASE).host : undefined);
       const tenantCode = wrong === "tenant" ? "hakwonplus" : "jeongseongwon-lab";
       await seedLectureAdmin(page, { preview: { origin, tenantCode } });
+      const dayQueries: string[] = [];
+      page.on("request", request => {
+        const url = new URL(request.url());
+        if (url.pathname.endsWith("/lectures/sessions/") && url.searchParams.has("date")) dayQueries.push(url.href);
+      });
       await page.goto(`${origin}/workspace/lectures`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toBeVisible();
       await expect(page.getByRole("region", { name: "강의 현황" })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "현재 수업" })).toHaveCount(0);
+      expect(dayQueries).toEqual([]);
     });
   }
 });
