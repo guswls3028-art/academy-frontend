@@ -33,14 +33,14 @@ export function reportApi(session: number, schedule: string | null) {
   const config = { params: schedule === null ? {} : { schedule } };
   const attendance = `/lectures/weekly-guide/${session}/attendance/`;
   return {
-    read: async () => (await api.get<Report>(base, config)).data,
+    read: async (signal?: AbortSignal) => (await api.get<Report>(base, { ...config, signal })).data,
     save: async (version: number, common: Common, students: Omit<Student, "student_id" | "student_name" | "published_at">[]) =>
       (await api.put<Report>(base, { version, common, students }, config)).data,
     preview: async (enrollment_ids: number[]) => (await api.post<Preview>(base + "preview/", { enrollment_ids }, config)).data,
     confirm: async (token: string) => (await api.post<{ accepted_count: number }>(base + "confirm/", { token }, config)).data,
     grants: async () => (await api.get<{ members: Member[] }>(base + "grants/", config)).data.members,
     setGrant: async (membership_id: number, granted: boolean) => (await api.put<{ members: Member[] }>(base + "grants/", { membership_id, granted }, config)).data.members,
-    attendance: async () => (await api.get<AttendancePlan>(attendance, config)).data,
+    attendance: async (signal?: AbortSignal) => (await api.get<AttendancePlan>(attendance, { ...config, signal })).data,
     previewAttendance: async () => (await api.post<Preview>(attendance + "preview/", {}, config)).data,
     confirmAttendance: async (token: string) => (await api.post<{ accepted_count: number }>(attendance + "confirm/", { token }, config)).data,
     configure: async (enabled: boolean, default_time: string, version: number) =>
