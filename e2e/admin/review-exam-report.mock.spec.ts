@@ -103,6 +103,7 @@ for (const width of [1366, 390]) {
       await panel.getByRole("button", { name: "분석표 다시 불러오기" }).click();
       const report = panel.getByRole("article", { name: "개인 실모 분석표" });
       await expect(report).toContainText("QA 학생 · QA 실전 시험");
+      await expect(report).toContainText(/집중 복습 유형.*누적 오답 1\/2문항/);
       await expect(report.getByRole("row", { name: /2차시/ })).toContainText("75% (4명)");
       await expect(report.getByRole("row", { name: /1번/ })).toContainText(role === "teacher" ? "구문 해석" : "어법");
       expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);

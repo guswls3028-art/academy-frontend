@@ -41,6 +41,8 @@ function benchmark(data: Benchmark) {
 function ReportSheet({ data }: { data: ReadyReport }) {
   const last = data.trends[data.trends.length - 1];
   const wrong = data.questions.filter((q) => q.correct === false);
+  const weakTypes = data.types.filter(t => t.label && t.cumulative_correct < t.cumulative_attempted)
+    .sort((a, b) => a.cumulative_correct / a.cumulative_attempted - b.cumulative_correct / b.cumulative_attempted);
   return <article className={styles.report} aria-label="개인 실모 분석표">
     <header><p>{data.lecture}{data.school && ` · ${data.school}`}</p><h3>{data.student_name} · {data.exam}</h3>
       {last && <p><strong>{last.score} / {last.max_score}점</strong> · {last.rate}%</p>}
@@ -57,6 +59,8 @@ function ReportSheet({ data }: { data: ReadyReport }) {
           <td>{benchmark(r.class)}</td><td>{benchmark(r.school)}</td></tr>)}</tbody></table>
       <h4>복습할 문항</h4><p>{wrong.length ? wrong.map(q => `${q.number}번 · ${q.label || "유형 미지정"}`).join(" / ") : "채점 기록에 오답이 없습니다."}</p>
       <h4>유형별 성취도</h4>
+      {weakTypes.length > 0 && <p><strong>집중 복습 유형</strong> · {weakTypes.map(t =>
+        `${t.label} (누적 오답 ${t.cumulative_attempted - t.cumulative_correct}/${t.cumulative_attempted}문항)`).join(" / ")}</p>}
       {data.types.length ? <table><thead><tr><th>유형</th><th>이번 정답 / 풀이</th><th>누적 정답 / 풀이</th></tr></thead>
         <tbody>{data.types.map(t => <tr key={t.label}><th scope="row">{t.label || "미지정"}</th><td>{t.correct} / {t.attempted}</td>
           <td>{t.cumulative_correct} / {t.cumulative_attempted}</td></tr>)}</tbody></table> : <p>유형별 문항 채점 기록이 없습니다.</p>}
