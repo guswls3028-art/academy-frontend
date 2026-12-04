@@ -45,6 +45,7 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
   expect(member).toBeDefined();
   const grant = { membership_id: member!.membership_id, granted: true };
   let parentContext;
+  let awaitingReceipts = false;
   try {
     const assistantContext = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
     try {
@@ -131,15 +132,29 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       }
       await assertNoHorizontalOverflow(assistant);
       await assistant.screenshot({path: info.outputPath("weekly-preview-1366.png")});
+      awaitingReceipts = true;
       await assistant.getByRole("button", { name: "학부모에게 2건 발송" }).click();
       await expect(assistant.getByRole("status")).toContainText("2건이 접수되었습니다");
       staffBoundary.assertClean();
     } finally { await assistantContext.close(); }
+    const expectedRecipients = family.students.map(s => String(s.id)).sort();
     await expect.poll(async () => {
-      const logs = await expectApi<{results:{notification_type:string; target_id:string; status:string; provider_evidence:boolean}[]}>(request, "GET", "/messaging/log/?page_size=100", admin.access);
-      return logs.results.filter(row => row.notification_type === "weekly_class_guide" && family.students.some(s => String(s.id) === String(row.target_id))
-        && row.status === "sent" && row.provider_evidence).length;
-    }, { timeout: 110_000, intervals: [1000, 2500, 4500] }).toBe(2);
+      const receipts = new Map<number, string>();
+      let pageNumber = 1;
+      let total;
+      do {
+        const logs: { count: number; results: {id: number; notification_type: string; target_id: string; status: string; provider_evidence: boolean}[] } =
+          await expectApi(request, "GET", `/messaging/log/?status=success&page_size=50&page=${pageNumber}`, admin.access);
+        for (const row of logs.results) {
+          if (row.notification_type === "weekly_class_guide" && row.status === "sent" && row.provider_evidence
+            && expectedRecipients.includes(String(row.target_id))) receipts.set(row.id, String(row.target_id));
+        }
+        total = logs.count;
+        pageNumber++;
+      } while ((pageNumber - 1) * 50 < total);
+      return [...receipts.values()].sort();
+    }, { timeout: 110_000, intervals: [1000, 2500, 4500] }).toEqual(expectedRecipients);
+    awaitingReceipts = false;
     parentContext = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
     const parentPage = await parentContext.newPage();
     await installQaStudentParentBoundary(parentPage, request);
@@ -158,9 +173,12 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
     boundary.assertClean();
   } finally {
     await parentContext?.close();
-    await expectApi(request, "PUT", base + "grants/", admin.access, { ...grant, granted: false });
-    expect((await api(request, "GET", base, staffToken.access)).status).toBe(403);
-    await expectApi(request, "DELETE", `/staffs/${staff.id}/`, admin.access, undefined, [200,204]);
+    // The worker rechecks the original actor. Preserve the isolated fixture for cleanup if admission is unsettled.
+    if (!awaitingReceipts) {
+      await expectApi(request, "PUT", base + "grants/", admin.access, { ...grant, granted: false });
+      expect((await api(request, "GET", base, staffToken.access)).status).toBe(403);
+      await expectApi(request, "DELETE", `/staffs/${staff.id}/`, admin.access, undefined, [200,204]);
+    }
     // The isolated tenant cleanup verifies mock receipts against their still-owned enrollment and
     // published report, then removes the entire disposable tenant and reads back zero.
   }
