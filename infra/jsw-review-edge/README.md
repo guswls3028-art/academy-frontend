@@ -25,6 +25,7 @@
 ```sh
 npx wrangler@4.93.1 deploy --dry-run --config wrangler.toml --outdir dist
 node --test worker.test.mjs
+npm exec --yes --package=wrangler@4.93.1 -- node --test worker.runtime.test.mjs
 ```
 
 공개 전에는 개발 호스트의 로그인·쿠키, 권한 있는 파일 제출, 허용된 영상 조각의 206 응답을 확인한다. 정적 JS 경로와 일반 `/media/` 경로는 각자의 배포 단위로 처리되는지 확인한다.
