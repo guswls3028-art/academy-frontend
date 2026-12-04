@@ -475,7 +475,7 @@ export default function DashboardPage() {
           <ReviewAttendance exams={gradesQ.isError ? [] : grades?.exams ?? []} />
           {learningStatus}
           <section className={styles.quickSection} aria-label="자주 쓰는 일">
-            <div className={styles.quickGrid}>
+            <div className={styles.reviewShortcuts}>
               <QuickAction to="/student/sessions" icon={<IconCalendar />} label="일정" detail="수업 일정 보기" />
               <QuickAction to="/student/qna" icon={<IconBoard />} label="질의응답" detail="질문과 답변 보기" />
               <QuickAction to="/student/clinic" icon={<IconClinic />} label="클리닉" detail="신청·예약 확인" />

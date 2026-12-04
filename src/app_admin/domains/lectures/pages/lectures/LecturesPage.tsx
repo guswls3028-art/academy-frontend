@@ -352,14 +352,16 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
       <div className="flex flex-col gap-4">
         {layoutPreview && (
           <section aria-label="강의 현황" className="grid grid-cols-2 gap-2" aria-busy={isPending}>
-            <div className="min-w-0 rounded-lg border border-[var(--color-border)] p-3">
+            <Link to="/workspace/lectures" aria-current={tab === "active" ? "page" : undefined}
+              className="min-w-0 rounded-lg border border-[var(--color-border)] p-3 hover:bg-[var(--color-bg-surface-hover)] focus-visible:outline">
               <div className="text-sm text-[var(--color-text-muted)]">진행 중</div>
               <div className="text-lg font-semibold tabular-nums">{isPending || error ? "—" : `${activeLectures.length}개`}</div>
-            </div>
-            <div className="min-w-0 rounded-lg border border-[var(--color-border)] p-3">
+            </Link>
+            <Link to="/workspace/lectures/past" aria-current={tab === "past" ? "page" : undefined}
+              className="min-w-0 rounded-lg border border-[var(--color-border)] p-3 hover:bg-[var(--color-bg-surface-hover)] focus-visible:outline">
               <div className="text-sm text-[var(--color-text-muted)]">지난 강의</div>
               <div className="text-lg font-semibold tabular-nums">{isPending || error ? "—" : `${pastLectures.length}개`}</div>
-            </div>
+            </Link>
           </section>
         )}
         <DomainListToolbar

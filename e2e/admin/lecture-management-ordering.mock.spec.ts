@@ -155,7 +155,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await page.getByRole("link", { name: "Alpha 강의 열기" }).click();
       await expect(page.getByRole("button", { name: "차시 설정", exact: true })).toBeVisible();
       await page.goBack();
-      await page.getByRole("tab", { name: "지난강의" }).click();
+      await summary.getByRole("link", { name: /지난 강의/ }).click();
       await expect(page.getByRole("link", { name: "Gamma 강의 열기" })).toBeVisible();
       await page.reload();
       await expect(page.getByRole("link", { name: "Gamma 강의 열기" })).toBeVisible();
