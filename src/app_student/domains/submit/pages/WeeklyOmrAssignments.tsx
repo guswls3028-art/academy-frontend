@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import type { MyWeeklyOmrDay } from "@/shared/api/contracts/weeklyOmr";
-import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import WeeklyOmrPhoto from "@/shared/ui/assessment/WeeklyOmrPhoto";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
@@ -58,7 +57,7 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
     return <div className={styles.day}>
       <strong>{r.correct == null ? "채점 전 · 선생님이 사진을 확인합니다" : `${r.correct}/${day.count}문항 정답 · ${r.achieved ? "Day 달성" : "Day 미달성"}`}</strong>
       <span>{r.attempt}차 제출 · {r.late ? "지각 제출" : "제출 완료"} · {new Date(r.submitted_at).toLocaleString("ko-KR")}</span>
-      {r.choices && <div aria-label="제출한 답안">{Array.from(r.choices, (v, i) => `${day.first_number + i}번  ${v}`).join("　")}</div>}
+      {r.choices && <div aria-label="제출한 답안">{Array.from(r.choices, (v, i) => `${day.first_number + i}번  ${v}`).join(" ")}</div>}
       {r.photo_id && <WeeklyOmrPhoto load={async () => (await fetchHomeworkMediaPreview(day.homework_id, String(r.photo_id))).url} />}
       {!readOnly && day.online && !day.teacher_locked && <div><button type="button" className="stu-btn stu-btn--secondary" onClick={() => {
         setMode(r.mode); setChoices(r.choices ? r.choices.split("") : Array<string>(day.count).fill(""));
@@ -102,15 +101,6 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
   </div>;
 }
 
-export function useMyWeeklyOmrDays(userId: number | undefined, enabled: boolean, parent: boolean) {
-  return useQuery({
-    queryKey: ["weekly-omr-mine", userId, parent ? getParentStudentId() : null],
-    queryFn: async () => (await studentApi.get<MyWeeklyOmrDay[]>("/homeworks/weekly-omr/mine/")).data,
-    enabled: enabled && userId != null,
-    refetchOnMount: "always",
-  });
-}
-
 export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homeworkId }: {
   query: UseQueryResult<MyWeeklyOmrDay[]>; readOnly: boolean; sessionId: number | null; homeworkId: number | null;
 }) {
@@ -126,7 +116,7 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
         if (event.currentTarget.open) setOpenDay(day.homework_id);
         else setOpenDay((current) => current === day.homework_id ? null : current);
       }}>
-      <summary>WEEK {day.week} · DAY {day.day}　{day.title}　{day.response ? "제출본 보기" : day.past_due ? "기한 지남 · 미제출" : "미제출"}</summary>
+      <summary>WEEK {day.week} · DAY {day.day} {day.title} {day.response ? "제출본 보기" : day.past_due ? "기한 지남 · 미제출" : "미제출"}</summary>
       <p>{day.lecture} · {day.count}문항 · 달성 기준 {day.threshold}%{day.due_date ? ` · 마감 ${day.due_date}` : ""}</p>
       <p>우리 반 제출 {day.class_submitted} / {day.class_assigned}명 · 지각 {day.class_late}명 · 미제출 {day.class_assigned - day.class_submitted}명</p>
       {openDay === day.homework_id && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} readOnly={readOnly} refresh={query.refetch} />}
