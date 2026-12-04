@@ -120,7 +120,7 @@ for (const width of [1366, 390]) {
 test("@jsw-real-exam-report 일반 호스트에는 분석표와 추가 API가 없다", async ({ page }) => {
   const fixture = await install(page, "student", new URL(base).host);
   await page.goto(fixture.origin + studentUrl);
-  await expect(page.getByText("50", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("50 / 100점", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "실모 분석표" })).toHaveCount(0);
   expect(fixture.reports()).toBe(0);
 });

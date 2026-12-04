@@ -40,7 +40,8 @@ function apiPath(path: string) {
   if (!path.startsWith("/api/v1/") || path.includes("//")) return false;
   try {
     const decoded = path.split("/").map(decodeURIComponent);
-    if (decoded.some(segment => segment === "." || segment === ".." || /[/%\\\u0000-\u001f\u007f]/.test(segment))) return false;
+    if (decoded.some(segment => segment === "." || segment === ".." || /[/%\\]/.test(segment)
+      || Array.from(segment).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127))) return false;
     return !/^\/api\/v1\/(?:billing|internal|core\/(?:dev|tenants))(?:\/|$)/.test(decoded.join("/"));
   } catch {
     return false;

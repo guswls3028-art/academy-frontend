@@ -22,6 +22,8 @@
 @media print {
   :global(body):has(> .print) > :not(.print) { display: none !important; }
   .print { display: block; width: 100%; color: black; background: white; }
+  .print .report { font-size: 9pt; line-height: 1.15; }
+  .print .report td, .print .report th { font-size: 8.5pt; padding: .11rem .22rem; }
   .report tr { break-inside: avoid; }
   .report thead { display: table-header-group; }
   .second { break-before: page; }
