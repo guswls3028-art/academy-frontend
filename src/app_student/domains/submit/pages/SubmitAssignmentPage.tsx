@@ -18,6 +18,9 @@ import { studentToast } from "@student/shared/ui/feedback/studentToast";
 import { studentQueryKeys } from "@student/shared/api/queryKeys";
 import { useTrackedTask } from "@/shared/productAnalytics";
 import { useAuthContext } from "@/auth/context/AuthContext";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwonLayoutPreview } from "@/shared/tenant/jeongseongwonLayoutPreview";
+import WeeklyOmrAssignments, { useMyWeeklyOmrDays } from "./WeeklyOmrAssignments";
 import { setTenantUserLocalItem } from "@/shared/utils/safeLocalStorage";
 import { getStudentSupportSessionInfo } from "@/shared/auth/supportPreviewSession";
 import { learningDate } from "@student/shared/hooks/useLearningClock";
@@ -96,6 +99,10 @@ function LocalMediaPreview({ file }: { file: File }) {
 export default function SubmitAssignmentPage() {
   const qc = useQueryClient();
   const { user } = useAuthContext();
+  const { program } = useProgram();
+  const showWeeklyOmr = isJeongseongwonLayoutPreview(window.location.hostname, program?.tenantCode);
+  const weeklyOmr = useMyWeeklyOmrDays(user?.id, showWeeklyOmr, user?.tenantRole === "parent");
+  const weeklyOmrIds = useMemo(() => new Set(showWeeklyOmr ? weeklyOmr.data?.map((d) => d.homework_id) : []), [showWeeklyOmr, weeklyOmr.data]);
   const recordsStudentActivity = user?.tenantRole === "student";
   const [searchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
@@ -133,9 +140,10 @@ export default function SubmitAssignmentPage() {
   const unfinishedHomeworks = useMemo(
     () => (grades?.homeworks ?? []).filter((homework) => (
       (requestedSessionId == null || Number(homework.session_id) === requestedSessionId)
+      && !weeklyOmrIds.has(homework.homework_id)
       && acceptsHomeworkFiles(homework)
     )),
-    [grades?.homeworks, requestedSessionId],
+    [grades?.homeworks, requestedSessionId, weeklyOmrIds],
   );
   const examSession = useSessionDetail(requestedSessionId ?? undefined);
   const selectedSession = requestedSessionId != null && examSession.data?.id === requestedSessionId
@@ -540,6 +548,8 @@ export default function SubmitAssignmentPage() {
       actions={<Link className="stu-btn stu-btn--secondary" to="/student/grades?view=homework&homework_status=all">과제 확인 결과</Link>}
     >
       <div className={`stu-section stu-section--nested ${styles.section}`}>
+        {showWeeklyOmr && user && <WeeklyOmrAssignments query={weeklyOmr} readOnly={user.tenantRole !== "student"}
+          sessionId={requestedSessionId} homeworkId={requestedHomeworkId} />}
         {!selectionOutsideRoute && (uploadMut.isError || error) && <div role="alert" className={styles.errorMessage}>{error || apiErrorMessage(uploadMut.error)}</div>}
         {!selectionOutsideRoute && reviewLocked && <div className={styles.scopeNotice}>
           <span>아래 임시 보관 상태를 확인해 주세요.</span>
@@ -559,7 +569,7 @@ export default function SubmitAssignmentPage() {
           <div className={styles.stepLabel}>1. 제출 대상 선택</div>
           {gradesQ.isLoading && <div className={`stu-muted ${styles.loadingText}`}>불러오는 중…</div>}
           {gradesQ.isError && <EmptyState title="제출 대상을 불러오지 못했습니다." description="제출 상태를 확인할 수 없습니다." onRetry={() => void gradesQ.refetch()} />}
-          {requestedHomeworkId != null && gradesQ.isSuccess && !unfinishedHomeworks.some((homework) => homework.homework_id === requestedHomeworkId) && (
+          {requestedHomeworkId != null && !weeklyOmrIds.has(requestedHomeworkId) && gradesQ.isSuccess && !unfinishedHomeworks.some((homework) => homework.homework_id === requestedHomeworkId) && (
             <div className={styles.scopeNotice} role="status">이 과제는 현재 파일을 제출할 수 없습니다. 과제 확인 결과에서 상태를 확인해 주세요.</div>
           )}
           {requestedSessionId != null && examSession.isLoading && <p role="status">이 차시에 배정된 시험 확인 중…</p>}

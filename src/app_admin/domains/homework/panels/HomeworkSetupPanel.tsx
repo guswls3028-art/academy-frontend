@@ -5,6 +5,9 @@
  */
 
 import HomeworkPolicyPanel from "./setup/HomeworkPolicyPanel";
+import WeeklyOmrPanel from "./WeeklyOmrPanel";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwonLayoutPreview } from "@/shared/tenant/jeongseongwonLayoutPreview";
 import HomeworkEnrollmentPanel from "./setup/HomeworkEnrollmentPanel";
 import AssessmentReadinessStrip, {
   type AssessmentReadinessItem,
@@ -20,6 +23,8 @@ export default function HomeworkSetupPanel({
   onNavigate?: (target: string) => void;
 }) {
   const { data: homework } = useAdminHomework(homeworkId);
+  const { program } = useProgram();
+  const showWeeklyOmr = isJeongseongwonLayoutPreview(window.location.hostname, program?.tenantCode);
   const assignmentsQuery = useHomeworkAssignments(homeworkId);
   const selectedCount = assignmentsQuery.data?.selected_ids.length ?? 0;
   const maxScore = Number(homework?.max_score ?? homework?.default_max_score ?? 0);
@@ -79,6 +84,7 @@ export default function HomeworkSetupPanel({
         compactWhenReady
       />
       <HomeworkPolicyPanel homeworkId={homeworkId} />
+      {showWeeklyOmr && <WeeklyOmrPanel key={homeworkId} homeworkId={homeworkId} />}
       {!policyOnly && <HomeworkEnrollmentPanel homeworkId={homeworkId} />}
     </div>
   );
