@@ -42,6 +42,8 @@ async function install(page: Page, role: "student" | "teacher", hostname?: strin
     if (path === "/exams/83/lecture-assignments/") return json({ assignments: [], total_selected_count: 1 });
     if (path === "/results/admin/exams/83/results/") return json([{ enrollment_id: 84, student_name: "QA 학생", final_score: 50, ranking_score: 50, result_status: "DONE" }]);
     if (path === "/results/admin/exams/83/questions/") return json([]);
+    if (path === "/results/admin/exams/83/manual-grading/") return json({ exam_id: 83, grading_mode: "choice",
+      manual_grading_method: "score", questions: [{ id: 901, number: 1, kind: "choice", score: 10 }], rows: [] });
     if (path === "/results/admin/exams/83/analysis-insights/") return json({ trends: [], score_summary: { distribution_counts: [0, 0, 1, 0, 0] }, scored_count: 0 });
     if (path === "/results/admin/exams/83/review-report/settings/") {
       expect(role).toBe("teacher");
@@ -70,7 +72,7 @@ async function install(page: Page, role: "student" | "teacher", hostname?: strin
 test.use({ serviceWorkers: "block" });
 for (const width of [1366, 390]) {
   for (const role of ["teacher", "student"] as const) {
-    test(`@jsw-real-exam-report ${role} 확정 회차·문항 분석과 인쇄 ${width}px`, async ({ page }) => {
+    test(`@jsw-real-exam-report ${role} 확정 회차·문항 분석과 인쇄 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 850 });
       const fixture = await install(page, role);
       const url = fixture.origin + (role === "teacher" ? teacherUrl : studentUrl);
@@ -111,6 +113,10 @@ for (const width of [1366, 390]) {
       await panel.getByRole("button", { name: "실모 분석표 인쇄·PDF 저장" }).click();
       await page.emulateMedia({ media: "print" });
       await expect(page.getByRole("article", { name: "개인 실모 분석표" })).toHaveCount(1);
+      if (width === 1366) {
+        const pdf = await page.pdf({ format: "A4", printBackground: true, path: testInfo.outputPath("synthetic-exam-report.pdf") });
+        expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(2);
+      }
       await page.emulateMedia({ media: "screen" });
       await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
       if (role === "student") {
