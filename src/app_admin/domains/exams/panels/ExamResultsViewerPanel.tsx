@@ -9,6 +9,7 @@ import { useLocation } from "react-router";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { EXAM_ANALYSIS_ANCHOR } from "@/shared/lib/assessmentQueryParams";
 import api from "@/shared/api/axios";
+import { StaffReviewExamReport } from "@/shared/ui/assessment/ReviewExamReport";
 import type {
   AdminExamResultRow,
   QuestionStat,
@@ -287,6 +288,7 @@ function ExamResultsViewerContent({
       {excelApplying && <p role="status">수동 채점 저장과 엑셀 반영을 마칠 때까지 채점표 편집을 잠시 기다려 주세요.</p>}
       <div ref={editingRegionRef} className={styles.workspace} inert={excelApplying} aria-busy={excelApplying}>
       {!focusAnalysis && gradingTools}
+      <StaffReviewExamReport key={selectedLectureId ?? "all"} examId={examId} rows={results} />
 
       <section className={styles.scopePanel} aria-labelledby="exam-result-scope-title">
         <div className={styles.scopeHeading}>

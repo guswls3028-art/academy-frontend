@@ -8,6 +8,7 @@ import { Link, useParams } from "react-router";
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
 import EmptyState from "@student/layout/EmptyState";
 import { Badge } from "@/shared/ui/ds";
+import { StudentReviewExamReport } from "@/shared/ui/assessment/ReviewExamReport";
 import { useMyExamResult } from "@student/domains/exams/hooks/useMyExamResult";
 import { deriveAchievement, deriveFinalPass } from "@/shared/scoring/achievement";
 import { examQuestionLabel } from "@/shared/scoring/examQuestionNumber";
@@ -116,6 +117,7 @@ export default function ExamResultPage() {
       }
     >
       <div className={styles.resultStack}>
+        {!firstAttemptMissing && !r.is_provisional && <StudentReviewExamReport key={safeId} examId={safeId} />}
         {/* ── 상태 배너: 미응시 > 임시 채점 (우선순위 1개만 노출) ── */}
         {achievement === "NOT_SUBMITTED" ? (
           <div className={styles.statusBanner} role="status">
