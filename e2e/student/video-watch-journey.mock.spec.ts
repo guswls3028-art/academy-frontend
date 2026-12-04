@@ -627,14 +627,50 @@ test("review media rejects preview hosts and tenant mismatches before admission"
   for (const origin of ["https://candidate.pages.dev", "https://unregistered.invalid", "http://localhost"]) {
     expect((await proxyReviewMedia(new Request(`${origin}${path}?tenant=godmin`), upstream)).status).toBe(404);
   }
-  const preview = `https://dev.xn--oj4bo6fugp3an0c.com${path}?tenant=jeongseongwon-lab`;
-  for (const method of ["GET", "HEAD"]) {
-    expect((await proxyReviewMedia(new Request(preview, { method }), upstream)).status).toBe(404);
-  }
+  expect((await proxyReviewMedia(new Request(`https://dev.xn--oj4bo6fugp3an0c.com${path}?tenant=another`), upstream)).status).toBe(404);
   expect((await proxyReviewMedia(new Request(`https://godmin.kr${path}?tenant=another`), upstream)).status).toBe(404);
   expect(calls).toBe(0);
   expect((await proxyReviewMedia(new Request(`https://dev.hakwonplus.com${path}?tenant=hakwonplus`), upstream)).status).toBe(200);
   expect(calls).toBe(1);
+});
+
+test("Jeongseongwon review media reads playlists only from its own API", async () => {
+  const origin = "https://dev.xn--oj4bo6fugp3an0c.com";
+  const stream = "11111111-1111-4111-8111-111111111111/master.m3u8?tenant=jeongseongwon-lab";
+  for (const method of ["GET", "HEAD"]) {
+    const response = await proxyReviewMedia(new Request(`${origin}/review-media/${stream}`, { method }), async (url, options) => {
+      expect(String(url)).toBe(`${origin}/api/v1/media/review-stream/${stream}`);
+      expect(new Headers(options?.headers).get("X-Tenant-Code")).toBe("jeongseongwon-lab");
+      return new Response("#EXTM3U", { headers: { "Content-Type": "application/vnd.apple.mpegurl" } });
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(method === "GET" ? "#EXTM3U" : "");
+  }
+  const fallback = await proxyReviewMedia(new Request(`${origin}/review-media/${stream}`),
+    async () => new Response("app shell", { headers: { "Content-Type": "text/html" } }));
+  expect(fallback.status).toBe(502);
+});
+
+test("Jeongseongwon review media streams signed fragments from its tenant and review bucket", async () => {
+  const origin = "https://dev.xn--oj4bo6fugp3an0c.com";
+  const stream = "11111111-1111-4111-8111-111111111111/segment.ts?tenant=jeongseongwon-lab";
+  for (const [bucket, tenant, allowed] of [
+    ["academy-development-jsw-review", 12, true],
+    ["academy-development-jsw-review", 99, false],
+    ["academy-video", 12, false],
+  ] as const) {
+    const target = `https://${"a".repeat(32)}.r2.cloudflarestorage.com/${bucket}/tenants/${tenant}/video/hls/1/segment.ts?X-Amz-Signature=test`;
+    const calls: string[] = [];
+    const response = await proxyReviewMedia(new Request(`${origin}/review-media/${stream}`, { headers: { Range: "bytes=0-7" } }), async (url, options) => {
+      calls.push(String(url));
+      if (calls.length === 1) return new Response(null, { status: 302, headers: { Location: target } });
+      expect(new Headers(options?.headers).get("Range")).toBe("bytes=0-7");
+      return new Response("fragment", { status: 206 });
+    });
+    const admission = `${origin}/api/v1/media/review-stream/${stream}`;
+    expect(calls).toEqual(allowed ? [admission, target] : [admission]);
+    expect(response.status).toBe(allowed ? 206 : 502);
+  }
 });
 
 async function openWatch(page: Page) {
