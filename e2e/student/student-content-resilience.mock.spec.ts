@@ -683,6 +683,7 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await expect(page.getByRole("link", { name: "메시지 작성" })).toBeVisible();
       await page.getByRole("link", { name: "내 상담 내역" }).click();
       await expect(page).toHaveURL(/\/student\/community\?tab=counsel$/);
+      await expect(page.getByRole("button", { name: "상담 신청하기" })).toBeVisible();
     });
   }
 

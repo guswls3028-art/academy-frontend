@@ -20,10 +20,14 @@ export async function installPreviewOrigin(page: Page, base: string, hostname = 
     const target = new URL(local.origin);
     target.pathname = url.pathname;
     target.search = url.search;
-    // The context owns these local responses and releases them when the test closes it.
-    const asset = await page.request.get(target.href, { maxRedirects: 0, maxRetries: 2 });
-    if (asset.status() >= 300 && asset.status() < 400) throw new Error("Unexpected local asset redirect");
-    await route.fulfill({ response: asset });
+    // Serve copied loopback bytes. A navigation may close its Playwright API response
+    // while the intercepted browser request is still being fulfilled.
+    const asset = await fetch(target, { method: request.method(), redirect: "error" });
+    await route.fulfill({
+      status: asset.status,
+      contentType: asset.headers.get("content-type") ?? "application/octet-stream",
+      body: Buffer.from(await asset.arrayBuffer()),
+    });
   });
   return origin;
 }
