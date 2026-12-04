@@ -7,7 +7,7 @@ const tenant = "jeongseongwon-lab";
 
 test.use({ serviceWorkers: "block" });
 for (const width of [1366, 390]) {
-  test(`주간지 Day 답안 직접 입력·재시도·제출본 재열람 ${width}px`, async ({ page }) => {
+  test(`주간지 Day 답안 직접 입력·재시도·제출본 재열람 ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 850 });
     const origin = await installPreviewOrigin(page, base);
     await page.addInitScript(({ token, tenantCode }) => {
@@ -79,6 +79,7 @@ for (const width of [1366, 390]) {
     await page.emulateMedia({ media: "print" });
     await expect(page.getByRole("heading", { name: "주간지 학습 분석표" })).toBeVisible();
     await expect(panel).toBeHidden();
+    if (width === 1366) await page.pdf({ format: "A4", printBackground: true, path: testInfo.outputPath("weekly-report-sample.pdf") });
     await page.emulateMedia({ media: "screen" });
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await expect(panel).toBeVisible();
