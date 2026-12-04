@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
-import type { WeeklyOmrStaffState } from "@/shared/api/contracts/weeklyOmr";
+import type { WeeklyOmrReport, WeeklyOmrStaffState } from "@/shared/api/contracts/weeklyOmr";
+import WeeklyOmrReportDetails from "@/shared/ui/assessment/WeeklyOmrReportDetails";
 import { Button } from "@/shared/ui/ds";
 import WeeklyOmrPhotoReview from "./WeeklyOmrPhotoReview";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
@@ -15,10 +16,22 @@ function Settings({ day, save, pending }: {
   return <form className={styles.day} onSubmit={(event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const answerKey = String(data.get("answer_key") ?? "").replace(/\s/g, "");
+    const input = event.currentTarget.elements.namedItem("question_types") as HTMLTextAreaElement;
+    const labels = input.value.split(/\r?\n/);
+    while (labels.length && !labels[labels.length - 1].trim()) labels.pop();
+    if (labels.length > answerKey.length) {
+      input.closest("details")!.open = true;
+      input.setCustomValidity("문항 유형의 줄 수가 정답 수보다 많습니다.");
+      input.reportValidity();
+      input.setCustomValidity("");
+      return;
+    }
     save({
       week: Number(data.get("week")), day: Number(data.get("day")), first_number: Number(data.get("first_number")),
       threshold: Number(data.get("threshold")), online: data.has("online"), revision: day?.revision ?? null,
-      answer_key: String(data.get("answer_key") ?? "").replace(/\s/g, ""),
+      answer_key: answerKey,
+      question_types: labels.length ? Array.from(answerKey, (_, i) => labels[i] ?? "") : [],
     });
   }}>
     <div className={styles.fields}>
@@ -28,6 +41,11 @@ function Settings({ day, save, pending }: {
       <label>Day 달성 기준 (%)<input name="threshold" type="number" defaultValue={day?.threshold ?? 80} min="0" max="100" required /></label>
     </div>
     <label>문항 순서대로 정답 입력 <input className={styles.key} name="answer_key" aria-label="OMR 정답" defaultValue={day?.answer_key ?? ""} placeholder="예: 1 3 2 5 4" pattern="[1-5 ]+" required /></label>
+    <details className={styles.paste}><summary>분석표에 사용할 문항 유형</summary>
+      <label>첫 문항부터 한 줄에 한 유형을 입력하세요. 빈 줄은 미지정으로 표시됩니다.
+        <textarea className={styles.typeInput} rows={5} name="question_types" aria-label="문항별 유형" defaultValue={day?.question_types?.join("\n") ?? ""} placeholder={"주제\n빈칸\n어법"} />
+      </label>
+    </details>
     <label><input name="online" type="checkbox" defaultChecked={day?.online ?? true} /> 온라인 OMR 제출 허용</label>
     <div><Button type="submit" intent="primary" disabled={pending}>{day ? "정답 저장·재채점" : "Day OMR 등록"}</Button></div>
   </form>;
@@ -41,7 +59,7 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
   const mutation = useMutation({
     mutationFn: async ({ method, data }: { method: "put" | "patch"; data: Record<string, unknown> }) =>
       (await api.request<WeeklyOmrStaffState>({ method, url, data })).data,
-    onSuccess: (value) => { qc.setQueryData(key, value); },
+    onSuccess: (value) => { qc.setQueryData(key, value); void qc.invalidateQueries({ queryKey: ["weekly-omr-report", "staff"] }); },
   });
   const payload = state.data;
   const day = payload?.day;
@@ -67,6 +85,8 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
         {row.response?.mode === "photo" && row.response.photo_id ? <WeeklyOmrPhotoReview key={row.response.revision} day={day} row={row}
           pending={mutation.isPending} confirm={(data) => mutation.mutateAsync({ method: "patch", data })} />
           : row.response && <p>제출 답안 {row.response.choices.split("").join(" · ")}</p>}
+        <WeeklyOmrReportDetails week={day.week} homeworkId={homeworkId} enrollmentId={row.enrollment_id} name={row.student_name} viewer="staff"
+          load={async () => (await api.get<WeeklyOmrReport>(url + "report/", { params: { enrollment_id: row.enrollment_id } })).data} />
       </details>)}
       <details className={styles.disclosure}><summary>문항별 선택 분포와 정답률</summary>
         <div className={styles.ledger}><table><thead><tr>{["문항","①","②","③","④","⑤","정답률"].map((c) => <th key={c}>{c}</th>)}</tr></thead>

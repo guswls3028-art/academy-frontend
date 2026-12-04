@@ -22,6 +22,7 @@ function samplePhoto() {
 async function seed(page: Page, origin: string) {
   let key = "";
   let choices = "";
+  let labels: string[] = [];
   let configVersion = 0;
   let responseVersion = 1;
   let failPreview = true;
@@ -41,7 +42,7 @@ async function seed(page: Page, origin: string) {
     const correct = choices ? Array.from(choices).filter((v, i) => v === key[i]).length : null;
     return {
       day: { homework_id: 83, title: homework.title, week: 1, day: 1, first_number: 1, count: key.length, threshold: 80,
-        online: true, due_date: null, past_due: false, revision: String(configVersion), answer_key: key },
+        online: true, due_date: null, past_due: false, revision: String(configVersion), answer_key: key, question_types: labels },
       rows: [{ enrollment_id: 84, student_name: "QA 학생", response: { mode: "photo", photo_id: 85, attempt: 1, late: false,
         choices, correct, achieved: correct == null ? null : correct >= 24, submitted_at: "2026-12-01", revision: String(responseVersion) } }],
       distribution: Array.from(key, (_, i) => [1,2,3,4,5].map((v) => Number(choices[i] === String(v)))),
@@ -69,11 +70,21 @@ async function seed(page: Page, origin: string) {
       if (failPreview) return json({ detail: "사진을 다시 열어 주세요." }, 503);
       return json({ url: origin + "/qa-weekly-sheet.svg", original_filename: "qa-sheet.svg", mime_type: "image/svg+xml" });
     }
+    if (path === "/homeworks/83/weekly-omr/report/") {
+      expect(new URL(request.url()).searchParams.get("enrollment_id")).toBe("84");
+      const correct = state().rows[0].response.correct;
+      return json({ lecture_id: 81, lecture: lecture.title, week: 1, enrollment_id: 84,
+        days: [{ homework_id: 83, day: 1, title: homework.title, count: 30, correct, personal_pct: 96.7, class_average_pct: 96.7, class_graded: 1 }],
+        wrong: [{ homework_id: 83, day: 1, number: 21, question_type: labels[20] }], types: [{ question_type: labels[20], correct: 0, attempted: 1 }], weak_types: [labels[20]] });
+    }
     if (path === "/homeworks/83/weekly-omr/") {
       if (request.method() === "PUT") {
         const body = request.postDataJSON();
         expect(body.revision).toBe(configVersion ? String(configVersion) : null);
         expect(body.answer_key).toHaveLength(30);
+        expect(body.question_types).toHaveLength(30);
+        expect(body.question_types[20]).toBe("빈칸");
+        labels = body.question_types;
         key = body.answer_key; configVersion++;
       }
       if (request.method() === "PATCH") {
@@ -103,6 +114,8 @@ for (const width of [1366, 390]) {
     await openPolicy();
     const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
     await panel.getByLabel("OMR 정답").fill(answers);
+    await panel.getByText("분석표에 사용할 문항 유형", { exact: true }).click();
+    await panel.getByLabel("문항별 유형").fill([...Array(20).fill("주제"), "빈칸"].join("\n"));
     await panel.getByRole("button", { name: "Day OMR 등록" }).click();
     await panel.locator("summary").filter({ hasText: "QA 학생 · 사진 확인 대기" }).click();
     await panel.getByRole("button", { name: "OMR 사진 대조·채점" }).click();
@@ -157,5 +170,7 @@ for (const width of [1366, 390]) {
     await panel.getByRole("button", { name: "정답 저장·재채점" }).click();
     await expect(panel).toContainText("29/30 · 달성");
     await expect(item.getByRole("cell").last()).toHaveText("0%");
+    await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
+    await expect(panel).toContainText("Day 1 · 21번 · 빈칸");
   });
 }

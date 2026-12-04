@@ -36,7 +36,19 @@ export type MyWeeklyOmrDay = WeeklyOmrDay & {
 };
 
 export type WeeklyOmrStaffState = {
-  day: (WeeklyOmrDay & { answer_key: string }) | null;
+  day: (WeeklyOmrDay & { answer_key: string; question_types?: string[] }) | null;
   rows: { enrollment_id: number; student_name: string; response: WeeklyOmrResult | null }[];
   distribution: number[][];
+};
+
+export type WeeklyOmrReport = {
+  lecture_id: number;
+  lecture: string;
+  enrollment_id: number;
+  week: number;
+  days: { homework_id: number; day: number; title: string; count: number; correct: number | null;
+    personal_pct: number | null; class_average_pct: number | null; class_graded: number }[];
+  wrong: { homework_id: number; day: number; number: number; question_type: string }[];
+  types: { question_type: string; correct: number; attempted: number }[];
+  weak_types: string[];
 };

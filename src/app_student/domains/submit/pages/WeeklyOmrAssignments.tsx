@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
-import type { MyWeeklyOmrDay } from "@/shared/api/contracts/weeklyOmr";
+import type { MyWeeklyOmrDay, WeeklyOmrReport } from "@/shared/api/contracts/weeklyOmr";
+import WeeklyOmrReportDetails from "@/shared/ui/assessment/WeeklyOmrReportDetails";
 import WeeklyOmrPhoto from "@/shared/ui/assessment/WeeklyOmrPhoto";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
@@ -11,6 +12,7 @@ import { fetchHomeworkMedia, fetchHomeworkMediaPreview } from "../api/homeworkMe
 import { uploadHomeworkFile } from "../api/uploadHomeworkFile";
 
 function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: boolean; refresh: () => Promise<unknown> }) {
+  const qc = useQueryClient();
   const [mode, setMode] = useState<"photo" | "manual">("photo");
   const [editing, setEditing] = useState(false);
   const [choices, setChoices] = useState(() => Array<string>(day.count).fill(""));
@@ -49,7 +51,7 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
       }
       await studentApi.post(`/homeworks/${day.homework_id}/weekly-omr/submit/`, payload);
     },
-    onSuccess: async () => { setEditing(false); await refresh(); },
+    onSuccess: async () => { setEditing(false); await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["weekly-omr-report", "student"] })]); },
     onError: () => { void media.refetch(); void refresh(); },
   });
   if (day.response && !editing) {
@@ -120,6 +122,8 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
       <p>{day.lecture} · {day.count}문항 · 달성 기준 {day.threshold}%{day.due_date ? ` · 마감 ${day.due_date}` : ""}</p>
       <p>우리 반 제출 {day.class_submitted} / {day.class_assigned}명 · 지각 {day.class_late}명 · 미제출 {day.class_assigned - day.class_submitted}명</p>
       {openDay === day.homework_id && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} readOnly={readOnly} refresh={query.refetch} />}
+      {openDay === day.homework_id && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student"
+        load={async () => (await studentApi.get<WeeklyOmrReport>(`/homeworks/${day.homework_id}/weekly-omr/report/`, { params: { enrollment_id: day.enrollment_id } })).data} />}
     </details>)}
   </section>;
 }

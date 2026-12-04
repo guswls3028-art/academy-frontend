@@ -45,3 +45,19 @@
 .ledger th, .ledger td { padding: .45rem; border-bottom: 1px solid var(--color-border-divider, #d7dedb); text-align: start; }
 .error { color: #9e332f; }
 .day { display: grid; gap: .8rem; margin-top: .5rem; }
+.report { display: grid; gap: .85rem; min-width: 0; margin-top: .5rem; }
+.report h4, .report ul { margin: 0; }
+.report ul { padding-inline-start: 1.2rem; }
+.report caption { text-align: start; font-weight: 650; padding-bottom: .3rem; }
+.report small { display: block; font-weight: normal; overflow-wrap: anywhere; }
+.report td { white-space: nowrap; }
+.retry { text-decoration: underline; color: inherit; padding: .4rem; }
+.typeInput { width: 100%; max-width: 30rem; display: block; margin-top: .4rem; color: inherit; background: transparent; }
+.printSheet { display: none; }
+@media print {
+  body:has(> .printSheet) > :not(.printSheet) { display: none !important; }
+  .printSheet { display: block; padding: 8mm; background: white; color: black; }
+  .printSheet h1 { border-bottom: 2px solid #162b49; padding-bottom: .4em; }
+  .printSheet .ledger { overflow: visible; }
+  .printSheet tr, .printSheet li { break-inside: avoid; }
+}

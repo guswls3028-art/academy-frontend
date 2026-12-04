@@ -22,6 +22,7 @@ for (const width of [1366, 390]) {
     };
     let submitted = false;
     let failOnce = true;
+    let failReport = true;
     await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
@@ -38,6 +39,15 @@ for (const width of [1366, 390]) {
         if (failOnce) { failOnce = false; return route.fulfill({ status: 503, json: { detail: "다시 제출해 주세요." } }); }
         submitted = true;
         return route.fulfill({ status: 201, json: {} });
+      }
+      if (path === "/homeworks/33/weekly-omr/report/") {
+        expect(new URL(route.request().url()).searchParams.get("enrollment_id")).toBe("71");
+        if (failReport) return route.fulfill({ status: 503, json: { detail: "주간 분석 조회 실패" } });
+        return route.fulfill({ json: { lecture: "QA 영어", week: 1, lecture_id: 1, enrollment_id: 71,
+          days: [{ homework_id: 31, day: 1, title: "첫 과제", count: 2, correct: null, personal_pct: null, class_average_pct: null, class_graded: 0 },
+            { homework_id: 33, day: 2, title: day.title, count: 3, correct: 2, personal_pct: 66.7, class_average_pct: 50, class_graded: 2 }],
+          wrong: [{ homework_id: 33, day: 2, number: 5, question_type: "어법" }],
+          types: [{ question_type: "어법", correct: 0, attempted: 1 }, { question_type: "주제", correct: 2, attempted: 2 }], weak_types: ["어법"] } });
       }
       return route.fulfill({ json: { results: [], count: 0 } });
     });
@@ -56,6 +66,22 @@ for (const width of [1366, 390]) {
     await page.reload();
     await expect(panel).toContainText("2/3문항 정답 · Day 달성");
     await expect(panel).toContainText("우리 반 제출 1 / 2명");
+    await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
+    await expect(panel.getByRole("alert")).toContainText("주간 분석표를 불러오지 못했습니다.");
+    failReport = false;
+    await panel.getByRole("button", { name: "분석표 다시 불러오기" }).click();
+    await expect(panel.getByRole("row", { name: /Day 1/ })).toContainText("미채점");
+    await expect(panel.getByRole("row", { name: /Day 2/ })).toContainText("50%");
+    await expect(panel).toContainText("Day 2 · 5번 · 어법");
+    await expect(panel).toContainText("집중 복습 · 어법");
+    await page.evaluate(() => { window.print = () => {}; });
+    await panel.getByRole("button", { name: "주간 분석표 인쇄·PDF 저장" }).click();
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByRole("heading", { name: "주간지 학습 분석표" })).toBeVisible();
+    await expect(panel).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(panel).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
