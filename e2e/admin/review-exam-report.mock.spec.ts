@@ -33,8 +33,12 @@ async function install(page: Page, role: "student" | "teacher", hostname?: strin
     if (path === "/lectures/sessions/") return json([session]);
     if (path === "/lectures/sessions/82/") return json(session);
     if (path === "/lectures/sessions/82/schedules/") return json({ version: "qa", schedules: [], roster: [], unassigned_enrollment_ids: [] });
+    if (path === "/results/admin/sessions/82/exams/") return json([{ exam_id: exam.id, title: exam.title, allow_retake: false, max_attempts: 1 }]);
+    if (path === "/results/admin/sessions/82/exams/summary/") return json({ exams: [{ exam_id: exam.id, title: exam.title, max_score: 100, participant_count: 1 }] });
     if (path === "/exams/") return json({ results: [exam], count: 1 });
     if (path === "/exams/83/") return json(exam);
+    if (path === "/exams/83/enrollments/") return json({ items: [], selected_ids: [84] });
+    if (path === "/exams/83/questions/" || path === "/exams/83/assets/") return json([]);
     if (path === "/exams/83/lecture-assignments/") return json({ assignments: [], total_selected_count: 1 });
     if (path === "/results/admin/exams/83/results/") return json([{ enrollment_id: 84, student_name: "QA 학생", final_score: 50, ranking_score: 50, result_status: "DONE" }]);
     if (path === "/results/admin/exams/83/questions/") return json([]);
