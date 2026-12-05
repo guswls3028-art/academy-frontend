@@ -16,6 +16,8 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo, useId } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwonLayoutPreview } from "@/shared/tenant/jeongseongwonLayoutPreview";
 import { useNavigate } from "react-router";
 import { Input } from "antd";
 import { isAxiosError } from "axios";
@@ -303,6 +305,8 @@ export default function SendMessageModal({
   alimtalkExtraVarsPerStudent,
   recomputePerStudentVarsRef,
 }: SendMessageModalProps) {
+  const { program } = useProgram();
+  const testDelivery = isJeongseongwonLayoutPreview(window.location.hostname, program?.tenantCode);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const confirm = useConfirm();
@@ -1398,7 +1402,7 @@ export default function SendMessageModal({
         noIcon
         title={
           <div className="send-modal__title">
-            <span>알림톡 발송</span>
+            <span>{testDelivery ? "알림톡 테스트 발송" : "알림톡 발송"}</span>
             <Badge tone="primary" size="sm">{domainLabel}</Badge>
           </div>
         }
@@ -1998,7 +2002,7 @@ export default function SendMessageModal({
             <div className="send-modal__confirm-heading">
               <div>
                 <div id="send-modal-confirm-title" className="send-modal__confirm-title">보내기 전 마지막 확인</div>
-                <p>받는 사람과 발송 시점, 학생별로 실제 전송할 내용을 확인해 주세요.</p>
+                <p>{testDelivery ? "이번 발송은 테스트 내역에만 기록됩니다. 휴대폰으로 알림이 전송되지 않습니다." : "받는 사람과 발송 시점, 학생별로 실제 전송할 내용을 확인해 주세요."}</p>
               </div>
               <span className="send-modal__confirm-count">
                 {preflightResults.length > 0

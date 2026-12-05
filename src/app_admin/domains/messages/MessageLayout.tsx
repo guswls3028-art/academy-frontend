@@ -75,6 +75,9 @@ export default function MessageLayout() {
           </Link>
         </div>
       )}
+      {reviewChat && pathname.endsWith("/log") && (
+        <p className={styles.alimtalkNotice}>이 개발 학원의 발송 내역에는 모의 접수 결과가 표시됩니다.</p>
+      )}
       <Outlet />
     </DomainLayout>
   );

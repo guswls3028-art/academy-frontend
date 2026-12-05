@@ -195,3 +195,13 @@
   color: var(--stu-text-muted);
   background: var(--stu-surface-soft);
 }
+.reviewPayment {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding-block: 0.75rem;
+}
+
+.reviewPayment p {
+  margin: 0;
+}

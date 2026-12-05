@@ -3,6 +3,8 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwonLayoutPreview } from "@/shared/tenant/jeongseongwonLayoutPreview";
 import studentApi from "@student/shared/api/student.api";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import { studentQueryKeys } from "@student/shared/api/queryKeys";
@@ -40,12 +42,15 @@ interface Payment {
   invoice_number: string;
   amount: number;
   payment_method_display: string;
+  receipt_note: string;
   paid_at: string;
 }
 
 export default function StudentFeesPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selectedStudentId = getParentStudentId();
+  const { program } = useProgram();
+  const reviewPayments = isJeongseongwonLayoutPreview(window.location.hostname, program?.tenantCode);
 
   const { data: invoices, isLoading, isError, refetch } = useQuery({
     queryKey: studentQueryKeys.feesInvoices(selectedStudentId),
@@ -188,6 +193,13 @@ export default function StudentFeesPage() {
                           <span className={styles.invoiceItemAmount}>{formatKRW(item.amount)}</span>
                         </div>
                       ))}
+                      {reviewPayments && detail?.id === inv.id && detail.outstanding_amount > 0 && (
+                        <ReviewPayment
+                          key={`${detail.id}-${detail.paid_amount}`}
+                          invoice={detail}
+                          refresh={() => Promise.all([refetch(), refetchDetail(), refetchPayments()])}
+                        />
+                      )}
                     </div>
                   )}
                 </div>
@@ -222,7 +234,7 @@ export default function StudentFeesPage() {
                       {formatKRW(pay.amount)}
                     </div>
                     <div className={styles.paymentMeta}>
-                      {pay.payment_method_display} · {new Date(pay.paid_at).toLocaleDateString("ko-KR")}
+                      {reviewPayments && pay.receipt_note === "테스트 결제 · 실제 청구 없음" ? pay.receipt_note : pay.payment_method_display} · {new Date(pay.paid_at).toLocaleDateString("ko-KR")}
                     </div>
                   </div>
                   <span className={styles.paymentDone}>완료</span>
@@ -233,6 +245,37 @@ export default function StudentFeesPage() {
         </section>
       </div>
     </StudentPageShell>
+  );
+}
+
+function ReviewPayment({ invoice, refresh }: { invoice: Invoice; refresh: () => Promise<unknown> }) {
+  const [attempt] = useState(() => crypto.randomUUID());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function pay() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await studentApi.post(`/student/fees/invoices/${invoice.id}/test-payment/`, {
+        amount: invoice.outstanding_amount, expected_paid_amount: invoice.paid_amount, attempt,
+      });
+      await refresh();
+    } catch {
+      setError("결제 결과를 확인할 수 없습니다. 최신 내역을 확인한 뒤 다시 시도해 주세요.");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={styles.reviewPayment}>
+      <p>연습용 결제입니다. 실제 금액은 청구되지 않습니다.</p>
+      <button type="button" className="stu-btn stu-btn--primary" disabled={busy} onClick={pay}>
+        {busy ? "처리 중…" : `${formatKRW(invoice.outstanding_amount)} 테스트 결제`}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }
 
