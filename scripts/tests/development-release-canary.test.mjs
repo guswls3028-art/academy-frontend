@@ -4412,9 +4412,13 @@ test("real 307/308 authentication redirects never forward the credential body to
 test("registration staff UI login preserves the real throttle window and rejects other failures", async (t) => {
   const source = readFileSync(new URL("../../e2e/student/student-parent-registration-realuse.spec.ts", import.meta.url), "utf8");
   const body = stripTypeScriptTypes(source.slice(source.indexOf("async function staffLogin("), source.indexOf("async function openRegistration(")));
+  const scenario = readFileSync(new URL("../../e2e/helpers/qaStudentParentScenario.ts", import.meta.url), "utf8");
+  const submitForm = stripTypeScriptTypes(scenario.slice(scenario.indexOf("async function submitQaLoginForm("), scenario.indexOf("export async function loginThroughUi(")));
+  assert.match(body, /await submitQaLoginForm\(page\)/);
   function harness(replies, redirect = true) {
     const state = { clicks: 0, waits: [], acknowledged: 0, url: "/login/qa-registration" };
     let pending;
+    let lastResponse;
     const response = (status = 200, retryAfter = "", url = "https://api.hakwonplus.com/api/v1/token/", method = "POST") => ({
       status: () => status, headers: () => ({ "retry-after": retryAfter }), url: () => url,
       request: () => ({ method: () => method }),
@@ -4436,7 +4440,8 @@ test("registration staff UI login preserves the real throttle window and rejects
           if (reply instanceof Error) pending.reject(reply);
           else {
             if (reply[0] === 200 && redirect) state.url = "/workspace";
-            pending.resolve(response(...reply));
+            lastResponse = response(...reply);
+            pending.resolve(lastResponse);
           }
           pending = null;
         },
@@ -4463,17 +4468,17 @@ test("registration staff UI login preserves the real throttle window and rejects
       },
     });
     const run = new Function("gotoAndSettle", "QA_BASE", "QA_TENANT", "QA_API", "QA_ADMIN_USER", "QA_ADMIN_PASSWORD",
-      "expect", "acknowledgeInitialAccountPromptsIfVisible", "setTimeout", `${body}; return staffLogin;`)(
+      "expect", "acknowledgeInitialAccountPromptsIfVisible", "setTimeout", `${submitForm}\n${body}; return { staffLogin, submitQaLoginForm };`)(
       async () => {}, "http://localhost:4173", "qa-registration", "http://127.0.0.1:18000", "synthetic", "synthetic",
       expectUi, async () => { state.acknowledged++; }, (resolve, ms) => { state.waits.push(ms); resolve(); });
-    return { state, run: () => run(page) };
+    return { state, run: () => run.staffLogin(page), submit: () => run.submitQaLoginForm(page), lastResponse: () => lastResponse };
   }
   await t.test("successful login enters the workspace without waiting or retrying", async () => {
     const h = harness([[200]]);
     await h.run();
     assert.deepEqual(h.state, { clicks: 1, waits: [], acknowledged: 1, url: "/workspace" });
   });
-  for (const seconds of [124, 300]) await t.test(`429 honors all ${seconds} server seconds before one successful UI retry`, async () => {
+  for (const seconds of [1, 124, 300]) await t.test(`429 honors all ${seconds} server seconds before one successful UI retry`, async () => {
     const h = harness([[429, String(seconds)], [200]]);
     await h.run();
     assert.equal(h.state.clicks, 2);
@@ -4498,6 +4503,16 @@ test("registration staff UI login preserves the real throttle window and rejects
     assert.equal(h.state.clicks, 2);
     assert.deepEqual(h.state.waits, [3000]);
   });
+  await t.test("publisher callers receive the original final response for status checks and cleanup credentials", async () => {
+    for (const status of [200, 429, 503]) {
+      const h = harness([[429, "1"], [status, "1"]]);
+      const result = await h.submit();
+      assert.equal(result, h.lastResponse());
+      assert.equal(result.status(), status);
+      assert.equal(h.state.clicks, 2);
+      assert.deepEqual(h.state.waits, [2000]);
+    }
+  });
   await t.test("transport, click and workspace failures cannot be retried into success", async () => {
     for (const [replies, redirect, error] of [
       [[new Error("response timed out")], true, /response timed out/],
@@ -4511,6 +4526,14 @@ test("registration staff UI login preserves the real throttle window and rejects
       assert.equal(h.state.acknowledged, 0);
     }
   });
+});
+
+test("both public publisher journeys submit the filled login form and require HTTP 200 before reading its token", () => {
+  for (const kind of ["resource", "video"]) {
+    const source = readFileSync(new URL(`../../e2e/admin/public-${kind}-realuse.spec.ts`, import.meta.url), "utf8");
+    assert.match(source, /getByTestId\("login-password"\)\.fill\([^;]+;\s*const loginResponse = await submitQaLoginForm\(page\);\s*expect\(loginResponse\.status\(\), [^\n]+\)\.toBe\(200\);/);
+    assert.match(source, /const tokens = await loginResponse\.json\(\)/);
+  }
 });
 
 test("official evidence retains closed external origin causes and rejects arbitrary host or raw fields", () => {

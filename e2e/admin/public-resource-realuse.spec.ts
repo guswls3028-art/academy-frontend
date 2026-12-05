@@ -5,7 +5,7 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { expect, test } from "../fixtures/strictTest";
-import { api, assertNoHorizontalOverflow, assertQaStudentParentRuntime, loginAdmin,
+import { api, assertNoHorizontalOverflow, assertQaStudentParentRuntime, loginAdmin, submitQaLoginForm,
   QA_ADMIN_PASSWORD, QA_ADMIN_USER, QA_BASE, QA_TENANT, STUDENT_PARENT_REALUSE_ENABLED } from "../helpers/qaStudentParentScenario";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 import { installReleaseContextGuard, releaseBoundaryFromEnv, installReleaseRequestGuard } from "../helpers/releaseApiBoundary";
@@ -62,10 +62,7 @@ test.describe.serial("[real-use] 공개 보고서 본문 읽기", () => {
         await page.getByRole("link", { name: "로그인", exact: true }).click();
         await page.getByTestId("login-username").fill(index ? "ymath-qa-resource-publisher" : QA_ADMIN_USER);
         await page.getByTestId("login-password").fill(QA_ADMIN_PASSWORD);
-        const tokenResponse = page.waitForResponse((response) => response.request().method() === "POST"
-          && new URL(response.url()).pathname === "/api/v1/token/", { timeout: 45_000 });
-        await page.getByTestId("login-submit").click();
-        const loginResponse = await tokenResponse;
+        const loginResponse = await submitQaLoginForm(page);
         expect(loginResponse.status(), `POST /api/v1/token/ returned ${loginResponse.status()}: resource publisher login`).toBe(200);
         if (index === 0) {
           // Reuse the real UI login for cleanup instead of consuming another login quota slot.

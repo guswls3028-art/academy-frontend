@@ -207,6 +207,28 @@ export async function seedBrowserAuth(page: Page, tokens: QaTokens): Promise<voi
   }, { access: tokens.access, refresh: tokens.refresh, code: QA_TENANT });
 }
 
+export async function submitQaLoginForm(page: Page) {
+  const submit = async () => {
+    const [response] = await Promise.all([
+      page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return response.request().method() === "POST" && url.pathname === "/api/v1/token/" && !url.search
+          && [new URL(QA_API).origin, "https://api.hakwonplus.com"].includes(url.origin);
+      }, { timeout: 60_000 }),
+      page.getByTestId("login-submit").click(),
+    ]);
+    return response;
+  };
+  const response = await submit();
+  if (response.status() !== 429) return response;
+  const retryAfter = response.headers()["retry-after"] ?? "";
+  const seconds = /^\d+$/.test(retryAfter) ? Number(retryAfter) : Number.NaN;
+  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 300) return response;
+  // Only a rejected sign-in with an explicit server wait permits one more form submission.
+  await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
+  return submit();
+}
+
 export async function loginThroughUi(
   page: Page,
   username: string,
