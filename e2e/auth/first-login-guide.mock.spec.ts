@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "../fixtures/strictTest";
 import { dismissDevelopmentFirstLoginGuide } from "../helpers/auth";
+import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 import { gotoAndSettle } from "../helpers/wait";
 import { assertInteractiveSurface } from "../helpers/assertInteractiveSurface";
 import { captureGuideEvidence } from "../helpers/guideEvidence";
@@ -234,11 +235,13 @@ async function stubAuthenticatedApp(
   {
     role,
     required = true,
+    mustChangePassword = false,
     tenantCode = "movementhui",
     completionStatus = 200,
   }: {
     role: TenantRole;
     required?: boolean;
+    mustChangePassword?: boolean;
     tenantCode?: string;
     completionStatus?: number;
   },
@@ -292,7 +295,7 @@ async function stubAuthenticatedApp(
         is_superuser: false,
         tenantRole: role,
         linkedStudents: role === "parent" ? [{ id: 101, name: "테스트 학생" }] : null,
-        must_change_password: false,
+        must_change_password: mustChangePassword,
         first_login_guide_required: guideRequired,
       }),
     });
@@ -326,6 +329,93 @@ async function stubAuthenticatedApp(
 
 test.use({ serviceWorkers: "block" });
 test.skip(!isLocalBase(BASE), "Local route-mock spec. Set E2E_BASE_URL to localhost to run.");
+
+test.describe("초기 계정 안내 대기", () => {
+  test("학생 화면이 열린 상태에서 비밀번호 변경을 미루고 뒤이어 계정 안내를 확인한다", async ({ page }) => {
+    const state = await stubAuthenticatedApp(page, { role: "student", mustChangePassword: true });
+    await gotoAndSettle(page, `${BASE}/student/guide`);
+    const password = page.getByRole("dialog", { name: "비밀번호 변경 권장" });
+    const guide = page.getByRole("dialog", { name: "계정 안내" });
+    await expect(page.locator('[data-app="student"]').first()).toBeVisible();
+    await expect(password).toBeVisible();
+    await expect(guide).toBeHidden();
+
+    await acknowledgeInitialAccountPromptsIfVisible(page);
+
+    await expect(password).toBeHidden();
+    await expect(guide).toBeHidden();
+    expect(state.completionCount()).toBe(1);
+  });
+
+  test("사용자 조회가 늦어도 선생 화면과 함께 뜨는 첫 계정 안내를 확인한다", async ({ page }) => {
+    const state = await stubAuthenticatedApp(page, { role: "teacher" });
+    let releaseIdentity!: () => void;
+    const identityReady = new Promise<void>((resolve) => { releaseIdentity = resolve; });
+    await page.route("**/api/v1/core/me/", async (route) => {
+      await identityReady;
+      await route.fallback();
+    });
+    const requested = page.waitForRequest("**/api/v1/core/me/");
+    await page.goto(`${BASE}/workspace/mobile/guide`, { waitUntil: "domcontentloaded" });
+    await requested;
+    await expect(page.locator('[data-app="teacher"]')).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "계정 안내" })).toBeHidden();
+
+    const acknowledgement = acknowledgeInitialAccountPromptsIfVisible(page);
+    const release = setTimeout(releaseIdentity, 250);
+    try {
+      await acknowledgement;
+      expect(state.completionCount()).toBe(1);
+    } finally {
+      clearTimeout(release);
+      releaseIdentity();
+    }
+    await expect(page.getByRole("dialog", { name: "계정 안내" })).toBeHidden();
+  });
+
+  test("안내가 없는 관리자·선생·학생 화면은 안내 대기 시간을 누적하지 않는다", async ({ page }) => {
+    let elapsed = 0;
+    for (const [path, app] of [["/workspace", "admin"], ["/workspace/mobile", "teacher"], ["/student", "student"]]) {
+      const url = BASE + path;
+      await page.route(url, (route) => route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<!doctype html><link rel="icon" href="data:,"><main data-app="${app}">준비 완료</main>`,
+      }));
+      await page.goto(url);
+      await expect(page.getByRole("main")).toBeVisible();
+      const started = performance.now();
+      await acknowledgeInitialAccountPromptsIfVisible(page);
+      elapsed += performance.now() - started;
+    }
+    // Three ready shells leave room for CI scheduling while catching a 2s wait on each call.
+    expect(elapsed).toBeLessThan(5_000);
+  });
+
+  test("보호 경로와 이름이 비슷한 공개 화면에서는 뒤늦게 뜨는 안내도 기다린다", async ({ page }) => {
+    const url = `${BASE}/workspace-preview`;
+    await page.route(url, (route) => route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><link rel="icon" href="data:,"><main data-app="admin">미리보기</main>
+        <dialog id="password" aria-label="비밀번호 변경 권장">
+          나중에 변경해도 계속 이용할 수 있습니다
+          <form method="dialog"><button>위험을 이해했고 나중에</button></form>
+        </dialog>
+        <dialog id="guide" aria-label="계정 안내"><form method="dialog"><button>확인</button></form></dialog>`,
+    }));
+    await page.goto(url);
+    await page.evaluate(() => {
+      const password = document.querySelector<HTMLDialogElement>("#password")!;
+      const guide = document.querySelector<HTMLDialogElement>("#guide")!;
+      password.addEventListener("close", () => guide.showModal());
+      guide.addEventListener("close", () => { document.title = "안내 확인됨"; });
+      setTimeout(() => password.showModal(), 250);
+    });
+
+    await acknowledgeInitialAccountPromptsIfVisible(page);
+
+    await expect(page).toHaveTitle("안내 확인됨");
+  });
+});
 
 test.describe("생애 첫 접속 계정 안내", () => {
   test("OMR 실사용 순서의 모든 계정 전환은 로그인 폼으로 새 generation을 만든다", async ({ page }) => {
