@@ -1,3 +1,4 @@
+import { verifyTeacherHandbook } from "../helpers/teacherHandbook";
 import { type Locator, type Page, type TestInfo } from "@playwright/test";
 import { test, expect } from "../fixtures/strictTest";
 import { getApiBaseUrl, getBaseUrl, loginViaUI } from "../helpers/auth";
@@ -123,6 +124,7 @@ async function verifyGuideJourney(
     if (guide.scope !== "student") {
       const handbook = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
       await expect(handbook.getByRole("heading", { name: "학생 한 명 등록하기" })).toBeVisible();
+      await verifyTeacherHandbook(page, testInfo, `live-handbook-${guide.scope}-${width}`);
       await handbook.getByRole("button", { name: "학생앱 가이드", exact: true }).click();
       await handbook.getByRole("button", { name: "다음 쪽 →" }).click();
       await expect(handbook.getByRole("heading", { name: "교실 QR로 출석하기" })).toBeVisible();

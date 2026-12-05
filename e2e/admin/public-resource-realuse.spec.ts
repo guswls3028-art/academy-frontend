@@ -1,4 +1,5 @@
 /** Exact-artifact public resource journey in disposable development tenants only. */
+import { verifyTeacherHandbook } from "../helpers/teacherHandbook";
 import { readFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import ExcelJS from "exceljs";
@@ -155,6 +156,7 @@ test.describe.serial("[real-use] 공개 보고서 본문 읽기", () => {
             await photo.scrollIntoViewIfNeeded();
             await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBe(guide.photoWidth);
             await testInfo.attach(`authenticated-teacher-guide-${guide.width}-photo`, { body: await photo.screenshot(), contentType: "image/png" });
+            await verifyTeacherHandbook(page, testInfo, `development-handbook-${guide.width}`);
             await assertNoHorizontalOverflow(page);
           }
         }
