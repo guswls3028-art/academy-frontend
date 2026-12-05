@@ -94,3 +94,10 @@
   .toolbar { gap: 8px; }
   .steps { font-size: 15px; }
 }
+
+.chapterPicker { display: grid; gap: 6px; padding: 0 4px 10px; color: var(--quiet); font-size: 13px; font-weight: 650; }
+.chapterPicker select, .mobileContents select { min-width: 0; max-width: 100%; }
+.chapterPicker select { width: 100%; padding: 7px 4px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); color: var(--ink); }
+.chapterDownload { display: inline-block; padding: 9px 0; font-size: 14px; font-weight: 650; color: var(--accent); text-underline-offset: 3px; }
+.reader { --guide-accent: var(--accent); --guide-border: var(--rule); --guide-bg: var(--paper); --guide-muted: var(--quiet); }
+.help p { white-space: pre-line; }
