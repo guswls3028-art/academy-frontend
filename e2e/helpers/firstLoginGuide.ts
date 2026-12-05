@@ -1,16 +1,11 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
-function isVisibleWithin(locator: Locator, waitMs: number): Promise<boolean> {
-  if (waitMs === 0) return locator.isVisible();
-  return locator
-    .waitFor({ state: "visible", timeout: waitMs })
-    .then(() => true)
-    .catch(() => false);
-}
-
-export async function acknowledgeFirstLoginGuideIfVisible(page: Page, waitMs = 2_000): Promise<void> {
+export async function acknowledgeFirstLoginGuideIfVisible(page: Page, accountStateReady = false): Promise<void> {
   const dialog = page.getByRole("dialog", { name: "계정 안내" });
-  if (!(await isVisibleWithin(dialog, waitMs))) return;
+  const visible = accountStateReady
+    ? await dialog.isVisible()
+    : await dialog.waitFor({ state: "visible", timeout: 2_000 }).then(() => true).catch(() => false);
+  if (!visible) return;
   await dialog.getByRole("button", { name: "확인", exact: true }).click();
   await expect(dialog).toBeHidden();
 }
@@ -25,7 +20,10 @@ export async function acknowledgeInitialAccountPromptsIfVisible(page: Page): Pro
   const initialState = protectedPath
     ? shell.or(passwordDialog).or(guide).filter({ visible: true }).first()
     : passwordDialog;
-  const stateVisible = await isVisibleWithin(initialState, 5_000);
+  const stateVisible = await initialState
+    .waitFor({ state: "visible", timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
   if (stateVisible && (await passwordDialog.isVisible())) {
     await expect(passwordDialog).toContainText(
       "나중에 변경해도 계속 이용할 수 있습니다",
@@ -36,5 +34,5 @@ export async function acknowledgeInitialAccountPromptsIfVisible(page: Page): Pro
     await expect(passwordDialog).toBeHidden();
   }
 
-  await acknowledgeFirstLoginGuideIfVisible(page, protectedPath && stateVisible ? 0 : 2_000);
+  await acknowledgeFirstLoginGuideIfVisible(page, protectedPath && stateVisible);
 }
