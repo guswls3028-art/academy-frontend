@@ -542,7 +542,7 @@ test.describe("업무별 AtoZ 가이드", () => {
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect(handbook.getByRole("heading", { name: "교실 QR로 출석하기" })).toBeVisible();
       await expect(handbook.getByRole("img")).toBeVisible();
-      for (const id of ["학생앱 가이드", "관리자앱 가이드"]) {
+      for (const id of ["학생앱 가이드", "선생님용 가이드"]) {
         await handbook.getByRole("button", { name: id, exact: true }).click();
         const link = handbook.getByRole("link", { name: id + " PDF 다운로드" });
         const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
@@ -552,6 +552,112 @@ test.describe("업무별 AtoZ 가이드", () => {
         expect((await readFile(saved)).subarray(0, 5).toString()).toBe("%PDF-");
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  }
+
+
+  for (const [role, path, width] of [
+    ["admin", "/workspace/guide", 1366],
+    ["teacher", "/workspace/mobile/guide", 390],
+  ] as const) {
+    test(`${role} ${width}px 운영서 목차·쪽 주소·방문 기록과 단원 PDF`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stubAuthenticatedApp(page, { role, required: false });
+      await gotoAndSettle(page, BASE + path);
+      const book = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
+
+      if (width === 390) {
+        await book.getByRole("combobox", { name: "목차", exact: true }).selectOption("homework/0");
+      } else {
+        await book.getByRole("combobox", { name: "업무별 목차", exact: true }).selectOption({ label: "과제와 제출물" });
+      }
+      const chapterHeading = book.getByRole("heading", { name: "과제 배정·제출 확인·평가", exact: true });
+      await expect(chapterHeading).toBeFocused();
+      await book.getByRole("button", { name: "다음 쪽 →" }).click();
+      const sheetHeading = book.getByRole("heading", { name: "차시의 과제 열기", exact: true });
+      await expect(sheetHeading).toBeFocused();
+      const sheetUrl = new URL(page.url());
+      expect(sheetUrl.pathname).toBe(path);
+      expect(sheetUrl.searchParams.get("handbook")).toBe("teacher");
+      expect(sheetUrl.searchParams.get("chapter")).toBe("homework");
+      expect(sheetUrl.searchParams.get("sheet")).toBe("2");
+
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(sheetHeading).toBeVisible();
+      await page.goBack();
+      await expect(chapterHeading).toBeVisible();
+      await page.goForward();
+      await expect(sheetHeading).toBeVisible();
+
+      await book.getByRole("button", { name: "학생앱 가이드", exact: true }).click();
+      await expect(sheetHeading).toHaveCount(0);
+      await gotoAndSettle(page, sheetUrl.href);
+      await expect(sheetHeading).toBeVisible();
+      if (width === 390) {
+        await expect(book.getByRole("combobox", { name: "목차", exact: true })).toHaveValue("homework/1");
+      } else {
+        const selected = book.getByRole("navigation", { name: /목차/ }).getByRole("button", { name: /차시의 과제 열기/ });
+        await expect(selected).toHaveAttribute("aria-current", "page");
+      }
+
+      const pdf = book.getByRole("link", { name: "과제와 제출물 편 PDF 다운로드", exact: true });
+      const [download] = await Promise.all([page.waitForEvent("download"), pdf.click()]);
+      expect(download.suggestedFilename()).toBe("학원플러스_과제와 제출물_가이드.pdf");
+      const saved = testInfo.outputPath("homework.pdf");
+      await download.saveAs(saved);
+      const downloaded = await readFile(saved);
+      expect(downloaded.subarray(0, 5).toString()).toBe("%PDF-");
+      const chapterPdf = await readFile("src/shared/ui/guide/documents/chapters/homework.pdf");
+      expect(downloaded.equals(chapterPdf)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+
+    test(`${role} ${width}px 운영서 그림·시연 오류 후 글 읽기와 자막 재생 복구`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stubAuthenticatedApp(page, { role, required: false });
+      let imageAvailable = false;
+      let videoAvailable = false;
+      await page.route(/\/guide-media\/create-homework-[^/]+\/02\.jpg(?:\?.*)?$/, route => (
+        imageAvailable ? route.continue() : route.fulfill({ status: 503, headers: { "Cache-Control": "no-store" } })
+      ));
+      await page.route(/\/guide-media\/create-homework-[^/]+\/walkthrough\.mp4(?:\?.*)?$/, route => (
+        videoAvailable ? route.continue() : route.fulfill({ status: 503, headers: { "Cache-Control": "no-store" } })
+      ));
+      await gotoAndSettle(page, `${BASE}${path}?handbook=teacher&chapter=homework&sheet=3`);
+      const book = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
+      await expect(book.getByRole("heading", { name: "제목과 평가 기준 입력", exact: true })).toBeVisible();
+      const instruction = book.getByRole("listitem").filter({ hasText: "만점과 통과 기준의 단위" });
+      const retryImage = book.getByRole("button", { name: "그림 다시 보기" });
+      await expect(retryImage).toBeVisible();
+      await expect(instruction).toBeVisible();
+      const demo = book.locator("details").filter({ hasText: "짧은 시연 보기" });
+      await demo.locator("summary").click();
+      const video = demo.locator("video");
+      await video.evaluate((element: HTMLVideoElement) => { void element.play().catch(() => {}); });
+      const retryVideo = demo.getByRole("button", { name: "영상 다시 불러오기" });
+      await expect(retryVideo).toBeVisible();
+      await expect(instruction).toBeVisible();
+      await expect(retryImage).toBeVisible();
+
+      imageAvailable = true;
+      await retryImage.click();
+      await expect.poll(() => book.locator("figure img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+      videoAvailable = true;
+      await retryVideo.click();
+      await expect(video.locator('track[kind="captions"][srclang="ko"]')).toHaveAttribute("label", "한국어 설명");
+      await video.scrollIntoViewIfNeeded();
+      await video.evaluate((element: HTMLVideoElement) => {
+        element.textTracks[0].mode = "showing";
+        return element.play();
+      });
+      await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.3);
+      await video.evaluate((element: HTMLVideoElement) => { element.pause(); element.currentTime = 1; });
+      await expect.poll(() => video.evaluate((element: HTMLVideoElement) => {
+        const active = element.textTracks[0].activeCues?.[0] as VTTCue | undefined;
+        return active?.text ?? "";
+      })).toContain("차시의 과제 열기");
+      await testInfo.attach(`handbook-captions-${role}-${width}`, { body: await video.screenshot(), contentType: "image/png" });
+      await expect(book.getByRole("button", { name: "다음 쪽 →" })).toBeEnabled();
     });
   }
 

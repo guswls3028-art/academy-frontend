@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
+import { printTeacherHandbook } from "./print-teacher-handbook.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(root, "src/shared/ui/guide/documents");
@@ -50,7 +51,8 @@ async function illustration(item) {
 }
 
 async function imageFigure(item) {
-  const asset = item.image.startsWith("/src/") ? path.join(root, item.image) : path.join(root, "public", item.image);
+  const source = item.image.startsWith("/feature-guides/") ? item.fullImage ?? item.image : item.image;
+  const asset = source.startsWith("/src/") ? path.join(root, source) : path.join(root, "public", source);
   const bytes = await readFile(asset);
   const mime = path.extname(asset) === ".png" ? "image/png" : "image/jpeg";
   return `<figure><img src="data:${mime};base64,${bytes.toString("base64")}" alt="${escape(item.alt)}"><figcaption>${escape(item.alt)}</figcaption></figure>`;
@@ -83,8 +85,10 @@ try {
   const { handbooks } = await server.ssrLoadModule("/src/shared/ui/guide/handbookData.ts");
   browser = await chromium.launch({ channel: process.env.HANDBOOK_BROWSER_CHANNEL || undefined });
   await mkdir(output, { recursive: true });
-  await printBook(browser, handbooks.teacher, "teacher-pc.pdf");
-  await printBook(browser, handbooks.student, "student-app.pdf");
+  const target = process.argv[2] ?? "both";
+  if (!["teacher", "student", "both"].includes(target)) throw new Error("Expected teacher, student, or both");
+  if (target !== "student") await printTeacherHandbook(browser, handbooks.teacher.chapters, output, { escape, illustration });
+  if (target !== "teacher") await printBook(browser, { title: handbooks.student.title, pages: handbooks.student.chapters[0].pages }, "student-app.pdf");
 } finally {
   await browser?.close();
   await server?.close();
