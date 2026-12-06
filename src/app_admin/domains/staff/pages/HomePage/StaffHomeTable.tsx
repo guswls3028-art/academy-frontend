@@ -96,6 +96,33 @@ function WorkTypeOption({
   );
 }
 
+function WorkTypeChoices({ assigned, onSelect, disabled }: {
+  assigned: Staff["staff_work_types"];
+  onSelect: (id: number) => void;
+  disabled: boolean;
+}) {
+  const query = useQuery({
+    queryKey: staffQueryKeys.workTypeList("active"),
+    queryFn: () => fetchWorkTypes({ is_active: true }),
+  });
+  if (query.isLoading) {
+    return <p role="status" className="px-3 py-2 text-sm">시급태그를 불러오는 중…</p>;
+  }
+  if (query.isError) {
+    return (
+      <div className="px-3 py-2 text-sm">
+        <p role="alert">시급태그를 불러오지 못했습니다.</p>
+        <Button intent="secondary" size="sm" onClick={() => void query.refetch()}>다시 시도</Button>
+      </div>
+    );
+  }
+  const available = (query.data ?? []).filter((type) => !assigned?.some((item) => item.work_type?.id === type.id));
+  if (available.length === 0) {
+    return <p className="px-3 py-2 text-[13px] text-[var(--color-text-muted)]">추가할 시급태그가 없습니다.</p>;
+  }
+  return available.map((wt) => <WorkTypeOption key={wt.id} wt={wt} onSelect={() => onSelect(wt.id)} disabled={disabled} />);
+}
+
 interface Props {
   staffs: Staff[] | undefined;
   owner?: StaffListOwner | null;
@@ -326,12 +353,6 @@ export function StaffHomeTable({
       setPendingManager((prev) => { const n = new Set(prev); n.delete(vars.staffId); return n; });
     },
   });
-
-  const workTypesQ = useQuery({
-    queryKey: staffQueryKeys.staffsWorkTypes,
-    queryFn: () => fetchWorkTypes({ is_active: true }),
-  });
-  const allWorkTypes = workTypesQ.data ?? [];
 
   const addTagM = useMutation({
     mutationFn: ({ staffId, work_type_id }: { staffId: number; work_type_id: number }) =>
@@ -619,30 +640,18 @@ export function StaffHomeTable({
                         className="inline-flex items-center justify-center w-7 h-7 rounded border border-[var(--color-border-divider)] bg-[var(--bg-surface-soft)] text-[var(--color-text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--color-border-strong)] transition-colors"
                         onClick={() => setOpenAddForStaffId((prev) => (prev === r.id ? null : r.id))}
                         aria-label={`${r.name} 시급태그 추가`}
+                        aria-expanded={openAddForStaffId === r.id}
                         disabled={addTagM.isPending}
                       >
                         <Plus size={14} strokeWidth={2.5} />
                       </button>
                       {openAddForStaffId === r.id && (
                         <div className="absolute z-10 left-0 bottom-full mb-1 py-1 min-w-[180px] max-h-[280px] overflow-y-auto rounded-md border border-[var(--color-border-divider)] bg-[var(--color-bg-surface)] shadow-lg">
-                          {allWorkTypes.filter(
-                            (wt) => !(r.staff_work_types || []).some((swt) => swt.work_type?.id === wt.id)
-                          ).length === 0 ? (
-                            <div className="px-3 py-2 text-[13px] text-[var(--color-text-muted)]">
-                              추가할 시급태그가 없습니다.
-                            </div>
-                          ) : (
-                            allWorkTypes
-                              .filter((wt) => !(r.staff_work_types || []).some((swt) => swt.work_type?.id === wt.id))
-                              .map((wt) => (
-                                <WorkTypeOption
-                                  key={wt.id}
-                                  wt={wt}
-                                  onSelect={() => addTagM.mutate({ staffId: r.id, work_type_id: wt.id })}
-                                  disabled={addTagM.isPending}
-                                />
-                              ))
-                          )}
+                          <WorkTypeChoices
+                            assigned={r.staff_work_types}
+                            onSelect={(id) => addTagM.mutate({ staffId: r.id, work_type_id: id })}
+                            disabled={addTagM.isPending}
+                          />
                         </div>
                       )}
                     </>

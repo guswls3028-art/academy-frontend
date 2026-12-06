@@ -30,7 +30,7 @@ export default function AddWorkTypeBulkModal({ open, onClose, staffs }: Props) {
   const [failures, setFailures] = useState<{ id: number; name: string; reason: string }[] | null>(null);
   const [completedCount, setCompletedCount] = useState(0);
   const workTypesQ = useQuery({
-    queryKey: staffQueryKeys.staffsWorkTypes,
+    queryKey: staffQueryKeys.workTypeList("active"),
     queryFn: () => fetchWorkTypes({ is_active: true }),
     enabled: open,
   });
@@ -93,7 +93,7 @@ export default function AddWorkTypeBulkModal({ open, onClose, staffs }: Props) {
             </Button>
           </div>
         ) : workTypes.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">등록된 시급 태그가 없습니다. 먼저 시급태그 생성을 해 주세요.</p>
+          <p className="text-sm text-[var(--color-text-muted)]">배정할 수 있는 활성 시급 태그가 없습니다.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {workTypes.map((wt) => {

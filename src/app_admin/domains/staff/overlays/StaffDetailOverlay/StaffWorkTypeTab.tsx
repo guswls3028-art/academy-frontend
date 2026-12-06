@@ -72,7 +72,7 @@ export default function StaffWorkTypeTab({ staffId }: { staffId: number }) {
   });
 
   const workTypesQ = useQuery({
-    queryKey: staffQueryKeys.workTypes,
+    queryKey: staffQueryKeys.workTypeList("active"),
     queryFn: () => fetchWorkTypes({ is_active: true }),
   });
 
