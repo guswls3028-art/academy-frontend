@@ -46,7 +46,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-- Node.js 18+, pnpm 8+
+- Node.js 22.22 이상, pnpm 9.15.0
+- Windows에서는 의존성을 설치한 뒤 저장소 루트의 `Academy-Frontend.bat`를 실행한다. 바탕화면 바로가기는 같은 루트에서 `pwsh -File scripts/dev/create-desktop-shortcut.ps1`로 만든다. 기존 `scripts/dev/run-local-frontend.bat`도 같은 실행기를 연다.
+- 실행기는 포트 5174에 개발 서버를 띄운다. pnpm을 찾을 수 없을 때는 `npm run dev`를 사용한다. 서버가 종료되면 창에 표시된 오류를 확인하고 키를 눌러 닫을 수 있다.
 - **배포**: frontend 레포 `main` push → 품질 게이트 → Cloudflare Pages 배포 → 운영 E2E. GitHub Actions와 Cloudflare Git 빌드는 동일 커밋 SHA를 빌드 버전으로 사용해 청크 해시를 일치시킨다. 개발자 콘솔은 같은 Pages 프로젝트의 격리된 `dev.hakwonplus.com` 커스텀 도메인을 사용하며, 배포 게이트가 도메인 활성 상태와 `/dev/inbox` 시작 경로를 검증한다. 로컬 확인은 `pnpm run build` → `dist/`.
 - `pnpm run build`는 route/vendor JavaScript의 raw·gzip 용량 예산도 검사해 번들 회귀를 차단합니다.
 
