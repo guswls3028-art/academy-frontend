@@ -12,7 +12,9 @@ header { border-bottom: 1.2pt solid #186e74; padding-bottom: 3mm; }
 header b { color: #17636a; letter-spacing: .04em; }
 footer { border-top: .5pt solid #bdd0d6; margin-top: auto; padding-top: 2mm; }
 footer a, a { color: #175e70; text-decoration: none; }
-h1 { font-size: 23pt; line-height: 1.28; margin: 5mm 0 1mm; letter-spacing: -.025em; }
+footer nav { display: flex; gap: 6mm; }
+footer a { text-decoration: underline; text-underline-offset: 2pt; }
+.page-title { font-size: 23pt; line-height: 1.28; margin: 5mm 0 1mm; letter-spacing: -.025em; }
 .route { color: #526977; font-size: 10.5pt; margin: 0 0 4mm; }
 main { display: grid; grid-template-columns: 1.18fr 1fr; gap: 7mm; align-items: start; }
 main.reference { grid-template-columns: 1.95fr 1fr; }
@@ -22,18 +24,18 @@ figure { margin: 0; } figure img { display: block; width: 100%; max-height: 120m
 figcaption { color: #465c6a; font-size: 10pt; line-height: 1.4; margin-top: 2mm; }
 .paired figure:first-child img { max-height: 74mm; } .paired figure + figure { margin-top: 3mm; } .paired figure + figure img { max-height: 38mm; }
 .example { background: #f0f5f5; border-top: 2pt solid #27747b; padding: 4mm; }
-h2 { font-size: 11pt; margin: 0 0 1mm; color: #12636a; }
+.section-label { display: block; font-size: 11pt; margin: 0 0 1mm; color: #12636a; }
 dl { margin: 2mm 0 0; } dl div { border-top: .4pt solid #c8d8d8; padding: 2mm 0; } dt { color: #42616c; font-weight: 700; font-size: 9.5pt; } dd { margin: 1mm 0 0; font-size: 11pt; }
 ol { margin: 0; padding-left: 1.6em; } li { margin-bottom: 2mm; } li::marker { color: #12636a; font-weight: 700; }
 aside { border-left: 2pt solid #257d78; background: #f0f6f5; padding: 2mm 3mm; margin-top: 3mm; }
 aside p, .help p { margin: 0; font-size: 10.8pt; white-space: pre-line; }
 .help { margin-top: 3mm; }
 .video { display: inline-block; margin-top: 4mm; padding-bottom: .5mm; font-size: 10pt; border-bottom: .6pt solid #39818a; }
-.index h1 { margin: 6mm 0 1.5mm; font-size: 28pt; } .index .route { margin-bottom: 5mm; }
+.index .page-title { margin: 6mm 0 1.5mm; font-size: 28pt; } .index .route { margin-bottom: 5mm; }
 .index main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 9mm; row-gap: 0; }
 .index main a { display: flex; align-items: baseline; justify-content: space-between; gap: 2mm; border-bottom: .45pt solid #ccdadd; padding: 1.4mm 0; font-size: 10pt; }
 .index main a span { color: #1c3543; } .index main a b { white-space: nowrap; font-size: 9pt; font-variant-numeric: tabular-nums; }
-.cover { background: #f6faf9; } .cover h1 { font-size: 36pt; margin-top: 11mm; } .cover main a { padding: 3mm 0; font-size: 13pt; }
+.cover { background: #f6faf9; } .cover .page-title { font-size: 36pt; margin-top: 11mm; } .cover main a { padding: 3mm 0; font-size: 13pt; }
 .tight main { font-size: 10.8pt; line-height: 1.42; } .tight main li { margin-bottom: 1.4mm; } .tight aside p, .tight .help p { font-size: 10pt; }
 `;
 
@@ -41,10 +43,11 @@ export async function printTeacherHandbook(browser, chapters, output, { escape, 
   const name = "선생님용 업무 가이드";
   const folder = path.join(output, "chapters");
   await mkdir(folder, { recursive: true });
-  const prepared = await Promise.all(chapters.map(async chapter => ({
-    ...chapter, pages: await Promise.all(chapter.pages.map(async item => ({
+  const prepared = await Promise.all(chapters.map(async (chapter, index) => ({
+    ...chapter, chapterLabel: `${index + 1}장 ${chapter.title}`,
+    pages: await Promise.all(chapter.pages.map(async item => ({
       title: item.title,
-      body: `<h1>${escape(item.title)}</h1><p class="route">${escape(item.start)}</p>
+      body: `<p class="route">${escape(item.start)}</p>
         <main class="${"example" in item ? "procedure" : !item.done ? "reference" : "lesson"}">
         ${await illustration(item)}<div><h2>따라 하기</h2><ol>${item.steps.map(text => "<li>" + escape(text) + "</li>").join("")}</ol>
         ${item.done ? "<aside><h2>완료 확인</h2><p>" + escape(item.done) + "</p></aside>" : ""}
@@ -55,31 +58,46 @@ export async function printTeacherHandbook(browser, chapters, output, { escape, 
 
   async function save(selected, filename, whole) {
     const numbered = [];
-    const wrap = (id, className, sectionTitle, body, back) => {
+    const documentTitle = whole ? `학원플러스 ${name}` : `${selected[0].chapterLabel} · 학원플러스 ${name}`;
+    const heading = (level, title) => `<h${level} class="page-title">${escape(title)}</h${level}>`;
+    const fullContents = '<a href="#contents">전체 목차</a>';
+    const wrap = (id, className, sectionTitle, body, links = "") => {
       const number = numbered.length + 1;
       numbered.push(`<section id="${id}" class="${className}"><header><b>학원플러스</b><span>${escape(sectionTitle)}</span></header>${body}
-        <footer><a href="#${back}">${whole ? name : escape(selected[0].title) + " 편"} · 목차</a><span>${number}</span></footer></section>`);
+        <footer>${links ? `<nav aria-label="PDF 목차">${links}</nav>` : `<span>${escape(documentTitle)}</span>`}<span>${number}</span></footer></section>`);
     };
     const row = (id, title, number) => `<a href="#${id}"><span>${escape(title)}</span><b>${number} 쪽</b></a>`;
     if (whole) {
       let offset = 2;
       const rows = selected.map(ch => {
-        const link = row(ch.id, ch.title, offset);
+        const link = row(ch.id, ch.chapterLabel, offset);
         offset += ch.pages.length + 1;
         return link;
       });
-      wrap("contents", "index cover", name, `<h1>${name}</h1><p class="route">처음 사용하는 날은 ‘첫 수업 준비’부터, 수업 중에는 필요한 업무를 눌러 바로 이동하세요.</p><main>${rows.join("")}</main>`, "contents");
+      wrap("contents", "index cover", name, `${heading(1, name + " 전체 목차")}<p class="route">처음 사용하는 날은 ‘첫 수업 준비’부터, 수업 중에는 필요한 업무를 눌러 바로 이동하세요.</p><main>${rows.join("")}</main>`);
     }
     for (const ch of selected) {
       const first = numbered.length + 2;
       const rows = ch.pages.map((p, i) => row(ch.id + "-" + i, p.title, first + i));
-      wrap(ch.id, "index", name, `<h1>${escape(ch.title)}</h1><p class="route">업무를 선택하면 해당 쪽으로 이동합니다.</p><main>${rows.join("")}</main>`, whole ? "contents" : ch.id);
-      for (const [i, p] of ch.pages.entries()) wrap(ch.id + "-" + i, "", ch.title, p.body, ch.id);
+      wrap(ch.id, "index", name, `${heading(whole ? 2 : 1, ch.chapterLabel)}<p class="route">업무를 선택하면 해당 쪽으로 이동합니다.</p><main>${rows.join("")}</main>`, whole ? fullContents : "");
+      const chapterContents = `<a href="#${ch.id}">이 장 목차</a>`;
+      for (const [i, p] of ch.pages.entries()) {
+        wrap(ch.id + "-" + i, "", ch.title, heading(whole ? 3 : 2, p.title) + p.body, whole ? chapterContents + fullContents : chapterContents);
+      }
     }
     const page = await browser.newPage();
     try {
-      await page.setContent(`<!doctype html><html lang="ko"><meta charset="utf-8"><title>${name}</title><style>${css}</style><body>${numbered.join("")}</body></html>`, { timeout: 120000 });
-      await page.evaluate(async () => { await Promise.all([document.fonts.ready, ...Array.from(document.images, img => img.decode())]); });
+      await page.setContent(`<!doctype html><html lang="ko"><meta charset="utf-8"><title>${escape(documentTitle)}</title><style>${css}</style><body>${numbered.join("")}</body></html>`, { timeout: 120000 });
+      await page.evaluate(async () => {
+        // Chromium builds the PDF outline from headings. Keep the repeated action and example labels in the page body.
+        for (const label of document.querySelectorAll("main h2")) {
+          const strong = document.createElement("strong");
+          strong.className = "section-label";
+          strong.textContent = label.textContent;
+          label.replaceWith(strong);
+        }
+        await Promise.all([document.fonts.ready, ...Array.from(document.images, img => img.decode())]);
+      });
       const overflow = await page.evaluate(() => {
         const outside = el => el.querySelector("main").getBoundingClientRect().bottom > el.querySelector("footer").getBoundingClientRect().top + 1 ||
           el.querySelector("footer").getBoundingClientRect().bottom > el.getBoundingClientRect().bottom - 10;
