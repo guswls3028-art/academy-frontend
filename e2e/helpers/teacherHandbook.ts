@@ -5,11 +5,10 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 export async function verifyTeacherHandbook(page: Page, testInfo: TestInfo, label: string) {
   const book = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
   const chapters = book.getByRole("combobox", { name: "업무별 목차", exact: true });
-  if (await chapters.isVisible()) {
-    await chapters.selectOption("homework");
-  } else {
-    await book.getByRole("combobox", { name: "목차", exact: true }).selectOption("homework/0");
-  }
+  await chapters.selectOption("homework");
+  await book.getByRole("button", { name: "← 이전 단원" }).click();
+  await expect(chapters).toHaveValue("classes");
+  await book.getByRole("button", { name: "다음 단원 →" }).click();
   await expect(book.getByRole("heading", { name: "과제 배정·제출 확인·평가", exact: true })).toBeVisible();
   await book.getByRole("button", { name: "다음 쪽 →" }).click();
   await page.reload({ waitUntil: "domcontentloaded" });

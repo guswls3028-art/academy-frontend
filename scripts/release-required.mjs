@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 // Unknown input, executable docs and policy/config data keep the full chain.
 export function requiresRelease(paths) {
   return paths.length === 0 || paths.some((file) => !(
-    /^(?:AGENTS|README)\.md$/.test(file)
+    /^(?:AGENTS|README|readme)\.md$/.test(file)
     || /^docs\/.+\.md$/.test(file)
     || /^\.agents\/skills\/[^/]+\/SKILL\.md$/.test(file)
   ));

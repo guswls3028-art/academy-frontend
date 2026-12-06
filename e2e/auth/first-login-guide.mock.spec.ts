@@ -656,11 +656,10 @@ test.describe("업무별 AtoZ 가이드", () => {
       await gotoAndSettle(page, BASE + path);
       const book = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
 
-      if (width === 390) {
-        await book.getByRole("combobox", { name: "목차", exact: true }).selectOption("homework/0");
-      } else {
-        await book.getByRole("combobox", { name: "업무별 목차", exact: true }).selectOption({ label: "과제와 제출물" });
-      }
+      const chapters = book.getByRole("combobox", { name: "업무별 목차", exact: true });
+      await expect(chapters.locator("option")).toHaveCount(12);
+      await expect(book.getByRole("button", { name: "← 이전 쪽" })).toBeDisabled();
+      await chapters.selectOption("homework");
       const chapterHeading = book.getByRole("heading", { name: "과제 배정·제출 확인·평가", exact: true });
       await expect(chapterHeading).toBeFocused();
       await book.getByRole("button", { name: "다음 쪽 →" }).click();
@@ -684,12 +683,22 @@ test.describe("업무별 AtoZ 가이드", () => {
       await gotoAndSettle(page, sheetUrl.href);
       await expect(sheetHeading).toBeVisible();
       if (width === 390) {
-        await expect(book.getByRole("combobox", { name: "목차", exact: true })).toHaveValue("homework/1");
+        const sheets = book.getByRole("combobox", { name: "이 단원의 업무", exact: true });
+        await expect(sheets).toHaveValue("1");
+        await expect(sheets.locator("option").first()).toHaveText("1. 과제 배정·제출 확인·평가");
       } else {
         const selected = book.getByRole("navigation", { name: /목차/ }).getByRole("button", { name: /차시의 과제 열기/ });
         await expect(selected).toHaveAttribute("aria-current", "page");
       }
 
+      await chapters.selectOption("exams");
+      await book.getByRole("button", { name: "← 이전 단원" }).click();
+      await expect(chapters).toHaveValue("homework");
+      const lastSheet = page.url();
+      await book.getByRole("button", { name: "다음 단원 →" }).click();
+      await expect(chapters).toHaveValue("exams");
+      await page.goBack();
+      await expect(page).toHaveURL(lastSheet);
       const pdf = book.getByRole("link", { name: "과제와 제출물 편 PDF 다운로드", exact: true });
       const [download] = await Promise.all([page.waitForEvent("download"), pdf.click()]);
       expect(download.suggestedFilename()).toBe("학원플러스_과제와 제출물_가이드.pdf");
@@ -699,6 +708,20 @@ test.describe("업무별 AtoZ 가이드", () => {
       expect(downloaded.subarray(0, 5).toString()).toBe("%PDF-");
       const chapterPdf = await readFile("src/shared/ui/guide/documents/chapters/homework.pdf");
       expect(downloaded.equals(chapterPdf)).toBe(true);
+      await chapters.selectOption("student-view");
+      const parentTask = "학부모에게 자녀 선택 안내하기";
+      if (width === 390) {
+        const sheets = book.getByRole("combobox", { name: "이 단원의 업무", exact: true });
+        await sheets.selectOption({ label: "15. " + parentTask });
+      } else {
+        await book.getByRole("button", { name: new RegExp(parentTask) }).click();
+      }
+      await expect(book.getByRole("heading", { name: parentTask })).toBeFocused();
+      await book.getByRole("button", { name: "다음 쪽 →" }).click();
+      await expect(book.getByRole("heading", { name: "학부모가 알림톡에서 주간 리포트 읽기" })).toBeFocused();
+      await expect(book.getByRole("button", { name: "다음 쪽 →" })).toBeDisabled();
+      await expect.poll(() => book.locator("figure img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      await testInfo.attach("학부모 리포트 안내", { body: await book.screenshot({ path: testInfo.outputPath("parent-guide.png") }), contentType: "image/png" });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
 

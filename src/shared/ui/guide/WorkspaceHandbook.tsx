@@ -43,6 +43,7 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
   const [params, setParams] = useSearchParams();
   const { key, chapter, index } = selection(params);
   const book = handbooks[key];
+  const chapterIndex = book.chapters.indexOf(chapter);
   const page = chapter.pages[index];
   const chapterPdf = chapterPdfs[`./documents/chapters/${chapter.id}.pdf`];
   const menu = key === "teacher" && menuItems?.find((item) => item.to === page.menuPath);
@@ -74,7 +75,14 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
 
   function step(offset: number) {
     const current = selection(new URLSearchParams(window.location.search));
-    turn(current.key, Math.max(0, Math.min(current.index + offset, current.chapter.pages.length - 1)), current.chapter.id);
+    const sheet = current.index + offset;
+    if (sheet >= 0 && sheet < current.chapter.pages.length) {
+      turn(current.key, sheet, current.chapter.id);
+      return;
+    }
+    const chapters = handbooks[current.key].chapters;
+    const adjacent = chapters[chapters.indexOf(current.chapter) + offset];
+    if (adjacent) turn(current.key, offset > 0 ? 0 : adjacent.pages.length - 1, adjacent.id);
   }
 
   return <>
@@ -99,22 +107,21 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
           </label> : <strong>목차</strong>}
           <ol>{chapter.pages.map((entry, i) => <li key={entry.title}><button type="button" aria-current={i === index ? "page" : undefined}
             onClick={() => turn(key, i, chapter.id)}><span>{String(i + 1).padStart(2, "0")}</span>{entry.title}</button></li>)}</ol>
-        </nav>
-        <div className={styles.sheet}>
-          <label className={styles.mobileContents}>목차
-            <select value={chapter.id + "/" + index} onChange={event => {
-              const [id, sheet] = event.target.value.split("/");
-              turn(key, Number(sheet), id);
-            }}>
-              {book.chapters.map(group => <optgroup key={group.id} label={group.title}>
-                {group.pages.map((entry, i) => <option value={group.id + "/" + i} key={i}>{i + 1}. {entry.title}</option>)}
-              </optgroup>)}
+          <label className={styles.mobileContents}>{key === "teacher" ? "이 단원의 업무" : "목차"}
+            <select value={index} onChange={event => turn(key, Number(event.target.value), chapter.id)}>
+              {chapter.pages.map((entry, i) => <option value={i} key={entry.title}>{i + 1}. {entry.title}</option>)}
             </select>
           </label>
+        </nav>
+        <div className={styles.sheet}>
           <nav className={styles.pager} aria-label="가이드 쪽 이동">
-            <button type="button" disabled={index === 0} onClick={() => step(-1)}>← 이전 쪽</button>
+            <button type="button" disabled={index === 0 && chapterIndex === 0} onClick={() => step(-1)}>
+              {index === 0 && chapterIndex > 0 ? "← 이전 단원" : "← 이전 쪽"}
+            </button>
             <span aria-live="polite">{index + 1} / {chapter.pages.length}쪽</span>
-            <button type="button" disabled={index === chapter.pages.length - 1} onClick={() => step(1)}>다음 쪽 →</button>
+            <button type="button" disabled={index === chapter.pages.length - 1 && chapterIndex === book.chapters.length - 1} onClick={() => step(1)}>
+              {index === chapter.pages.length - 1 && chapterIndex < book.chapters.length - 1 ? "다음 단원 →" : "다음 쪽 →"}
+            </button>
           </nav>
           <div className={styles.spread} key={chapter.id + index}>
             <div className={styles.entry}>

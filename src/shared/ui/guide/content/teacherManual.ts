@@ -9,6 +9,8 @@ import { frameNotes, featureNotes } from "./manualScreenNotes";
 import { manualCases } from "./manualCases";
 import featureBooks from "./feature-guide-books.json";
 import procedures from "./teacherProcedures.json";
+import parentSelect from "./manual-images/parent-select.jpg";
+import parentReport from "./manual-images/parent-report.jpg";
 
 function guidePage(article: GuideArticle): HandbookPage {
   return {
@@ -94,5 +96,27 @@ export const teacherChapters: HandbookChapter[] = [
   { id: "student-view", title: "학생·학부모 화면 안내", pages: [
     ...studentQuickGuide.map(page => ({ ...page, start: "학생앱 · " + page.start })),
     ...framePages("student", "submit-assignment", "학생앱"),
+    {
+      title: "학부모에게 자녀 선택 안내하기", start: "학부모 계정 → 학생앱 → 자녀 선택",
+      image: parentSelect, alt: "두 자녀가 연결된 예시에서 확인할 자녀의 이름을 고르는 화면",
+      steps: [
+        "학부모 계정으로 로그인하세요. 자녀가 두 명 이상이고 아직 선택한 자녀가 없으면 ‘확인할 자녀를 선택해 주세요’가 표시됩니다. 확인할 자녀의 이름을 누르세요.",
+        "이미 앱을 보고 있다면 화면 상단 ‘자녀’에서 다른 이름을 누르세요. 홈에서 성적이나 과제를 열어 방금 선택한 자녀의 기록을 확인하세요.",
+        "연결된 자녀가 한 명이면 그 자녀의 화면이 바로 열립니다.",
+      ],
+      done: "형제·자매가 함께 다닌다면 상단에서 선택한 이름을 학부모와 먼저 맞춘 뒤 성적이나 과제를 설명하세요.",
+      recovery: "‘연결된 자녀가 없습니다’가 나오거나 필요한 이름이 목록에 없으면, 로그인한 학부모 계정과 누락된 자녀 이름을 학원에 알려 연결을 확인하세요.",
+    },
+    {
+      title: "학부모가 알림톡에서 주간 리포트 읽기", start: "학부모가 받은 알림톡 → 리포트 링크 → 주간 학습 리포트",
+      image: parentReport, alt: "김바다 학생의 중등 수학 3차시 예시 리포트에서 이름, 공개일과 학습 내용을 확인하는 화면",
+      steps: [
+        "알림톡의 리포트 링크를 열고 해당 자녀가 연결된 학부모 계정으로 로그인하세요.",
+        "자녀 선택 안내가 보이면 알림을 받은 자녀 이름을 누르세요. 리포트의 학생 이름·강의명·차시가 알림 내용과 맞는지 확인하세요.",
+        "공개일 아래에서 선생님이 작성한 내용을 읽으세요. 이어서 점수를 확인하려면 ‘성적 보드 열기’를 누르세요.",
+      ],
+      done: "예시에서는 ‘김바다 · 중등 수학’ 아래에 3차시 학습 내용과 다음 수업 전에 풀어 볼 문제가 보입니다.",
+      recovery: "학생 계정으로 열었다면 학부모 계정으로 접속해 알림 링크를 다시 여세요. 조회 오류가 뜨면 ‘다시 조회’를 누르세요.",
+    },
   ] },
 ];
