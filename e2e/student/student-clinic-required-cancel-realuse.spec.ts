@@ -268,6 +268,23 @@ test.describe.serial("[development] 필수 클리닉 2회 예약 중 1회 취소
     }, { timeoutMs: 60_000, intervalMs: 1_000, description: "required ClinicLink target" });
     expect(clinicTarget).toMatchObject({ exam_score: 20, cutline_score: 80 });
 
+    type AttendanceRow = { id: number; enrollment_id: number; name_highlight_clinic_target: boolean };
+    const attendancePath = "/lectures/attendance/";
+    const roster = await expectApi<AttendanceRow[]>(request, "POST", `${attendancePath}bulk_create/`, admin.access,
+      { session: created.sourceSessionId, students: [student.id] }, [201]);
+    expect(roster).toHaveLength(1);
+    expect(roster[0]).toMatchObject({ enrollment_id: created.enrollmentId, name_highlight_clinic_target: true });
+    const attendanceDetail = `${attendancePath}${roster[0].id}/`;
+    const listed = await expectApi<Paged<AttendanceRow>>(request, "GET",
+      `${attendancePath}?session=${created.sourceSessionId}`, admin.access);
+    expect(listed.results).toContainEqual(expect.objectContaining({
+      id: roster[0].id, name_highlight_clinic_target: true,
+    }));
+    const edited = await expectApi(request, "PATCH", attendanceDetail, admin.access, { memo: marker }, [200]);
+    expect(edited).toMatchObject({ memo: marker, name_highlight_clinic_target: true });
+    expect(await expectApi(request, "GET", attendanceDetail, admin.access))
+      .toMatchObject({ memo: marker, name_highlight_clinic_target: true });
+
     const staffUsername = `qa-clinic-assistant-${Date.now()}`;
     const staff = await expectApi<{ id: number }>(request, "POST", "/staffs/", admin.access, {
       name: "QA 클리닉 조교", role: "ASSISTANT", username: staffUsername,
@@ -313,6 +330,8 @@ test.describe.serial("[development] 필수 클리닉 2회 예약 중 1회 취소
         request, "GET", "/results/admin/clinic-targets/", admin.access,
       );
       expect(afterPass.some((row) => Number(row.clinic_link_id) === clinicLinkId)).toBe(false);
+      expect(await expectApi(request, "GET", attendanceDetail, admin.access))
+        .toMatchObject({ memo: marker, name_highlight_clinic_target: false });
       const manualResult = await expectApi(request, "GET", `/student/results/me/exams/${created.examId}/`, studentTokens.access);
       expect(manualResult).toMatchObject({ total_score: 20, remediated: true, clinic_required: false });
 

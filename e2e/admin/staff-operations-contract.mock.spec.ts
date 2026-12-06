@@ -844,6 +844,59 @@ test.describe("직원 운영 계약", () => {
     await expect.poll(() => staffPatch).toEqual({ is_active: false });
   });
 
+  test("직원 행에서 활성 시급태그를 필요할 때 조회하고 실패한 목록을 다시 불러온다", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await mockStaffApi(page);
+    const assigned = { id: 21, name: "채점", base_hourly_wage: 12000, color: "#2563eb", is_active: true };
+    const inactive = { ...assigned, id: 22, name: "종료된 수업", is_active: false };
+    const scopes: Array<string | null> = [];
+    let recover = false;
+    let releaseFirst!: () => void;
+    const firstResponse = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    await page.route("**/api/v1/staffs/work-types/**", async (route) => {
+      const scope = new URL(route.request().url()).searchParams.get("is_active");
+      scopes.push(scope);
+      if (scope === "true") {
+        await firstResponse;
+        if (!recover) return route.fulfill({ status: 400, json: { detail: "태그 조회 실패" } });
+      }
+      const results = scope === "true" ? [assigned] : [assigned, inactive];
+      return route.fulfill({ json: { count: results.length, next: null, previous: null, results } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/staff/home`);
+    const first = page.getByRole("button", { name: "김조교 시급태그 추가" });
+    await expect(first).toBeVisible();
+    expect(scopes).toEqual([]);
+    await first.press("Enter");
+    await expect(page.getByText("시급태그를 불러오는 중…", { exact: true })).toBeVisible();
+    releaseFirst();
+    await expect(page.getByText("시급태그를 불러오지 못했습니다.", { exact: true })).toBeVisible();
+    recover = true;
+    await page.getByRole("button", { name: "다시 시도", exact: true }).click();
+    await expect(page.getByText("추가할 시급태그가 없습니다.", { exact: true })).toBeVisible();
+    await first.click();
+    await page.getByRole("button", { name: "박철 시급태그 추가" }).click();
+    const option = page.getByRole("button", { name: "채점 (12,000원/시간)", exact: true });
+    await option.click({ trial: true });
+    await expect(page.getByRole("button", { name: /종료된 수업/ })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("staff-rate-menu-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "시급태그 생성 / 관리" }).click();
+    const manager = page.getByRole("dialog", { name: "시급태그 관리" });
+    await expect(manager.getByText("종료된 수업", { exact: true })).toBeVisible();
+    await expect(manager.getByText("비활성", { exact: true })).toBeVisible();
+    expect(scopes).toContain(null);
+    await page.keyboard.press("Escape");
+    await expect(manager).toBeHidden();
+    await page.getByRole("checkbox", { name: "박철 선택" }).check();
+    await page.getByRole("button", { name: "시급 태그 추가", exact: true }).click();
+    const bulk = page.getByRole("dialog", { name: "시급 태그 추가" });
+    await bulk.getByRole("button", { name: "채점 (12,000원/시간)" }).click();
+    await expect(bulk.getByRole("button", { name: "1명에게 추가" })).toBeEnabled();
+    await expect(bulk.getByRole("button", { name: /종료된 수업/ })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("staff-rate-assignment-390.png") });
+  });
+
   test("시급 일괄 배정은 정확한 원 단위와 대상을 보여 주고 실패한 직원만 재시도한다", async ({ page }) => {
     await mockStaffApi(page);
     const calls: number[] = [];

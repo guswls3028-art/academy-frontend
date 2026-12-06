@@ -59,6 +59,16 @@ test.describe("[real-use] 직원 계정·근태·급여", () => {
       name: workTypeName, base_hourly_wage: 12345, is_active: true, color: "#2563eb",
     });
     expect(workType.status).toBe(201);
+    const inactiveName = `QA 비활성 ${suffix}`;
+    const inactive = await api<{ is_active: boolean }>(request, "POST", "/staffs/work-types/", admin, {
+      name: inactiveName, base_hourly_wage: 11900, is_active: false, color: "#64748b",
+    });
+    expect(inactive.status).toBe(201);
+    expect(inactive.body.is_active).toBe(false);
+    const rowTypeName = `QA 개인 ${suffix}`;
+    expect((await api(request, "POST", "/staffs/work-types/", admin, {
+      name: rowTypeName, base_hourly_wage: 12000, is_active: true, color: "#2563eb",
+    })).status).toBe(201);
 
     await page.setViewportSize({ width: 1366, height: 900 });
     await gotoAndSettle(page, `${QA_BASE}/login/${QA_TENANT}`, { timeout: 45_000 });
@@ -67,7 +77,29 @@ test.describe("[real-use] 직원 계정·근태·급여", () => {
     await page.getByTestId("login-submit").click();
     await expect(page).toHaveURL(/\/workspace(?:\/|$)/, { timeout: 45_000 });
     await acknowledgeInitialAccountPromptsIfVisible(page);
+    let tagReads = 0;
+    page.on("request", (req) => {
+      if (req.method() === "GET" && new URL(req.url()).pathname === "/api/v1/staffs/work-types/") tagReads++;
+    });
     await gotoAndSettle(page, `${QA_BASE}/workspace/staff/home`);
+    const rowTrigger = page.getByRole("button", { name: `${secondName} 시급태그 추가`, exact: true });
+    await expect(rowTrigger).toBeVisible();
+    expect(tagReads).toBe(0);
+    await page.getByRole("button", { name: "시급태그 생성 / 관리" }).click();
+    const manager = page.getByRole("dialog", { name: "시급태그 관리" });
+    await expect(manager.getByText(inactiveName, { exact: true })).toBeVisible();
+    await expect(manager.getByText(workTypeName, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(manager).toBeHidden();
+    await rowTrigger.click();
+    const rowOption = page.getByRole("button", { name: `${rowTypeName} (12,000원/시간)`, exact: true });
+    await expect(rowOption).toBeVisible();
+    await expect(page.getByRole("button", { name: new RegExp(inactiveName) })).toHaveCount(0);
+    await rowOption.click();
+    const row = page.getByRole("button", { name: `${secondName} 직원 상세 열기`, exact: true });
+    await expect(row.getByText(`${rowTypeName} 12,000원/시간`, { exact: true })).toBeVisible();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(row.getByText(`${rowTypeName} 12,000원/시간`, { exact: true })).toBeVisible();
     await page.getByRole("checkbox", { name: `${firstName} 선택`, exact: true }).check();
     await page.getByRole("checkbox", { name: `${secondName} 선택`, exact: true }).check();
     await page.getByPlaceholder("이름 / 전화번호 검색").fill(secondName);
@@ -75,6 +107,7 @@ test.describe("[real-use] 직원 계정·근태·급여", () => {
     const assignment = page.getByRole("dialog", { name: "시급 태그 추가" });
     await expect(assignment).toContainText(firstName);
     await expect(assignment).toContainText(secondName);
+    await expect(assignment.getByRole("button", { name: new RegExp(inactiveName) })).toHaveCount(0);
     await assignment.getByRole("button", { name: `${workTypeName} (12,345원/시간)`, exact: true }).click();
     await assignment.getByRole("button", { name: "2명에게 추가", exact: true }).click();
     await expect(assignment).toBeHidden();
