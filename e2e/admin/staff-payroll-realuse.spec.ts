@@ -96,7 +96,7 @@ test.describe("[real-use] 직원 계정·근태·급여", () => {
     await expect(rowOption).toBeVisible();
     await expect(page.getByRole("button", { name: new RegExp(inactiveName) })).toHaveCount(0);
     await rowOption.click();
-    const row = page.getByRole("row").filter({ has: rowTrigger });
+    const row = page.getByRole("button", { name: `${secondName} 직원 상세 열기`, exact: true });
     await expect(row.getByText(`${rowTypeName} 12,000원/시간`, { exact: true })).toBeVisible();
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(row.getByText(`${rowTypeName} 12,000원/시간`, { exact: true })).toBeVisible();
