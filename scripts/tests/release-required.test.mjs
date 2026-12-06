@@ -9,9 +9,9 @@ import { classifyRelease, requiresRelease } from "../release-required.mjs";
 import { assertOfficialReleaseContext } from "../run-development-release-canary.mjs";
 
 test("only known prose locations skip release", () => {
-  assert.equal(requiresRelease(["AGENTS.md", "README.md", "docs/DEPLOYMENT-OPERATIONS.md", ".agents/skills/review/SKILL.md"]), false);
-  for (const file of ["src/help.md", "docs/policy.json", "docs/check.mjs", ".github/workflows/quality-gate.yml", "scripts/release-required.mjs", "package.json", "pnpm-lock.yaml", "e2e/auth.spec.ts", "public/readme.md", ".agents/skills/review/check.ps1"]) {
-    assert.equal(requiresRelease(["README.md", file]), true, file);
+  assert.equal(requiresRelease(["AGENTS.md", "README.md", "readme.md", "docs/DEPLOYMENT-OPERATIONS.md", ".agents/skills/review/SKILL.md"]), false);
+  for (const file of ["src/help.md", "docs/policy.json", "docs/check.mjs", ".github/workflows/quality-gate.yml", "scripts/release-required.mjs", "package.json", "pnpm-lock.yaml", "e2e/auth.spec.ts", "public/readme.md", "ReadMe.md", ".agents/skills/review/check.ps1"]) {
+    assert.equal(requiresRelease(["readme.md", file]), true, file);
   }
   assert.equal(requiresRelease([]), true);
 });
@@ -27,16 +27,16 @@ test("Git comparison includes deleted runtime inputs and fails safe for unavaila
   const cwd = mkdtempSync(path.join(tmpdir(), "academy-release-scope-"));
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   const commit = (message) => {
-    git("add", "README.md", "runtime.ts");
+    git("add", "readme.md", "runtime.ts");
     git("-c", "user.name=Release test", "-c", "user.email=release-test@example.invalid", "commit", "-qm", message);
     return git("rev-parse", "HEAD");
   };
   try {
     git("init", "-q");
-    writeFileSync(path.join(cwd, "README.md"), "before\n");
+    writeFileSync(path.join(cwd, "readme.md"), "before\n");
     writeFileSync(path.join(cwd, "runtime.ts"), "export {};\n");
     const base = commit("base");
-    writeFileSync(path.join(cwd, "README.md"), "after\n");
+    writeFileSync(path.join(cwd, "readme.md"), "after\n");
     const prose = commit("prose");
     assert.equal(classifyRelease({ eventName: "push", event: { before: base }, head: prose, cwd }).required, false);
     assert.equal(classifyRelease({ eventName: "pull_request", event: { pull_request: { base: { sha: base } } }, head: prose, cwd }).required, false);

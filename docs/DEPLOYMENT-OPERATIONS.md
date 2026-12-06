@@ -58,7 +58,7 @@ release guard의 `Request` 원본 body 캡처는 앱 origin에만 적용한다. 
 service worker 차단을 사용하며, 전체 성공을 PR 집계 게이트가 요구한다.
 
 필수 품질 CI는 모든 PR/main push에서 유지한다. `scripts/release-required.mjs`는
-정확한 변경 목록이 루트 `AGENTS.md`/`README.md`, `docs/`의 Markdown 또는
+정확한 변경 목록이 루트 `AGENTS.md`, `readme.md` 또는 `README.md`, `docs/`의 Markdown이나
 `.agents/skills/<name>/SKILL.md`만 포함할 때 preview·개발 실사용·운영 배포를
 생략한다. 실행 코드, 테스트, 정책 JSON, 설정과 workflow는 항상 배포 검증 대상이다.
 비교 revision을 읽지 못하거나 변경 목록이 비어 있으면 전체 배포 경로를 유지한다.
