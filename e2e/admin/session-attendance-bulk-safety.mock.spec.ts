@@ -914,9 +914,16 @@ test("주간 리포트는 101명 선택을 100명과 1명으로 나누어 미리
   await selectUnsent.click();
   await preview.click();
   await expect(page.getByLabel("미리볼 학생").locator("option")).toHaveCount(100);
+  const sendBatch = page.getByRole("button", { name: "학부모에게 100건 발송" });
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const label = sendBatch.locator(".ds-button__label");
+  expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await sendBatch.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   expect(await page.locator("html").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (viewport) await page.setViewportSize(viewport);
   await page.screenshot({ path: info.outputPath("weekly-batch-preview.png") });
-  await page.getByRole("button", { name: "학부모에게 100건 발송" }).click();
+  await sendBatch.click();
   await expect(page.getByRole("status").filter({ hasText: "남은 1명" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("checkbox", { name: "학생 101", exact: true })).toBeChecked();
