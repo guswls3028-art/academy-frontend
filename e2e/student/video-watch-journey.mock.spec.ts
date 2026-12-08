@@ -1124,6 +1124,55 @@ async function freezePlayhead(page: Page) {
 }
 
 for (const width of [1366, 390]) {
+  test(`limited review retries a persistent Hls.js media error at the saved position at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.clock.install();
+    await page.addInitScript(() => {
+      const canPlayType = HTMLMediaElement.prototype.canPlayType;
+      HTMLMediaElement.prototype.canPlayType = function (type) {
+        return /mpegurl/i.test(type) ? "" : canPlayType.call(this, type);
+      };
+    });
+    const { state, videos } = await installWatchScenario(page);
+    state.reviewRemaining = 100_000;
+    videos[0].last_position = 42;
+    await page.route("**/review-media/**", (route) => {
+      const file = new URL(route.request().url()).pathname.split("/").pop();
+      if (file !== "master.m3u8") expect(state.prepared).toBe(true);
+      const asset = syntheticLongVideoAsset(`/__qa__/video-long/${file}`);
+      return route.fulfill({ body: asset.body, contentType: asset.contentType });
+    });
+    await openWatch(page);
+    const video = page.locator("video.svpVideo");
+    const play = page.locator("button.svpBigPlay");
+    await play.click();
+    await expect.poll(() => video.getAttribute("src")).toMatch(/^blob:/);
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(44);
+    const stalledAt = await freezePlayhead(page);
+    await video.evaluate((el: HTMLVideoElement) => {
+      el.dispatchEvent(new Event("timeupdate"));
+      Object.defineProperty(el, "error", { configurable: true, value: { code: 3, message: "Synthetic decoder error" } });
+      el.dispatchEvent(new Event("waiting"));
+      el.dispatchEvent(new Event("error"));
+    });
+    await expect(page.getByText("잠시만요…")).toBeVisible();
+    await page.clock.runFor(10_100);
+    const retry = page.getByRole("button", { name: "다시 시도", exact: true });
+    await expect(retry).toBeVisible();
+    await expect.poll(() => state.progress.some(({ body }) =>
+      body.last_position === Math.round(stalledAt) && body.completed === false)).toBe(true);
+    state.prepared = false;
+    await retry.click();
+    await expect(play).toBeVisible();
+    expect(state.prepared).toBe(false);
+    await play.click();
+    await expect.poll(() => state.prepared).toBe(true);
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(stalledAt);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+for (const width of [1366, 390]) {
   test(`silent HLS stall with repeated seeking reconnects at the same position at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 840 });
     await page.clock.install();
