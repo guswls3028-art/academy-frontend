@@ -20,6 +20,7 @@ export type { ControllerOptions, ControllerState, EventType, Policy, QualityLeve
 import { acquirePlaybackEventBatches, type PlaybackEventBatches } from "./playbackEventBatches";
 
 const ignoreBestEffortError = () => undefined;
+const stalledMessage = "영상 재생이 멈췄어요. 다시 시도해 보던 위치에서 이어보세요.";
 
 type Listener = (state: ControllerState) => void;
 
@@ -55,6 +56,7 @@ export class StudentHlsController {
   // HLS fatal 자동 재시도 — exponential backoff
   private reconnectAttempts = 0;
   private stallWatch: PlaybackStallWatch | null = null;
+  private hlsMediaErrorTimer: ReturnType<typeof setTimeout> | null = null;
   private nativeRecovery = new NativePlaybackRecovery();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly MAX_RECONNECT_ATTEMPTS = 4;
@@ -474,16 +476,14 @@ export class StudentHlsController {
       void this.recoverNativePlayback().then((recovered) => {
         if (!recovered && !this.disposed) {
           this.dispose();
-          this.opts.onFatal?.("영상 재생이 멈췄어요. 다시 시도해 보던 위치에서 이어보세요.");
+          this.opts.onFatal?.(stalledMessage);
         }
       });
       return;
     }
     if (terminal) {
-      const message = "영상 재생이 멈췄어요. 다시 시도해 보던 위치에서 이어보세요.";
-      if (this.hls) this.pause();
-      else this.dispose();
-      this.opts.onFatal?.(message);
+      this.dispose();
+      this.opts.onFatal?.(stalledMessage);
       return;
     }
     // Do not compete with an already scheduled Hls.js fatal retry.
@@ -712,11 +712,19 @@ export class StudentHlsController {
       error: (payload) => this.queueEvent("PLAYER_ERROR", payload),
       canRetry: () => !this.stallWatch?.retrying && this.reconnectAttempts < this.MAX_RECONNECT_ATTEMPTS,
       retry: (kind) => this.scheduleReconnect(kind),
-      fatal: (message) => this.opts.onFatal?.(message),
+      fatal: (message) => {
+        this.dispose();
+        this.opts.onFatal?.(message);
+      },
     });
     this.hls = hls;
     hls.loadSource(url);
     hls.attachMedia(el);
+  }
+
+  private clearHlsMediaErrorTimer() {
+    if (this.hlsMediaErrorTimer !== null) clearTimeout(this.hlsMediaErrorTimer);
+    this.hlsMediaErrorTimer = null;
   }
 
   private async recoverNativePlayback(): Promise<boolean> {
@@ -833,7 +841,10 @@ export class StudentHlsController {
       this.setState({ playing: false, buffering: false, ...(retrying ? { reconnecting: false } : {}) });
     });
     const onWaiting = () => this.setState({ buffering: true });
-    const onPlaying = () => this.setState({ buffering: false });
+    const onPlaying = () => {
+      if (!el.error) this.clearHlsMediaErrorTimer();
+      this.setState({ buffering: false });
+    };
     const onEnded = () => {
       if (this.disposed) return;
       this.stallWatch?.stop();
@@ -907,8 +918,19 @@ export class StudentHlsController {
       if (!elErr) return;
       const { code: errorCode, message: errorMessage = "" } = elErr;
       this.queueEvent("PLAYER_ERROR", { code: errorCode, message: errorMessage });
-      // Hls.js reports the HTTP status more reliably than a generic MediaError.
-      if (this.hls) return;
+      if (this.hls) {
+        // Hls.js may report a precise HTTP error or recover the decoder. A DOM
+        // error alone can also persist with no further Hls.js or playhead events.
+        if (errorCode !== 1 && this.hlsMediaErrorTimer === null) {
+          this.hlsMediaErrorTimer = setTimeout(() => {
+            this.hlsMediaErrorTimer = null;
+            if (this.disposed || !el.error || el.error.code === 1) return;
+            this.dispose();
+            this.opts.onFatal?.(stalledMessage);
+          }, 10_000);
+        }
+        return;
+      }
       if (this.nativeEngineRecovery === "loading") return;
       const failNative = () => this.nativeRecovery.handleError(errorCode, errorMessage, !this.opts.reviewStream && !this.stallWatch?.retrying, () => {
         this.pendingSourceResume ??= {
@@ -960,6 +982,7 @@ export class StudentHlsController {
 
     this.listeners.clear();
     this.stallWatch?.stop();
+    this.clearHlsMediaErrorTimer();
     this.nativeRecovery.clear();
 
     if (this.reconnectTimer) {
