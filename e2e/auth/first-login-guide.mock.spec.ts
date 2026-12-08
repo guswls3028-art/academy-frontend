@@ -713,7 +713,7 @@ test.describe("업무별 AtoZ 가이드", () => {
         { title: "알림톡 발송 결과와 재확인", sheet: 12, before: /김바다 학부모.+접수 완료/, result: "최종 전달 확인 화면 보기", after: /최종 전달 확인.+확인 시각/, id: "message" },
       ]) {
         if (width === 390) {
-          await contents.getByRole("combobox", { name: "이 단원의 업무" }).selectOption(String(sample.sheet - 1));
+          await contents.getByRole("combobox", { name: "이 단원의 업무" }).selectOption({ label: `${sample.sheet}. ${sample.title}` });
         } else {
           await contents.getByRole("button", { name: new RegExp(sample.title) }).click();
         }
