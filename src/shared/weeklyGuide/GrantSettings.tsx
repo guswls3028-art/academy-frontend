@@ -12,10 +12,14 @@ export default function GrantSettings({ api, queryKey }: { api: GuideApi; queryK
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const key = weeklyGuideQueryKeys.grants(queryKey);
-  const query = useQuery({ queryKey: key, queryFn: api.grants, enabled: open, retry: false });
+  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.grants(signal), enabled: open, retry: false });
   async function change(id: number, enabled: boolean) {
     setBusy(true); setError("");
-    try { const members = await api.setGrant(id, enabled); client.setQueryData(key, members); }
+    try {
+      const members = await api.setGrant(id, enabled);
+      await client.cancelQueries({ queryKey: key, exact: true });
+      client.setQueryData(key, members);
+    }
     catch (cause) { setError(extractApiError(cause, "직원 권한을 저장하지 못했습니다.")); }
     finally { setBusy(false); }
   }
