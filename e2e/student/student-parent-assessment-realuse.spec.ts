@@ -103,7 +103,23 @@ const todayKst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).fo
 const lectureTitle = `QA 학부모 평가 ${runStamp}`;
 const sessionTitle = `QA 학부모 평가 1차시 ${runStamp}`;
 const examTitle = `QA 학부모 성적 projection ${runStamp}`;
+const examPassScore = 50.5;
 const manualExamTitle = `QA 서술형 소수 배점 ${runStamp}`;
+
+async function expectExamCutoff(request: APIRequestContext, examId: number, token: string, selectedStudentId?: number) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "X-Tenant-Code": QA_TENANT,
+    ...(selectedStudentId === undefined ? {} : { "X-Student-Id": String(selectedStudentId) }),
+  };
+  const path = `${QA_API}/api/v1/student/exams/`;
+  const [list, detail] = await Promise.all([request.get(path, { headers }), request.get(`${path}${examId}/`, { headers })]);
+  expect(list.status()).toBe(200);
+  expect(detail.status()).toBe(200);
+  const expected = { id: examId, pass_score: examPassScore };
+  expect(((await list.json()) as ExamsListResponse).items).toContainEqual(expect.objectContaining(expected));
+  expect(await detail.json()).toMatchObject(expected);
+}
 
 async function waitForResult(
   request: APIRequestContext,
@@ -266,7 +282,7 @@ async function seedAssessment(
     description: "qa-* student submit and parent result projection",
     exam_type: "regular",
     session_id: created.sessionId,
-    pass_score: 50,
+    pass_score: examPassScore,
     max_score: 100,
     answer_visibility: "hidden",
     open_at: new Date().toISOString(),
@@ -469,7 +485,7 @@ async function submitFirstStudentThroughUi(
     });
     await navigate();
     const submittedExam = (await exams).items.find((item) => item.id === examId);
-    expect(submittedExam).toBeDefined();
+    expect(submittedExam).toMatchObject({ pass_score: examPassScore });
     expect(submittedExam!.attempt_count).toBeGreaterThan(0);
     expect(submittedExam!.has_result === true || submittedExam!.submission_pending === true).toBe(true);
     const todo = page.locator("[data-guide='dash-todo']");
@@ -521,6 +537,7 @@ test.describe.serial("[real-use] 학생과 학부모의 시험 제출", () => {
 
     const primarySubmissionId = await test.step("student submission and persisted result", () => submitFirstStudentThroughUi(page, primary, created.examId!, request));
     const primaryTokens = await loginApi(request, primary.ps_number, primary.password);
+    await expectExamCutoff(request, created.examId!, primaryTokens.access);
     const primaryResult = await waitForResult(request, primaryTokens.access, created.examId!);
     expect(primaryResult).toMatchObject({
       total_score: 60,
@@ -531,6 +548,7 @@ test.describe.serial("[real-use] 학생과 학부모의 시험 제출", () => {
     await loginThroughUi(page, created.family.parentPhone, created.family.parentPassword);
     const parentTokens = await loginApi(request, created.family.parentPhone, created.family.parentPassword);
     await selectParentStudentThroughUi(page, peer);
+    await expectExamCutoff(request, created.examId!, parentTokens.access, peer.id);
     await gotoAndSettle(page, `${QA_BASE}/student/exams/${created.examId}/submit`, { timeout: 30_000 });
     await expect(page.getByText(examTitle)).toBeVisible();
     await expect(page.getByText("학부모 계정은 시험을 제출할 수 없습니다.")).toHaveCount(0);
