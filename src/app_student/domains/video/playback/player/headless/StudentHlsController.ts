@@ -12,7 +12,7 @@ import { PlaybackSessionEnd } from "./playbackSessionEnd";
 import { PlaybackStallWatch, readStallPlayhead } from "./playbackStallWatch";
 import { NativePlaybackRecovery } from "./nativePlaybackRecovery";
 import { seekRestriction } from "./playbackSeek";
-import { createStudentHls } from "./studentHlsEngine";
+import { createStudentHls, HlsPlaybackRecovery } from "./studentHlsEngine";
 import { capturePlaybackSource, progressFromPlayhead, restorePlaybackSource, type PlaybackSourceSnapshot } from "./playbackMediaSettings";
 import { normalizeControllerPolicy as normalizePolicy } from "./controllerTypes";
 import type { ControllerOptions, ControllerState, EventType, Policy } from "./controllerTypes";
@@ -53,13 +53,9 @@ export class StudentHlsController {
     reconnecting: false,
   };
 
-  // HLS fatal 자동 재시도 — exponential backoff
-  private reconnectAttempts = 0;
+  private hlsRecovery = new HlsPlaybackRecovery();
   private stallWatch: PlaybackStallWatch | null = null;
-  private hlsMediaErrorTimer: ReturnType<typeof setTimeout> | null = null;
   private nativeRecovery = new NativePlaybackRecovery();
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly MAX_RECONNECT_ATTEMPTS = 4;
 
   private maxWatchedRef = 0;
   private lastTimeRef = 0;
@@ -487,48 +483,9 @@ export class StudentHlsController {
       return;
     }
     // Do not compete with an already scheduled Hls.js fatal retry.
-    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = null;
+    this.hlsRecovery.cancelReconnect();
     this.setState({ buffering: true, reconnecting: true, toast: null });
     this.reloadSource(this.opts.playUrl);
-  }
-
-  private scheduleReconnect(kind: "network" | "media") {
-    if (this.disposed) return;
-    this.reconnectAttempts += 1;
-    // 1.2s, 2.4s, 4.8s, 9.6s — exponential backoff (최대 4회)
-    const delayMs = Math.min(9_600, 1_200 * Math.pow(2, this.reconnectAttempts - 1));
-    this.setState({
-      reconnecting: true,
-      toast: {
-        text: `연결이 끊겼어요. ${Math.round(delayMs / 1000)}초 뒤 다시 시도합니다… (${this.reconnectAttempts}/${this.MAX_RECONNECT_ATTEMPTS})`,
-        kind: "warn",
-      },
-    });
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      if (this.disposed || !this.hls) return;
-      try {
-        if (kind === "media") {
-          // recoverMediaError → resume
-          this.hls.recoverMediaError?.();
-        } else {
-          // network: startLoad부터 재시작
-          this.hls.startLoad?.();
-        }
-        // 성공 시 RECONNECT 카운터 리셋은 LEVEL_LOADED/FRAG_BUFFERED 등에서 자연 회복
-        this.setState({ reconnecting: false });
-      } catch {
-        // 재시도 자체가 throw → 한도 초과 처리
-        this.setState({
-          reconnecting: false,
-          toast: { text: "재연결에 실패했습니다. 화면을 새로고침해 주세요.", kind: "danger" },
-        });
-        this.opts.onFatal?.("reconnect_failed");
-      }
-    }, delayMs);
-    // dispose에서 reconnectTimer는 별도 clear (this.timeouts에 push하지 않음 — 재진입 시 누적 방지)
   }
 
   private queueEvent(type: EventType, payload?: Record<string, unknown>) {
@@ -708,23 +665,20 @@ export class StudentHlsController {
       disposed: () => this.disposed,
       setState: (state) => this.setState(state),
       currentQuality: () => this.state.currentQuality,
-      buffered: () => { this.reconnectAttempts = 0; },
+      buffered: () => this.hlsRecovery.resetRetries(),
       error: (payload) => this.queueEvent("PLAYER_ERROR", payload),
-      canRetry: () => !this.stallWatch?.retrying && this.reconnectAttempts < this.MAX_RECONNECT_ATTEMPTS,
-      retry: (kind) => this.scheduleReconnect(kind),
-      fatal: (message) => {
-        this.dispose();
-        this.opts.onFatal?.(message);
-      },
+      canRetry: () => !this.stallWatch?.retrying && this.hlsRecovery.canRetry,
+      retry: (kind) => this.hlsRecovery.reconnect(hls, kind, (state) => this.setState(state), (message) => this.failHls(message)),
+      fatal: (message) => this.failHls(message),
     });
     this.hls = hls;
     hls.loadSource(url);
     hls.attachMedia(el);
   }
 
-  private clearHlsMediaErrorTimer() {
-    if (this.hlsMediaErrorTimer !== null) clearTimeout(this.hlsMediaErrorTimer);
-    this.hlsMediaErrorTimer = null;
+  private failHls(message: string) {
+    this.dispose();
+    this.opts.onFatal?.(message);
   }
 
   private async recoverNativePlayback(): Promise<boolean> {
@@ -778,7 +732,7 @@ export class StudentHlsController {
       if (this.disposed || document.hidden || this.playbackEnd.started || this.nativeRecovery.active) return null;
       return readStallPlayhead(el, this.pendingSourceResume);
     }, (exhausted) => this.recoverStall(exhausted), () => {
-      this.reconnectAttempts = 0;
+      this.hlsRecovery.resetRetries();
       this.setState({ buffering: false, reconnecting: false });
     });
 
@@ -821,10 +775,10 @@ export class StudentHlsController {
       const advanced = !el.paused && !el.seeking && t > this.lastTimeRef;
       if (advanced) this.hasProgressActivity = true;
       const resumed = (this.nativeRecovery.active || this.nativeEngineRecovery === "recovering"
-        || this.hlsMediaErrorTimer !== null) && advanced;
+        || this.hlsRecovery.mediaErrorPending) && advanced;
       if (resumed) {
         this.nativeRecovery.clear();
-        this.clearHlsMediaErrorTimer();
+        this.hlsRecovery.clearMediaError();
         if (this.nativeEngineRecovery === "recovering") this.nativeEngineRecovery = "used";
       }
       this.setState(resumed ? { current: t, reconnecting: false, buffering: false } : { current: t });
@@ -845,7 +799,7 @@ export class StudentHlsController {
     const onWaiting = () => this.setState({ buffering: true });
     const onPlaying = () => {
       if (el.error) return;
-      this.clearHlsMediaErrorTimer();
+      this.hlsRecovery.clearMediaError();
       this.setState({ buffering: false });
     };
     const onEnded = () => {
@@ -924,15 +878,8 @@ export class StudentHlsController {
       if (this.hls) {
         // Hls.js may report a precise HTTP error or recover the decoder. A DOM
         // error alone can also persist with no further Hls.js or playhead events.
-        if (errorCode !== 1 && this.hlsMediaErrorTimer === null) {
-          if (this.state.playing) this.setState({ buffering: true });
-          this.hlsMediaErrorTimer = setTimeout(() => {
-            this.hlsMediaErrorTimer = null;
-            if (this.disposed || !el.error || el.error.code === 1) return;
-            this.dispose();
-            this.opts.onFatal?.(stalledMessage);
-          }, 10_000);
-        }
+        this.hlsRecovery.watchMediaError(el, () => this.failHls(stalledMessage));
+        if (this.hlsRecovery.mediaErrorPending && this.state.playing) this.setState({ buffering: true });
         return;
       }
       if (this.nativeEngineRecovery === "loading") return;
@@ -986,13 +933,10 @@ export class StudentHlsController {
 
     this.listeners.clear();
     this.stallWatch?.stop();
-    this.clearHlsMediaErrorTimer();
+    this.hlsRecovery.clearMediaError();
     this.nativeRecovery.clear();
 
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+    this.hlsRecovery.cancelReconnect();
     this.intervals.forEach((intervalId) => clearInterval(intervalId));
     this.intervals = [];
     this.timeouts.forEach((timeoutId) => clearTimeout(timeoutId));
