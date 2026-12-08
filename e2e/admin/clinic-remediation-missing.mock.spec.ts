@@ -317,12 +317,9 @@ test("전체 미통과는 학생별 항목을 한 줄 레일로 유지하고 같
 
 test("여러 강의를 듣는 클리닉 대상자는 학생 한 행에 아바타와 강의 딱지를 모아 표시한다", async ({ page }, testInfo) => {
   await seed(page);
-  const sessionDate = new Date();
-  const date = [
-    sessionDate.getFullYear(),
-    String(sessionDate.getMonth() + 1).padStart(2, "0"),
-    String(sessionDate.getDate()).padStart(2, "0"),
-  ].join("-");
+  const now = new Date("2026-12-06T15:30:00Z");
+  await page.clock.setFixedTime(now);
+  const { today: date } = currentClinicCountDates(now);
 
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
