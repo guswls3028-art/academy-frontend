@@ -820,12 +820,14 @@ export class StudentHlsController {
       const t = Number(el.currentTime || 0);
       const advanced = !el.paused && !el.seeking && t > this.lastTimeRef;
       if (advanced) this.hasProgressActivity = true;
-      const resumed = (this.nativeRecovery.active || this.nativeEngineRecovery === "recovering") && advanced;
+      const resumed = (this.nativeRecovery.active || this.nativeEngineRecovery === "recovering"
+        || this.hlsMediaErrorTimer !== null) && advanced;
       if (resumed) {
         this.nativeRecovery.clear();
+        this.clearHlsMediaErrorTimer();
         if (this.nativeEngineRecovery === "recovering") this.nativeEngineRecovery = "used";
       }
-      this.setState(resumed ? { current: t, reconnecting: false } : { current: t });
+      this.setState(resumed ? { current: t, reconnecting: false, buffering: false } : { current: t });
       this.lastTimeRef = t;
       if (t > this.maxWatchedRef) this.maxWatchedRef = t;
     };
@@ -842,7 +844,8 @@ export class StudentHlsController {
     });
     const onWaiting = () => this.setState({ buffering: true });
     const onPlaying = () => {
-      if (!el.error) this.clearHlsMediaErrorTimer();
+      if (el.error) return;
+      this.clearHlsMediaErrorTimer();
       this.setState({ buffering: false });
     };
     const onEnded = () => {
@@ -922,6 +925,7 @@ export class StudentHlsController {
         // Hls.js may report a precise HTTP error or recover the decoder. A DOM
         // error alone can also persist with no further Hls.js or playhead events.
         if (errorCode !== 1 && this.hlsMediaErrorTimer === null) {
+          if (this.state.playing) this.setState({ buffering: true });
           this.hlsMediaErrorTimer = setTimeout(() => {
             this.hlsMediaErrorTimer = null;
             if (this.disposed || !el.error || el.error.code === 1) return;

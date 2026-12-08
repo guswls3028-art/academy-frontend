@@ -22,13 +22,14 @@ test('Hls.js media errors allow engine recovery, then surface persistent failure
   el.dispatchEvent(new Event('timeupdate'));
   const mediaError = () => {
     el.error = { code: 3, message: 'Synthetic decoder error' };
-    el.dispatchEvent(new Event('waiting'));
     el.dispatchEvent(new Event('error'));
   };
   mediaError();
+  assert.equal(ctrl.getState().buffering, true, 'review accounting stops even without a waiting event');
   h.advance(4_000);
   el.error = null;
-  el.dispatchEvent(new Event('playing'));
+  el.currentTime = 46;
+  el.dispatchEvent(new Event('timeupdate'));
   h.advance(6_000); h.fireDueTimers();
   assert.deepEqual(failures, []);
   assert.equal(ctrl.getState().buffering, false);
@@ -42,7 +43,7 @@ test('Hls.js media errors allow engine recovery, then surface persistent failure
   assert.deepEqual(failures, []);
   h.advance(1_000); h.fireDueTimers();
   assert.match(failures[0] ?? '', /다시 시도/);
-  assert.equal(saved.at(-1)?.last_position, 45);
+  assert.equal(saved.at(-1)?.last_position, 46);
   ctrl.dispose();
   mediaError();
   h.advance(20_000); h.fireDueTimers();
