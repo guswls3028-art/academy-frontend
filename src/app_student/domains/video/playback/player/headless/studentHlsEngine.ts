@@ -3,6 +3,58 @@ import type { ControllerState } from "./controllerTypes";
 import { hlsErrorDetails } from "./hlsErrorDetails";
 import { describeQualityLevels } from "./playbackMediaSettings";
 
+/** Engine retries and the independent deadline for a persistent HTML media error. */
+export class HlsPlaybackRecovery {
+  private retries = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private mediaErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly maxRetries = 4;
+
+  get canRetry() { return this.retries < this.maxRetries; }
+  get mediaErrorPending() { return this.mediaErrorTimer !== null; }
+
+  resetRetries() { this.retries = 0; }
+
+  cancelReconnect() {
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+  }
+
+  clearMediaError() {
+    if (this.mediaErrorTimer !== null) clearTimeout(this.mediaErrorTimer);
+    this.mediaErrorTimer = null;
+  }
+
+  watchMediaError(el: HTMLVideoElement, onPersistent: () => void) {
+    if (!el.error || el.error.code === 1 || this.mediaErrorPending) return;
+    this.mediaErrorTimer = setTimeout(() => {
+      this.mediaErrorTimer = null;
+      if (el.error && el.error.code !== 1) onPersistent();
+    }, 10_000);
+  }
+
+  reconnect(hls: Hls, kind: "network" | "media", setState: EngineHost["setState"], fatal: EngineHost["fatal"]) {
+    this.cancelReconnect();
+    this.retries++;
+    const delayMs = Math.min(9_600, 1_200 * 2 ** (this.retries - 1));
+    setState({ reconnecting: true, toast: {
+      text: `연결이 끊겼어요. ${Math.round(delayMs / 1000)}초 뒤 다시 시도합니다… (${this.retries}/${this.maxRetries})`,
+      kind: "warn",
+    } });
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      try {
+        if (kind === "media") hls.recoverMediaError();
+        else hls.startLoad();
+        setState({ reconnecting: false });
+      } catch {
+        setState({ reconnecting: false, toast: { text: "재연결에 실패했습니다. 화면을 새로고침해 주세요.", kind: "danger" } });
+        fatal("reconnect_failed");
+      }
+    }, delayMs);
+  }
+}
+
 type EngineHost = {
   protectedReview: boolean;
   disposed(): boolean;

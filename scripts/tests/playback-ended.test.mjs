@@ -2,6 +2,81 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { harness, settle } from './helpers/playback-lifecycle-harness.mjs';
 
+test('Hls.js media errors allow engine recovery, then surface persistent failures once at the saved position', () => {
+  const h = harness();
+  const failures = [];
+  const saved = [];
+  const ctrl = h.controller('hls', 'student-fixture', {
+    reviewStream: 'synthetic-review', policy: { monitoring_enabled: false },
+    onFatal: (message) => failures.push(message), onLeaveProgress: (progress) => saved.push(progress),
+  });
+  const el = ctrl.el = Object.assign(new EventTarget(), {
+    currentTime: 0, duration: 120, playbackRate: 1, paused: false, readyState: 4,
+    HAVE_FUTURE_DATA: 3, error: null, getAttribute() { return null; },
+  });
+  ctrl.hls = { loadSource() {}, destroy() {} };
+  ctrl.bindVideoEvents();
+  el.dispatchEvent(new Event('loadedmetadata'));
+  el.dispatchEvent(new Event('play'));
+  el.currentTime = 45;
+  el.dispatchEvent(new Event('timeupdate'));
+  const mediaError = () => {
+    el.error = { code: 3, message: 'Synthetic decoder error' };
+    el.dispatchEvent(new Event('error'));
+  };
+  mediaError();
+  assert.equal(ctrl.getState().buffering, true, 'review accounting stops even without a waiting event');
+  h.advance(4_000);
+  el.error = null;
+  el.currentTime = 46;
+  el.dispatchEvent(new Event('timeupdate'));
+  h.advance(6_000); h.fireDueTimers();
+  assert.deepEqual(failures, []);
+  assert.equal(ctrl.getState().buffering, false);
+
+  mediaError();
+  el.currentTime = 0; el.duration = NaN; el.paused = true;
+  h.advance(8_000); h.fireDueTimers();
+  mediaError();
+  h.advance(1_000); h.fireDueTimers();
+  ctrl.setSource('https://unit.invalid/renewed.m3u8');
+  assert.deepEqual(failures, []);
+  h.advance(1_000); h.fireDueTimers();
+  assert.match(failures[0] ?? '', /다시 시도/);
+  assert.equal(saved.at(-1)?.last_position, 46);
+  ctrl.dispose();
+  mediaError();
+  h.advance(20_000); h.fireDueTimers();
+  assert.equal(failures.length, 1);
+  assert.equal(saved.length, 1);
+});
+
+test('a definitive Hls.js response takes precedence over the pending media error', () => {
+  const h = harness();
+  const failures = [];
+  const ctrl = h.controller('hls', 'student-fixture', {
+    reviewStream: 'synthetic-review', policy: { monitoring_enabled: false },
+    onFatal: (message) => failures.push(message),
+  });
+  const callbacks = new Map();
+  class Engine {
+    static Events = { ERROR: 'error', MANIFEST_PARSED: 'manifest', FRAG_BUFFERED: 'buffer', LEVEL_SWITCHED: 'level' };
+    static ErrorTypes = { NETWORK_ERROR: 'network', MEDIA_ERROR: 'media' };
+    on(event, handler) { callbacks.set(event, handler); }
+    loadSource() {}
+    attachMedia() {}
+    destroy() {}
+  }
+  const el = ctrl.el = Object.assign(new EventTarget(), { error: { code: 3 }, getAttribute() { return null; } });
+  ctrl.attachHls(Engine, el, 'https://unit.invalid/master.m3u8');
+  ctrl.bindVideoEvents();
+  el.dispatchEvent(new Event('error'));
+  h.advance(3_000);
+  callbacks.get('error')('error', { type: 'network', fatal: true, response: { code: 403 } });
+  h.advance(20_000); h.fireDueTimers();
+  assert.deepEqual(failures, ['영상 서비스 인증에 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.']);
+});
+
 test('native HLS seeking notifications cannot postpone recovery while the playhead is stuck', async () => {
   const h = harness();
   const errors = [];
