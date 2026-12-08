@@ -4,6 +4,7 @@ import { findGuideMedia } from "../guideMediaData";
 import { studentQuickGuide } from "@/app_student/domains/guide/data/studentQuickGuide";
 import { ADMIN_WORKFLOWS } from "./adminWorkflows";
 import { TEACHER_WORKFLOWS } from "./teacherWorkflows";
+import { applyTeacherGuideReviewCases } from "./teacherGuideReviewCases";
 import { teacherPcHandbook } from "./teacherPcHandbook";
 import { frameNotes, featureNotes } from "./manualScreenNotes";
 import { manualCases } from "./manualCases";
@@ -34,7 +35,7 @@ function framePages(scope: string, topic: string, start: string): HandbookPage[]
   return media.screens.map((shot, index) => ({
     title: shot.title, start: start + " · " + media.title + " (" + (index + 1) + "/" + media.screens.length + ")",
     image: focusedFrames[`./manual-focus/${scope}-${topic}-${index + 1}.jpg`] ?? shot.src,
-    fullImage: shot.src, alt: shot.description, video: media.video, steps: [cues[index]],
+    fullImage: shot.src, alt: shot.description, video: media.video, videoLabel: scope === "admin" && topic === "attendance" ? "첫 출결 전체 과정" : undefined, steps: [cues[index]],
   }));
 }
 
@@ -75,10 +76,11 @@ const groups = [
   { id: "operations", title: "수납·직원·설정", topics: ["fees", "staff", "settings"] },
 ];
 
-const firstTopics = ["register-student", "", "", "create-lecture", "attendance", "homework", "create-exam", "grade-exam", "send-message"];
-export const teacherChapters: HandbookChapter[] = [
+const firstTopics = ["register-student", "", "", "", "attendance", "homework", "create-exam", "grade-exam", "send-message"];
+const chapters: HandbookChapter[] = [
   { id: "first", title: "첫 수업 준비", pages: teacherPcHandbook.map((page, i) => ({
     ...page, video: findGuideMedia("admin", firstTopics[i])?.video,
+    videoLabel: firstTopics[i] === "attendance" ? "첫 출결 전체 과정" : undefined,
   })) },
   ...groups.map(group => ({
     id: group.id, title: group.title, pages: group.topics.flatMap(id => {
@@ -94,9 +96,10 @@ export const teacherChapters: HandbookChapter[] = [
     ...framePages("teacher", article.id, "선생님 모바일"),
   ]) },
   { id: "student-view", title: "학생·학부모 화면 안내", pages: [
-    ...studentQuickGuide.map(page => ({ ...page, start: "학생앱 · " + page.start })),
+    ...studentQuickGuide.map((page, i) => ({ ...page, section: i === 0 ? { title: "학생에게 안내할 업무" } : undefined, start: "학생앱 · " + page.start })),
     ...framePages("student", "submit-assignment", "학생앱"),
     {
+      section: { title: "학부모에게 보여 줄 두 쪽", shortcut: "학부모에게 보여 줄 두 쪽" },
       title: "학부모에게 자녀 선택 안내하기", start: "학부모 계정 → 학생앱 → 자녀 선택",
       image: parentSelect, alt: "두 자녀가 연결된 예시에서 확인할 자녀의 이름을 고르는 화면",
       steps: [
@@ -120,3 +123,7 @@ export const teacherChapters: HandbookChapter[] = [
     },
   ] },
 ];
+
+export const teacherChapters = chapters.map(chapter => ({
+  ...chapter, pages: chapter.pages.map(page => applyTeacherGuideReviewCases(chapter.id, page)),
+}));

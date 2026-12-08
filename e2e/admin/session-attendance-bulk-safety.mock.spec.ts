@@ -69,17 +69,17 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
   test("@guide-recording 차시 출결 입력과 저장 확인", async ({ page }, info) => {
     const recording = await guideRecording(page, info, { id: "admin-attendance", title: "차시 출결 입력과 저장 확인", topics: ["admin/attendance"] });
     const state = createState();
-    await openAttendance(page, state);
-    const late = attendanceOption(page, "결석학생", "지각");
-    await recording.screen("수업과 학생 명단 확인", "해당 강의·차시의 출결을 열고 학생 명단과 수업 날짜를 확인합니다.", page.locator('[aria-label^="차시 출결 집계:"]'));
-    await recording.screen("학생의 실제 출결 선택", "학생 행에서 현장·지각·결석 등 실제 상태를 누릅니다. 전체출석은 예외 학생을 먼저 확인합니다.", late);
-    await late.click();
-    await expect.poll(() => state.attendanceStatuses[502]).toBe("LATE");
-    await expect(late).toHaveAttribute("aria-pressed", "true");
-    await recording.screen("저장된 상태와 집계 확인", "선택한 상태와 상단 집계가 바뀌었는지 확인합니다.", page.locator('[aria-label^="차시 출결 집계:"]'));
+    await openAttendance(page, state, { firstSession: true, firstLessonExample: true });
+    const present = attendanceOption(page, "예시학생", "현장");
+    await recording.screen("수업과 학생 명단 확인", "중등 수학 기초반의 첫 수업을 열고 12월 9일 출석부에서 예시학생을 찾으세요.", page.locator('[aria-label^="차시 출결 집계:"]'));
+    await recording.screen("학생의 실제 출결 선택", "예시학생이 교실에 왔으므로 이름 옆 ‘현장’을 누릅니다.", present);
+    await present.click();
+    await expect.poll(() => state.attendanceStatuses[501]).toBe("PRESENT");
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await recording.screen("저장된 상태와 집계 확인", "예시학생의 현장 표시와 출결 집계를 함께 확인하세요.", page.locator('[aria-label^="차시 출결 집계:"]'));
     await page.reload();
-    await expect(late).toHaveAttribute("aria-pressed", "true");
-    await recording.screen("다시 열어 출결 확인", "새로고침 후에도 같은 상태인지 확인합니다. 잘못 입력했다면 현재 상태를 확인하고 정정합니다.", late);
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await recording.screen("다시 열어 출결 확인", "출석부를 다시 열어 예시학생 옆에 ‘현장’이 남아 있으면 첫 출결이 끝났습니다.", present);
     await recording.finish();
   });
 }
@@ -128,6 +128,7 @@ type MockState = {
 };
 
 type MockOptions = {
+  firstLessonExample?: boolean;
   returningSchool?: "ELEMENTARY" | "MIDDLE" | "HIGH";
   interrupted?: "before" | "after";
   letterSuffixNames?: boolean;
@@ -149,9 +150,9 @@ type MockOptions = {
 async function installApi(page: Page, state: MockState, options: MockOptions = {}) {
   const currentOrder = options.firstSession ? 1 : options.sectionWithEmptyPredecessor ? 3 : 2;
   const regularSession = (id: number, order: number, section: number | null = null) => ({
-    id, lecture: LECTURE_ID, title: `안전 검증 ${order}차시`, order, regular_order: order,
+    id, lecture: LECTURE_ID, title: options.firstLessonExample ? "첫 수업" : `안전 검증 ${order}차시`, order, regular_order: order,
     session_type: "REGULAR", section, section_label: section === 71 ? "A" : section === 72 ? "B" : null,
-    section_type: section === null ? null : "CLASS", date: id === SESSION_ID ? "2026-07-31" : "2026-07-24",
+    section_type: section === null ? null : "CLASS", date: options.firstLessonExample ? "2026-12-09" : id === SESSION_ID ? "2026-07-31" : "2026-07-24",
   });
   const currentSession = {
     ...regularSession(SESSION_ID, currentOrder, options.sectionWithEmptyPredecessor ? 71 : null),
@@ -201,7 +202,7 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
       return json(currentSession);
     }
     if (path === `/lectures/lectures/${LECTURE_ID}/`) {
-      return json({ id: LECTURE_ID, title: "일괄 작업 안전반", color: "#2563eb", chip_label: "안전" });
+      return json({ id: LECTURE_ID, title: options.firstLessonExample ? "중등 수학 기초반" : "일괄 작업 안전반", color: "#2563eb", chip_label: options.firstLessonExample ? "수학" : "안전" });
     }
     if (path === "/lectures/sessions/") {
       const prior = options.sectionWithEmptyPredecessor
@@ -245,7 +246,11 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
             : allRows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
         });
       }
-      const rows = [
+      const rows = options.firstLessonExample ? [{
+        id: 501, student_id: 2002, enrollment_id: 3002, enrollment_status: "ACTIVE",
+        name: "예시학생", status: state.attendanceStatuses[501] ?? "UNSET",
+        parent_phone: "01000000001", student_phone: "",
+      }] : [
         { id: 501, status: state.attendanceStatuses[501] ?? "UNSET", name: options.letterSuffixNames ? "김가온A" : "미입력학생", student_id: 1001, parent_phone: "01011112222", student_phone: "01033334444" },
         { id: 502, status: state.attendanceStatuses[502] ?? "ABSENT", name: options.letterSuffixNames ? "황가온" : options.reregisterSessionStudent ? "김가람" : "결석학생", student_id: options.reregisterSessionStudent ? 2001 : 1002, enrollment_id: 3001, enrollment_status: returningEnrollmentStatus, parent_phone: "01055556666", student_phone: "01077778888" },
       ];

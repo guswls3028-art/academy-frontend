@@ -6,6 +6,7 @@ import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLogin
 import { gotoAndSettle } from "../helpers/wait";
 import { assertInteractiveSurface } from "../helpers/assertInteractiveSurface";
 import { captureGuideEvidence } from "../helpers/guideEvidence";
+import { verifyParentHandbookShortcut } from "../helpers/teacherHandbook";
 
 const BASE = (process.env.E2E_BASE_URL || "http://127.0.0.1:5174").replace(/\/+$/, "");
 
@@ -650,6 +651,89 @@ test.describe("업무별 AtoZ 가이드", () => {
     ["admin", "/workspace/guide", 1366],
     ["teacher", "/workspace/mobile/guide", 390],
   ] as const) {
+    test(`${role} ${width}px 운영서 개선 여정 · 첫 출결 다섯 단계와 학부모 바로가기`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stubAuthenticatedApp(page, { role, required: false });
+      await gotoAndSettle(page, BASE + path + "?handbook=teacher&chapter=homework&sheet=2");
+      const book = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
+      await book.getByRole("navigation", { name: "추천 읽기 순서" })
+        .getByRole("button", { name: "첫 출결까지 5단계", exact: true }).click();
+
+      const contents = book.getByRole("navigation", { name: "선생님용 가이드 목차", exact: true });
+      if (width === 390) {
+        const mobileTasks = contents.getByRole("combobox", { name: "이 단원의 업무" });
+        await expect(mobileTasks.locator('optgroup[label="첫 출결까지 · 5단계"] option')).toHaveCount(5);
+      } else {
+        await expect(contents.getByText("첫 출결까지 · 5단계", { exact: true })).toBeVisible();
+        await expect(contents.getByText("수업에 필요할 때 · 과제·시험·알림톡", { exact: true })).toBeVisible();
+      }
+      const tasks = [
+        { title: "학생 한 명 등록하기", result: "등록 완료 화면 보기" },
+        { title: "첫 강의 만들기" },
+        { title: "학생을 강의에 추가하기", result: "반 명단에 들어간 학생 보기" },
+        { title: "첫 차시와 출석부 준비하기", result: "오늘 출석부에 들어간 학생 보기" },
+        { title: "수업 중 출결 기록하기" },
+      ];
+      for (const [index, task] of tasks.entries()) {
+        if (index > 0) await book.getByRole("button", { name: "다음 쪽 →" }).click();
+        await expect(book.getByRole("heading", { name: task.title, exact: true })).toBeFocused();
+        await expect(book.getByRole("navigation", { name: "가이드 쪽 이동" })).toContainText(`${index + 1} / 9쪽`);
+        await expect.poll(() => book.locator("figure img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+        if (task.result) await expect(book.getByRole("link", { name: task.result + " (새 탭)", exact: true })).toBeVisible();
+        if (task.title === "첫 차시와 출석부 준비하기") await expect(book.locator("video")).toHaveCount(0);
+      }
+      await expect(book.locator("summary").filter({ hasText: "첫 출결 전체 과정" })).toBeVisible();
+      await verifyParentHandbookShortcut(book);
+      await expect(book.getByRole("combobox", { name: "업무별 목차" })).toHaveValue("student-view");
+      expect(new URL(page.url()).searchParams.get("sheet")).toBe("16");
+    });
+
+    test(`${role} ${width}px 운영서 개선 여정 · 채점 분기와 모바일 전후 화면`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stubAuthenticatedApp(page, { role, required: false });
+      await gotoAndSettle(page, BASE + path + "?handbook=teacher&chapter=exams&sheet=9");
+      const book = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
+      const related = book.getByRole("navigation", { name: "함께 볼 업무", exact: true });
+      await expect(book.getByRole("heading", { name: "제출물 검토와 직접 채점", exact: true })).toBeVisible();
+      const essay = "서술형 부분점수를 입력하고 성적 확정하기";
+      await expect(related.getByRole("button", { name: essay, exact: true })).toBeVisible();
+      for (const [title, sheet] of [
+        ["미입력 문항 확인", "12"], [essay, "20"], ["성적표에 반영된 결과를 확인합니다", "18"], ["다시 열어 결과 확인", "14"],
+      ]) {
+        await related.getByRole("button", { name: title, exact: true }).click();
+        await expect(book.getByRole("heading", { name: title, exact: true })).toBeFocused();
+        expect(new URL(page.url()).searchParams.get("sheet")).toBe(sheet);
+        if (title === essay) await expect(book.getByText(/아직 답안을 받지 않은 학생의 칸은 비워 두세요/)).toBeVisible();
+      }
+
+      await book.getByRole("combobox", { name: "업무별 목차" }).selectOption("mobile");
+      const contents = book.getByRole("navigation", { name: "선생님용 가이드 목차", exact: true });
+      for (const sample of [
+        { title: "모바일 성적 입력과 확인", sheet: 8, before: /기존 점수 70/, result: "다시 연 85점 화면 보기", after: /85\/100/, id: "score" },
+        { title: "알림톡 발송 결과와 재확인", sheet: 12, before: /김바다 학부모.+접수 완료/, result: "최종 전달 확인 화면 보기", after: /최종 전달 확인.+확인 시각/, id: "message" },
+      ]) {
+        if (width === 390) {
+          await contents.getByRole("combobox", { name: "이 단원의 업무" }).selectOption(String(sample.sheet - 1));
+        } else {
+          await contents.getByRole("button", { name: new RegExp(sample.title) }).click();
+        }
+        await expect(book.getByRole("heading", { name: sample.title, exact: true })).toBeFocused();
+        const before = book.getByRole("img", { name: sample.before });
+        const result = book.getByRole("link", { name: sample.result + " (새 탭)", exact: true });
+        const after = result.getByRole("img", { name: sample.after });
+        for (const photo of [before, after]) {
+          await expect(photo).toBeVisible();
+          await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(780);
+        }
+        const [large] = await Promise.all([page.waitForEvent("popup"), result.click()]);
+        try {
+          await expect.poll(() => large.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(780);
+          expect(large.url()).toBe(await result.evaluate((link: HTMLAnchorElement) => link.href));
+        } finally { await large.close(); }
+        await testInfo.attach(`mobile-guide-${sample.id}-${width}`, { body: await after.screenshot(), contentType: "image/png" });
+      }
+    });
+
     test(`${role} ${width}px 운영서 목차·쪽 주소·방문 기록과 단원 PDF`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       await stubAuthenticatedApp(page, { role, required: false });
