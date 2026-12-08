@@ -1,10 +1,11 @@
 import { staffWorkQueryKeys } from "@/shared/staff/queryKeys";
 
+const workTypes = ["work-types"] as const;
+
 export const staffQueryKeys = {
   me: staffWorkQueryKeys.identity,
   staffs: ["staffs"] as const,
   staffsList: (params: object) => ["staffs", params] as const,
-  staffsWorkTypes: ["staffs", "work-types"] as const,
   staff: ["staff"] as const,
   staffDetail: (staffId?: number) => ["staff", staffId] as const,
   summary: staffWorkQueryKeys.summary,
@@ -27,5 +28,6 @@ export const staffQueryKeys = {
     ["payroll-snapshots", year, month, staffId] as const,
   payrollHistory: (staffId?: number) => ["payroll-history", staffId] as const,
   staffWorkTypes: (staffId: number) => ["staff-work-types", staffId] as const,
-  workTypes: ["work-types"] as const,
+  workTypes,
+  workTypeList: (scope: "all" | "active") => [...workTypes, scope] as const,
 };

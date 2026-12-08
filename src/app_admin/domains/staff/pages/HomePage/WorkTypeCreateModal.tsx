@@ -69,7 +69,7 @@ export default function WorkTypeCreateModal({
 
   // --- queries ---
   const workTypesQ = useQuery({
-    queryKey: staffQueryKeys.staffsWorkTypes,
+    queryKey: staffQueryKeys.workTypeList("all"),
     queryFn: () => fetchWorkTypes(),
     enabled: open,
   });
@@ -77,7 +77,6 @@ export default function WorkTypeCreateModal({
 
   const invalidate = useCallback(() => {
     qc.invalidateQueries({ queryKey: staffQueryKeys.workTypes });
-    qc.invalidateQueries({ queryKey: staffQueryKeys.staffsWorkTypes });
     qc.invalidateQueries({ queryKey: staffQueryKeys.staffs });
   }, [qc]);
 
@@ -211,6 +210,7 @@ export default function WorkTypeCreateModal({
                   />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold truncate">{wt.name}</div>
+                    {wt.is_active === false && <span className="text-xs text-[var(--text-muted)]">비활성</span>}
                     {wt.description && (
                       <div className="text-xs text-[var(--text-muted)] truncate">
                         {wt.description}
