@@ -23,6 +23,9 @@ figure { margin: 0; } figure img { display: block; width: 100%; max-height: 120m
 .reference img { max-height: 134mm; }
 figcaption { color: #465c6a; font-size: 10pt; line-height: 1.4; margin-top: 2mm; }
 .paired figure:first-child img { max-height: 74mm; } .paired figure + figure { margin-top: 3mm; } .paired figure + figure img { max-height: 38mm; }
+.reference .paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; align-items: start; }
+.reference .paired figure + figure { margin-top: 0; }
+.reference .paired figure img { max-height: 113mm; }
 .example { background: #f0f5f5; border-top: 2pt solid #27747b; padding: 4mm; }
 .section-label { display: block; font-size: 11pt; margin: 0 0 1mm; color: #12636a; }
 dl { margin: 2mm 0 0; } dl div { border-top: .4pt solid #c8d8d8; padding: 2mm 0; } dt { color: #42616c; font-weight: 700; font-size: 9.5pt; } dd { margin: 1mm 0 0; font-size: 11pt; }
@@ -35,8 +38,19 @@ aside p, .help p { margin: 0; font-size: 10.8pt; white-space: pre-line; }
 .index main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 9mm; row-gap: 0; }
 .index main a { display: flex; align-items: baseline; justify-content: space-between; gap: 2mm; border-bottom: .45pt solid #ccdadd; padding: 1.4mm 0; font-size: 10pt; }
 .index main a span { color: #1c3543; } .index main a b { white-space: nowrap; font-size: 9pt; font-variant-numeric: tabular-nums; }
+.index-group-label { grid-column: 1 / -1; margin-top: 3mm; color: #12636a; font-size: 10pt; font-weight: 700; }
+.index-group-label:first-child { margin-top: 0; }
 .cover { background: #f6faf9; } .cover .page-title { font-size: 36pt; margin-top: 11mm; } .cover main a { padding: 3mm 0; font-size: 13pt; }
+.cover.with-shortcuts .page-title { margin-top: 5mm; }
+.cover.with-shortcuts main a { padding: 1.9mm 0; }
+.cover main a.shortcut { border-color: #8ab8b6; font-size: 11.5pt; }
+.related { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1mm 5mm; margin: 3mm 0 1mm; font-size: 9.5pt; }
+.related strong { color: #12636a; }
+.related a { text-decoration: underline; text-underline-offset: 2pt; }
+.related a span { white-space: nowrap; }
 .tight main { font-size: 10.8pt; line-height: 1.42; } .tight main li { margin-bottom: 1.4mm; } .tight aside p, .tight .help p { font-size: 10pt; }
+.tight.index main a { padding: .9mm 0; }
+.tight.index .index-group-label { margin-top: 1.5mm; }
 `;
 
 export async function printTeacherHandbook(browser, chapters, output, { escape, illustration }) {
@@ -47,12 +61,20 @@ export async function printTeacherHandbook(browser, chapters, output, { escape, 
     ...chapter, chapterLabel: `${index + 1}장 ${chapter.title}`,
     pages: await Promise.all(chapter.pages.map(async item => ({
       title: item.title,
+      section: item.section,
+      related: (item.related ?? []).map(title => {
+        const target = chapter.pages.findIndex(page => page.title === title);
+        if (target < 0 || target !== chapter.pages.findLastIndex(page => page.title === title)) {
+          throw new Error(`Expected one related task "${title}" in ${chapter.id} for "${item.title}"`);
+        }
+        return { title, target };
+      }),
       body: `<p class="route">${escape(item.start)}</p>
         <main class="${"example" in item ? "procedure" : !item.done ? "reference" : "lesson"}">
         ${await illustration(item)}<div><h2>따라 하기</h2><ol>${item.steps.map(text => "<li>" + escape(text) + "</li>").join("")}</ol>
         ${item.done ? "<aside><h2>완료 확인</h2><p>" + escape(item.done) + "</p></aside>" : ""}
         ${item.recovery ? '<div class="help"><h2>막혔을 때</h2><p>' + escape(item.recovery) + "</p></div>" : ""}
-        ${item.video ? `<a class="video" href="https://hakwonplus.com${escape(item.video.src)}">시연 영상 열기 · ${escape(item.video.duration)}</a>` : ""}</div></main>`,
+        ${item.video ? `<a class="video" href="https://hakwonplus.com${escape(item.video.src)}">${escape(item.videoLabel ?? "시연 영상 열기")} · ${escape(item.video.duration)}</a>` : ""}</div></main>`,
     }))),
   })));
 
@@ -66,23 +88,32 @@ export async function printTeacherHandbook(browser, chapters, output, { escape, 
       numbered.push(`<section id="${id}" class="${className}"><header><b>학원플러스</b><span>${escape(sectionTitle)}</span></header>${body}
         <footer>${links ? `<nav aria-label="PDF 목차">${links}</nav>` : `<span>${escape(documentTitle)}</span>`}<span>${number}</span></footer></section>`);
     };
-    const row = (id, title, number) => `<a href="#${id}"><span>${escape(title)}</span><b>${number} 쪽</b></a>`;
+    const row = (id, title, number, className = "") => `<a class="${className}" href="#${id}"><span>${escape(title)}</span><b>${number} 쪽</b></a>`;
+    const groupLabel = title => `<div class="index-group-label">${escape(title)}</div>`;
     if (whole) {
       let offset = 2;
+      const shortcuts = [];
       const rows = selected.map(ch => {
         const link = row(ch.id, ch.chapterLabel, offset);
+        for (const [i, p] of ch.pages.entries()) {
+          if (p.section?.shortcut) shortcuts.push(row(ch.id + "-" + i, p.section.shortcut, offset + 1 + i, "shortcut"));
+        }
         offset += ch.pages.length + 1;
         return link;
       });
-      wrap("contents", "index cover", name, `${heading(1, name + " 전체 목차")}<p class="route">처음 사용하는 날은 ‘첫 수업 준비’부터, 수업 중에는 필요한 업무를 눌러 바로 이동하세요.</p><main>${rows.join("")}</main>`);
+      const quickLinks = shortcuts.length ? groupLabel("업무 바로가기") + shortcuts.join("") + groupLabel("전체 단원") : "";
+      wrap("contents", shortcuts.length ? "index cover with-shortcuts" : "index cover", name, `${heading(1, name + " 전체 목차")}<p class="route">처음 사용하는 날은 ‘첫 수업 준비’부터, 수업 중에는 필요한 업무를 눌러 바로 이동하세요.</p><main>${quickLinks}${rows.join("")}</main>`);
     }
     for (const ch of selected) {
       const first = numbered.length + 2;
-      const rows = ch.pages.map((p, i) => row(ch.id + "-" + i, p.title, first + i));
+      const rows = ch.pages.map((p, i) => (p.section ? groupLabel(p.section.title) : "") + row(ch.id + "-" + i, p.title, first + i));
       wrap(ch.id, "index", name, `${heading(whole ? 2 : 1, ch.chapterLabel)}<p class="route">업무를 선택하면 해당 쪽으로 이동합니다.</p><main>${rows.join("")}</main>`, whole ? fullContents : "");
       const chapterContents = `<a href="#${ch.id}">이 장 목차</a>`;
       for (const [i, p] of ch.pages.entries()) {
-        wrap(ch.id + "-" + i, "", ch.title, heading(whole ? 3 : 2, p.title) + p.body, whole ? chapterContents + fullContents : chapterContents);
+        const links = p.related.map(({ title, target }) =>
+          `<a href="#${ch.id}-${target}">${escape(title)} <span>· ${first + target}쪽</span></a>`);
+        const related = links.length ? `<nav class="related" aria-label="함께 볼 업무"><strong>함께 볼 업무</strong>${links.join("")}</nav>` : "";
+        wrap(ch.id + "-" + i, "", ch.title, heading(whole ? 3 : 2, p.title) + p.body + related, whole ? chapterContents + fullContents : chapterContents);
       }
     }
     const page = await browser.newPage();
@@ -99,7 +130,7 @@ export async function printTeacherHandbook(browser, chapters, output, { escape, 
         await Promise.all([document.fonts.ready, ...Array.from(document.images, img => img.decode())]);
       });
       const overflow = await page.evaluate(() => {
-        const outside = el => el.querySelector("main").getBoundingClientRect().bottom > el.querySelector("footer").getBoundingClientRect().top + 1 ||
+        const outside = el => (el.querySelector(".related") ?? el.querySelector("main")).getBoundingClientRect().bottom > el.querySelector("footer").getBoundingClientRect().top + 1 ||
           el.querySelector("footer").getBoundingClientRect().bottom > el.getBoundingClientRect().bottom - 10;
         return [...document.querySelectorAll("section")].filter(el => {
           if (!outside(el)) return false;

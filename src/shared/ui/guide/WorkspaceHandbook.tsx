@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { handbooks, type HandbookPage } from "./handbookData";
+import { handbooks, handbookSections, teacherShortcuts, type HandbookPage } from "./handbookData";
 import teacherPdf from "./documents/teacher-pc.pdf?url";
 import studentPdf from "./documents/student-app.pdf?url";
 import GuideVideo from "./GuideVideo";
@@ -45,6 +45,8 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
   const book = handbooks[key];
   const chapterIndex = book.chapters.indexOf(chapter);
   const page = chapter.pages[index];
+  const sections = handbookSections(chapter);
+  const resultLabel = page.resultImage?.linkLabel ?? "등록 완료 화면 보기";
   const chapterPdf = chapterPdfs[`./documents/chapters/${chapter.id}.pdf`];
   const menu = key === "teacher" && menuItems?.find((item) => item.to === page.menuPath);
   const headingId = useId();
@@ -98,6 +100,12 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
             download={`학원플러스_${key === "teacher" ? "선생님용" : "학생앱"}_가이드.pdf`}>{book.title} PDF 다운로드</a>
         </div>
       </header>
+      {key === "teacher" && <nav className={styles.shortcuts} aria-label="추천 읽기 순서">
+        {teacherShortcuts.map(item => <button type="button" key={item.chapterId} onClick={() => {
+          if (item.chapterId === chapter.id && item.index === index) sheetHeading.current?.focus();
+          else turn("teacher", item.index, item.chapterId);
+        }}>{item.label} <span aria-hidden="true">→</span></button>)}
+      </nav>}
       <div className={styles.paper}>
         <nav className={styles.contents} aria-label={`${book.title} 목차`}>
           {key === "teacher" ? <label className={styles.chapterPicker}>업무별 목차
@@ -105,11 +113,19 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
               {book.chapters.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </label> : <strong>목차</strong>}
-          <ol>{chapter.pages.map((entry, i) => <li key={entry.title}><button type="button" aria-current={i === index ? "page" : undefined}
-            onClick={() => turn(key, i, chapter.id)}><span>{String(i + 1).padStart(2, "0")}</span>{entry.title}</button></li>)}</ol>
+          {sections.map(group => <div className={styles.contentsGroup} key={group.start}>
+            {group.title && <p className={styles.groupTitle}>{group.title}</p>}
+            <ol start={group.start + 1}>{group.pages.map((entry, i) => <li key={entry.title}>
+              <button type="button" aria-current={group.start + i === index ? "page" : undefined}
+                onClick={() => turn(key, group.start + i, chapter.id)}><span>{String(group.start + i + 1).padStart(2, "0")}</span>{entry.title}</button>
+            </li>)}</ol>
+          </div>)}
           <label className={styles.mobileContents}>{key === "teacher" ? "이 단원의 업무" : "목차"}
             <select value={index} onChange={event => turn(key, Number(event.target.value), chapter.id)}>
-              {chapter.pages.map((entry, i) => <option value={i} key={entry.title}>{i + 1}. {entry.title}</option>)}
+              {sections.map(group => {
+                const options = group.pages.map((entry, i) => <option value={group.start + i} key={entry.title}>{group.start + i + 1}. {entry.title}</option>);
+                return group.title ? <optgroup key={group.start} label={group.title}>{options}</optgroup> : options;
+              })}
             </select>
           </label>
         </nav>
@@ -137,14 +153,22 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
               <HandbookIllustration page={page} />
               <div>
                 <ol className={styles.steps}>{page.steps.map((text) => <li key={text}>{text}</li>)}</ol>
-                {page.done && <p className={styles.done}><strong>완료 확인</strong> {page.done}
+                {(page.done || page.resultImage) && <p className={styles.done}><strong>완료 확인</strong> {page.done}
                   {page.resultImage && <a className={styles.resultLink} href={page.resultImage.fullImage} target="_blank"
-                    rel="noreferrer" aria-label="등록 완료 화면 보기 (새 탭)">등록 완료 화면 보기 ↗</a>}
+                    rel="noreferrer" aria-label={resultLabel + " (새 탭)"}>
+                    {page.resultImage.linkLabel && <img src={page.resultImage.image} alt={page.resultImage.alt} />}
+                    {resultLabel} ↗</a>}
                 </p>}
                 {page.recovery && <details className={styles.help}><summary>막혔을 때</summary><p>{page.recovery}</p></details>}
               </div>
             </div>
-            {page.video && <GuideVideo source={page.video} title={page.title} />}
+            {page.related && <nav className={styles.related} aria-label="함께 볼 업무">
+              {page.related.map(title => <button type="button" key={title}
+                onClick={() => turn(key, chapter.pages.findIndex(entry => entry.title === title), chapter.id)}>
+                {title} <span aria-hidden="true">→</span>
+              </button>)}
+            </nav>}
+            {page.video && <GuideVideo source={page.video} title={page.title} label={page.videoLabel} />}
             {key === "teacher" && chapterPdf && <a className={styles.chapterDownload} href={chapterPdf}
               download={`학원플러스_${chapter.title}_가이드.pdf`}>{chapter.title} 편 PDF 다운로드</a>}
           </div>

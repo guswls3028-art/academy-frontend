@@ -3,7 +3,14 @@ import registrationFields from "./pc-images/registration-fields.jpg";
 import registrationResult from "./pc-images/registration-result.jpg";
 import registrationScreen from "./pc-images/registration-screen.jpg";
 import registrationResultScreen from "./pc-images/registration-result-screen.jpg";
-import sessionSchedule from "./pc-images/session-schedule.jpg";
+import classConfirm from "./pc-images/first-class-confirm.jpg";
+import enrollAction from "./pc-images/first-enroll-action.jpg";
+import enrollResult from "./pc-images/first-enroll-result.jpg";
+import sessionConfirm from "./pc-images/first-session-confirm.jpg";
+import sessionResult from "./pc-images/first-session-result.jpg";
+import attendanceResult from "./pc-images/first-attendance-result.jpg";
+import attendanceRow from "./pc-images/first-attendance-row.jpg";
+import sessionRow from "./pc-images/first-session-row.jpg";
 import homeworkSettings from "./pc-images/homework-settings.jpg";
 
 function screenshot(topic: string, frame: number, alt: string, detail?: string) {
@@ -14,11 +21,12 @@ function screenshot(topic: string, frame: number, alt: string, detail?: string) 
 
 export const teacherPcHandbook = [
   {
+    section: { title: "첫 출결까지 · 5단계", shortcut: "첫 출결까지 5단계" },
     title: "학생 한 명 등록하기", start: "학생 → 학생 추가 → 1명만 등록", menuPath: "/workspace/students",
     image: registrationFields, fullImage: registrationScreen,
     alt: "이름과 학부모 전화번호를 입력하세요. 학생 전화번호는 아래의 선택 입력란에 적습니다.",
     resultImage: { image: registrationResult, fullImage: registrationResultScreen, alt: "등록 뒤 목록 오른쪽 위에 뜨는 알림입니다. 로그인 ID를 확인하세요." },
-    steps: ["왼쪽 메뉴에서 ‘학생’을 열고 이름을 검색하세요. 동명이인이 있으면 학부모 전화번호를 대조하세요.",
+    steps: ["왼쪽 ‘학생’에서 기존 명단을 먼저 검색하세요. 이 안내에서는 예시학생을 중등 수학 기초반의 첫 출석부에 올립니다. 동명이인이 있으면 학부모 전화번호를 대조하세요.",
       "목록 오른쪽 위 ‘학생 추가’ → ‘1명만 등록’을 누르세요. 이름과 학부모 전화번호를 입력하세요. 학생 전화번호는 선택 사항입니다.",
       "‘등록’을 누르세요. ‘학생 등록 최종 확인’에서 학생과 학부모의 초기 비밀번호 방식을 각각 확인한 뒤 ‘확인하고 등록’을 누르세요."],
     done: "목록 오른쪽 위 ‘학생 계정 등록·ID 확인 완료’ 알림에서 로그인 ID를 확인하세요. 목록을 다시 열어 학생 이름을 찾으세요.",
@@ -26,41 +34,44 @@ export const teacherPcHandbook = [
   },
   {
     title: "첫 강의 만들기", start: "강의 → 강의 추가", menuPath: "/workspace/lectures",
-    example: { title: "첫 수업 입력 예시", rows: [["강의 이름", "중등 수학 기초반"], ["담당 강사 · 과목", "담당 선생님 · 수학"], ["시작일 · 시간", "첫 수업 날짜 · 17:00~18:00"]] },
-    steps: ["강의 목록에서 담당할 반을 찾으세요. 이미 있는 강의라면 그 강의를 열고 다음 쪽으로 넘어가세요.",
-      "새 강의는 ‘강의 추가’를 눌러 이름, 담당 강사, 과목, 시작일과 수업 시작·종료 시간을 입력하세요.",
-      "최종 확인창에서 반 이름과 일정을 읽고 ‘확인하고 만들기’를 누르세요."],
-    done: "강의 목록에서 방금 입력한 이름을 선택하면 해당 강의가 열립니다.",
-    recovery: "만들 수 없으면 빠진 필수 항목과 시작·종료 시간을 확인하세요. 응답이 늦으면 목록에 이미 생겼는지 먼저 확인하세요.",
+    image: classConfirm, alt: "중등 수학 기초반의 시작일과 시간을 읽고 ① 확인하고 만들기를 누릅니다.",
+    steps: ["강의 목록에서 배정받은 반을 먼저 찾으세요. 이미 있는 반이면 그 강의를 열고 다음 쪽으로 이동하세요.",
+      "새 반이라면 ‘강의 추가’에서 이름·담당 강사·과목·시작일·시간을 입력하고 ‘등록’을 누르세요. 예시는 중등 수학 기초반, 12월 9일 17:00~18:00입니다.",
+      "최종 확인창의 반 이름과 일정을 대조하고 ① ‘확인하고 만들기’를 누르세요."],
+    done: "강의 목록에서 ‘중등 수학 기초반’을 열 수 있습니다. 다음은 이 반에 학생을 넣는 단계입니다.",
+    recovery: "등록 응답이 늦으면 강의 목록에서 같은 이름이 생겼는지 먼저 확인하세요.",
   },
   {
-    title: "학생을 강의에 추가하기", start: "강의 → 해당 강의 → 수강생 → 수강생 등록", menuPath: "/workspace/lectures",
-    example: { title: "예시학생이 수업에 참여하기까지", rows: [["학생 명부", "이름과 계정이 등록됨"], ["강의 수강생", "이 반을 듣는 학생으로 등록됨"], ["차시 출석부", "그날 출결을 기록할 명단에 배정됨"]] },
-    steps: ["해당 강의의 ‘수강생 등록’을 열고 첫 쪽에서 등록한 학생을 검색하세요.",
-      "이름과 연락처를 대조해 학생을 선택하고 ‘1명 강의에 추가’를 누르세요. 여러 명을 고르면 버튼에 선택한 인원이 표시됩니다.",
-      "강의 수강생 명단에서 학생을 확인하세요. 첫 수강 확정 때 계정 안내 알림톡이 발송될 수 있으니 연락처와 발송 내역도 확인하세요."],
-    done: "학생이 해당 강의의 수강생 명단에 남아 있습니다. 이제 실제 수업 날짜에 배정할 수 있습니다.",
-    recovery: "‘등록 결과 다시 확인’이 보이면 그 버튼으로 저장된 명단을 확인하세요. 이미 ‘수강 중’인 학생은 다음 쪽으로 넘어가세요.",
+    title: "학생을 강의에 추가하기", start: "강의 → 중등 수학 기초반 → 출결 → 수강생 등록", menuPath: "/workspace/lectures",
+    image: enrollAction, alt: "강의의 수강생 등록 창에서 예시학생을 선택하고 ① 1명 강의에 추가를 누릅니다.",
+    resultImage: { image: enrollResult, fullImage: enrollResult, alt: "② 강의 수강생 명단에 예시학생과 학부모 연락처가 보입니다.", linkLabel: "반 명단에 들어간 학생 보기" },
+    steps: ["‘중등 수학 기초반’을 열어 강의 화면의 ‘수강생 등록’을 누르세요. 이 단계에서는 이 반을 듣는 학생을 정합니다.",
+      "예시학생을 검색해 학부모 전화번호가 맞는지 확인하고 선택하세요. ① ‘1명 강의에 추가’를 누르세요. 계정 안내 발송을 직접 선택했다면 버튼에 ‘1명 등록 및 안내 요청’이 표시됩니다.",
+      "강의 화면으로 돌아가 수강생 명단에서 ② 예시학생을 찾으세요. 다음 쪽에서 실제 수업 날짜에도 배정합니다."],
+    done: "반 명단에 예시학생이 보이면 강의 수강 등록이 끝났습니다.",
+    recovery: "이미 수강 중인 학생이면 날짜 배정으로 넘어가세요. ‘등록 결과 다시 확인’이 나오면 그 버튼으로 명단을 다시 조회하세요.",
   },
   {
-    title: "첫 차시와 출석부 준비하기", start: "강의 → 해당 강의 → 차시 → 출결", menuPath: "/workspace/lectures",
-    ...screenshot("create-lecture", 3, "강의에서 가져온 날짜·시간을 확인하세요. 다른 날에 수업한다면 날짜를 직접 선택하세요.", sessionSchedule),
-    steps: ["차시는 실제 수업 한 번을 뜻합니다. 강의에서 수업 날짜를 찾아보세요. 이미 같은 날 차시가 있으면 그 차시를 여세요.",
-      "새 수업은 차시 추가에서 정규 차시 또는 보강을 고르세요. 날짜·시간을 넣고 최종 확인창에서 ‘확인하고 추가’를 누르세요.",
-      "해당 차시의 출결을 열고 ‘수강생 등록’에서 그날 참석할 학생을 선택해 배정하세요."],
-    done: "날짜와 차시 이름이 맞고, 해당 차시의 출석부에서 학생 이름을 찾을 수 있습니다.",
-    recovery: "강의 명단에는 있는데 출석부에 없으면 선택한 날짜를 확인하고 그 차시의 수강생 배정을 확인하세요.",
+    title: "첫 차시와 출석부 준비하기", start: "강의 → 중등 수학 기초반 → 12월 9일 첫 수업 → 출결", menuPath: "/workspace/lectures",
+    image: sessionConfirm, alt: "오늘 출석부에 배정할 학생을 확인하고 ① 1명 등록을 누릅니다.",
+    resultImage: { image: sessionRow, fullImage: sessionResult, alt: "② 예시학생이 오늘 차시의 출석부에 나타납니다. 출결은 아직 미입력입니다.", linkLabel: "오늘 출석부에 들어간 학생 보기" },
+    steps: ["차시는 수업 한 번을 뜻합니다. 12월 9일 ‘첫 수업’을 여세요. 같은 날짜에 차시가 없다면 ‘수업 추가’에서 정규 차시를 고르고 날짜·시간을 확인해 추가하세요.",
+      "그 차시의 ‘출결’에서 ‘수강생 등록’을 누르세요. 앞쪽에서 반에 넣은 예시학생을 고르고 ‘1명 검토 후 등록’을 누르세요.",
+      "‘차시 수강생으로 등록할까요?’에서 ① ‘1명 등록’을 누르세요. 출석부에서 ② 예시학생 옆의 미입력 상태를 확인하세요."],
+    done: "반 명단과 12월 9일 출석부 양쪽에서 예시학생을 찾을 수 있습니다. 출결은 학생이 도착하면 기록하세요.",
+    recovery: "반에는 있는데 출석부에 없으면 날짜와 차시 이름부터 확인하세요. 해당 차시의 ‘수강생 등록’을 열어 배정 여부를 확인하세요.",
   },
   {
-    title: "수업 중 출결 기록하기", start: "강의 → 해당 차시 → 출결", menuPath: "/workspace/lectures",
-    ...screenshot("attendance", 2, "출석부에서 학생 이름과 같은 줄에 있는 출결 상태를 선택하세요."),
-    steps: ["출석부 위의 강의 이름과 수업 날짜를 확인하세요.",
-      "학생 이름 옆에서 실제 출결 상태를 고르세요. 아직 확인하지 못한 학생은 미입력으로 두세요.",
-      "차시를 다시 열어 학생별 상태와 남은 미입력 인원을 확인하세요."],
-    done: "다시 연 출석부에도 선택한 학생의 출결 상태가 표시됩니다.",
-    recovery: "잘못 입력했다면 같은 학생의 현재 상태를 확인한 뒤 올바른 값으로 바꾸세요.",
+    title: "수업 중 출결 기록하기", start: "강의 → 중등 수학 기초반 → 12월 9일 첫 수업 → 출결", menuPath: "/workspace/lectures",
+    image: attendanceRow, fullImage: attendanceResult, alt: "출석부를 다시 열었을 때 예시학생 옆에 선택한 ① 현장 상태가 남아 있는 모습입니다.",
+    steps: ["출석부 위에서 강의와 수업 날짜를 확인하세요. 예시학생의 상태는 처음에 ‘미입력’입니다.",
+      "예시학생이 교실에 도착하면 이름과 같은 줄에서 ① ‘현장’을 누르세요. 아직 확인하지 못한 학생은 미입력으로 두세요.",
+      "같은 차시를 다시 열어 예시학생 옆에 ‘현장’이 선택되어 있는지 확인하세요."],
+    done: "첫 출결까지 마쳤습니다. 수업 준비는 여기까지입니다. 과제·시험·알림톡 안내는 해당 업무가 있는 날에 열어 보세요.",
+    recovery: "다른 학생을 눌렀다면 그 학생의 실제 상태로 고치고, 예시학생 행을 다시 확인하세요.",
   },
   {
+    section: { title: "수업에 필요할 때 · 과제·시험·알림톡" },
     title: "과제를 내고 제출물 확인하기", start: "강의 → 해당 차시 → 과제", menuPath: "/workspace/lectures",
     ...screenshot("homework", 2, "과제 제목 아래에서 채점 방식과 제출 기한을 정한 뒤 ‘1개 과제 만들기’를 누르세요.", homeworkSettings),
     steps: ["과제에서 ‘과제 추가’를 누르고 학생이 알아볼 제목을 입력하세요. 만점, 통과 기준과 제출 기한을 확인하세요.",
