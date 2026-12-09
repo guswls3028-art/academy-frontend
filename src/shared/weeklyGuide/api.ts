@@ -38,7 +38,7 @@ export function reportApi(session: number, schedule: string | null) {
       (await api.put<Report>(base, { version, common, students }, config)).data,
     preview: async (enrollment_ids: number[]) => (await api.post<Preview>(base + "preview/", { enrollment_ids }, config)).data,
     confirm: async (token: string) => (await api.post<{ accepted_count: number }>(base + "confirm/", { token }, config)).data,
-    grants: async () => (await api.get<{ members: Member[] }>(base + "grants/", config)).data.members,
+    grants: async (signal?: AbortSignal) => (await api.get<{ members: Member[] }>(base + "grants/", { ...config, signal })).data.members,
     setGrant: async (membership_id: number, granted: boolean) => (await api.put<{ members: Member[] }>(base + "grants/", { membership_id, granted }, config)).data.members,
     attendance: async (signal?: AbortSignal) => (await api.get<AttendancePlan>(attendance, { ...config, signal })).data,
     previewAttendance: async () => (await api.post<Preview>(attendance + "preview/", {}, config)).data,

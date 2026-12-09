@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { isAxiosError } from "axios";
 import { Button } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { areas, commonFields, type Common, type GuideApi, type Preview, type Report, type Student } from "./api";
 import styles from "./WeeklyGuide.module.css";
+
+const MAX_PREVIEW_RECIPIENTS = 100;
 
 function percentage(value: string) {
   return value.trim() === "" ? null : Number(value);
@@ -15,7 +17,7 @@ function studentEdit(student: Student) {
 }
 
 export default function ReportEditor({ initial, api, onDirty, onSave, initialSelection, onSelectionChange, historyPath, gradePath }: {
-  gradePath: string; historyPath: string; initial: Report; api: GuideApi; onDirty: (dirty: boolean) => void; onSave: (record: Report) => void; initialSelection: number[] | null;
+  gradePath: string; historyPath: string; initial: Report; api: GuideApi; onDirty: (dirty: boolean) => void; onSave: (record: Report) => Promise<Report>; initialSelection: number[] | null;
   onSelectionChange: (selected: Set<number>) => void;
 }) {
   const [saved, setSaved] = useState(initial);
@@ -27,6 +29,7 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
   const [viewId, setViewId] = useState<number>();
   const [success, setSuccess] = useState("");
   const [accepted, setAccepted] = useState<Set<number>>(new Set());
+  const [pendingRemainder, setPendingRemainder] = useState<Map<number, string | null> | null>(null);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -35,14 +38,34 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
   const form = useRef<HTMLFormElement>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const dirty = common !== saved.common || students !== saved.students;
+  const latestQueryReport = useRef(initial);
+  const observedReport = useRef(initial);
+  useLayoutEffect(() => {
+    latestQueryReport.current = initial;
+    if (initial === observedReport.current || dirty || preview || busy || lock.current || uncertain || pendingRemainder) return;
+    observedReport.current = initial;
+    if (initial === saved || initial.version < saved.version) return;
+    // A roster or publication change can arrive without a change to the guide version.
+    const previous = new Map(saved.students.map(s => [s.enrollment_id, s.published_at]));
+    setSelected(current => new Set(initial.students.filter(s =>
+      current.has(s.enrollment_id) && previous.get(s.enrollment_id) === s.published_at).map(s => s.enrollment_id)));
+    setSaved(initial); setCommon(initial.common); setStudents(initial.students);
+  }, [initial, saved, dirty, preview, busy, uncertain, pendingRemainder]);
   useEffect(() => { onSelectionChange(selected); }, [selected, onSelectionChange]);
-  useEffect(() => { onDirty(dirty || uncertain || busy); return () => onDirty(false); }, [dirty, uncertain, busy, onDirty]);
+  useEffect(() => {
+    onDirty(dirty || uncertain || busy || pendingRemainder !== null);
+    return () => onDirty(false);
+  }, [dirty, uncertain, busy, pendingRemainder, onDirty]);
   useEffect(() => { if (preview) reviewTitle.current?.focus(); }, [preview]);
 
-  function load(record: Report) {
-    onSave(record);
+  async function load(response: Report, previousPublications?: Map<number, string | null>) {
+    const record = await onSave(response);
+    // A query result received during this action predates its committed cache update.
+    observedReport.current = latestQueryReport.current;
     setSaved(record); setCommon(record.common); setStudents(record.students);
-    const recipients = new Set(record.students.filter(s => selected.has(s.enrollment_id)).map(s => s.enrollment_id));
+    const recipients = new Set(record.students.filter(s => previousPublications
+      ? previousPublications.has(s.enrollment_id) && previousPublications.get(s.enrollment_id) === s.published_at
+      : selected.has(s.enrollment_id)).map(s => s.enrollment_id));
     setSelected(recipients);
     setConflict(false);
     return recipients;
@@ -51,31 +74,58 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
     setStudents(current => current.map(s => s.enrollment_id === id ? { ...s, ...change } : s));
     setSuccess("");
   }
-  async function execute(action: "save" | "preview" | "confirm" | "reload") {
+  async function refreshRemainder(previousPublications: Map<number, string | null>) {
+    const remaining = await load(await api.read(), previousPublications);
+    setPendingRemainder(null);
+    const removed = previousPublications.size - remaining.size;
+    setSuccess(message => [message,
+      removed > 0 && `명단에서 빠졌거나 그사이 발송이 접수된 ${removed}명은 선택에서 제외했습니다.`,
+      remaining.size > 0 && `남은 ${remaining.size}명을 계속 미리볼 수 있습니다.`].filter(Boolean).join(" "));
+  }
+  async function execute(action: "save" | "preview" | "confirm" | "skip" | "reload") {
     if (lock.current || (action !== "reload" && !form.current?.reportValidity())) return;
-    lock.current = true; setBusy(true); setError(""); setSuccess("");
+    lock.current = true; setBusy(true); setError("");
+    if (!pendingRemainder) setSuccess("");
     try {
       if (action === "reload") {
-        load(await api.read());
-      } else if (action === "confirm" && preview) {
-        const result = await api.confirm(preview.token);
-        setUncertain(false); setPreview(undefined);
-        const published = new Set(preview.recipients.filter(r => r.eligible).map(r => r.enrollment_id));
-        setAccepted(previous => new Set([...previous, ...published]));
-        // Acceptance is already durable. A later read failure must not offer a second send.
-        try { load(await api.read()); } catch { /* Keep the confirmed recipient markers until the next read. */ }
-        setSuccess(`학부모 알림톡 ${result.accepted_count}건이 접수되었습니다. 최종 결과는 발송 내역에서 확인하세요.`);
-        setSelected(new Set());
+        if (pendingRemainder) await refreshRemainder(pendingRemainder);
+        else await load(await api.read());
+      } else if ((action === "confirm" || action === "skip") && preview) {
+        if (action === "confirm") {
+          const result = await api.confirm(preview.token);
+          setUncertain(false);
+          const published = preview.recipients.filter(r => r.eligible).map(r => r.enrollment_id);
+          setAccepted(previous => new Set([...previous, ...published]));
+          const excluded = preview.recipients.length - published.length;
+          setSuccess([`학부모 알림톡 ${result.accepted_count}건이 접수되었습니다.`,
+            excluded > 0 && `미리보기에서 제외된 ${excluded}명은 발송하지 않았습니다.`,
+            "최종 결과는 발송 내역에서 확인하세요."].filter(Boolean).join(" "));
+        }
+        const reviewed = new Set(preview.recipients.map(r => r.enrollment_id));
+        const remaining = new Map(students.filter(s => selected.has(s.enrollment_id) && !reviewed.has(s.enrollment_id))
+          .map(s => [s.enrollment_id, s.published_at] as const));
+        setPreview(undefined); setSelected(new Set());
+        // A confirmed batch is final even if the roster read fails.
+        try { await refreshRemainder(remaining); } catch {
+          if (remaining.size) setPendingRemainder(remaining);
+        }
       } else {
         const recipients = dirty
-          ? load(await api.save(saved.version, common, students.filter((s, i) => s !== saved.students[i]).map(studentEdit)))
+          ? await load(await api.save(saved.version, common, students.filter((s, i) => s !== saved.students[i]).map(studentEdit)))
           : selected;
         if (action === "preview") {
           if (!recipients.size) {
             setError("선택한 학생이 현재 수강생 명단에 없습니다. 발송할 학생을 다시 선택해 주세요.");
             return;
           }
-          const result = await api.preview([...recipients]);
+          const ids = [...recipients].slice(0, MAX_PREVIEW_RECIPIENTS);
+          const result = await api.preview(ids);
+          const returned = new Set(result.recipients.map(r => r.enrollment_id));
+          if (result.recipients.length !== ids.length || ids.some(id => !returned.has(id))) {
+            setConflict(true);
+            setError("선택한 학생과 미리보기 명단이 다릅니다. 최근 명단을 불러와 다시 확인해 주세요.");
+            return;
+          }
           setPreview(result);
           setViewId((result.recipients.find(r => r.eligible) ?? result.recipients[0])?.enrollment_id);
         } else {
@@ -94,13 +144,14 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
     } finally { lock.current = false; setBusy(false); }
   }
   const current = preview?.recipients.find(r => r.enrollment_id === viewId);
+  const unsent = students.filter(s => !s.published_at && !accepted.has(s.enrollment_id));
   const changePick = (id: number) => setSelected(values => {
     const next = new Set(values);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
   return <form ref={form} onSubmit={e => e.preventDefault()} className={styles.form}>
-    {!preview && <fieldset disabled={busy} className={styles.plain}>
+    {!preview && <fieldset disabled={busy || !!pendingRemainder} className={styles.plain}>
       <section className={styles.section}>
         <h3>반 공통 안내</h3>
         <p>이 차시의 모든 수업일이 함께 사용하는 내용입니다. 입력한 항목만 학부모에게 보냅니다.</p>
@@ -114,6 +165,10 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
         <h3>학생별 리포트</h3><p>숙제 이행률은 실제 수행한 비율입니다. 아직 확인하지 않은 값은 비워 두세요. 시험 점수와 공개된 평가 코멘트는 미리보기에 함께 표시됩니다. <Link className={styles.link} to={gradePath}>이 차시 성적 확인</Link></p>
         {students.length > 0 && <label className={styles.select}><input type="checkbox" checked={students.every(s => selected.has(s.enrollment_id))}
           onChange={e => setSelected(new Set(e.target.checked ? students.map(s => s.enrollment_id) : []))} />전체 선택 · {selected.size}명 선택</label>}
+        {students.length > MAX_PREVIEW_RECIPIENTS && <p>한 번에 {MAX_PREVIEW_RECIPIENTS}명까지 미리보고 발송합니다.
+          {selected.size > MAX_PREVIEW_RECIPIENTS && ` 이번에 ${MAX_PREVIEW_RECIPIENTS}명을 확인하고 접수한 뒤 남은 ${selected.size - MAX_PREVIEW_RECIPIENTS}명을 이어서 확인하세요.`}</p>}
+        {students.length > MAX_PREVIEW_RECIPIENTS && unsent.length > 0 && unsent.length < students.length &&
+          <Button onClick={() => setSelected(new Set(unsent.map(s => s.enrollment_id)))}>미접수 학생 {unsent.length}명만 선택</Button>}
         {!students.length && <p>이 수업에 배정된 학생이 없습니다. 차시 수강생과 선택한 수업일을 확인해 주세요.</p>}
         {students.map(student => <div key={student.enrollment_id} className={styles.student}>
           <div className={styles.studentHead}><label className={styles.select}><input type="checkbox" checked={selected.has(student.enrollment_id)}
@@ -148,10 +203,14 @@ export default function ReportEditor({ initial, api, onDirty, onSave, initialSel
     </section>}
     {error && <p className={styles.error} role="alert">{error}</p>}
     {success && <p role="status" className={styles.status}>{success}</p>}
+    {pendingRemainder && <div role="alert"><p>남은 학생의 최근 발송 내역을 조회하지 못했습니다. 명단을 다시 확인해 주세요.</p>
+      <Button disabled={busy} onClick={() => void execute("reload")}>남은 학생 다시 확인</Button></div>}
     {(accepted.size > 0 || students.some(s => s.published_at)) && <Link className={styles.link} to={historyPath}>발송 내역 보기</Link>}
     {conflict && <Button onClick={() => { if (window.confirm("내 입력을 버리고 최근 저장 내용을 불러올까요?")) void execute("reload"); }}>최근 저장 내용 불러오기</Button>}
     <div className={styles.actions}>{preview ? <>
       <Button disabled={busy || uncertain} onClick={() => { setPreview(undefined); setError(""); }}>작성으로 돌아가기</Button>
+      {!preview.eligible_count && selected.size > preview.recipients.length && <Button disabled={busy} onClick={() => void execute("skip")}>
+        제외된 {preview.recipients.length}명 건너뛰기</Button>}
       <Button intent="primary" disabled={!preview.eligible_count || busy} onClick={() => void execute("confirm")}>{uncertain ? "같은 요청으로 결과 확인" : `학부모에게 ${preview.eligible_count}건 발송`}</Button>
     </> : <>
       <Button disabled={!dirty || busy} onClick={() => void execute("save")}>작성 내용 저장</Button>
