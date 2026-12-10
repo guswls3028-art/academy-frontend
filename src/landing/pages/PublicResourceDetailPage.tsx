@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
 import { ArrowDown, Download, Link2 } from "lucide-react";
 import { ICON_FOR_BUTTON } from "@/shared/ui/ds/iconSize";
 import ResourceLayout, { ResourceFailure } from "../components/ResourceLayout";
 import ResourceDocumentReader from "../components/ResourceDocumentReader";
-import { deleteResource, getResource, resourceError, resourceFileLink, resourceSize, type ResourceFile, type ResourcePost } from "../api/publicResources";
+import { getResource, resourceError, resourceFileLink, resourceSize, type ResourceFile, type ResourcePost } from "../api/publicResources";
 import { useResourcePublisher } from "../hooks/useResourcePublisher";
+import PublisherAssetGate from "../components/PublisherAssetGate";
 import styles from "./PublicResources.module.css";
 
+const ResourcePublisherActions = lazy(() => import("../components/ResourcePublisherActions"));
+
 export default function PublicResourceDetailPage() {
-  const { id = "" } = useParams(); const navigate = useNavigate(); const publisher = useResourcePublisher();
+  const { id = "" } = useParams(); const publisher = useResourcePublisher();
   const [post, setPost] = useState<ResourcePost | null>(null); const [loading, setLoading] = useState(true);
   const [error, setError] = useState(""); const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(""); const [retry, setRetry] = useState(0);
@@ -21,20 +24,18 @@ export default function PublicResourceDetailPage() {
     }).finally(() => { if (!disposed) setLoading(false); });
     return () => { disposed = true; };
   }, [id, retry]);
-  async function download(file: ResourceFile) {
-    if (busyRef.current) return; busyRef.current = true; setBusy(file.id); setActionError("");
-    try {
-      const url = await resourceFileLink(file.id);
-      const anchor = document.createElement("a"); anchor.href = url; anchor.download = file.filename; anchor.rel = "noopener"; document.body.appendChild(anchor); anchor.click(); anchor.remove();
-    } catch (failure) { setActionError(resourceError(failure, "원본을 준비하지 못했습니다. 다시 눌러주세요.")); }
+  async function runAction(key: string, action: () => Promise<void>, failureMessage: string) {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(key); setActionError("");
+    try { await action(); }
+    catch (failure) { setActionError(resourceError(failure, failureMessage)); }
     finally { busyRef.current = false; setBusy(""); }
   }
-  async function removePost() {
-    if (!post || busyRef.current || !window.confirm("이 글을 삭제하시겠습니까? 삭제하면 방문자가 더 이상 볼 수 없습니다.")) return;
-    busyRef.current = true; setBusy("delete"); setActionError("");
-    try { await deleteResource(post.id); navigate("/landing/resources", { replace: true }); }
-    catch (failure) { setActionError(resourceError(failure, "삭제하지 못했습니다. 다시 시도해주세요.")); }
-    finally { busyRef.current = false; setBusy(""); }
+  function download(file: ResourceFile) {
+    return runAction(file.id, async () => {
+      const url = await resourceFileLink(file.id);
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = file.filename; anchor.rel = "noopener"; document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    }, "원본을 준비하지 못했습니다. 다시 눌러주세요.");
   }
   async function copyLink() {
     try { await navigator.clipboard.writeText(window.location.href); setShareMessage("글 링크를 복사했습니다."); }
@@ -51,7 +52,9 @@ export default function PublicResourceDetailPage() {
           <div className={styles.meta}><span>{post.author_display_name}</span><time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString("ko-KR")}</time></div>
           <button type="button" className={styles.shareButton} onClick={() => void copyLink()}><Link2 size={ICON_FOR_BUTTON.sm} aria-hidden="true" />글 링크 복사</button>
         </div>
-        {publisher.state === "allowed" && <div className={styles.actions}><Link to={`/landing/resources/${post.id}/edit`}>수정</Link><button type="button" disabled={!!busy} onClick={() => void removePost()}>삭제</button></div>}
+        {publisher.state === "allowed" && <PublisherAssetGate inline><Suspense fallback={null}>
+          <ResourcePublisherActions id={post.id} busy={!!busy} runAction={runAction} />
+        </Suspense></PublisherAssetGate>}
         {shareMessage && <p role="status" className={styles.hint}>{shareMessage}</p>}
       </header>
       {!!post.files.length && <section className={styles.originals} aria-label="자료 다운로드">

@@ -11,7 +11,7 @@
  *   - SW 업데이트 시 skipWaiting → clients.claim 으로 즉시 활성화
  */
 
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const APP_SHELL_CACHE = `teacher-app-shell-${CACHE_VERSION}`;
 const API_CACHE = `teacher-api-${CACHE_VERSION}`;
 const IMAGE_CACHE = `teacher-images-${CACHE_VERSION}`;
@@ -49,6 +49,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/assets/") || url.pathname === "/__app-session") return;
 
   // 1. 네비게이션 요청 (HTML) — Network First, 오프라인 시 모바일 업무 홈 반환
   if (request.mode === "navigate") {

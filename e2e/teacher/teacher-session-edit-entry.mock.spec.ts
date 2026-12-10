@@ -1,3 +1,4 @@
+import { installBuiltAssetAccess } from "../helpers/builtAssetAccess";
 import type { Page, Route } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
@@ -32,6 +33,7 @@ async function installScenario(page: Page) {
   const present = (row: SessionRow) => ({ ...row, display_label: row.title || `${row.regular_order}차시` });
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const jwt = `${encode({ alg: "none" })}.${encode({ exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "hakwonplus", user_id: 12 })}.sig`;
+  await installBuiltAssetAccess(page, BASE, { token: jwt, tenant: "hakwonplus", role: "teacher" });
   await installTenantOneInitScript(page);
   await page.addInitScript((token) => {
     localStorage.setItem("access", token);

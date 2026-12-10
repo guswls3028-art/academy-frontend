@@ -98,8 +98,12 @@ function Guide({ scope, session }: { scope: string; session: number }) {
     </div>
     {attendance ? <AttendanceGuide api={api} queryKey={queryKey} rosterPath={rosterPath} historyPath={historyPath} onDirty={setDirty} /> :
       <ReportEditor gradePath={gradePath} historyPath={historyPath} api={api} initial={report} onDirty={setDirty}
-        onSave={record => client.setQueryData<typeof query.data>(queryKey, current =>
-          current?.report ? { report: record, unavailable: null } : current)}
+        onSave={async record => {
+          await client.cancelQueries({ queryKey, exact: true });
+          const current = client.setQueryData<typeof query.data>(queryKey, cached =>
+            cached?.report && cached.report.version <= record.version ? { report: record, unavailable: null } : cached);
+          return current?.report ?? record;
+        }}
         initialSelection={initialSelection} onSelectionChange={rememberRecipients} />}
     {report.can_manage_grants && <GrantSettings api={api} queryKey={queryKey} />}</>}
   </div>;

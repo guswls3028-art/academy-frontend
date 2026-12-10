@@ -69,17 +69,17 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
   test("@guide-recording 차시 출결 입력과 저장 확인", async ({ page }, info) => {
     const recording = await guideRecording(page, info, { id: "admin-attendance", title: "차시 출결 입력과 저장 확인", topics: ["admin/attendance"] });
     const state = createState();
-    await openAttendance(page, state);
-    const late = attendanceOption(page, "결석학생", "지각");
-    await recording.screen("수업과 학생 명단 확인", "해당 강의·차시의 출결을 열고 학생 명단과 수업 날짜를 확인합니다.", page.locator('[aria-label^="차시 출결 집계:"]'));
-    await recording.screen("학생의 실제 출결 선택", "학생 행에서 현장·지각·결석 등 실제 상태를 누릅니다. 전체출석은 예외 학생을 먼저 확인합니다.", late);
-    await late.click();
-    await expect.poll(() => state.attendanceStatuses[502]).toBe("LATE");
-    await expect(late).toHaveAttribute("aria-pressed", "true");
-    await recording.screen("저장된 상태와 집계 확인", "선택한 상태와 상단 집계가 바뀌었는지 확인합니다.", page.locator('[aria-label^="차시 출결 집계:"]'));
+    await openAttendance(page, state, { firstSession: true, firstLessonExample: true });
+    const present = attendanceOption(page, "예시학생", "현장");
+    await recording.screen("수업과 학생 명단 확인", "중등 수학 기초반의 첫 수업을 열고 12월 9일 출석부에서 예시학생을 찾으세요.", page.locator('[aria-label^="차시 출결 집계:"]'));
+    await recording.screen("학생의 실제 출결 선택", "예시학생이 교실에 왔으므로 이름 옆 ‘현장’을 누릅니다.", present);
+    await present.click();
+    await expect.poll(() => state.attendanceStatuses[501]).toBe("PRESENT");
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await recording.screen("저장된 상태와 집계 확인", "예시학생의 현장 표시와 출결 집계를 함께 확인하세요.", page.locator('[aria-label^="차시 출결 집계:"]'));
     await page.reload();
-    await expect(late).toHaveAttribute("aria-pressed", "true");
-    await recording.screen("다시 열어 출결 확인", "새로고침 후에도 같은 상태인지 확인합니다. 잘못 입력했다면 현재 상태를 확인하고 정정합니다.", late);
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await recording.screen("다시 열어 출결 확인", "출석부를 다시 열어 예시학생 옆에 ‘현장’이 남아 있으면 첫 출결이 끝났습니다.", present);
     await recording.finish();
   });
 }
@@ -128,6 +128,7 @@ type MockState = {
 };
 
 type MockOptions = {
+  firstLessonExample?: boolean;
   returningSchool?: "ELEMENTARY" | "MIDDLE" | "HIGH";
   interrupted?: "before" | "after";
   letterSuffixNames?: boolean;
@@ -149,9 +150,9 @@ type MockOptions = {
 async function installApi(page: Page, state: MockState, options: MockOptions = {}) {
   const currentOrder = options.firstSession ? 1 : options.sectionWithEmptyPredecessor ? 3 : 2;
   const regularSession = (id: number, order: number, section: number | null = null) => ({
-    id, lecture: LECTURE_ID, title: `안전 검증 ${order}차시`, order, regular_order: order,
+    id, lecture: LECTURE_ID, title: options.firstLessonExample ? "첫 수업" : `안전 검증 ${order}차시`, order, regular_order: order,
     session_type: "REGULAR", section, section_label: section === 71 ? "A" : section === 72 ? "B" : null,
-    section_type: section === null ? null : "CLASS", date: id === SESSION_ID ? "2026-07-31" : "2026-07-24",
+    section_type: section === null ? null : "CLASS", date: options.firstLessonExample ? "2026-12-09" : id === SESSION_ID ? "2026-07-31" : "2026-07-24",
   });
   const currentSession = {
     ...regularSession(SESSION_ID, currentOrder, options.sectionWithEmptyPredecessor ? 71 : null),
@@ -201,7 +202,7 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
       return json(currentSession);
     }
     if (path === `/lectures/lectures/${LECTURE_ID}/`) {
-      return json({ id: LECTURE_ID, title: "일괄 작업 안전반", color: "#2563eb", chip_label: "안전" });
+      return json({ id: LECTURE_ID, title: options.firstLessonExample ? "중등 수학 기초반" : "일괄 작업 안전반", color: "#2563eb", chip_label: options.firstLessonExample ? "수학" : "안전" });
     }
     if (path === "/lectures/sessions/") {
       const prior = options.sectionWithEmptyPredecessor
@@ -245,7 +246,11 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
             : allRows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
         });
       }
-      const rows = [
+      const rows = options.firstLessonExample ? [{
+        id: 501, student_id: 2002, enrollment_id: 3002, enrollment_status: "ACTIVE",
+        name: "예시학생", status: state.attendanceStatuses[501] ?? "UNSET",
+        parent_phone: "01000000001", student_phone: "",
+      }] : [
         { id: 501, status: state.attendanceStatuses[501] ?? "UNSET", name: options.letterSuffixNames ? "김가온A" : "미입력학생", student_id: 1001, parent_phone: "01011112222", student_phone: "01033334444" },
         { id: 502, status: state.attendanceStatuses[502] ?? "ABSENT", name: options.letterSuffixNames ? "황가온" : options.reregisterSessionStudent ? "김가람" : "결석학생", student_id: options.reregisterSessionStudent ? 2001 : 1002, enrollment_id: 3001, enrollment_status: returningEnrollmentStatus, parent_phone: "01055556666", student_phone: "01077778888" },
       ];
@@ -572,6 +577,130 @@ async function reconnectAfterQueryGoesStale(page: Page) {
   });
 }
 
+test("주간 리포트는 재연결 시 최신 본문과 명단을 표시하고 저장 전의 늦은 조회를 버린다", async ({ page }) => {
+  await prepareWeeklyGuide(page);
+  const student = (id: number) => ({
+    enrollment_id: id, student_id: id, student_name: `명단 학생 ${id}`, completion_percent: null,
+    exam_feedback: "", homework_feedback: "", dimensions: {}, published_at: null,
+  });
+  let stored = { ...weeklyReport, students: [student(1)], common: { ...emptyCommon, this_lesson: "첫 기록" } };
+  let hold: Promise<void> | undefined;
+  const writes: number[] = [];
+  await page.route(weeklyReportApi + "preview/", route => route.fulfill({ json: {
+    token: "qa-read-sync", eligible_count: 1, recipients: [{
+      enrollment_id: 2, student_name: "명단 학생 2", eligible: true, body: stored.common.this_lesson, reason: "",
+    }],
+  } }));
+  await page.route(weeklyReportApi, async route => {
+    if (route.request().method() === "PUT") {
+      const { version, common } = route.request().postDataJSON();
+      writes.push(version);
+      if (version !== stored.version) return route.fulfill({ status: 409, json: { detail: "버전 충돌" } });
+      stored = { ...stored, version: version + 1, common };
+      return route.fulfill({ json: stored });
+    }
+    const snapshot = stored;
+    if (hold) await hold;
+    return route.fulfill({ json: snapshot });
+  });
+  await openWeeklyGuide(page);
+  const field = page.getByLabel("이번 수업 내용");
+  await expect(field).toHaveValue("첫 기록");
+  stored = { ...stored, version: 1, common: { ...emptyCommon, this_lesson: "다른 담당자가 저장한 내용" } };
+  await reconnectAfterQueryGoesStale(page);
+  await expect(field).toHaveValue("다른 담당자가 저장한 내용");
+  stored = { ...stored, students: [student(2)] }; // 명단 변경은 리포트 version을 올리지 않는다.
+  await reconnectAfterQueryGoesStale(page);
+  await expect(page.getByRole("checkbox", { name: "명단 학생 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "명단 학생 1", exact: true })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "명단 학생 2", exact: true }).check();
+  await page.getByRole("button", { name: "학생별 미리보기" }).click();
+  const signedBody = page.locator("pre").filter({ hasText: "다른 담당자가 저장한 내용" });
+  await expect(signedBody).toBeVisible();
+  stored = { ...stored, version: 2, common: { ...emptyCommon, this_lesson: "미리보기 도중 변경된 내용" } };
+  const reportRead = () => page.waitForResponse(res => res.request().method() === "GET" && res.url().endsWith(`/sessions/${SESSION_ID}/weekly-guide/`));
+  const previewRead = reportRead();
+  await reconnectAfterQueryGoesStale(page);
+  await previewRead;
+  await expect(signedBody).toBeVisible();
+  await page.getByRole("button", { name: "작성으로 돌아가기" }).click();
+  await expect(field).toHaveValue("미리보기 도중 변경된 내용");
+  await field.fill("조교가 저장한 내용");
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 3));
+  stored = { ...stored, students: [student(2), student(3)] };
+  const draftRead = reportRead();
+  await reconnectAfterQueryGoesStale(page);
+  await draftRead;
+  await expect(field).toHaveValue("조교가 저장한 내용");
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(3);
+  let release!: () => void;
+  hold = new Promise<void>(resolve => { release = resolve; });
+  const pending = page.waitForRequest(req => req.method() === "GET" && req.url().endsWith(`/sessions/${SESSION_ID}/weekly-guide/`));
+  await reconnectAfterQueryGoesStale(page);
+  const request = await pending;
+  try {
+    await page.getByRole("button", { name: "작성 내용 저장" }).click();
+    await expect(page.getByText("작성한 내용을 저장했습니다.", { exact: true })).toBeVisible();
+  } finally {
+    release(); hold = undefined;
+  }
+  const response = await request.response();
+  await response?.finished();
+  await page.getByRole("button", { name: "출결 안내", exact: true }).click();
+  await page.getByRole("button", { name: "주간 리포트", exact: true }).click();
+  await expect(field).toHaveValue("조교가 저장한 내용");
+  expect(writes).toEqual([2]);
+});
+
+test("발송 담당자 지정과 해제는 이전 직원 목록이 늦게 도착해도 저장한 상태를 유지한다", async ({ page }, info) => {
+  await prepareWeeklyGuide(page);
+  await page.route(weeklyReportApi, route => route.fulfill({ json: { ...weeklyReport, can_manage_grants: true } }));
+  let granted = false;
+  const writes: boolean[] = [];
+  let hold: Promise<void> | undefined;
+  const grantsPath = `/api/v1/results/admin/sessions/${SESSION_ID}/weekly-guide/grants/`;
+  await page.route(`**${grantsPath}`, async route => {
+    if (route.request().method() === "PUT") {
+      const payload = route.request().postDataJSON();
+      expect(payload.membership_id).toBe(41);
+      granted = payload.granted;
+      writes.push(granted);
+    }
+    const members = [{ membership_id: 41, name: "검증 조교", granted }];
+    if (route.request().method() === "GET") await hold;
+    await route.fulfill({ json: { members } });
+  });
+  await openWeeklyGuide(page);
+  const summary = page.getByText("이 강의의 발송 담당자 관리", { exact: true });
+  const box = page.getByRole("checkbox", { name: "검증 조교", exact: true });
+  await summary.click();
+  await expect(box).not.toBeChecked();
+  for (const next of [true, false]) {
+    let release = () => {};
+    hold = new Promise<void>(resolve => { release = resolve; });
+    const pending = page.waitForRequest(req => req.method() === "GET" && new URL(req.url()).pathname === grantsPath);
+    await reconnectAfterQueryGoesStale(page);
+    const request = await pending;
+    try {
+      await box.click();
+      await expect(box).toBeChecked({ checked: next });
+    } finally {
+      release();
+      hold = undefined;
+    }
+    const response = await request.response();
+    await response?.finished();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(box).toBeChecked({ checked: next });
+    if (next) await page.screenshot({ path: info.outputPath("weekly-staff-grant.png") });
+  }
+  expect(writes).toEqual([true, false]);
+  await page.reload();
+  await summary.click();
+  await expect(box).not.toBeChecked();
+});
+
 for (const width of [1366, 390]) {
   test(`주간 리포트 재조회 오류에서 작성과 포커스를 보존하고 권한·차시 소실 시 닫는다 (${width}px)`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 844 });
@@ -726,6 +855,131 @@ test("주간 리포트는 선택한 수신자를 기억하고 저장 중 명단�
   await expect(page.getByRole("alert")).toContainText("선택한 학생이 현재 수강생 명단에 없습니다");
   await expect(page.getByRole("button", { name: "학생별 미리보기" })).toBeDisabled();
   expect(previews).toEqual([[3002]]);
+});
+
+async function prepareLargeWeeklyGuide(page: Page, count: number) {
+  await prepareWeeklyGuide(page);
+  const students = Array.from({ length: count }, (_, i) => ({
+    enrollment_id: i + 1, student_id: 2001 + i, student_name: `학생 ${i + 1}`,
+    completion_percent: 80, homework_feedback: "", exam_feedback: "", dimensions: {},
+  }));
+  const published = new Set([count]);
+  const previews: number[][] = [];
+  const confirmed: number[][] = [];
+  const mock = { students, published, previews, confirmed, eligible: true, rosterStatus: 200 };
+  await page.route(`**/api/v1/results/admin/sessions/${SESSION_ID}/weekly-guide/**`, route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/preview/")) {
+      const ids: number[] = request.postDataJSON().enrollment_ids;
+      if (!ids.length || ids.length > 100) return route.fulfill({ status: 400, json: { detail: "수신 인원 초과" } });
+      const token = String(previews.push(ids));
+      const recipients = students.filter(s => ids.includes(s.enrollment_id)).map(s => ({
+        ...s, eligible: mock.eligible, body: "주간 안내", reason: mock.eligible ? "" : "발송 가능한 학부모 연락처가 없습니다.",
+      }));
+      return route.fulfill({ json: { token: mock.eligible ? token : null, recipients, eligible_count: mock.eligible ? recipients.length : 0 } });
+    }
+    if (path.endsWith("/confirm/")) {
+      const ids = previews[Number(request.postDataJSON().token) - 1];
+      confirmed.push(ids);
+      for (const id of ids) published.add(id);
+      return route.fulfill({ json: { accepted_count: ids.length } });
+    }
+    if (mock.rosterStatus !== 200) return route.fulfill({ status: mock.rosterStatus, json: { detail: "명단을 조회하지 못했습니다." } });
+    return route.fulfill({ json: { ...weeklyReport, students: students.map(s => ({
+      ...s, published_at: published.has(s.enrollment_id) ? "2026-12-01T00:00:00Z" : null,
+    })) } });
+  });
+  return mock;
+}
+
+test("주간 리포트는 101명 선택을 100명과 1명으로 나누어 미리보고 접수한다", async ({ page }, info) => {
+  const mock = await prepareLargeWeeklyGuide(page, 102);
+  mock.eligible = false;
+  const { students, previews, confirmed } = mock;
+  await openWeeklyGuide(page);
+  const preview = page.getByRole("button", { name: "학생별 미리보기" });
+  const selectUnsent = page.getByRole("button", { name: "미접수 학생 101명만 선택" });
+  const lastPublished = page.getByRole("checkbox", { name: "학생 102", exact: true });
+  await expect(page.getByText("한 번에 100명까지", { exact: false })).toBeVisible();
+  await expect(lastPublished).not.toBeChecked();
+  await page.getByRole("checkbox", { name: "전체 선택 · 101명 선택" }).check();
+  await expect(lastPublished).toBeChecked();
+  await selectUnsent.click();
+  await expect(lastPublished).not.toBeChecked();
+
+  const firstBatch = students.slice(0, 100).map(s => s.enrollment_id);
+  await preview.click();
+  await expect(page.getByRole("button", { name: "학부모에게 0건 발송" })).toBeDisabled();
+  await page.getByRole("button", { name: "제외된 100명 건너뛰기" }).click();
+  await expect(page.getByRole("checkbox", { name: "전체 선택 · 1명 선택" })).toBeVisible();
+  expect(confirmed).toEqual([]);
+
+  mock.eligible = true;
+  await selectUnsent.click();
+  await preview.click();
+  await expect(page.getByLabel("미리볼 학생").locator("option")).toHaveCount(100);
+  const sendBatch = page.getByRole("button", { name: "학부모에게 100건 발송" });
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const label = sendBatch.locator(".ds-button__label");
+  expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await sendBatch.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("html").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (viewport) await page.setViewportSize(viewport);
+  await page.screenshot({ path: info.outputPath("weekly-batch-preview.png") });
+  await sendBatch.click();
+  await expect(page.getByRole("status").filter({ hasText: "남은 1명" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: "학생 101", exact: true })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "학생 1", exact: true })).not.toBeChecked();
+  await preview.click();
+  await expect(page.getByLabel("미리볼 학생").locator("option")).toHaveText(["학생 101"]);
+  await page.getByRole("button", { name: "학부모에게 1건 발송" }).click();
+  await expect(preview).toBeDisabled();
+  await expect(lastPublished).not.toBeChecked();
+  expect(previews).toEqual([firstBatch, firstBatch, [101]]);
+  expect(confirmed).toEqual([firstBatch, [101]]);
+});
+
+test("주간 리포트는 다음 묶음의 명단 조회를 복구하고 그사이 발송된 학생을 제외한다", async ({ page }) => {
+  const mock = await prepareLargeWeeklyGuide(page, 103);
+  await openWeeklyGuide(page);
+  await page.getByRole("checkbox", { name: "전체 선택 · 102명 선택" }).check();
+  const preview = page.getByRole("button", { name: "학생별 미리보기" });
+  await preview.click();
+  await expect(page.getByLabel("미리볼 학생").locator("option")).toHaveCount(100);
+  mock.published.add(101);
+  mock.students.splice(101, 1); // 수강 해제된 102번, 마지막 103번은 원래 선택한 재발송 대상이다.
+  mock.rosterStatus = 503;
+  await page.getByRole("button", { name: "학부모에게 100건 발송" }).click();
+  const retry = page.getByRole("button", { name: "남은 학생 다시 확인" });
+  await expect(retry).toBeVisible();
+  await expect(preview).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "100건이 접수" })).toBeVisible();
+  await retry.click();
+  await expect(page.getByText("명단을 조회하지 못했습니다.", { exact: true })).toBeVisible();
+  expect(mock.confirmed).toHaveLength(1);
+  mock.rosterStatus = 200;
+  await retry.click();
+  await expect(page.getByRole("status").filter({ hasText: "2명은 선택에서 제외" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "학생 101", exact: true })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "학생 103", exact: true })).toBeChecked();
+  await preview.click();
+  await expect(page.getByLabel("미리볼 학생").locator("option")).toHaveText(["학생 103"]);
+  await page.getByRole("button", { name: "학부모에게 1건 발송" }).click();
+  await expect(preview).toBeDisabled();
+  expect(mock.confirmed).toEqual([Array.from({ length: 100 }, (_, i) => i + 1), [103]]);
+
+  await page.getByRole("checkbox", { name: "학생 103", exact: true }).check();
+  mock.students.pop(); // 불완전한 200 응답도 발송·건너뛰기로 진행하지 않는다.
+  await preview.click();
+  await expect(page.getByRole("alert")).toContainText("선택한 학생과 미리보기 명단이 다릅니다");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "최근 저장 내용 불러오기" }).click();
+  await expect(page.getByRole("checkbox", { name: "학생 103", exact: true })).toHaveCount(0);
+  await expect(preview).toBeDisabled();
+  expect(mock.confirmed).toHaveLength(2);
 });
 
 test("차시 헤더 집계는 탭 이동에도 남고 공지는 커뮤니티로 튕기지 않는다", async ({ page }, testInfo) => {

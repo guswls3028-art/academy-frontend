@@ -20,7 +20,7 @@ test.skip(!STUDENT_PARENT_REALUSE_ENABLED, "Runs in the owned isolated developme
 const range = { from_session_order: 1, to_session_order: 2 };
 const scope = { token: "", batchId: 0, uploads: [] as number[] };
 type Proposal = { id: number; number: number; problem_image_url: string };
-type Review = { status: string; items: Proposal[] };
+type Review = { status: string; items: Proposal[]; answer_source_requested: boolean };
 
 async function paper(title: string) {
   const pdf = await PDFDocument.create();
@@ -47,15 +47,20 @@ async function approvePaper(request: APIRequestContext, examId: number, title: s
   await expect.poll(async () => (await expectApi<Review>(request, "GET", reviewPath, scope.token)).status,
     { timeout: 300_000, intervals: [2000, 5000] }).toBe("review_required");
   const review = await expectApi<Review>(request, "GET", reviewPath, scope.token);
+  expect(review.answer_source_requested).toBe(false);
   expect(review.items.map(row => row.number).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
   expect(review.items.every(row => Boolean(row.problem_image_url))).toBe(true);
   await expectApi(request, "POST", reviewPath + "approve/", scope.token, {
-    items: review.items.map(({ id, number }) => ({ id, number, included: true })),
+    items: review.items.map(({ id, number }) => ({ id, number, included: true, answer: String(answers[number - 1]) })),
   });
   const questions = await expectApi<Array<{ id: number; number: number }>>(request, "GET", `/exams/${examId}/questions/`, scope.token);
-  await expectApi(request, "POST", "/exams/answer-keys/", scope.token, {
-    exam: examId, answers: Object.fromEntries(questions.map(q => [q.id, String(answers[q.number - 1])])),
-  });
+  expect(questions).toHaveLength(answers.length);
+  const keys = await expectApi<{ results: { answers: Record<string, string> }[] }>(
+    request, "GET", `/exams/answer-keys/?exam=${examId}`, scope.token,
+  );
+  expect(keys.results.map(key => key.answers)).toEqual([
+    Object.fromEntries(questions.map(q => [q.id, String(answers[q.number - 1])])),
+  ]);
 }
 
 test.afterEach(async ({ request }) => {

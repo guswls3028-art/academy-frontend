@@ -1,6 +1,7 @@
 import { test, expect } from "../fixtures/strictTest";
 import { getBaseUrl } from "../helpers/auth";
 import { installLocalAuthApiStubs, installTenantOneInitScript } from "../helpers/localAuthApiStubs";
+import { installWorkspaceReadApiStubs } from "../helpers/workspaceReadApiStubs";
 import type { Conversion } from "../../src/app_admin/domains/tools/problem-studio/api/conversions.api";
 
 const baseUrl = getBaseUrl("admin");
@@ -22,6 +23,7 @@ for (const width of [1366, 390]) {
   test(`시험지 변환은 검수 저장·재생성·재진입을 완료한다 (${width}px)`, async ({ page }, testInfo) => {
     test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)/.test(baseUrl), "격리된 로컬 route mock 검증");
     await page.setViewportSize({ width, height: 900 });
+    await installWorkspaceReadApiStubs(page);
     await installLocalAuthApiStubs(page);
     await installTenantOneInitScript(page);
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -114,6 +116,7 @@ for (const width of [1366, 390]) {
   test(`검수 응답을 기다린 뒤 다음 문항의 그림 범위를 저장한다 (${width}px)`, async ({ page }) => {
     test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)/.test(baseUrl), "격리된 로컬 route mock 검증");
     await page.setViewportSize({ width, height: 900 });
+    await installWorkspaceReadApiStubs(page);
     await installLocalAuthApiStubs(page);
     await installTenantOneInitScript(page);
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");

@@ -1,3 +1,4 @@
+import { installBuiltAssetAccess } from "../helpers/builtAssetAccess";
 import type { Page, Request, Route } from "@playwright/test";
 import ExcelJS from "exceljs";
 
@@ -13,7 +14,7 @@ for (const width of [1366, 390]) {
     await page.addInitScript((jwt) => {
       localStorage.setItem("access", jwt);
       localStorage.setItem("refresh", `${jwt}-refresh`);
-    }, localJwt());
+    }, mockAdminToken);
     await installApi(page);
     await page.setViewportSize({ width, height: 900 });
     await gotoAndSettle(page, `${BASE}/workspace/students/home`, { timeout: 45_000 });
@@ -63,7 +64,7 @@ test("늦게 도착한 학원 설정이 학생 등록에서 지운 비밀번호�
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page);
 
   let releasePolicy!: () => void;
@@ -116,7 +117,7 @@ test("학생 엑셀 읽기 중 닫고 다시 열어도 이전 실패가 새 읽�
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page);
   await gotoAndSettle(page, `${BASE}/workspace/students/home`, { timeout: 45_000 });
   await page.getByRole("button", { name: "학생 추가", exact: true }).click();
@@ -172,6 +173,8 @@ function localJwt(): string {
   })}.sig`;
 }
 
+const mockAdminToken = localJwt();
+
 async function installApi(
   page: Page,
   onAccountGuidance?: (target: "student" | "parent") => void,
@@ -180,6 +183,7 @@ async function installApi(
   onStudentList?: (url: URL) => Record<string, unknown>,
   onAttendanceMatrix?: () => Record<string, unknown>,
 ) {
+  await installBuiltAssetAccess(page, BASE, { token: mockAdminToken, tenant: "hakwonplus", role: "admin" });
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
     const requestUrl = new URL(request.url());
@@ -362,7 +366,7 @@ test("출결 상태 액션은 유지하고 학생 행은 학생 상세를 연다
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   const guidanceTargets: string[] = [];
   await installApi(page, (target) => guidanceTargets.push(target));
 
@@ -457,7 +461,7 @@ test("학생 목록 행에서 연 상세는 Escape 뒤 같은 학생 행으로 �
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page);
 
   await gotoAndSettle(page, `${BASE}/workspace/students/home`, { timeout: 45_000 });
@@ -481,7 +485,7 @@ test("학생 명부 이름순은 동명이인 ID와 페이지 이동에서도 �
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   const requests: Array<{ ordering: string | null; page: string | null }> = [];
   const students = [
     { id: 1001, name: "가람" },
@@ -538,7 +542,7 @@ test("강의 수강생은 이름순과 동명이인 ID순으로 보인다", asyn
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page, undefined, undefined, undefined, undefined, () => ({
     lecture: { id: 441, title: "고1 Hyper 특강", color: "#2563eb" },
     sessions: [],
@@ -573,7 +577,7 @@ test("교사용 모바일 학생 상세는 로그인 정보 안내와 비밀번�
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   const guidanceTargets: string[] = [];
   const passwordResets: Array<Record<string, unknown>> = [];
   await installApi(
@@ -632,7 +636,7 @@ test("학생 수정은 새 학부모 계정에만 명시적 초기 비밀번호�
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   const updates: Array<Record<string, unknown>> = [];
   await installApi(page, undefined, undefined, (payload) => updates.push(payload));
 
@@ -660,7 +664,7 @@ test("삭제 학생 복원은 누락 학부모 계정에만 명시 비밀번호�
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page);
 
   const restorePayloads: Record<string, unknown>[] = [];
@@ -715,7 +719,7 @@ test("학생 상세의 클리닉 이력은 해당 날짜와 세션의 출석 화
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page);
 
   await gotoAndSettle(page, `${BASE}/workspace/students/1001`, { timeout: 45_000 });
@@ -753,7 +757,7 @@ test("클리닉 대상자 선택 중 학생 상세를 열고 선택 화면으로
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page);
 
   await gotoAndSettle(page, `${BASE}/workspace/clinic/schedule`, { timeout: 45_000 });
@@ -792,7 +796,7 @@ async function prepareDetail(page: Page) {
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", jwt + "-refresh");
-  }, localJwt());
+  }, mockAdminToken);
   await installApi(page);
 }
 

@@ -6,7 +6,10 @@ export type HandbookPage = {
   title: string;
   start: string;
   menuPath?: string;
-  resultImage?: { image: string; fullImage: string; alt: string };
+  section?: { title: string; shortcut?: string };
+  related?: string[];
+  videoLabel?: string;
+  resultImage?: { image: string; fullImage: string; alt: string; linkLabel?: string };
   steps: string[];
   done?: string;
   recovery?: string;
@@ -19,3 +22,16 @@ export const handbooks = {
   teacher: { title: "선생님용 가이드", chapters: teacherChapters },
   student: { title: "학생앱 가이드", chapters: [{ id: "student", title: "학생앱 가이드", pages: studentQuickGuide }] as HandbookChapter[] },
 };
+
+export function handbookSections(chapter: HandbookChapter) {
+  const groups: { title?: string; start: number; pages: HandbookPage[] }[] = [];
+  for (const [index, page] of chapter.pages.entries()) {
+    if (!groups.length || page.section) groups.push({ title: page.section?.title, start: index, pages: [] });
+    groups[groups.length - 1].pages.push(page);
+  }
+  return groups;
+}
+
+export const teacherShortcuts = teacherChapters.flatMap(chapter =>
+  chapter.pages.flatMap((page, index) => page.section?.shortcut
+    ? [{ chapterId: chapter.id, index, label: page.section.shortcut }] : []));

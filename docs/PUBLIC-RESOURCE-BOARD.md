@@ -132,6 +132,12 @@ client role labels and names do not grant access. Write/edit routes show an
 unauthorized state to others. Capability failure has retry. Existing board
 permissions, older community boards and saved homepage configuration are preserved.
 
+Public visitors can read and download posts. The write and edit forms and the
+detail page’s edit/delete controls load after the edge verifies the current
+publisher account. If verification fails, the publisher can retry from the
+page. Each mutation also checks the backend capability.
+[Frontend deployment operations](DEPLOYMENT-OPERATIONS.md)
+
 The writer chooses the accessible `분류` selector, a title, optional `본문` and 0–5 complete originals
 (each nonempty, at most 30 MiB). Text-only posts need a body. The picker accepts all
 formats; server validation remains authoritative. Uploading stays private. The

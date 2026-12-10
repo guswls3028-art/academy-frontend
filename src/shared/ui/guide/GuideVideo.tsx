@@ -2,13 +2,13 @@ import { useRef, useState } from "react";
 import type { GuideMediaSource } from "./guideMediaData";
 import styles from "./GuideMedia.module.css";
 
-export default function GuideVideo({ source, title }: { source: NonNullable<GuideMediaSource["video"]>; title: string }) {
+export default function GuideVideo({ source, title, label }: { source: NonNullable<GuideMediaSource["video"]>; title: string; label?: string }) {
   const [videoFailed, setVideoFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const video = useRef<HTMLVideoElement>(null);
   return (
     <details className={styles.videoSection} onToggle={(event) => { if (!event.currentTarget.open) video.current?.pause(); }}>
-      <summary>▶ 짧은 시연 보기 <span>{source.duration} · 무음·자막</span></summary>
+      <summary>▶ {label ?? "짧은 시연 보기"} <span>{source.duration} · 무음·자막</span></summary>
       {videoFailed ? (
         <div className={styles.failure} role="status">
           <p>영상을 불러오지 못했습니다. 이 페이지의 설명으로도 순서를 따라갈 수 있습니다.</p>

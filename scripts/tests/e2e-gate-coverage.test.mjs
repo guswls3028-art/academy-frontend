@@ -192,7 +192,8 @@ test("PR read-only and route-mock gates keep separate runtime boundaries", () =>
 test("runtime assets, lockfile and development gate inputs trigger PR E2E", () => {
   const paths = e2eWorkflow.match(/  pull_request:[\s\S]*?    paths:\r?\n([\s\S]*?)(?=\r?\n\S)/)?.[1] ?? "";
   for (const input of [
-    "public/**", "functions/**", "pnpm-lock.yaml",
+    "public/**", "functions/**", "edge/**", "generated/**", "pnpm-lock.yaml",
+    "scripts/asset-access.mjs", "scripts/tests/build-asset-access.test.mjs",
     "playwright.development-release.config.ts", "scripts/run-development-release-canary.mjs",
   ]) {
     assert.ok(paths.includes(`- "${input}"`), `PR E2E must cover ${input}`);
@@ -201,8 +202,9 @@ test("runtime assets, lockfile and development gate inputs trigger PR E2E", () =
 
 test("development inventory preserves all required real-use cases and unique files", () => {
   const entries = Object.entries(developmentRealUseCases);
-  assert.equal(entries.length, 25);
-  assert.equal(entries.reduce((sum, [, count]) => sum + count, 0), 44);
+  assert.equal(entries.length, 26);
+  assert.equal(entries.reduce((sum, [, count]) => sum + count, 0), 45);
+  assert.equal(developmentRealUseCases["auth/app-asset-access.realuse.spec.ts"], 1);
   assert.equal(developmentRealUseCases["admin/lecture-range-wrong-notes.realuse.spec.ts"], 1);
   assert.equal(developmentRealUseCases["flows/survey-collection.realuse.spec.ts"], 1);
   assert.equal(developmentRealUseCases["admin/board-attachments-realuse.spec.ts"], 2);

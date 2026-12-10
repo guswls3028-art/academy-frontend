@@ -102,7 +102,7 @@
 
 @container (max-width: 960px) {
   .reader[data-book="teacher"] .contents { display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; padding: 12px 16px; border-inline-end: 0; border-bottom: 1px solid var(--rule); }
-  .reader[data-book="teacher"] .contents ol { display: none; }
+  .reader[data-book="teacher"] .contentsGroup { display: none; }
   .reader[data-book="teacher"] .chapterPicker, .reader[data-book="teacher"] .mobileContents { display: grid; min-width: 0; gap: 4px; margin: 0; padding: 0; color: var(--quiet); font-size: 13px; font-weight: 650; }
   .reader[data-book="teacher"] .contents select { width: 100%; min-height: 42px; font-size: 14px; font-weight: 400; }
 }
@@ -112,6 +112,12 @@
 }
 @container (max-width: 700px) {
   .reader[data-book="student"] .contents { padding: 12px 16px; border-inline-end: 0; border-bottom: 1px solid var(--rule); }
-  .reader[data-book="student"] .contents > :is(strong, ol) { display: none; }
+  .reader[data-book="student"] .contents > :is(strong, .contentsGroup) { display: none; }
   .reader[data-book="student"] .mobileContents { display: flex; margin: 0; }
 }
+
+.shortcuts, .related { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.shortcuts { margin: -4px 0 8px; }
+.shortcuts button, .related button { padding: 7px 0; border: 0; background: transparent; color: var(--accent); font-size: 14px; font-weight: 650; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
+.groupTitle { margin: 10px 8px 4px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.resultLink img { display: block; width: auto; max-width: 100%; max-height: 240px; margin: 8px 0; border: 1px solid var(--rule); border-radius: 5px; }

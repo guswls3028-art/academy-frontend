@@ -576,6 +576,8 @@ export function assertReleaseRequestSafe(
     throw new Error("Release request has a missing or foreign QA tenant");
   }
   if (!api && read) return "read";
+  if (target.origin === boundary.webOrigin && target.pathname === "/__app-session" && !target.search
+      && verb === "POST" && tenantCode === boundary.tenantCode && data == null) return "authentication";
   if (publicTenantMetadataRead) return "read";
   if (boundary.mode === "development") {
     return "development";
@@ -1809,6 +1811,12 @@ export async function installReleaseContextGuard(
       const kind = assertReleaseRequestSafe(boundary, upstream, request.method(), tenantCode, data);
       const counter = kind === "observation" ? observations : kind === "authentication" ? authentication : null;
       if (counter) counter.attempted += 1;
+      if (kind === "authentication" && target.origin === boundary.webOrigin && target.pathname === "/__app-session") {
+        const response = await route.fetch({ maxRedirects: 0 });
+        if (response.ok()) authentication.accepted += 1;
+        await route.fulfill({ response });
+        return;
+      }
       if (new URL(upstream).origin === boundary.apiOrigin) {
         const headers = await request.allHeaders();
         delete headers.host;

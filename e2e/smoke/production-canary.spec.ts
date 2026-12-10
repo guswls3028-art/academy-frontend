@@ -1,3 +1,4 @@
+import { appScreenFiles, verifyRoleScreenFiles } from "../helpers/appAssetAccess";
 import { verifyTeacherHandbook } from "../helpers/teacherHandbook";
 import { type Locator, type Page, type TestInfo } from "@playwright/test";
 import { test, expect } from "../fixtures/strictTest";
@@ -258,6 +259,9 @@ test.describe("Production canary", () => {
     const guard = attachProductionRequestGuard(page);
 
     await loginViaUI(page, "admin", { landingPath: "/workspace/dashboard" });
+    if (process.env.E2E_ASSET_ACCESS_MAP) {
+      await verifyRoleScreenFiles(page.context().request, appScreenFiles(process.env.E2E_ASSET_ACCESS_MAP, BASE), "admin");
+    }
 
     expect(page.url()).toMatch(/\/(workspace|dev)(\/|$)/);
     await expect(page.locator("nav, [class*='sidebar'], [class*='header'], main").first()).toBeVisible();
@@ -330,6 +334,9 @@ test.describe("Production canary", () => {
     const guard = attachProductionRequestGuard(page);
 
     await loginViaUI(page, "student", { landingPath: "/student/dashboard" });
+    if (process.env.E2E_ASSET_ACCESS_MAP) {
+      await verifyRoleScreenFiles(page.context().request, appScreenFiles(process.env.E2E_ASSET_ACCESS_MAP, BASE), "student");
+    }
 
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 900 });
