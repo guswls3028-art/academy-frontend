@@ -6,6 +6,7 @@ import { saveReturnPath } from "@/shared/api/axios";
 import useAuth from "@/auth/hooks/useAuth";
 import { useProgram } from "@/shared/program";
 import { logout } from "@/auth/api/auth.api";
+import RouteFallback from "./RouteFallback";
 import AuthUnavailableState from "@/auth/components/AuthUnavailableState";
 import { getStudentSupportAccessToken } from "@/shared/auth/supportPreviewSession";
 import { studentSchoolReportPath } from "@/shared/product/schoolReports/period";
@@ -25,8 +26,7 @@ export type Role =
 const ADMIN_ROLES: Role[] = ["owner", "admin", "teacher", "staff"];
 const STUDENT_ROLES: Role[] = ["student", "parent"];
 const PASSWORD_RECOMMENDATION_ROLES: Role[] = ["owner", "student", "parent"];
-const ForcePasswordChangeModal = lazy(() => import("@/auth/components/ForcePasswordChangeModal"));
-const FirstLoginGuideModal = lazy(() => import("@/auth/components/FirstLoginGuideModal"));
+const AccountOnboardingPrompt = lazy(() => import("@/auth/components/AccountOnboardingPrompt"));
 const SubscriptionNoticeGate = lazy(() => import("@/auth/components/SubscriptionNoticeGate"));
 
 function StudentLinkLoginRedirect() {
@@ -170,26 +170,21 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
   };
 
   return (
-    <>
+    <Suspense fallback={<RouteFallback />}>
       <Outlet />
-      <Suspense fallback={null}>
-        {showPasswordRecommendation ? (
-          <ForcePasswordChangeModal
-            onSuccess={logout}
-            onDismiss={dismissPasswordRecommendation}
-          />
-        ) : user.first_login_guide_required && !isStudentSupportSession ? (
-          <FirstLoginGuideModal
-            username={user.username}
-            role={role}
-            tenantCode={program.tenantCode}
-            primaryColor={program.ui_config.primary_color}
-            onCompleted={markFirstLoginGuideCompleted}
-          />
-        ) : !isStudentSupportSession && location.pathname.startsWith("/workspace") ? (
-          <SubscriptionNoticeGate key={`${program.tenantCode}:${user.id}`} user={user} tenantCode={program.tenantCode} />
-        ) : null}
-      </Suspense>
-    </>
+      {showPasswordRecommendation ? (
+        <AccountOnboardingPrompt password={{ onSuccess: logout, onDismiss: dismissPasswordRecommendation }} />
+      ) : user.first_login_guide_required && !isStudentSupportSession ? (
+        <AccountOnboardingPrompt guide={{
+          username: user.username,
+          role,
+          tenantCode: program.tenantCode,
+          primaryColor: program.ui_config.primary_color,
+          onCompleted: markFirstLoginGuideCompleted,
+        }} />
+      ) : !isStudentSupportSession && location.pathname.startsWith("/workspace") ? (
+        <SubscriptionNoticeGate key={`${program.tenantCode}:${user.id}`} user={user} tenantCode={program.tenantCode} />
+      ) : null}
+    </Suspense>
   );
 }

@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { useProgram } from "@/shared/program";
+import { fetchLandingPublic } from "../api";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
 import AuthUnavailableState from "@/auth/components/AuthUnavailableState";
@@ -29,15 +32,30 @@ export function ResourcePublisherRoute() {
   </ResourceLayout>;
 }
 
+function CommunityWriteLogin() {
+  const { program } = useProgram();
+  const landing = useQuery({
+    queryKey: ["landing", "public", program?.tenantCode],
+    queryFn: fetchLandingPublic,
+    retry: false,
+  });
+  if (landing.isPending) return <RouteFallback />;
+  if (landing.isError) return <ResourceLayout>
+    <ResourceFailure message="홈페이지를 불러오지 못했습니다." onRetry={() => { void landing.refetch(); }} />
+  </ResourceLayout>;
+  if (!landing.data.has_landing || !landing.data.config) return <Navigate to="/login" replace />;
+  return <ResourceLayout>
+    <p>글 작성은 로그인 후에 이용하실 수 있습니다.</p><Link to="/login">로그인하기</Link>
+  </ResourceLayout>;
+}
+
 export function SignedInLandingRoute({ ownerOnly = false }: { ownerOnly?: boolean }) {
   const { isLoading, user, authUnavailable, refreshMe } = useAuth();
   const { pathname } = useLocation();
   if (isLoading) return <RouteFallback />;
   if (authUnavailable) return <AuthUnavailableState retry={refreshMe} />;
   if (!user) {
-    if (pathname.startsWith("/landing/community/")) return <ResourceLayout>
-      <p>글 작성은 로그인 후에 이용하실 수 있습니다.</p><Link to="/login">로그인하기</Link>
-    </ResourceLayout>;
+    if (pathname.startsWith("/landing/community/")) return <CommunityWriteLogin />;
     return <Navigate to={"/login?next=" + encodeURIComponent(pathname)} replace />;
   }
   if (ownerOnly && !user.is_superuser && user.tenantRole !== "owner" && user.tenantRole !== "admin") {

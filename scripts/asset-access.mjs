@@ -16,6 +16,7 @@ const boundaries = new Map([
   ["app_admin/domains/videos/VideoUploadWorkspace.tsx", STAFF],
   ["shared/api/contracts/accountPasswordDefaults.ts", STAFF],
   ["features/staff-clock/StaffClockInChoiceDialog.tsx", STAFF],
+  ["auth/components/AccountOnboardingPrompt.tsx", SIGNED_IN],
   ["auth/components/FirstLoginGuideModal.tsx", SIGNED_IN],
   ["auth/components/ForcePasswordChangeModal.tsx", SIGNED_IN],
   ["shared/ui/feedback/BugReportDialog.tsx", SIGNED_IN],
