@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "../fixtures/strictTest";
+import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 
 import {
   assertQaStudentParentRuntime,
@@ -60,7 +61,9 @@ test("학원 계정 역할별 화면 파일 접근과 새로고침", async ({ br
       );
       const own = role === "admin" ? staff : student,
         other = role === "admin" ? student : staff;
+      const shell = page.locator(role === "admin" ? '[data-app="admin"]' : '[data-app="student"]');
       const check = async () => {
+        await expect(shell).toBeVisible({ timeout: 45_000 });
         const response = await context.request.get(own);
         expect(response.status()).toBe(200);
         expect(response.headers()["cache-control"]).toContain("no-store");
@@ -71,8 +74,14 @@ test("학원 계정 역할별 화면 파일 접근과 새로고침", async ({ br
       await page.reload();
       await expect(page).not.toHaveURL(/\/login(?:\/|$)/);
       await check();
-      if (role === "student") await logoutStudentApp(page);
-      else await context.clearCookies();
+      await acknowledgeInitialAccountPromptsIfVisible(page);
+      if (role === "student") {
+        await logoutStudentApp(page);
+      } else {
+        await page.getByRole("button", { name: "프로필 메뉴", exact: true }).click();
+        await page.getByRole("menuitem", { name: "로그아웃", exact: true }).click();
+        await expect(page).toHaveURL(/\/login(?:\/|$)/, { timeout: 45_000 });
+      }
       expect((await context.request.get(own)).status()).toBe(403);
     } finally {
       await context.close();
