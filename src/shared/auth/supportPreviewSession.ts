@@ -1,3 +1,4 @@
+import { forgetAssetSession } from "@/auth/assetSessionBinding";
 import {
   getSessionItem,
   removeSessionItem,
@@ -67,6 +68,7 @@ export function getStudentSupportSessionInfo(): StudentSupportSessionInfo | null
 }
 
 export function endStudentSupportSession(): void {
+  forgetAssetSession(true);
   removeSessionItem(ACCESS_KEY);
   removeSessionItem(INFO_KEY);
   setSessionItem(MODE_KEY, "ended");

@@ -16,10 +16,11 @@ function syntheticChat() {
   let nextId = 1;
   let failAfterSave = true;
   return async function install(page: Page, role: Role) {
-    const origin = await installPreviewOrigin(page, base);
+    const token = createLocalJwt(tenant);
+    const origin = await installPreviewOrigin(page, base, undefined, { token, role });
     await page.addInitScript(({ token, tenant }) => {
       localStorage.setItem("access", token); localStorage.setItem("refresh", token); localStorage.setItem("tenant_code", tenant);
-    }, { token: createLocalJwt(tenant), tenant });
+    }, { token, tenant });
     const render = (item: Stored) => ({ ...item, mine: item.sender_role === role });
     const room = (id: string) => {
       const items = streams.get(id) ?? [];

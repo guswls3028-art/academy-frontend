@@ -13,12 +13,13 @@ const lecture = { id: 81, title: "QA 강의", name: "QA", is_active: true, subje
 const cohort = { count: 4, rate: 75 };
 
 async function install(page: Page, role: "student" | "teacher", hostname?: string) {
-  const origin = await installPreviewOrigin(page, base, hostname);
+  const token = createLocalJwt(tenant);
+  const origin = await installPreviewOrigin(page, base, hostname, { token, role });
   let version = 0, label = "", enabled = false, conflict = true, failRead = true;
   let published = true, reports = 0;
   await page.addInitScript(({ token, code }) => {
     localStorage.setItem("access", token); localStorage.setItem("refresh", token); localStorage.setItem("tenant_code", code);
-  }, { token: createLocalJwt(tenant), code: tenant });
+  }, { token, code: tenant });
   await page.route("**/api/v1/**", async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace("/api/v1", "");

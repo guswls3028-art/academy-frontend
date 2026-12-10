@@ -415,6 +415,30 @@ async function ensureFreshToken(): Promise<AuthAccessResult | null> {
   return refreshAccessToken();
 }
 
+export async function getFreshAssetAccessToken(): Promise<string | null> {
+  if (isStudentSupportWindow()) return getStudentSupportAccessToken();
+  return (await ensureFreshToken())?.access ?? null;
+}
+
+/** The Pages grant is host-only and uses the current login token, including delegated sessions. */
+export async function exchangeAppAssetGrant(token: string, tenant: string, publisher: boolean) {
+  const response = await axios.post<{ role: string; expiresAt: number; publisher: boolean }>(
+    "/__app-session", undefined, {
+      adapter: "fetch",
+      fetchOptions: { mode: "same-origin", redirect: "error", cache: "no-store" },
+      timeout: 20_000,
+      withCredentials: true,
+      withXSRFToken: false,
+      headers: {
+        Authorization: "Bearer " + token,
+        "X-Tenant-Code": tenant,
+        ...(publisher ? { "X-App-Publisher": "1" } : {}),
+      },
+    },
+  );
+  return response.data;
+}
+
 export function isApiError(e: unknown): e is AxiosError {
   return axios.isAxiosError(e);
 }

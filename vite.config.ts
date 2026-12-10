@@ -5,6 +5,7 @@ import legacy from "@vitejs/plugin-legacy";
 import { legacyCssPlugin } from "./scripts/legacy-css.mjs";
 import { legacyModuleSemanticsPlugin } from "./scripts/legacy-module-semantics.mjs";
 import path from "path";
+import { assetAccessPlugin } from "./scripts/asset-access.mjs";
 
 function versionJsonPlugin(buildVersion: string) {
   return {
@@ -69,6 +70,7 @@ export default defineConfig(({ mode }) => {
     }),
     legacyModuleSemanticsPlugin(),
     versionJsonPlugin(buildVersion),
+    assetAccessPlugin(),
   ],
 
   server: {
@@ -94,6 +96,9 @@ export default defineConfig(({ mode }) => {
     // the SystemJS bundle on older Safari, Chrome and Samsung Internet.
     rolldownOptions: {
       output: {
+        assetFileNames: "assets/[name]-a1[hash][extname]",
+        entryFileNames: "assets/[name]-a1[hash].js",
+        chunkFileNames: "assets/[name]-a1[hash].js",
         codeSplitting: {
           groups: [
             {
@@ -160,7 +165,7 @@ export default defineConfig(({ mode }) => {
                   if (normalized.includes("axios") || normalized.includes("dayjs")) return "vendor-utils";
                 }
                 // 테넌트 레지스트리: 앱 초기화 시 hostname→tenant 매핑 필수 — 메인 entry와 동일 청크
-                if (normalized.includes("shared/tenant")) return "index";
+                if (normalized.includes("/src/shared/tenant/")) return "index";
                 return null;
               },
               priority: 20,
@@ -176,7 +181,10 @@ export default defineConfig(({ mode }) => {
   worker: {
     // Worker bundles bypass the main page's legacy plugin. Set the bundler target
     // so its final minifier cannot reintroduce optional chaining either.
-    rolldownOptions: { transform: { target: "safari10.1" } },
+    rolldownOptions: {
+      transform: { target: "safari10.1" },
+      output: { entryFileNames: "assets/[name]-a1[hash].js" },
+    },
   },
 
   resolve: {

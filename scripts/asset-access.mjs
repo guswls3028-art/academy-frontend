@@ -1,0 +1,158 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const PUBLIC = 1;
+const STAFF = 2;
+const STUDENT = 4;
+const DEVELOPER = 8;
+const PUBLISHER = 16;
+const SIGNED_IN = STAFF | STUDENT | DEVELOPER;
+
+// Each transition corresponds to a lazy import behind the matching runtime gate.
+// All other dependencies inherit the consumers that actually load their chunk.
+const boundaries = new Map([
+  ["app_admin/app/AdminRouter.tsx", STAFF],
+  ["app_teacher/app/TeacherRouter.tsx", STAFF],
+  ["app_admin/domains/videos/VideoUploadWorkspace.tsx", STAFF],
+  ["shared/api/contracts/accountPasswordDefaults.ts", STAFF],
+  ["features/staff-clock/StaffClockInChoiceDialog.tsx", STAFF],
+  ["auth/components/AccountOnboardingPrompt.tsx", SIGNED_IN],
+  ["auth/components/FirstLoginGuideModal.tsx", SIGNED_IN],
+  ["auth/components/ForcePasswordChangeModal.tsx", SIGNED_IN],
+  ["shared/ui/feedback/BugReportDialog.tsx", SIGNED_IN],
+  ["landing/components/LandingRoleActions.tsx", SIGNED_IN],
+  ["auth/components/SubscriptionNoticeGate.tsx", STAFF],
+  ["app_student/app/StudentRouter.tsx", STUDENT],
+  ["app_student/domains/dashboard/pages/DashboardPage.tsx", STUDENT],
+  ["app_dev/app/DevAppRouter.tsx", DEVELOPER],
+  ["app_dev/shared/components/ImpersonationBanner.tsx", SIGNED_IN],
+  ["landing/components/LandingInlineEditorFab.tsx", STAFF],
+  ["landing/admin/LandingMatchupBoardAdminPage.tsx", STAFF],
+  ["landing/components/ResourcePublisherActions.tsx", PUBLISHER],
+  ["landing/pages/VideoStudioPage.tsx", PUBLISHER],
+  ["landing/pages/VideoEditorPage.tsx", PUBLISHER],
+  ["landing/pages/PublicResourceWritePage.tsx", PUBLISHER],
+  ["landing/pages/LandingBoardWritePage.tsx", SIGNED_IN],
+  ["landing/pages/LandingBoardEditPage.tsx", SIGNED_IN],
+  ["landing/pages/LandingCommunityWritePage.tsx", SIGNED_IN],
+  ["landing/pages/LandingReviewWritePage.tsx", SIGNED_IN],
+]);
+
+function sourcePath(id) {
+  return id?.replaceAll("\\", "/").split("/src/").at(-1);
+}
+
+const publicStaffSources = new Set([
+  "app_admin/domains/legal/config/platformLegalConfig.ts",
+  "app_admin/domains/legal/pages/LegalPage.module.css",
+  "app_admin/domains/legal/pages/PrivacyPage.tsx",
+  "app_admin/domains/legal/pages/TermsPage.tsx",
+  "app_admin/domains/maintenance/pages/MaintenancePage.tsx",
+]);
+
+function sourceAudience(id) {
+  if (boundaries.has(id)) return boundaries.get(id);
+  if (publicStaffSources.has(id)) return;
+  if (id === "landing/api/resourcePublishing.ts" || id === "landing/api/videoPublishing.ts") return PUBLISHER;
+  if (id === "app_dev/shared/components/ImpersonationBanner.module.css") return SIGNED_IN;
+  // Both staff and families read the student handbook in their workspaces.
+  if (id === "app_student/domains/guide/data/studentQuickGuide.ts" || id.startsWith("app_student/domains/guide/images/")) return STAFF | STUDENT;
+  if (id.startsWith("app_student/")) return STUDENT;
+  if (id.startsWith("app_dev/")) return DEVELOPER;
+  if (["app_admin/", "app_teacher/", "landing/admin/", "landing/editor/"].some((prefix) => id.startsWith(prefix))) return STAFF;
+}
+
+export function classifyAssets(nodes, roots) {
+  const access = new Map();
+  const queue = roots.map((file) => [file, PUBLIC]);
+  for (let i = 0; i < queue.length; i++) {
+    const [file, audience] = queue[i];
+    const node = nodes.get(file);
+    if (!node) throw new Error("Missing asset dependency: " + file);
+    const old = access.get(file) ?? 0;
+    if ((old & audience) === audience || old === PUBLIC) continue;
+    access.set(file, audience & PUBLIC ? PUBLIC : old | audience);
+    for (const name of node.dependencies) queue.push([name, audience]);
+    for (const name of node.lazy) {
+      const target = nodes.get(name);
+      // Rolldown can omit the facade when one module is both statically and
+      // dynamically imported (e.g. registration password defaults).
+      const entry = target?.entry ?? (target?.modules.length === 1 ? target.modules[0] : undefined);
+      queue.push([name, boundaries.get(entry) ?? audience]);
+    }
+  }
+  for (const [file, node] of nodes) {
+    const audience = access.get(file);
+    if (!audience) throw new Error("Unclassified emitted asset: " + file);
+    for (const id of node.modules) {
+      const required = sourceAudience(id);
+      if (required && (audience & ~required)) {
+        throw new Error("Private module in a wider audience chunk: " + id + " in " + file + " (" + audience + ")");
+      }
+    }
+  }
+  return Object.fromEntries([...access].sort(([a], [b]) => a.localeCompare(b)).map(([name, mask]) => ["/" + name, mask]));
+}
+
+export function assetAccessPlugin() {
+  const nodes = new Map();
+  const entries = new Set();
+  let failed = false;
+  let root;
+  let outDir;
+  return {
+    name: "academy-asset-access",
+    apply: "build",
+    enforce: "post",
+    configResolved(config) {
+      root = config.root;
+      outDir = path.resolve(root, config.build.outDir);
+    },
+    buildEnd(error) {
+      failed = Boolean(error);
+    },
+    writeBundle: {
+      order: "post",
+      handler(_options, bundle) {
+        for (const item of Object.values(bundle)) {
+          const file = item.fileName;
+          if (!file.startsWith("assets/")) continue;
+          if (item.type === "asset") {
+            if (!nodes.has(file)) nodes.set(file, { modules: [], dependencies: [], lazy: [] });
+            continue;
+          }
+          // Vite handles modern CSS and URL assets via metadata. Our legacy CSS
+          // extractor and Vite's separate worker build emit literal asset URLs.
+          // Only match absolute URLs here. The preload lookup table also contains
+          // relative filenames of private lazy imports; those are not eager edges.
+          const urls = [...item.code.matchAll(/["'`]\/(assets\/[A-Za-z0-9_.-]+)["'`]/g)].map(match => match[1]);
+          const metadata = item.viteMetadata;
+          nodes.set(file, {
+            entry: sourcePath(item.facadeModuleId),
+            modules: item.moduleIds.map(sourcePath),
+            dependencies: [...item.imports, ...(item.referencedFiles ?? []), ...(metadata?.importedCss ?? []), ...(metadata?.importedAssets ?? []), ...urls],
+            lazy: item.dynamicImports,
+          });
+        }
+      },
+    },
+    closeBundle() {
+      if (failed) return;
+      if (!nodes.size) throw new Error("Missing compiled asset graph");
+      const html = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
+      for (const match of html.matchAll(/\b(?:src|href|data-src)="\/(assets\/[^"?#]+)"/g)) entries.add(match[1]);
+      if (!entries.size) throw new Error("Missing emitted HTML entry assets");
+      // Static copies and third-party plugins can bypass bundle metadata. An
+      // unknown file must stop publication, including source maps and workers.
+      const assetFiles = fs.readdirSync(path.join(outDir, "assets"), { recursive: true, withFileTypes: true });
+      for (const file of assetFiles) {
+        if (!file.isFile()) continue;
+        const name = path.relative(outDir, path.join(file.parentPath, file.name)).replaceAll("\\", "/");
+        if (!nodes.has(name)) throw new Error("Asset outside build graph: " + name);
+      }
+      const policy = classifyAssets(nodes, [...entries]);
+      fs.mkdirSync(path.join(root, "generated"), { recursive: true });
+      fs.writeFileSync(path.join(root, "generated", "asset-access.json"), JSON.stringify(policy) + "\n");
+    },
+  };
+}

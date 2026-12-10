@@ -2,7 +2,7 @@ import { Routes, Route, Navigate, Outlet, useLocation, useNavigate } from "react
 import { Suspense, useEffect, useRef } from "react";
 import { lazyWithRetry as lazy } from "@/shared/utils/lazyWithRetry";
 import ProtectedRoute from "./ProtectedRoute";
-import VideoUploadWorkspace from "@admin/domains/videos/VideoUploadWorkspace";
+
 import MobileWorkspaceRedirect, {
   prefersFullWorkspace,
 } from "./MobileWorkspaceRedirect";
@@ -47,6 +47,7 @@ import {
   isPrimaryAppHost,
 } from "@/shared/constants/origins";
 
+const VideoUploadWorkspace = lazy(() => import("@admin/domains/videos/VideoUploadWorkspace"));
 const FullWorkspaceRouter = lazy(() => import("@admin/app/AdminRouter"));
 const TermsPage = lazy(() => import("@admin/domains/legal/pages/TermsPage"));
 const PrivacyPage = lazy(() => import("@admin/domains/legal/pages/PrivacyPage"));
@@ -247,7 +248,7 @@ export default function AppRouter() {
             <ProtectedRoute allow={["owner", "admin", "teacher", "staff"]} />
           }
         >
-          <Route element={<VideoUploadWorkspace />}>
+          <Route element={renderLazyRoute(VideoUploadWorkspace)}>
             <Route element={<MobileWorkspaceRedirect />}>
               <Route
                 path={`${WORKSPACE_PATHS.full}/*`}

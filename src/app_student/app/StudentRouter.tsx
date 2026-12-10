@@ -4,7 +4,7 @@
  */
 import { Suspense } from "react";
 import type { ComponentType } from "react";
-import { lazyWithRetry as lazy } from "@/shared/utils/lazyWithRetry";
+import { lazyAppPage as lazy } from "@/auth/lazyAppPage";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import StudentLayout from "@student/layout/StudentLayout";
 import styles from "./StudentRouter.module.css";

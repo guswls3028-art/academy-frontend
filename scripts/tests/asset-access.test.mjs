@@ -1,0 +1,164 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { assetAccess } from "../../edge/asset-access.mjs";
+
+const host = "https://school.example";
+const manifest = {
+  "/assets/public.js": 1,
+  "/assets/work.js": 2,
+  "/assets/pupil.css": 4,
+  "/assets/shared.js": 6,
+  "/assets/editor.js": 16,
+  "/assets/console.js": 8,
+};
+const secret = randomBytes(32).toString("hex");
+const token =
+  "header." +
+  Buffer.from(
+    JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 }),
+  ).toString("base64url") +
+  ".signature";
+const bind = "__Host-academy-app-id=principal-1";
+const base = {
+  secret,
+  tenantAllowed: async (h, t) => h === "school.example" && t === "school",
+  identity: async () => Response.json({ tenantRole: "student" }),
+  publisher: async () => false,
+  asset: async (req) => {
+    assert.equal(req.headers.get("Cookie"), null);
+    return new Response(req.method === "HEAD" ? null : "screen", {
+      headers: {
+        "Content-Type": "application/javascript",
+        "Cache-Control": "public, immutable",
+      },
+    });
+  },
+};
+const fetchAsset = (path, cookie = "", options = base, method = "GET") =>
+  assetAccess(
+    new Request(host + path, { method, headers: { Cookie: cookie } }),
+    manifest,
+    options,
+  );
+const exchange = (options = base, headers = {}) =>
+  assetAccess(
+    new Request(host + "/__app-session", {
+      method: "POST",
+      headers: {
+        Origin: host,
+        Authorization: "Bearer " + token,
+        "X-Tenant-Code": "school",
+        Cookie: bind,
+        ...headers,
+      },
+    }),
+    manifest,
+    options,
+  );
+test("exact known filename requires the applicable signed grant, including HEAD", async () => {
+  for (const filename of [
+    "work.js",
+    "pupil.css",
+    "shared.js",
+    "editor.js",
+    "console.js",
+  ])
+    for (const method of ["GET", "HEAD"])
+      assert.equal(
+        (await fetchAsset("/assets/" + filename, bind, base, method)).status,
+        403,
+      );
+  assert.equal(await fetchAsset("/assets/public.js"), null);
+  assert.equal((await fetchAsset("/assets/retired.js")).status, 404);
+  assert.equal((await fetchAsset("/%61ssets/work.js")).status, 404);
+});
+test("two roles can share common modules and cannot retrieve the other app, including after cache warmup", async () => {
+  for (const [role, own, other] of [
+    ["student", "pupil.css", "work.js"],
+    ["teacher", "work.js", "pupil.css"],
+    ["parent", "pupil.css", "work.js"],
+  ]) {
+    const r = await exchange({
+      ...base,
+      identity: async () => Response.json({ tenantRole: role }),
+    });
+    assert.equal(r.status, 200);
+    const grant = r.headers.get("set-cookie").split(";")[0],
+      cookie = bind + "; " + grant;
+    for (const file of [own, "shared.js"]) {
+      const asset = await fetchAsset("/assets/" + file, cookie);
+      assert.equal(await asset.text(), "screen");
+      assert.match(asset.headers.get("Cache-Control"), /no-store/);
+    }
+    for (const file of [other, "console.js", "editor.js"])
+      assert.equal((await fetchAsset("/assets/" + file, cookie)).status, 403);
+    assert.equal((await fetchAsset("/assets/" + own, grant)).status, 403);
+    assert.equal(
+      (
+        await fetchAsset(
+          "/assets/" + own,
+          cookie.replace("principal-1", "principal-2"),
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await fetchAsset("/assets/" + own, bind + "; " + grant.slice(0, -8)))
+        .status,
+      403,
+    );
+  }
+});
+test("membership, publisher authority and tenant are checked at the API before issue", async () => {
+  assert.equal(
+    (
+      await exchange({
+        ...base,
+        identity: async () => new Response(null, { status: 401 }),
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (await exchange(base, { "X-Tenant-Code": "other" })).status,
+    403,
+  );
+  assert.equal(
+    (await exchange(base, { Origin: "https://other.example" })).status,
+    403,
+  );
+  assert.equal((await exchange({ ...base, secret: undefined })).status, 503);
+  const r = await exchange(
+    { ...base, publisher: async () => true },
+    { "X-App-Publisher": "1" },
+  );
+  const cookie = bind + "; " + r.headers.get("set-cookie").split(";")[0];
+  assert.equal((await fetchAsset("/assets/editor.js", cookie)).status, 200);
+  assert.equal((await fetchAsset("/assets/work.js", cookie)).status, 403);
+});
+
+test("grants expire, stay on their issuing host and cannot outlive the API token", async () => {
+  const expires = Math.floor(Date.now() / 1000) + 7;
+  const access = "head." + Buffer.from(JSON.stringify({exp: expires})).toString("base64url") + ".sig";
+  const issued = await exchange(base, {Authorization: "Bearer " + access});
+  assert.equal((await issued.json()).expiresAt, expires * 1000);
+  const cookie = bind + "; " + issued.headers.get("Set-Cookie").split(";")[0];
+  const wrongHost = new Request("https://other.example/assets/pupil.css", {headers:{Cookie:cookie}});
+  assert.equal((await assetAccess(wrongHost, manifest, base)).status, 403);
+  const now = Date.now;
+  try {
+    Date.now = () => expires * 1000;
+    assert.equal((await fetchAsset("/assets/pupil.css", cookie)).status, 403);
+  } finally { Date.now = now; }
+});
+test("delegated student support closes independently of the staff session", async () => {
+  const normal = await exchange({...base, identity: async () => Response.json({tenantRole:"staff"})});
+  const supportBind = "__Host-academy-support-id=support-window";
+  const supportToken = "head." + Buffer.from(JSON.stringify({exp: Math.floor(Date.now()/1000)+70, support_session_id:"session"})).toString("base64url") + ".sig";
+  const support = await exchange(base, {Authorization:"Bearer "+supportToken, Cookie:bind+"; "+supportBind});
+  const grants = [bind, normal.headers.get("Set-Cookie").split(";")[0], support.headers.get("Set-Cookie").split(";")[0]].join("; ");
+  assert.equal((await fetchAsset("/assets/pupil.css",grants+"; "+supportBind)).status,200);
+  assert.equal((await fetchAsset("/assets/work.js",grants)).status,200);
+  assert.equal((await fetchAsset("/assets/pupil.css",grants)).status,403);
+});
