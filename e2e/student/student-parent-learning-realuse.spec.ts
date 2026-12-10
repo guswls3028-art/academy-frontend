@@ -689,8 +689,9 @@ test.describe.serial("[real-use] 학생/학부모 학습 projection", () => {
   });
 
   test("강의·출결·영상 진행률·자료를 자녀별로 저장/조회하고 reload/relogin한다", async ({ page, request }, testInfo) => {
-    // The combined Excel, teacher, student, and parent checks have taken nearly five minutes.
-    test.setTimeout(360_000);
+    // Enrollment, Excel and teacher checks alone took 243s on the isolated host.
+    // Allow time for both family logins, persisted progress and withdrawal checks.
+    test.setTimeout(8 * 60_000);
     const boundary = await installQaStudentParentBoundary(page, request);
     const unexpectedYouTubeRequests = await guardUnmockedYouTubeRequests(page);
     await page.route(/https:\/\/(?:i\.ytimg\.com|img\.youtube\.com)\//, async (route) => {
@@ -964,19 +965,20 @@ test.describe.serial("[real-use] 학생/학부모 학습 projection", () => {
     expect(parentProgress.enrollment_id).toBe(created.enrollmentIds[0]);
     expect(parentProgress.progress_percent ?? parentProgress.progress).toBeGreaterThanOrEqual(55);
     expect(parentProgress.last_position).toBe(165);
-    const primaryAttendance = await selectedGet<{
-      recent: Array<{ lecture_title: string; status: string }>;
-    }>(request, parentTokens.access, "/student/attendance/summary/", primary.id);
+    const readChildLearning = (studentId: number, enrollmentId: number) => Promise.all([
+      selectedGet<{ recent: Array<{ lecture_title: string; status: string }> }>(
+        request, parentTokens.access, "/student/attendance/summary/", studentId,
+      ),
+      selectedGet<{ items: Array<{ id: number; progress: number }> }>(
+        request, parentTokens.access,
+        `/student/video/sessions/${created.sessionId}/videos/?enrollment=${enrollmentId}`, studentId,
+      ),
+    ]);
+    const [primaryAttendance, parentPrimaryVideos] = await readChildLearning(primary.id, created.enrollmentIds[0]);
     expect(primaryAttendance.recent).toContainEqual(expect.objectContaining({
       lecture_title: lectureTitle,
       status: "PRESENT",
     }));
-    const parentPrimaryVideos = await selectedGet<{ items: Array<{ id: number; progress: number }> }>(
-      request,
-      parentTokens.access,
-      `/student/video/sessions/${created.sessionId}/videos/?enrollment=${created.enrollmentIds[0]}`,
-      primary.id,
-    );
     expect(parentPrimaryVideos.items.find((video) => video.id === created.videoId)?.progress).toBeGreaterThanOrEqual(55);
 
     await gotoAndSettle(page, `${QA_BASE}/student/attendance`, { timeout: 30_000 });
@@ -1009,19 +1011,11 @@ test.describe.serial("[real-use] 학생/학부모 학습 projection", () => {
     await gotoAndSettle(page, `${QA_BASE}/student/attendance`, { timeout: 30_000 });
     await expect(page.getByRole("link").filter({ hasText: lectureTitle }).first()).toContainText("결석");
     await verifyBrandHomeFromAttendance(page, "결석", sibling.name);
-    const siblingAttendance = await selectedGet<{
-      recent: Array<{ lecture_title: string; status: string }>;
-    }>(request, parentTokens.access, "/student/attendance/summary/", sibling.id);
+    const [siblingAttendance, siblingVideos] = await readChildLearning(sibling.id, created.enrollmentIds[1]);
     expect(siblingAttendance.recent).toContainEqual(expect.objectContaining({
       lecture_title: lectureTitle,
       status: "ABSENT",
     }));
-    const siblingVideos = await selectedGet<{ items: Array<{ id: number; progress: number }> }>(
-      request,
-      parentTokens.access,
-      `/student/video/sessions/${created.sessionId}/videos/?enrollment=${created.enrollmentIds[1]}`,
-      sibling.id,
-    );
     expect(siblingVideos.items.find((video) => video.id === created.videoId)?.progress ?? 0).toBe(0);
 
     await reloadStudentApp(page);

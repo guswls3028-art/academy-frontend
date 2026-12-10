@@ -44,8 +44,8 @@ import { type CorrectionScores, verifyScoreCorrectionWhileEditing } from "../hel
 import { verifyAssessmentTitle } from "../helpers/assessmentTitleRealuse";
 import { withOwnedScoreLeaseCleanup } from "../helpers/scoreLeaseCleanup";
 
-// One serial case spans student uploads, mobile and desktop staff review, and parent/learner relogin.
-test.setTimeout(12 * 60_000);
+// Uploads, both staff viewports and family relogin took 701s together on the isolated host.
+test.setTimeout(14 * 60_000);
 test.use({ serviceWorkers: "block", screenshot: "off", trace: "off", video: "off" });
 
 type HomeworkSummary = {
@@ -164,10 +164,19 @@ async function verifyHomeworkFeedback(
       const verifyMixed = async (order: number[], selected: number[], completionScore: number) => {
         const rendered = order;
         await expect.poll(() => staffPage.locator('[data-testid^="score-column-order-homework-"]').evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("data-column-id"))))).toEqual(rendered);
-        const config = await expectApi<{ homework_ids: number[]; homework_order: number[] }>(request, "GET", configPath, admin.access);
+        const [config, scores] = await Promise.all([
+          expectApi<{ homework_ids: number[]; homework_order: number[] }>(request, "GET", configPath, admin.access),
+          expectApi<{
+            meta: { homeworks: Array<{ homework_id: number; grading_mode: string }> };
+            rows: Array<{
+              enrollment_id: number;
+              homeworks: Array<{ homework_id: number; block: { score: number | null } }>;
+              homework_total: { score: number | null; max_score: number };
+            }>;
+          }>(request, "GET", scoresPath, admin.access),
+        ]);
         expect(config.homework_ids).toEqual(selected);
         expect(config.homework_order).toEqual(order);
-        const scores = await expectApi<{ meta: { homeworks: Array<{ homework_id: number; grading_mode: string }> }; rows: Array<{ enrollment_id: number; homeworks: Array<{ homework_id: number; block: { score: number | null } }>; homework_total: { score: number | null; max_score: number } }> }>(request, "GET", scoresPath, admin.access);
         expect(scores.meta.homeworks.map(item => item.homework_id)).toEqual(order);
         expect(scores.meta.homeworks.find(item => item.homework_id === completion.id)?.grading_mode).toBe("COMPLETION");
         const row = scores.rows.find(item => item.enrollment_id === created.enrollmentId)!;
