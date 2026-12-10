@@ -29,11 +29,16 @@ test("direct-upload worker serves the branded app only on its review host, inclu
     return [role, "header." + payload + ".synthetic"];
   }));
   let identityRequests = 0;
+  let canPublish = false;
   const env = {
     ACADEMY_APP_ASSET_SIGNING_KEY: randomBytes(32).toString("hex"),
     JSW_REVIEW_API: { async fetch(request) {
-      assert.equal(request.url, origin + "/api/v1/core/me/");
       assert.equal(request.headers.get("X-Tenant-Code"), tenant);
+      if (request.url === origin + "/api/v1/landing-public/videos/capabilities/") {
+        assert.equal(request.headers.get("Authorization"), "Bearer " + testTokens.get("owner"));
+        return Response.json({ can_publish: canPublish });
+      }
+      assert.equal(request.url, origin + "/api/v1/core/me/");
       assert.equal(request.headers.get("cookie"), null);
       identityRequests++;
       const role = [...testTokens].find(([, token]) => request.headers.get("Authorization") === "Bearer " + token)?.[0];
@@ -82,6 +87,7 @@ test("direct-upload worker serves the branded app only on its review host, inclu
     const { role: returned } = await grant.json();
     assert.equal(returned, role);
     const cookie = binding + "; " + grant.headers.getSetCookie()[0].split(";")[0];
+    assert.equal((await requestFile(locate("DevAppRouter", 8), "GET", cookie)).status, 403);
     const staff = ["owner", "teacher"].includes(role);
     for (const pair of [modern, legacy]) {
       const own = staff ? pair.staff : pair.student;
@@ -94,4 +100,45 @@ test("direct-upload worker serves the branded app only on its review host, inclu
       assert.equal((await requestFile(own, "GET", cookie.replace("review-principal", "logged-out"))).status, 403);
     }
   }
+  for (canPublish of [false, true]) {
+    const grant = await issue(owner, { "X-App-Publisher": "1" });
+    assert.equal((await grant.json()).publisher, canPublish);
+    const cookie = binding + "; " + grant.headers.getSetCookie()[0].split(";")[0];
+    assert.equal((await requestFile(locate("VideoStudioPage", 16), "HEAD", cookie)).status, canPublish ? 200 : 403);
+  }
+});
+
+test("the pre-upload browser adapter preserves real API and media routes and forwards identity only to the review host", async t => {
+  const { installReviewPackage } = await import("./qa-adapter.mjs");
+  const verify = t.mock.method(globalThis, "fetch", async request => {
+    assert.equal(request.url, origin + "/api/v1/core/me/");
+    assert.equal(request.headers.get("X-Tenant-Code"), tenant);
+    return Response.json({ tenantRole: "teacher" });
+  });
+  let intercept;
+  await installReviewPackage({ route(pattern, handler) {
+    assert.equal(pattern, origin + "/**");
+    intercept = handler;
+  } }, "dist");
+  const visit = (path, method = "GET", headers = {}) => intercept({
+    request: () => ({ url: () => origin + path, method: () => method, allHeaders: async () => headers }),
+    fallback: () => "pass",
+    fulfill: response => response,
+  });
+  for (const path of ["/api/v1/token/", "/media/fixture", "/review-media/fixture"]) assert.equal(await visit(path), "pass");
+  const login = await visit("/login/jeongseongwon-lab");
+  assert.equal(login.status, 200);
+  assert.match(login.body.toString(), /정성원영어/);
+  const asset = locate("AdminRouter", 2);
+  assert.equal((await visit(asset)).status, 403);
+  assert.equal(verify.mock.calls.length, 0);
+  const token = "a." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 300 })).toString("base64url") + ".b";
+  const issued = await visit("/__app-session", "POST", {
+    Origin: origin, Authorization: "Bearer " + token, "X-Tenant-Code": tenant, Cookie: binding,
+  });
+  assert.equal(issued.status, 200);
+  assert.equal(verify.mock.calls.length, 1);
+  const cookie = binding + "; " + issued.headers["set-cookie"].split(";")[0];
+  assert.equal((await visit(asset, "GET", { Cookie: cookie })).status, 200);
+  assert.equal((await visit(locate("StudentRouter", 4), "GET", { Cookie: cookie })).status, 403);
 });

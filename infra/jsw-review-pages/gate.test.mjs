@@ -20,3 +20,8 @@ test("keep project aliases and API or media misses out of the static application
   assert.equal((await app.fetch(new Request(dev, { method: "POST" }))).status, 405);
   assert.match(await (await app.fetch(new Request(dev + "/robots.txt"))).text(), /Disallow: \//);
 });
+
+test("a stale packager cannot serve files without the review manifest", () => {
+  assert.throws(() => reviewPages({}), /Missing review asset manifest/);
+  assert.throws(() => reviewPages({}, {}), /Missing review asset manifest/);
+});
