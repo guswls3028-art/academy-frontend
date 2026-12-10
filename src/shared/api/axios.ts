@@ -430,6 +430,8 @@ export async function exchangeAppAssetGrant(token: string, tenant: string, publi
       withCredentials: true,
       withXSRFToken: false,
       headers: {
+        // The legacy fetch polyfill delegates to XHR, where the browser owns this header.
+        "User-Agent": false,
         Authorization: "Bearer " + token,
         "X-Tenant-Code": tenant,
         ...(publisher ? { "X-App-Publisher": "1" } : {}),
