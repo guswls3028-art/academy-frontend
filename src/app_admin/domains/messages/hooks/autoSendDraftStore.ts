@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { AutoSendConfigItem } from "../api/messages.api";
+import { onQuerySessionClear } from "@/shared/auth/querySessionCleanup";
 import { messageQueryKeys } from "../queryKeys";
 
 type Patch = Partial<AutoSendConfigItem> & Pick<AutoSendConfigItem, "trigger">;
@@ -134,7 +135,11 @@ export function getAutoSendDraft(
   onSaved: () => void,
 ) {
   let byScope = drafts.get(qc);
-  if (!byScope) { byScope = new Map(); drafts.set(qc, byScope); }
+  if (!byScope) {
+    byScope = new Map();
+    drafts.set(qc, byScope);
+    onQuerySessionClear(qc, clearAutoSendDrafts);
+  }
   let current = byScope.get(scope);
   if (!current) {
     current = new AutoSendDraft(qc, owner, save, currentOwner, onSaved);

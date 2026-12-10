@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { hasPageImages, prepareResourceReader, readResourceFile, resourceError, type ReaderBlock, type ResourceFile, type ResourceReader, type ReaderStatus } from "../api/publicResources";
+import { hasPageImages, readResourceFile, resourceError, type ReaderBlock, type ResourceFile, type ResourceReader, type ReaderStatus } from "../api/publicResources";
 import { lazy, Suspense } from "react";
 import ResourcePageImages from "./ResourcePageImages";
 import ResourceFullscreenViewer from "./ResourceFullscreenViewer";
@@ -23,9 +23,10 @@ function Blocks({ blocks, onError }: { blocks: ReaderBlock[]; onError: () => voi
 
 }
 
-export default function ResourceDocumentReader({ file, preview = false, onStatus }: {
-  file: ResourceFile; preview?: boolean; onStatus?: (id: string, status: ReaderStatus) => void;
+export default function ResourceDocumentReader({ file, preparePreview, onStatus }: {
+  file: ResourceFile; preparePreview?: (id: string) => Promise<ResourceReader>; onStatus?: (id: string, status: ReaderStatus) => void;
 }) {
+  const preview = Boolean(preparePreview);
   const [reader, setReader] = useState<ResourceReader | null>(null);
   const [error, setError] = useState(""); const [retry, setRetry] = useState(0);
   const [zoom, setZoom] = useState(100);
@@ -92,9 +93,9 @@ export default function ResourceDocumentReader({ file, preview = false, onStatus
       if (disposed || loading) return;
       loading = true; clearTimeout(timer);
       try {
-        let result = start ? await prepareResourceReader(file.id) : await readResourceFile(file.id, preview);
+        let result = start && preparePreview ? await preparePreview(file.id) : await readResourceFile(file.id, preview);
         if (disposed) return;
-        if (preview && (result.status === "unprepared" || (result.status === "ready" && result.mode === "pages" && !hasPageImages(result.blocks, result.pages)))) result = await prepareResourceReader(file.id);
+        if (preparePreview && (result.status === "unprepared" || (result.status === "ready" && result.mode === "pages" && !hasPageImages(result.blocks, result.pages)))) result = await preparePreview(file.id);
         if (disposed) return;
         if (!["ready", "pending", "unprepared", "unsupported", "failed"].includes(result.status)
           || (result.status === "ready" && (result.mode === "pages" ? !hasPageImages(result.blocks, result.pages) && !result.pdf_url
@@ -119,7 +120,7 @@ export default function ResourceDocumentReader({ file, preview = false, onStatus
     function resume() { if (document.visibilityState === "visible") void load(); }
     document.addEventListener("visibilitychange", resume);
     return () => { disposed = true; clearTimeout(timer); document.removeEventListener("visibilitychange", resume); };
-  }, [file.id, preview, retry]);
+  }, [file.id, preview, preparePreview, retry]);
 
   if (reader?.status === "unsupported") return null;
   const showPages = reader?.mode === "pages";
