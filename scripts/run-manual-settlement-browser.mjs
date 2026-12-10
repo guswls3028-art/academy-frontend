@@ -4,6 +4,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, expect as browserExpect } from "@playwright/test";
 import { preview } from "vite";
+import { settlementAssetBoundary } from "./asset-release-boundary.mjs";
 import { artifactFingerprint } from "./run-development-release-canary.mjs";
 
 const fixture = JSON.parse(readFileSync(0, "utf8"));
@@ -28,7 +29,19 @@ assert.match(process.env.BILLING_QA_REVISION || "", /^[a-f0-9]{40}$/);
 assert.equal(revision, process.env.BILLING_QA_REVISION, "Unexpected frontend artifact");
 const fingerprint = artifactFingerprint(dist);
 const expect = browserExpect.configure({ timeout: 20000 });
-const web = await preview({ configFile: false, envDir: false, build: { outDir: dist }, preview: loopback });
+const verifiedActors = new Map();
+const guardAssets = await settlementAssetBoundary(dist, api.origin, verifiedActors);
+const web = await preview({
+  configFile: false, envDir: false, build: { outDir: dist }, preview: loopback,
+  plugins: [{
+    name: "settlement-fixture-asset-access",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        guardAssets(req, res).then(handled => { if (!handled) next(); }, next);
+      });
+    },
+  }],
+});
 let browser;
 let stage = "startup";
 
@@ -66,6 +79,8 @@ async function actor(person, viewport, origin) {
   const program = await read("/api/v1/core/program/");
   assert.equal(program.tenantCode, person.code);
   assert.equal(program.isPlatformAdmin, person.code === "9999");
+  assert.ok(Number.isSafeInteger(me.id), "fixture account ID");
+  verifiedActors.set(person.code, me.id);
   context.setDefaultNavigationTimeout(60000);
   await context.addInitScript(({ origin, access, refresh, code }) => {
     if (location.origin !== origin || sessionStorage.getItem("billingQaLogin") === code) return;
