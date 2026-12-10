@@ -3,6 +3,9 @@ export function assetAuthority({ secret, asset, development }) {
   if (development && development.api !== "http://127.0.0.1:18000")
     throw new Error("Invalid development API");
   const api = development?.api || productionApi;
+  // Pages rejects redirect: "error" before sending the request on our
+  // compatibility date. Manual keeps credentials on the original host;
+  // every caller checks response.ok before accepting a result.
   function read(path, token, tenant) {
     return fetch(api + "/api/v1/" + path, {
       headers: {
@@ -10,7 +13,7 @@ export function assetAuthority({ secret, asset, development }) {
         Authorization: "Bearer " + token,
         "X-Tenant-Code": tenant,
       },
-      redirect: "error",
+      redirect: "manual",
       cache: "no-store",
     });
   }
@@ -27,7 +30,7 @@ export function assetAuthority({ secret, asset, development }) {
           "/api/v1/core/og-meta/?hostname=" +
           encodeURIComponent(host),
         {
-          redirect: "error",
+          redirect: "manual",
           headers: { Accept: "application/json" },
           cf: { cacheTtl: 60 },
         },

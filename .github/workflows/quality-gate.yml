@@ -347,6 +347,17 @@ jobs:
             exit 1
           fi
 
+          # Exercise the Pages runtime's host lookup. This preview hostname has no tenant.
+          SESSION_HEADERS=$(mktemp)
+          CODE=$(curl --silent --show-error --max-time 15 --request POST \
+            -H "Origin: ${PREVIEW_URL}" -H 'Authorization: Bearer invalid.qa.probe' \
+            -H 'X-Tenant-Code: hakwonplus' --dump-header "$SESSION_HEADERS" \
+            -o /dev/null -w '%{http_code}' "${PREVIEW_URL}/__app-session")
+          if [[ "$CODE" != 403 ]] || grep -qi '^Set-Cookie: .*academy-' "$SESSION_HEADERS"; then
+            echo "::error::Preview session must deny an unmapped host without issuing a grant (HTTP $CODE)"
+            exit 1
+          fi
+
           for ROLE_MASK in 2 4; do
             FILE=$(jq -er --argjson mask "$ROLE_MASK" 'to_entries | map(select(.value == $mask and (.key|endswith(".js")))) | first.key' generated/asset-access.json)
             CODE=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "${PREVIEW_URL}${FILE}")

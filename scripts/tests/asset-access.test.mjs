@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { assetAccess } from "../../edge/asset-access.mjs";
+import { assetAuthority } from "../../edge/asset-authority.mjs";
 
 const host = "https://school.example";
 const manifest = {
@@ -56,6 +57,35 @@ const exchange = (options = base, headers = {}) =>
     manifest,
     options,
   );
+test("Pages can exchange a grant without following redirects on any authority request", async (t) => {
+  const authority = assetAuthority({ secret, asset: base.asset });
+  const responses = new Map([
+    ["/api/v1/core/og-meta/", { tenant_code: "school" }],
+    ["/api/v1/core/me/", { tenantRole: "teacher" }],
+    ["/api/v1/landing-public/videos/capabilities/", { can_publish: true }],
+  ]);
+  let redirectPath;
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const { pathname } = new URL(url);
+    calls.push([pathname, init.redirect]);
+    if (pathname === redirectPath) return Response.redirect("https://other.example/", 307);
+    return Response.json(responses.get(pathname));
+  });
+  const headers = { "X-App-Publisher": "1" };
+  const issued = await exchange(authority, headers);
+  assert.equal(issued.status, 200);
+  assert.equal((await issued.json()).publisher, true);
+  assert.deepEqual(calls, [...responses.keys()].map((path) => [path, "manual"]));
+
+  for (const path of responses.keys()) {
+    redirectPath = path;
+    const denied = await exchange(authority, headers);
+    assert.equal(denied.status, path === "/api/v1/core/og-meta/" ? 403 : 503);
+    assert.equal(denied.headers.has("Set-Cookie"), false);
+  }
+});
+
 test("exact known filename requires the applicable signed grant, including HEAD", async () => {
   for (const filename of [
     "work.js",
