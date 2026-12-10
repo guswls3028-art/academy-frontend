@@ -85,7 +85,14 @@ async function saveRegistration(page: Page, confirmation: Locator, row: ReturnTy
   expect(student.name).toBe(row.name);
   expect(student.ps_number === (withPhone ? row.phone : row.username)).toBe(true);
   await expect(confirmation).not.toBeVisible();
-  await page.reload({ waitUntil: "domcontentloaded" });
+  // The local account probe performs a synchronous SSM document check on the
+  // same server that issues the page grant. Let the protected screen reopen first.
+  const [grant] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${QA_BASE}/__app-session`),
+    page.reload({ waitUntil: "domcontentloaded" }),
+  ]);
+  expect(grant.status(), "staff session after registration").toBe(200);
+  await expect(page.locator('[data-guide="students-add-btn"]')).toBeVisible();
   return families.at(-1)!;
 }
 
