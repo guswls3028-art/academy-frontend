@@ -125,7 +125,7 @@ function formError(form: ExamPolicyForm): string | null {
   const maxAttempts = Number(form.maxAttempts);
   const choiceQuestionCount = Number(form.choiceQuestionCount);
 
-  if (!Number.isFinite(maxScore) || maxScore <= 0) return "만점은 1점 이상이어야 합니다.";
+  if (!Number.isFinite(maxScore) || maxScore <= 0) return "만점은 0보다 커야 합니다.";
   if (!Number.isFinite(passScore) || passScore < 0) return "합격 기준은 0점 이상이어야 합니다.";
   if (passScore > maxScore) return "합격 기준은 만점을 넘을 수 없습니다.";
   if (form.allowRetake && (!Number.isInteger(maxAttempts) || maxAttempts < 2)) {
@@ -536,8 +536,8 @@ export default function ExamPolicyPanel({
                 <span className={formStyles.label}>만점</span>
                 <input
                   type="number"
-                  min={1}
-                  step={1}
+                  min={0}
+                  step="any"
                   className={formStyles.input}
                   value={form.maxScore}
                   onChange={(event) => setForm({ ...form, maxScore: event.target.value })}
@@ -548,7 +548,7 @@ export default function ExamPolicyPanel({
                 <input
                   type="number"
                   min={0}
-                  step={1}
+                  step="any"
                   className={formStyles.input}
                   value={form.passScore}
                   onChange={(event) => setForm({ ...form, passScore: event.target.value })}
