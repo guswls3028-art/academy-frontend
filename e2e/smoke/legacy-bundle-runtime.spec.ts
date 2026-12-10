@@ -1,3 +1,4 @@
+import { installBuiltAssetAccess } from "../helpers/builtAssetAccess";
 import { expect, test, type Page, type Route } from "../fixtures/strictTest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -100,6 +101,7 @@ async function installStudentApi(page: Page, role: "student" | "parent" = "stude
   // mocked API on the same explicit tenant after logout leaves /login/godmin.
   await page.addInitScript(() => localStorage.setItem("tenant_code", "godmin"));
   const access = `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.test`;
+  await installBuiltAssetAccess(page, BASE, { token: access, tenant: "godmin", role });
   const loginBodies: unknown[] = [];
   const reportBodies: unknown[] = [];
   const studentScopes: string[] = [];
@@ -223,7 +225,7 @@ test.describe("legacy entry recovery", () => {
   test("390px legacy fallback remains usable before the application starts", async ({ page }) => {
     const appOrigin = new URL(BASE).origin;
     await page.route("**/*", (route) => new URL(route.request().url()).origin === appOrigin
-      ? route.continue()
+      ? route.fallback()
       : route.abort());
     await installLegacyRuntime(page, { ...profiles[0], width: 390 });
     await installStudentApi(page);

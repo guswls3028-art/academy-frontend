@@ -13,9 +13,6 @@ export interface ResourceReader { status: ReaderStatus; message?: string; mode?:
 export async function readResourceFile(id: string, preview = false): Promise<ResourceReader> {
   return (await api.get<ResourceReader>(`/landing-public/resource-files/${id}/reader/`, { skipAuth: !preview } as ApiRequestConfig)).data;
 }
-export async function prepareResourceReader(id: string): Promise<ResourceReader> {
-  return (await api.post<ResourceReader>(`/landing-public/resource-files/${id}/reader/`)).data;
-}
 export interface ResourcePost {
   id: number; category: ResourceCategory; title: string; content: string;
   author_display_name: string; created_at: string; updated_at: string; files: ResourceFile[];
@@ -24,44 +21,21 @@ export interface ResourceWrite {
   request_id?: string; expected_updated_at?: string; title: string; category: ResourceCategory; content: string; file_ids: string[];
 }
 export interface ResourcePage { count: number; results: ResourcePost[]; next: string | null }
-const base = "/landing-public/resources/";
+export const resourceApiBase = "/landing-public/resources/";
 
 export async function listResources(category?: ResourceCategory, page = 1): Promise<ResourcePage> {
-  const { data } = await api.get<ResourcePage | ResourcePost[]>(base, { params: { category, page }, skipAuth: true } as ApiRequestConfig);
+  const { data } = await api.get<ResourcePage | ResourcePost[]>(resourceApiBase, { params: { category, page }, skipAuth: true } as ApiRequestConfig);
   return Array.isArray(data) ? { count: data.length, results: data, next: null } : data;
 }
 export async function getResource(id: string): Promise<ResourcePost> {
-  return (await api.get<ResourcePost>(`${base}${id}/`, { skipAuth: true } as ApiRequestConfig)).data;
+  return (await api.get<ResourcePost>(`${resourceApiBase}${id}/`, { skipAuth: true } as ApiRequestConfig)).data;
 }
 export async function resourceCapability(): Promise<boolean> {
-  return (await api.get<{ can_publish: boolean }>(`${base}capabilities/`)).data.can_publish;
-}
-export async function uploadResource(file: File, onProgress?: (percent: number) => void): Promise<ResourceFile> {
-  const form = new FormData(); form.append("file", file);
-  return (await api.post<ResourceFile>("/landing-public/uploads/resource/", form, { timeout: 120_000, onUploadProgress: (event) => { if (event.total) onProgress?.(Math.round(event.loaded * 100 / event.total)); } })).data;
-}
-export async function discardResourceFile(id: string): Promise<void> {
-  try { await api.delete(`/landing-public/resource-files/${id}/`); }
-  catch (error) {
-    // A lost delete response, or an already-published upload, leaves no pending
-    // object available for cleanup. Never attempt to remove an attached original.
-    if ((error as { response?: { status?: number } })?.response?.status !== 404) throw error;
-  }
+  return (await api.get<{ can_publish: boolean }>(`${resourceApiBase}capabilities/`)).data.can_publish;
 }
 export async function resourceFileLink(id: string): Promise<string> {
   return (await api.get<{ url: string }>(`/landing-public/resource-files/${id}/`, { skipAuth: true } as ApiRequestConfig)).data.url;
 }
-export async function saveResource(data: ResourceWrite, id?: string): Promise<ResourcePost> {
-  return (id ? await api.patch<ResourcePost>(`${base}${id}/`, data) : await api.post<ResourcePost>(base, data)).data;
-}
-export async function deleteResource(id: number): Promise<void> {
-  try { await api.delete(`${base}${id}/`); }
-  catch (error) {
-    // The original DELETE may have completed before its response was lost.
-    if ((error as { response?: { status?: number } })?.response?.status !== 404) throw error;
-  }
-}
-
 export function resourceError(error: unknown, fallback: string): string {
   const data = (error as { response?: { data?: unknown } })?.response?.data;
   if (typeof data === "object" && data !== null) {

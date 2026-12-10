@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
 import AuthUnavailableState from "@/auth/components/AuthUnavailableState";
-import { ensurePublisherAssetAccess } from "@/auth/assetSession";
+import PublisherAssetGate from "../components/PublisherAssetGate";
 import RouteFallback from "@/core/router/RouteFallback";
 import ResourceLayout, { ResourceFailure } from "../components/ResourceLayout";
 import VideoLayout, { VideoAccess } from "../components/VideoLayout";
@@ -10,29 +9,10 @@ import { useResourcePublisher } from "../hooks/useResourcePublisher";
 import { useVideoPublisher } from "../hooks/useVideoPublisher";
 import resourceStyles from "../pages/PublicResources.module.css";
 
-function PublisherOutlet() {
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    ensurePublisherAssetAccess().then(
-      () => { if (active) setState("ready"); },
-      () => { if (active) setState("error"); },
-    );
-    return () => { active = false; };
-  }, [attempt]);
-  if (state === "ready") return <Outlet />;
-  if (state === "loading") return <RouteFallback />;
-  return <ResourceFailure message="게시 권한을 확인하지 못했습니다." onRetry={() => {
-    setState("loading");
-    setAttempt((value) => value + 1);
-  }} />;
-}
-
 export function VideoPublisherRoute() {
   const { user } = useAuth();
   const publisher = useVideoPublisher();
-  if (publisher.state === "allowed") return <PublisherOutlet key={user?.id} />;
+  if (publisher.state === "allowed") return <PublisherAssetGate key={user?.id}><Outlet /></PublisherAssetGate>;
   return <VideoLayout title="영상 관리"><VideoAccess publisher={publisher} /></VideoLayout>;
 }
 
@@ -40,7 +20,7 @@ export function ResourcePublisherRoute() {
   const { user, isLoading, authUnavailable, refreshMe } = useAuth();
   const publisher = useResourcePublisher();
   if (authUnavailable) return <AuthUnavailableState retry={refreshMe} />;
-  if (!isLoading && publisher.state === "allowed") return <PublisherOutlet key={user?.id} />;
+  if (!isLoading && publisher.state === "allowed") return <PublisherAssetGate key={user?.id}><Outlet /></PublisherAssetGate>;
   return <ResourceLayout>
     {isLoading || publisher.state === "loading" ? <p role="status">게시 권한을 확인하는 중입니다…</p>
       : publisher.state === "error" ? <ResourceFailure message="게시 권한을 확인하지 못했습니다." onRetry={publisher.retry} />

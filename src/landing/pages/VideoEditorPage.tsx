@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
-import { createVideo, deleteVideo, getManagedShowcase, getManagedVideo, publishVideo, resolveVideo, saveVideo, videoStatuses, type ManagedVideo, type VideoContent, type VideoShowcase, type VideoSource } from "../api/publicVideos";
+import { type ManagedVideo, type VideoContent, type VideoShowcase, type VideoSource } from "../api/publicVideos";
+import { createVideo, deleteVideo, getManagedShowcase, getManagedVideo, publishVideo, resolveVideo, saveVideo, videoStatuses } from "../api/videoPublishing";
 import { resourceError } from "../api/publicResources";
 import VideoLayout, { VideoFailure } from "../components/VideoLayout";
 import VideoDialog from "../components/VideoPlayer";

@@ -38,6 +38,11 @@ test("unclassified files, missing imports and role UI accidentally merged into a
     ["home", asset("app_student/app/StudentRouter.tsx", ["merged"])],
     ["merged", asset("app_admin/domains/scores/ScoreEditor.tsx")],
   ]), ["root"]), /wider audience/);
+  for (const publisherModule of ["landing/api/videoPublishing.ts", "landing/api/resourcePublishing.ts"]) {
+    assert.throws(() => classifyAssets(new Map([
+      ["root", asset("main.tsx", ["reader"])], ["reader", asset(publisherModule)],
+    ]), ["root"]), /wider audience/);
+  }
   const student = asset("app_student/app/StudentRouter.tsx", ["staff"]);
   const staff = asset("app_teacher/app/TeacherRouter.tsx");
   assert.throws(() => classifyAssets(new Map([

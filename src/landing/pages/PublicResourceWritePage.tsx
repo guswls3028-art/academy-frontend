@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
 import ResourceDocumentReader from "../components/ResourceDocumentReader";
 import ResourceLayout, { ResourceFailure } from "../components/ResourceLayout";
-import { discardResourceFile, getResource, resourceError, resourceSize, saveResource, uploadResource, type ReaderStatus, type ResourceCategory, type ResourceFile } from "../api/publicResources";
+import { getResource, resourceError, resourceSize, type ReaderStatus, type ResourceCategory, type ResourceFile } from "../api/publicResources";
+import { discardResourceFile, prepareResourceReader, saveResource, uploadResource } from "../api/resourcePublishing";
 import styles from "./PublicResources.module.css";
 
 export default function PublicResourceWritePage() {
@@ -147,7 +148,7 @@ export default function PublicResourceWritePage() {
         <h2>첨부 파일 미리보기</h2>
         <p className={styles.hint}>파일을 나누거나 내용을 다시 작성할 필요가 없습니다. 아래 문서가 그대로 게시됩니다.</p>
         {content && <div className={styles.articleIntro}>{content.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>}
-        {files.filter((file) => file.reader_status !== "unsupported").map((file) => <ResourceDocumentReader key={file.id} file={file} preview onStatus={updateReaderStatus} />)}
+        {files.filter((file) => file.reader_status !== "unsupported").map((file) => <ResourceDocumentReader key={file.id} file={file} preparePreview={prepareResourceReader} onStatus={updateReaderStatus} />)}
         {preparing && <p role="status" className={styles.hint}>첨부 파일을 준비하고 있습니다. 완료되면 게시하기 버튼을 누르세요.</p>}
       </section>
     </form>}

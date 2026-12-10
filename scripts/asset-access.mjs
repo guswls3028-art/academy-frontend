@@ -27,6 +27,7 @@ const boundaries = new Map([
   ["app_dev/shared/components/ImpersonationBanner.tsx", SIGNED_IN],
   ["landing/components/LandingInlineEditorFab.tsx", STAFF],
   ["landing/admin/LandingMatchupBoardAdminPage.tsx", STAFF],
+  ["landing/components/ResourcePublisherActions.tsx", PUBLISHER],
   ["landing/pages/VideoStudioPage.tsx", PUBLISHER],
   ["landing/pages/VideoEditorPage.tsx", PUBLISHER],
   ["landing/pages/PublicResourceWritePage.tsx", PUBLISHER],
@@ -51,6 +52,7 @@ const publicStaffSources = new Set([
 function sourceAudience(id) {
   if (boundaries.has(id)) return boundaries.get(id);
   if (publicStaffSources.has(id)) return;
+  if (id === "landing/api/resourcePublishing.ts" || id === "landing/api/videoPublishing.ts") return PUBLISHER;
   if (id === "app_dev/shared/components/ImpersonationBanner.module.css") return SIGNED_IN;
   // Both staff and families read the student handbook in their workspaces.
   if (id === "app_student/domains/guide/data/studentQuickGuide.ts" || id.startsWith("app_student/domains/guide/images/")) return STAFF | STUDENT;

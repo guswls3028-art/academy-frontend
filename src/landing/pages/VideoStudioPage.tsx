@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
-import { defaultVideoPresentation, getManagedShowcase, listManagedVideos, saveVideoPresentation, videoStatuses, type ManagedVideo, type VideoPage, type VideoPresentation, type VideoShowcase } from "../api/publicVideos";
+import { defaultVideoPresentation, type ManagedVideo, type VideoPage, type VideoPresentation, type VideoShowcase } from "../api/publicVideos";
+import { getManagedShowcase, listManagedVideos, saveVideoPresentation, videoStatuses } from "../api/videoPublishing";
 import { resourceError } from "../api/publicResources";
 import VideoLayout, { VideoFailure } from "../components/VideoLayout";
 import s from "./PublicVideos.module.css";
