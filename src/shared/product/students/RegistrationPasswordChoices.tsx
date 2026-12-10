@@ -1,5 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { fetchAccountPasswordSettings, type AccountPasswordMode, type AccountPasswordPolicy } from "@/shared/api/contracts/students";
+import type { AccountPasswordMode, AccountPasswordPolicy } from "@/shared/api/contracts/students";
 
 type Role = "student" | "parent";
 export type RegistrationPasswordChoice = {
@@ -47,7 +47,7 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
   useEffect(() => {
     if (options.publicSignup) return;
     let active = true;
-    void fetchAccountPasswordSettings().then((policy) => {
+    void import("@/shared/api/contracts/accountPasswordDefaults").then(({ fetchAccountPasswordSettings }) => fetchAccountPasswordSettings()).then((policy) => {
       if (!active) return;
       setDefaults(policy);
       setPasswords((current) => ({

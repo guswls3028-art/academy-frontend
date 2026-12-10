@@ -4,7 +4,7 @@ import {
   submitRegistrationRequest,
   sendExistingCredentials,
   checkSignupDuplicate,
-} from "@admin/domains/students/api/students.api";
+} from "@/shared/api/contracts/publicRegistration";
 import { PhoneInput010Blocks } from "@/shared/ui/PhoneInput010Blocks";
 import { useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import type { SchoolType } from "@/shared/hooks/useSchoolLevelMode";

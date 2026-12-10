@@ -11,7 +11,9 @@ import { useVersionChecker } from "@/shared/ui/layout/useVersionChecker";
 import SubscriptionExpiredOverlay from "@/shared/ui/SubscriptionExpiredOverlay";
 import { addNavigationBreadcrumb } from "@/shared/lib/sentryContext";
 import BugReportButton from "@/shared/ui/feedback/BugReportButton";
-import ImpersonationBanner from "@dev/shared/components/ImpersonationBanner";
+import { hasImpersonationAuthBackup } from "@/shared/auth/tokenSession";
+
+const ImpersonationBanner = lazy(() => import("@dev/shared/components/ImpersonationBanner"));
 
 const StaffClockInChoiceDialog = lazy(
   () => import("@/features/staff-clock/StaffClockInChoiceDialog"),
@@ -29,6 +31,7 @@ function StaffClockInChoiceGate() {
 }
 
 export default function AppInner() {
+  const { user } = useAuth();
   const updateAvailable = useVersionChecker();
 
   // Sentry breadcrumb: 라우트 변경 추적
@@ -43,11 +46,11 @@ export default function AppInner() {
 
   return (
     <>
-      <ImpersonationBanner />
+      {user && hasImpersonationAuthBackup() && <Suspense fallback={null}><ImpersonationBanner /></Suspense>}
       <AppRouter />
       <StaffClockInChoiceGate />
       <SubscriptionExpiredOverlay />
-      <BugReportButton />
+      {user && <BugReportButton />}
       <VersionUpdateNotice visible={updateAvailable} />
     </>
   );

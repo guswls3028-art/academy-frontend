@@ -4,11 +4,10 @@ import { createRandomUuid } from "@/shared/utils/randomUuid";
 import ResourceDocumentReader from "../components/ResourceDocumentReader";
 import ResourceLayout, { ResourceFailure } from "../components/ResourceLayout";
 import { discardResourceFile, getResource, resourceError, resourceSize, saveResource, uploadResource, type ReaderStatus, type ResourceCategory, type ResourceFile } from "../api/publicResources";
-import { useResourcePublisher } from "../hooks/useResourcePublisher";
 import styles from "./PublicResources.module.css";
 
 export default function PublicResourceWritePage() {
-  const { id } = useParams(); const navigate = useNavigate(); const publisher = useResourcePublisher();
+  const { id } = useParams(); const navigate = useNavigate();
   const [title, setTitle] = useState(""); const [category, setCategory] = useState<ResourceCategory>("matchup"); const [content, setContent] = useState("");
   const [files, setFiles] = useState<ResourceFile[]>([]); const [loading, setLoading] = useState(!!id);
   const [loadError, setLoadError] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
@@ -27,13 +26,13 @@ export default function PublicResourceWritePage() {
     return () => { disposed.current = true; if (!saved.current) for (const fileId of pendingUploads) void discardResourceFile(fileId).catch(() => undefined); };
   }, []);
   useEffect(() => {
-    if (!id || publisher.state !== "allowed") return;
+    if (!id) return;
     let cancelled = false; setLoading(true); setLoadError("");
     getResource(id).then((post) => { if (!cancelled) { setTitle(post.title); setCategory(post.category); setContent(post.content); setFiles(post.files); setVersion(post.updated_at); setConflict(false); } })
       .catch((failure) => { if (!cancelled) setLoadError(resourceError(failure, "수정할 자료를 불러오지 못했습니다.")); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [id, publisher.state, retry]);
+  }, [id, retry]);
   async function addFiles(selected: FileList | null) {
     if (!selected || busyRef.current) return;
     const queue = Array.from(selected);
@@ -127,12 +126,9 @@ export default function PublicResourceWritePage() {
   return <ResourceLayout>
     <button className={styles.back} type="button" disabled={busy} onClick={() => void cancel()}>← 돌아가기</button>
     <h1>{targetId ? "글 수정" : "글 올리기"}</h1>
-    {publisher.state === "loading" && <p role="status">게시 권한을 확인하는 중입니다…</p>}
-    {publisher.state === "error" && <ResourceFailure message="게시 권한을 확인하지 못했습니다." onRetry={publisher.retry} />}
-    {publisher.state === "denied" && <div className={styles.empty}><strong>지정된 두 게시자만 자료를 올릴 수 있습니다.</strong><p>자료 열람과 다운로드는 누구나 이용할 수 있습니다.</p><Link to="/landing/resources">자료게시판 보기</Link></div>}
-    {publisher.state === "allowed" && loading && <p role="status">수정할 자료를 불러오는 중입니다…</p>}
+    {loading && <p role="status">수정할 자료를 불러오는 중입니다…</p>}
     {loadError && <ResourceFailure message={loadError} onRetry={() => setRetry((value) => value + 1)} />}
-    {publisher.state === "allowed" && !loading && !loadError && <form className={styles.form} onSubmit={(event) => void submit(event)}>
+    {!loading && !loadError && <form className={styles.form} onSubmit={(event) => void submit(event)}>
       <label>분류<select aria-label="분류" value={category} disabled={busy} onChange={(event) => setCategory(event.target.value as ResourceCategory)}><option value="matchup">매치업</option><option value="analysis">분석자료</option></select></label>
       <label>제목<input required maxLength={200} value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} placeholder="자료 제목을 입력해주세요" /></label>
       <label>본문 <span className={styles.hint}>(선택)</span><textarea aria-label="본문" maxLength={20000} rows={3} value={content} disabled={busy} onChange={(event) => setContent(event.target.value)} placeholder="덧붙일 설명이 있을 때만 작성하세요. 완성한 파일은 아래에 그대로 첨부하면 됩니다." /></label>

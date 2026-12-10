@@ -163,6 +163,8 @@ jobs:
           path: |
             dist/
             functions/
+            generated/
+            edge/
             src/core/router/workspaceRoutes.ts
             src/shared/tenant/tenants/
           retention-days: 1

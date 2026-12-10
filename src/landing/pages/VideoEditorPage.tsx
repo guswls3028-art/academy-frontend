@@ -3,14 +3,13 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
 import { createVideo, deleteVideo, getManagedShowcase, getManagedVideo, publishVideo, resolveVideo, saveVideo, videoStatuses, type ManagedVideo, type VideoContent, type VideoShowcase, type VideoSource } from "../api/publicVideos";
 import { resourceError } from "../api/publicResources";
-import VideoLayout, { VideoAccess, VideoFailure } from "../components/VideoLayout";
+import VideoLayout, { VideoFailure } from "../components/VideoLayout";
 import VideoDialog from "../components/VideoPlayer";
-import { useVideoPublisher } from "../hooks/useVideoPublisher";
 import s from "./PublicVideos.module.css";
 
 const EMPTY: VideoContent = { title: "", summary: "", category: "interview", category_label: "", format: "landscape" };
 export default function VideoEditorPage() {
-  const { id } = useParams(); const location = useLocation(); const publisher = useVideoPublisher(); const navigate = useNavigate();
+  const { id } = useParams(); const location = useLocation(); const navigate = useNavigate();
   const [row, setRow] = useState<ManagedVideo | null>(null); const [showcase, setShowcase] = useState<VideoShowcase | null>(null);
   const [url, setUrl] = useState(""); const [source, setSource] = useState<VideoSource | null>(null); const [content, setContent] = useState<VideoContent>(EMPTY);
   const [hero, setHero] = useState(false); const [preview, setPreview] = useState(false); const [loading, setLoading] = useState(true);
@@ -21,14 +20,13 @@ export default function VideoEditorPage() {
   const request = useRef({ id: createRandomUuid(), body: "" });
   const dirty = JSON.stringify(content) !== JSON.stringify(row?.draft_content || EMPTY) || (!row && !!url) || hero !== (!!row && showcase?.hero_video_id === row.id);
   useEffect(() => {
-    if (publisher.state !== "allowed") return;
     let disposed = false; setLoading(true); setLoadError(""); setError(""); setConflict(false); setLatest(null); setDuplicate(null); setPreview(false); setMessage(location.state?.videoResult || "");
     Promise.all([id ? getManagedVideo(id) : Promise.resolve(null), getManagedShowcase()]).then(([video, current]) => {
       if (disposed) return;
       setRow(video); setShowcase(current); setContent(video?.draft_content || EMPTY); setSource(video); setUrl(video?.canonical_url || ""); setHero(!!video && current.hero_video_id === video.id);
     }).catch((failure) => { if (!disposed) setLoadError(resourceError(failure, "편집할 영상을 불러오지 못했습니다.")); }).finally(() => { if (!disposed) setLoading(false); });
     return () => { disposed = true; };
-  }, [id, publisher.state, retry, location.state?.videoResult]);
+  }, [id, retry, location.state?.videoResult]);
   useEffect(() => {
     if (!dirty) return;
     const before = (event: BeforeUnloadEvent) => { event.preventDefault(); };
@@ -102,7 +100,7 @@ export default function VideoEditorPage() {
     setLatest(null); setConflict(false); setError(""); setMessage(keepInput ? "내 입력을 유지했습니다. 변경 내용을 검토한 뒤 다시 저장해주세요." : "최신 저장 내용을 불러왔습니다.");
   }
   const formDisabled = !!busy || conflict;
-  return <VideoLayout title={id ? "영상 편집" : "새 영상 등록"}>{publisher.state !== "allowed" ? <VideoAccess publisher={publisher} /> : loading ? <p role="status">편집 화면을 불러오고 있습니다.</p> : loadError ? <VideoFailure message={loadError} retry={() => setRetry((value) => value + 1)} /> : <>
+  return <VideoLayout title={id ? "영상 편집" : "새 영상 등록"}>{loading ? <p role="status">편집 화면을 불러오고 있습니다.</p> : loadError ? <VideoFailure message={loadError} retry={() => setRetry((value) => value + 1)} /> : <>
     <Link className={s.back} to="/landing/admin/videos">← 영상 관리</Link><div className={s.pageHeading}><h1>{id ? "영상 편집" : "새 영상 등록"}</h1><p>{row ? `${videoStatuses[row.status]} · 공개할 때 원본 영상 정보를 다시 확인합니다.` : "YouTube 주소를 붙여넣고 제목을 확인한 뒤 공개하세요. 일반 영상과 Shorts 모두 등록할 수 있습니다."}</p></div>
     {!row && <ol className={s.editorSteps} aria-label="영상 등록 순서"><li aria-current={!source ? "step" : undefined}>1. 링크 입력</li><li aria-current={source ? "step" : undefined}>2. 제목 확인</li><li>3. 공개하기</li></ol>}
     {error && <VideoFailure message={error} />}{duplicate && <Link className={s.secondary} to={`/landing/admin/videos/${duplicate}`}>기존 등록 영상 열기</Link>}<p role="status" className={s.message}>{busy || message}</p>

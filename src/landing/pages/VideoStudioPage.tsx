@@ -2,12 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { defaultVideoPresentation, getManagedShowcase, listManagedVideos, saveVideoPresentation, videoStatuses, type ManagedVideo, type VideoPage, type VideoPresentation, type VideoShowcase } from "../api/publicVideos";
 import { resourceError } from "../api/publicResources";
-import VideoLayout, { VideoAccess, VideoFailure } from "../components/VideoLayout";
-import { useVideoPublisher } from "../hooks/useVideoPublisher";
+import VideoLayout, { VideoFailure } from "../components/VideoLayout";
 import s from "./PublicVideos.module.css";
 
 export default function VideoStudioPage() {
-  const publisher = useVideoPublisher(); const [params, setParams] = useSearchParams(); const page = Math.max(1, Number(params.get("page")) || 1);
+  const [params, setParams] = useSearchParams(); const page = Math.max(1, Number(params.get("page")) || 1);
   const [data, setData] = useState<VideoPage<ManagedVideo> | null>(null); const [showcase, setShowcase] = useState<VideoShowcase | null>(null);
   const [error, setError] = useState(""); const [retry, setRetry] = useState(0); const [loading, setLoading] = useState(true);
   const location = useLocation();
@@ -18,19 +17,17 @@ export default function VideoStudioPage() {
   const [settingsConflict, setSettingsConflict] = useState(false); const [latest, setLatest] = useState<VideoShowcase | null>(null);
   const dirty = !!showcase && (presentation.title !== showcase.title || presentation.description !== showcase.description);
   useEffect(() => {
-    if (publisher.state !== "allowed") return;
     let disposed = false; setLoading(true); setError("");
     listManagedVideos(page).then((rows) => { if (!disposed) setData(rows); })
       .catch((failure) => { if (!disposed) setError(resourceError(failure, "영상 목록을 불러오지 못했습니다.")); }).finally(() => { if (!disposed) setLoading(false); });
     return () => { disposed = true; };
-  }, [publisher.state, page, retry]);
+  }, [page, retry]);
   useEffect(() => {
-    if (publisher.state !== "allowed") return;
     let disposed = false; setSettingsError("");
     getManagedShowcase().then((value) => { if (!disposed) { setShowcase(value); setPresentation({ title: value.title, description: value.description }); } })
       .catch((failure) => { if (!disposed) setSettingsError(resourceError(failure, "영상 영역 설정을 불러오지 못했습니다.")); });
     return () => { disposed = true; };
-  }, [publisher.state, settingsRetry]);
+  }, [settingsRetry]);
   useEffect(() => {
     if (!dirty) return;
     const before = (event: BeforeUnloadEvent) => { event.preventDefault(); };
@@ -64,7 +61,7 @@ export default function VideoStudioPage() {
     setLatest(null); setSettingsConflict(false); setSettingsError("");
     setSettingsMessage(keepInput ? "내 입력을 유지했습니다. 확인한 뒤 다시 저장해주세요." : "최신 설정을 불러왔습니다.");
   }
-  return <VideoLayout title="영상 관리">{publisher.state !== "allowed" ? <VideoAccess publisher={publisher} /> : <>
+  return <VideoLayout title="영상 관리">
     <div className={s.sectionHeading}><div><h1>영상 관리</h1><p>YouTube 링크로 영상을 등록하고 공개 정보를 관리합니다.</p></div><div className={s.actions}><Link className={s.secondary} to="/landing/videos">공개 영상 보기</Link><Link className={s.primary} to="/landing/admin/videos/new">새 영상 등록</Link></div></div>
     {location.state?.videoDeleted && <p role="status" aria-label="삭제 결과" className={s.message}>영상을 삭제했습니다. 홈페이지와 관리 목록에서 내려갔습니다.</p>}
     <details className={s.settingsPanel}><summary>영상 영역 설정</summary><p className={s.hint}>홈페이지 영상 영역과 영상 목록에 함께 표시됩니다. 제목과 소개를 직접 정할 수 있습니다.</p>
@@ -84,5 +81,5 @@ export default function VideoStudioPage() {
         <div><div className={s.statusLine}><span className={video.status === "published" ? s.live : s.status}>{videoStatuses[video.status]}</span>{showcase?.hero_video_id === video.id && <span className={s.heroBadge}>홈 대표</span>}{video.status === "published" && JSON.stringify(video.draft_content) !== JSON.stringify(video.published_content) && <span className={s.status}>수정 내용 미공개</span>}</div><h2>{video.draft_content.title}</h2><p>{video.channel_title || "공개할 때 원본 영상 확인"} · {video.draft_content.format === "vertical" ? "Shorts" : "일반 영상"}</p></div><span className={s.editLabel}>편집 →</span>
       </Link>)}</div>{data.count > 12 && <nav className={s.pagination} aria-label="관리 목록 페이지"><button disabled={page === 1} onClick={() => setParams({ page: String(page - 1) })}>이전</button><span>{page} / {Math.ceil(data.count / 12)}</span><button disabled={!data.next} onClick={() => setParams({ page: String(page + 1) })}>다음</button></nav>}
     </> : <div className={s.empty}><h2>첫 영상을 등록해보세요</h2><p>일반 영상과 Shorts 링크를 모두 사용할 수 있습니다.</p><Link className={s.primary} to="/landing/admin/videos/new">영상 등록 시작</Link></div>}
-  </>}</VideoLayout>;
+  </VideoLayout>;
 }

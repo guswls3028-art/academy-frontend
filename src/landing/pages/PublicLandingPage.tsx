@@ -7,17 +7,19 @@
 // 랜딩 도메인 inline style 면제 (페이지 spinner + floating fab은 템플릿과 분리된 격리 컴포넌트).
 /* eslint-disable no-restricted-syntax */
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 import { fetchLandingPublic } from "../api";
 import { getTemplateComponent } from "../templates";
 import type { LandingPublicResponse } from "../types";
 import LandingRoleFab from "../components/LandingRoleFab";
-import LandingInlineEditorFab from "../components/LandingInlineEditorFab";
+import useAuth from "@/auth/hooks/useAuth";
 import NoticePopup from "../components/NoticePopup";
 import { setLandingMeta as setMeta } from "../utils/seoMeta";
 import { scrollToLandingSection } from "../utils/scrollToSection";
 import type { LandingConfig } from "../types";
+
+const LandingInlineEditorFab = lazy(() => import("../components/LandingInlineEditorFab"));
 
 type PublicLandingState =
   | { status: "loading"; data: null }
@@ -217,6 +219,8 @@ function PublicLandingContent({ template: Template, initialConfig, notice }: {
   initialConfig: LandingConfig;
   notice: unknown;
 }) {
+  const { user } = useAuth();
+  const canEdit = user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin";
   const [config, setConfig] = useState<LandingConfig>(initialConfig);
   const onConfigPreview = (partial: Partial<LandingConfig>) => {
     setConfig((prev) => ({ ...prev, ...partial }));
@@ -226,7 +230,7 @@ function PublicLandingContent({ template: Template, initialConfig, notice }: {
       <Template config={config} />
       <NoticePopup notice={notice as never} />
       <LandingRoleFab />
-      <LandingInlineEditorFab config={config} onConfigPreview={onConfigPreview} />
+      {canEdit && <Suspense fallback={null}><LandingInlineEditorFab config={config} onConfigPreview={onConfigPreview} /></Suspense>}
     </>
   );
 }

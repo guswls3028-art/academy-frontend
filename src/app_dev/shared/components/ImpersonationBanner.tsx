@@ -4,10 +4,10 @@
 
 import { useEffect, useState } from "react";
 import {
-  endImpersonation,
-  getImpersonationLabel,
-  isImpersonating,
-} from "@dev/shared/components/impersonationSession";
+  restoreImpersonationAuthSession,
+  getImpersonationAuthLabel,
+  hasImpersonationAuthBackup,
+} from "@/shared/auth/tokenSession";
 import styles from "./ImpersonationBanner.module.css";
 
 /** 모든 라우트에 떠 있는 작은 복귀 배너. dev 토큰 백업이 있을 때만 표시. */
@@ -17,8 +17,8 @@ export default function ImpersonationBanner() {
 
   useEffect(() => {
     const sync = () => {
-      setActive(isImpersonating());
-      setLabel(getImpersonationLabel());
+      setActive(hasImpersonationAuthBackup());
+      setLabel(getImpersonationAuthLabel());
     };
     sync();
     window.addEventListener("storage", sync);
@@ -30,12 +30,16 @@ export default function ImpersonationBanner() {
     };
   }, []);
 
+  async function returnToConsole() {
+    if (await restoreImpersonationAuthSession()) window.location.assign("/dev/dashboard");
+  }
+
   if (!active) return null;
 
   return (
     <div className={styles.banner}>
       <span>🎭 임퍼소네이션 중{label ? `: ${label}` : ""} — 작업은 감사 로그에 기록됩니다.</span>
-      <button type="button" className={styles.returnButton} onClick={() => { void endImpersonation(); }}>
+      <button type="button" className={styles.returnButton} onClick={() => { void returnToConsole(); }}>
         dev로 복귀 ↩
       </button>
     </div>
