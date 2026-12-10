@@ -35,7 +35,7 @@ async function prepare(requirePublisher: boolean, observedRole?: string) {
   if (!ctx) throw new Error("로그인 세션을 확인할 수 없습니다.");
   if (
     current?.key === ctx.key &&
-    current.expiresAt > Date.now() + 15_000 &&
+    current.expiresAt > Date.now() + 35_000 &&
     (!requirePublisher || current.publisher) &&
     (!observedRole || current.role === observedRole)
   )

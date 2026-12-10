@@ -137,3 +137,28 @@ test("membership, publisher authority and tenant are checked at the API before i
   assert.equal((await fetchAsset("/assets/editor.js", cookie)).status, 200);
   assert.equal((await fetchAsset("/assets/work.js", cookie)).status, 403);
 });
+
+test("grants expire, stay on their issuing host and cannot outlive the API token", async () => {
+  const expires = Math.floor(Date.now() / 1000) + 7;
+  const access = "head." + Buffer.from(JSON.stringify({exp: expires})).toString("base64url") + ".sig";
+  const issued = await exchange(base, {Authorization: "Bearer " + access});
+  assert.equal((await issued.json()).expiresAt, expires * 1000);
+  const cookie = bind + "; " + issued.headers.get("Set-Cookie").split(";")[0];
+  const wrongHost = new Request("https://other.example/assets/pupil.css", {headers:{Cookie:cookie}});
+  assert.equal((await assetAccess(wrongHost, manifest, base)).status, 403);
+  const now = Date.now;
+  try {
+    Date.now = () => expires * 1000;
+    assert.equal((await fetchAsset("/assets/pupil.css", cookie)).status, 403);
+  } finally { Date.now = now; }
+});
+test("delegated student support closes independently of the staff session", async () => {
+  const normal = await exchange({...base, identity: async () => Response.json({tenantRole:"staff"})});
+  const supportBind = "__Host-academy-support-id=support-window";
+  const supportToken = "head." + Buffer.from(JSON.stringify({exp: Math.floor(Date.now()/1000)+70, support_session_id:"session"})).toString("base64url") + ".sig";
+  const support = await exchange(base, {Authorization:"Bearer "+supportToken, Cookie:bind+"; "+supportBind});
+  const grants = [bind, normal.headers.get("Set-Cookie").split(";")[0], support.headers.get("Set-Cookie").split(";")[0]].join("; ");
+  assert.equal((await fetchAsset("/assets/pupil.css",grants+"; "+supportBind)).status,200);
+  assert.equal((await fetchAsset("/assets/work.js",grants)).status,200);
+  assert.equal((await fetchAsset("/assets/pupil.css",grants)).status,403);
+});

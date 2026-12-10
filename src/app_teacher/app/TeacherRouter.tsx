@@ -4,7 +4,7 @@
  */
 import { Suspense, type ReactNode } from "react";
 import ProductUpdatePage from "@/shared/product/ProductUpdateNotes";
-import { lazyWithRetry as lazy } from "@/shared/utils/lazyWithRetry";
+import { lazyAppPage as lazy } from "@/auth/lazyAppPage";
 import { Navigate, Route, Routes } from "react-router";
 import TeacherLayout from "@teacher/layout/TeacherLayout";
 import RoleGuard from "@teacher/shared/ui/RoleGuard";
