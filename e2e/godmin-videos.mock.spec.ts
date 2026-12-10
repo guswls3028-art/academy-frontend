@@ -1,3 +1,4 @@
+import { installBuiltAssetAccess } from "./helpers/builtAssetAccess";
 import { createServer, type Server } from "node:http";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/strictTest";
@@ -93,6 +94,7 @@ async function prepare(page: Page, publisher = false, published = false, authent
   const address = server.address(); if (!address || typeof address === "string") throw new Error("Missing mock port");
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const token = `${encode({ alg: "none" })}.${encode({ exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "godmin", user_id: 501 })}.sig`;
+  await installBuiltAssetAccess(page, BASE, authenticated ? { token, tenant: "godmin", role: "owner", publisher } : undefined);
   const appOrigin = new URL(BASE).origin;
   const storage = [{ name: "tenant_code", value: "godmin" }];
   if (authenticated) storage.push({ name: "access", value: token }, { name: "refresh", value: `${token}-refresh` });

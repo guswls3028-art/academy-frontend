@@ -1,3 +1,4 @@
+import { installBuiltAssetAccess } from "../helpers/builtAssetAccess";
 import { test, expect } from "../fixtures/strictTest";
 
 const BASE = (process.env.E2E_BASE_URL || "http://127.0.0.1:4173").replace(/\/+$/, "");
@@ -6,6 +7,7 @@ const PROMO_TITLE = /학원의 모든 기록을,\s*하나로\./;
 
 for (const width of [1366, 390]) {
   test(`built login renders without loading PDF.js at ${width}px`, async ({ page }) => {
+    await installBuiltAssetAccess(page, BASE);
     await page.setViewportSize({ width, height: 900 });
     const scripts: string[] = [];
     page.on("request", (request) => {
@@ -28,6 +30,7 @@ for (const width of [1366, 390]) {
 }
 
 test("production bundle boots the public promo route without runtime defects", async ({ page }) => {
+  await installBuiltAssetAccess(page, BASE);
   const previewOrigin = new URL(BASE).origin;
   await page.route("https://api.hakwonplus.com/**", async (route) => {
     const request = route.request();
@@ -78,6 +81,7 @@ test.describe("production bundle error recovery", () => {
       const token = `e30.${Buffer.from(JSON.stringify({
         exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "hakwonplus", user_id: 12,
       })).toString("base64url")}.test`;
+      await installBuiltAssetAccess(page, BASE, signedIn ? { token, tenant: "hakwonplus", role: "owner" } : undefined);
       const reportText = "화면을 열 때 같은 문제가 반복됩니다.";
       const manualReports: Array<{ body: unknown; authorization: string; tenantCode: string }> = [];
       const persistedReceipts: number[] = [];
@@ -101,7 +105,7 @@ test.describe("production bundle error recovery", () => {
 
       // Loopback assets and mocked API only, including optional diagnostics.
       await page.route("**/*", (route) => new URL(route.request().url()).origin === appOrigin
-        ? route.continue()
+        ? route.fallback()
         : route.abort());
       await page.route("**/api/v1/**", async (route) => {
         const request = route.request();

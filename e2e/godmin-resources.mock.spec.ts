@@ -1,3 +1,4 @@
+import { installBuiltAssetAccess } from "./helpers/builtAssetAccess";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
@@ -181,7 +182,10 @@ async function prepare(page: Page, options: { readerFailure?: boolean; readerPen
   if (options.publisher) {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
     const jwt = `${encode({ alg: "none" })}.${encode({ exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "godmin", user_id: options.actorId || 501 })}.sig`;
+    await installBuiltAssetAccess(page, BASE, { token: jwt, tenant: options.tenant || "godmin", role: "owner", publisher: true });
     await page.addInitScript((token) => { localStorage.setItem("access", token); localStorage.setItem("refresh", `${token}-refresh`); }, jwt);
+  } else {
+    await installBuiltAssetAccess(page, BASE);
   }
   // Use physical loopback HTTP for bootstrap and resource XHRs on both engines. WebKit's
   // interception does not cover these requests in the Linux browser runtime.

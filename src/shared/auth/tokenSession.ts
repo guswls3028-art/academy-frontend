@@ -1,3 +1,4 @@
+import { forgetAssetSession } from "@/auth/assetSessionBinding";
 import { clearHomeworkDraftGeneration } from "@/shared/storage/homeworkDraftStorage";
 import {
   AUTH_TOKEN_STORAGE_ERROR_MESSAGE,
@@ -96,6 +97,7 @@ function activateEnvelope(envelope: AuthTokenEnvelope): AuthTokenEnvelope {
     try { requireRemoveLocalItem(generationKey(envelope.generation)); } catch { /* inactive cleanup */ }
     throw new AuthTokenStorageError();
   }
+  if (previousGeneration !== envelope.generation) forgetAssetSession();
   if (previousGeneration && previousGeneration !== envelope.generation) {
     try { requireRemoveLocalItem(generationKey(previousGeneration)); } catch { /* inactive cleanup is best effort */ }
     void clearHomeworkDraftGeneration(previousGeneration).catch(() => undefined);
@@ -188,6 +190,7 @@ export function publishRefreshedTokenEnvelope(
 export function clearAuthTokenEnvelope(expectedGeneration?: string | null): void {
   const generation = expectedGeneration
     ?? String(requireLocalItem(AUTH_ACTIVE_GENERATION_KEY) || "").trim();
+  if (!expectedGeneration || expectedGeneration === requireLocalItem(AUTH_ACTIVE_GENERATION_KEY)) forgetAssetSession();
   if (generation) {
     requireRemoveLocalItem(generationKey(generation));
     void clearHomeworkDraftGeneration(generation).catch(() => undefined);

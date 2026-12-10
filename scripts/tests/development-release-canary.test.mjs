@@ -1456,7 +1456,7 @@ test("diagnostic preflight retains its closed mode through every stage without e
   }
 });
 
-test("diagnostic finalization and CLI fail closed even when all 44 cases and cleanup otherwise pass", async () => {
+test("diagnostic finalization and CLI fail closed even when all 45 cases and cleanup otherwise pass", async () => {
   const source = readFileSync(new URL("../run-development-release-canary.mjs", import.meta.url), "utf8");
   const cliCatch = source.split("\n").find((line) => line.trim().startsWith("run().catch("));
   assert.ok(cliCatch, "execute the real CLI failure exit path");
@@ -2064,7 +2064,7 @@ test("assessment classification fails if a business write or skip is introduced"
 });
 
 function completeFlowReport() {
-  return { errors: [], stats: { expected: 44, skipped: 0, unexpected: 0, flaky: 0 }, suites: [
+  return { errors: [], stats: { expected: 45, skipped: 0, unexpected: 0, flaky: 0 }, suites: [
     ...Object.entries({ "notice-roundtrip.spec.ts": 3, "qna-roundtrip.spec.ts": 4, "clinic-roundtrip.spec.ts": 4,
       "student-parent-account-realuse.spec.ts": 1, "student-parent-assessment-realuse.spec.ts": 1,
       "student-parent-registration-realuse.spec.ts": 8,
@@ -2075,6 +2075,7 @@ function completeFlowReport() {
       "student-parent-homework-realuse.spec.ts": 1,
       "student-parent-learning-realuse.spec.ts": 1, "student-parent-storage-realuse.spec.ts": 1,
       "omr-review-realuse.spec.ts": 3,
+      "app-asset-access.realuse.spec.ts": 1,
       "fees-overdue-realuse.spec.ts": 1,
       "staff-payroll-realuse.spec.ts": 1,
       "alimtalk-withdrawal-realuse.spec.ts": 1,
@@ -2649,7 +2650,7 @@ test("manifest and instance identity must match uniquely before setup", () => {
 test("development config discovers every required case in normal and diagnostic modes without executing any API test", () => {
   const cwd = new URL("../../", import.meta.url);
   const targetInventory = Object.fromEntries(targetedDiagnosticSpecs.map(file => [file, 1]));
-  assert.equal(Object.values(developmentRealUseCases).reduce((sum, count) => sum + count, 0), 44);
+  assert.equal(Object.values(developmentRealUseCases).reduce((sum, count) => sum + count, 0), 45);
   for (const [flag, event, scope, maxFailures, inventory] of [
     ["0", "push", undefined, 1, developmentRealUseCases],
     ["1", "workflow_dispatch", "full-suite", 0, developmentRealUseCases],

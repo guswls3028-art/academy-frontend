@@ -3,7 +3,7 @@
 
 import { Suspense, type ComponentType } from "react";
 import ProductUpdatePage from "@/shared/product/ProductUpdateNotes";
-import { lazyWithRetry as lazy } from "@/shared/utils/lazyWithRetry";
+import { lazyAppPage as lazy } from "@/auth/lazyAppPage";
 import {
   Routes,
   Route,

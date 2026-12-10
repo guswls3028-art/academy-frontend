@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { lazyWithRetry as lazy } from "@/shared/utils/lazyWithRetry";
+import { ResourcePublisherRoute, SignedInLandingRoute, VideoPublisherRoute } from "./LandingAccessRoutes";
 import { resolveTenantCode } from "@/shared/tenant";
 
 const PublicResourcesPage = lazy(() => import("@/landing/pages/PublicResourcesPage"));
@@ -53,26 +54,32 @@ export default function LandingRouter() {
     <Routes>
       <Route path="videos" element={<PublicVideosPage />} />
       <Route path="videos/:id" element={<PublicVideosPage />} />
-      <Route path="admin/videos" element={<VideoStudioPage />} />
-      <Route path="admin/videos/new" element={<VideoEditorPage key="new-video" />} />
-      <Route path="admin/videos/:id" element={<VideoEditorPage key="edit-video" />} />
+      <Route element={<VideoPublisherRoute />}>
+        <Route path="admin/videos" element={<VideoStudioPage />} />
+        <Route path="admin/videos/new" element={<VideoEditorPage key="new-video" />} />
+        <Route path="admin/videos/:id" element={<VideoEditorPage key="edit-video" />} />
+      </Route>
       <Route path="resources" element={<PublicResourcesPage />} />
-      <Route path="resources/write" element={<PublicResourceWritePage key="create" />} />
+      <Route element={<ResourcePublisherRoute />}>
+        <Route path="resources/write" element={<PublicResourceWritePage key="create" />} />
+        <Route path="resources/:id/edit" element={<PublicResourceWritePage key="edit" />} />
+      </Route>
       <Route path="resources/:id" element={<PublicResourceDetailPage />} />
-      <Route path="resources/:id/edit" element={<PublicResourceWritePage key="edit" />} />
       <Route index element={isGodmin ? <GodminLandingPage /> : <PublicLandingPage />} />
       <Route path="reports" element={<LandingReportsListPage />} />
       <Route path="reports/:reportId" element={<LandingReportDetailPage />} />
       <Route path="share/:token" element={<LandingShareReportPage />} />
       <Route path="community/:boardType" element={<LandingCommunityListPage />} />
       <Route path="community/:boardType/posts/:postId" element={<LandingCommunityPostPage />} />
-      <Route path="community/:boardType/write" element={<LandingCommunityWritePage />} />
+      <Route element={<SignedInLandingRoute />}>
+        <Route path="community/:boardType/write" element={<LandingCommunityWritePage />} />
+        <Route path="board/write" element={<LandingBoardWritePage />} />
+        <Route path="board/:postId/edit" element={<LandingBoardEditPage />} />
+        <Route path="reviews/write" element={<LandingReviewWritePage />} />
+      </Route>
       <Route path="board" element={<LandingBoardPage />} />
-      <Route path="board/write" element={<LandingBoardWritePage />} />
       <Route path="board/:postId" element={<LandingBoardDetailPage />} />
-      <Route path="board/:postId/edit" element={<LandingBoardEditPage />} />
       <Route path="reviews" element={<LandingReviewsPage />} />
-      <Route path="reviews/write" element={<LandingReviewWritePage />} />
       <Route path="reviews/:reviewId" element={<LandingReviewDetailPage />} />
       <Route path="scores" element={<LandingScoresListPage />} />
       <Route path="scores/:id" element={<LandingScoresDetailPage />} />
@@ -82,7 +89,9 @@ export default function LandingRouter() {
       <Route path="matchup-board/:id" element={<LandingMatchupBoardDetailPage />} />
       <Route path="analysis" element={<LandingProblemAnalysisPage />} />
       <Route path="analysis/:id" element={<LandingProblemAnalysisDetailPage />} />
-      <Route path="admin/matchup-board" element={<LandingMatchupBoardAdminPage />} />
+      <Route element={<SignedInLandingRoute ownerOnly />}>
+        <Route path="admin/matchup-board" element={<LandingMatchupBoardAdminPage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/landing" replace />} />
     </Routes>
   );
