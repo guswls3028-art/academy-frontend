@@ -32,6 +32,8 @@ type Stage = "choose" | "guided" | "new" | "import" | "copy";
 type GradingMode = "choice" | "written" | "mixed";
 type ManualGradingMethod = "correctness" | "score";
 
+const scoreInputProps = { type: "number", min: 0, step: "any" } as const;
+
 type BulkRow = {
   id: number;
   title: string;
@@ -705,9 +707,7 @@ export default function CreateRegularExamModal({
                 <label className="grid gap-1.5 text-sm font-semibold">
                   만점
                   <input
-                    type="number"
-                    min={0}
-                    step="any"
+                    {...scoreInputProps}
                     className="ds-input"
                     value={guidedMaxScore}
                     onChange={(event) => setGuidedMaxScore(event.target.value)}
@@ -716,9 +716,7 @@ export default function CreateRegularExamModal({
                 <label className="grid gap-1.5 text-sm font-semibold">
                   커트라인
                   <input
-                    type="number"
-                    min={0}
-                    step="any"
+                    {...scoreInputProps}
                     className="ds-input"
                     value={guidedPassScore}
                     onChange={(event) => setGuidedPassScore(event.target.value)}
@@ -890,9 +888,7 @@ export default function CreateRegularExamModal({
                       <label className="grid gap-1 text-xs font-semibold text-[var(--color-text-muted)]">
                         만점
                         <input
-                          type="number"
-                          min={0}
-                          step="any"
+                          {...scoreInputProps}
                           className="ds-input w-full"
                           value={row.maxScore}
                           onChange={(e) => updateRow(row.id, "maxScore", e.target.value)}
@@ -903,9 +899,7 @@ export default function CreateRegularExamModal({
                       <label className="grid gap-1 text-xs font-semibold text-[var(--color-text-muted)]">
                         커트라인
                         <input
-                          type="number"
-                          min={0}
-                          step="any"
+                          {...scoreInputProps}
                           className="ds-input w-full"
                           value={row.passScore}
                           onChange={(e) => updateRow(row.id, "passScore", e.target.value)}
