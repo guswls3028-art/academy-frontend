@@ -649,6 +649,7 @@ test("주간 리포트는 재연결 시 최신 본문과 명단을 표시하고 
   await response?.finished();
   await page.getByRole("button", { name: "출결 안내", exact: true }).click();
   await page.getByRole("button", { name: "주간 리포트", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("task")).toBe("report");
   await expect(field).toHaveValue("조교가 저장한 내용");
   expect(writes).toEqual([2]);
 });
@@ -731,7 +732,20 @@ for (const width of [1366, 390]) {
     await expect(field).toHaveValue("작성 중인 수업");
     await page.getByRole("button", { name: "작성 내용 저장" }).click();
     await expect(page.getByText("작성한 내용을 저장했습니다.", { exact: true })).toBeVisible();
+    // Keep both clicks in one turn so the second sees the previous render's buttons.
+    const tasks = page.getByRole("group", { name: "알림 선택" });
+    const transitions = await tasks.evaluate(group => {
+      const [attendance, report] = Array.from(group.querySelectorAll("button"));
+      const task = () => new URLSearchParams(window.location.search).get("task");
+      attendance.click();
+      const first = task();
+      report.click();
+      return [first, task()];
+    });
+    expect(transitions).toEqual(["attendance", "report"]);
+    await expect(tasks.getByRole("button", { name: "주간 리포트" })).toHaveAttribute("aria-pressed", "true");
     await page.reload();
+    await expect.poll(() => new URL(page.url()).searchParams.get("task")).toBe("report");
     await expect(field).toHaveValue("작성 중인 수업");
 
     for (const denied of [403, 404]) {
