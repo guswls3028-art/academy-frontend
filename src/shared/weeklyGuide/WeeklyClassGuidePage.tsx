@@ -75,8 +75,13 @@ function Guide({ scope, session }: { scope: string; session: number }) {
   }, [state, scope, pathname, search, hash, navigate]);
   const initialSelection = state?.weeklyGuideScope && state.weeklyGuideScope !== scope
     ? null : Array.isArray(state?.weeklyEnrollments) ? state.weeklyEnrollments : null;
-  function changeTask(task: string) {
-    const next = new URLSearchParams(params); next.set("task", task); setParams(next, { replace: true, state });
+  function changeTask(task: "attendance" | "report") {
+    // BrowserRouter can replace the URL before the previous tab finishes rendering.
+    const next = new URLSearchParams(window.location.search);
+    const currentTask = next.get("task") === "attendance" ? "attendance" : "report";
+    if (task === currentTask) return;
+    next.set("task", task);
+    setParams(next, { replace: true, state });
   }
   const suffix = schedule === null ? "" : "?schedule=" + encodeURIComponent(schedule);
   const back = mobile ? `/workspace/mobile/classes/${report?.lecture_id}/sessions/${session}${suffix}` : "../scores" + suffix;
@@ -93,8 +98,8 @@ function Guide({ scope, session }: { scope: string; session: number }) {
       : extractApiError(query.error, "수업 알림을 열지 못했습니다."))}</p>
       {unavailable?.forbidden && <p>학원 관리자에게 이 강의의 발송 담당자 지정을 요청하세요. 관리자는 이 화면 아래의 ‘이 강의의 발송 담당자 관리’에서 선생님을 선택할 수 있습니다.</p>}<Button onClick={() => void query.refetch()}>다시 확인</Button></div>}
     {report && <><div className={styles.tasks} role="group" aria-label="알림 선택">
-      <button type="button" aria-pressed={attendance} onClick={() => !attendance && changeTask("attendance")}>출결 안내</button>
-      <button type="button" aria-pressed={!attendance} onClick={() => attendance && changeTask("report")}>주간 리포트</button>
+      <button type="button" aria-pressed={attendance} onClick={() => changeTask("attendance")}>출결 안내</button>
+      <button type="button" aria-pressed={!attendance} onClick={() => changeTask("report")}>주간 리포트</button>
     </div>
     {attendance ? <AttendanceGuide api={api} queryKey={queryKey} rosterPath={rosterPath} historyPath={historyPath} onDirty={setDirty} /> :
       <ReportEditor gradePath={gradePath} historyPath={historyPath} api={api} initial={report} onDirty={setDirty}
