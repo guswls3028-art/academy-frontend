@@ -430,6 +430,7 @@ export async function exchangeAppAssetGrant(token: string, tenant: string, publi
       withCredentials: true,
       withXSRFToken: false,
       headers: {
+        "User-Agent": false,
         Authorization: "Bearer " + token,
         "X-Tenant-Code": tenant,
         ...(publisher ? { "X-App-Publisher": "1" } : {}),
