@@ -45,7 +45,7 @@ async function installOrderingRoutes(page: Page, supplement = false): Promise<Or
   const titlePatches: OrderingHarness["titlePatches"] = [];
   const examSettings = {
     id: EXAM_IDS[0], exam_type: "regular", grading_mode: "written", manual_grading_method: "score",
-    max_score: 100, pass_score: 60, student_results_published: true, allow_retake: false,
+    max_score: 100, pass_score: 50.5, student_results_published: true, allow_retake: false,
     max_attempts: 1, open_at: null, close_at: null, answer_visibility: "hidden", essay_numbering: "continuous",
     updated_at: "2026-08-25T12:00:00+09:00",
   };
@@ -453,6 +453,7 @@ test.describe("성적 컬럼 모바일 순서 제어", () => {
         const maximum = dialog.getByRole('spinbutton', { name: '만점', exact: true });
         const passScore = dialog.getByRole('spinbutton', { name: /^합격 기준/ });
         if (kind === 'exam') {
+          await expect(passScore).toHaveValue('50.5');
           await expectAssessmentFieldLayout([maximum, passScore], width);
         } else {
           await expectAssessmentFieldLayout([input, dialog.locator('input[type="date"]')], width);
@@ -473,19 +474,29 @@ test.describe("성적 컬럼 모바일 순서 제어", () => {
         if (kind === 'exam') {
           await page.getByRole('button', { name: `${next} 작업 선택`, exact: true }).press('Enter');
           await page.getByRole('menuitem', { name: /^시험 설정/ }).click();
-          await dialog.getByRole('spinbutton', { name: '만점', exact: true }).fill('120');
-          await dialog.getByRole('spinbutton', { name: /^합격 기준/ }).fill('70');
+          const nextMax = width === 1100 ? 120 : 99.99;
+          const nextPass = width === 1100 ? 70 : 49.5;
+          const save = dialog.getByRole('button', { name: '저장', exact: true });
+          await maximum.fill('0');
+          await expect(save).toBeDisabled();
+          await maximum.fill(String(nextMax));
+          await passScore.fill('-0.5');
+          await expect(save).toBeDisabled();
+          await passScore.fill('120.5');
+          await expect(save).toBeDisabled();
+          await passScore.fill(String(nextPass));
           await dialog.getByRole('checkbox', { name: '학생 성적 공개', exact: true }).uncheck();
           await dialog.locator('summary').filter({ hasText: '응시 기간·정답 공개·재응시' }).click();
           await expect(dialog.getByLabel(/^응시 시작/)).toBeVisible();
           await expect(dialog.getByRole('combobox', { name: /^정답 공개/ })).toBeVisible();
-          await dialog.getByRole('button', { name: '저장', exact: true }).click();
+          await save.click();
           await expect(dialog).not.toBeVisible();
-          expect(harness.titlePatches.at(-1)).toEqual({ kind, payload: { max_score: 120, pass_score: 70, student_results_published: false } });
+          expect(harness.titlePatches.at(-1)).toEqual({ kind, payload: { max_score: nextMax, pass_score: nextPass, student_results_published: false } });
           await reloadScores(page);
           await page.getByRole('button', { name: `${next} 작업 선택`, exact: true }).click();
           await page.getByRole('menuitem', { name: /^시험 설정/ }).click();
-          await expect(dialog.getByRole('spinbutton', { name: '만점', exact: true })).toHaveValue('120');
+          await expect(maximum).toHaveValue(String(nextMax));
+          await expect(passScore).toHaveValue(String(nextPass));
           await expect(dialog.getByRole('checkbox', { name: '학생 성적 공개', exact: true })).not.toBeChecked();
           await dialog.getByRole('button', { name: '닫기', exact: true }).click();
           await expect(dialog).not.toBeVisible();

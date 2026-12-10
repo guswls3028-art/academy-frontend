@@ -706,7 +706,8 @@ export default function CreateRegularExamModal({
                   만점
                   <input
                     type="number"
-                    min={1}
+                    min={0}
+                    step="any"
                     className="ds-input"
                     value={guidedMaxScore}
                     onChange={(event) => setGuidedMaxScore(event.target.value)}
@@ -717,6 +718,7 @@ export default function CreateRegularExamModal({
                   <input
                     type="number"
                     min={0}
+                    step="any"
                     className="ds-input"
                     value={guidedPassScore}
                     onChange={(event) => setGuidedPassScore(event.target.value)}
@@ -889,7 +891,8 @@ export default function CreateRegularExamModal({
                         만점
                         <input
                           type="number"
-                          min={1}
+                          min={0}
+                          step="any"
                           className="ds-input w-full"
                           value={row.maxScore}
                           onChange={(e) => updateRow(row.id, "maxScore", e.target.value)}
@@ -902,6 +905,7 @@ export default function CreateRegularExamModal({
                         <input
                           type="number"
                           min={0}
+                          step="any"
                           className="ds-input w-full"
                           value={row.passScore}
                           onChange={(e) => updateRow(row.id, "passScore", e.target.value)}
