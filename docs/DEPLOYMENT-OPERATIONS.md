@@ -74,7 +74,10 @@ service worker 차단을 사용하며, 전체 성공을 PR 집계 게이트가 �
 2. 같은 build artifact를 `preview` GitHub Environment와
    `CLOUDFLARE_PREVIEW_API_TOKEN`으로 Cloudflare Pages preview에 direct
    upload한다. preview revision, Functions bundle, 핵심 route와 lazy asset을
-   검증한다.
+   검증한다. 학원에 연결되지 않은 preview 호스트에서 같은 출처의 가짜 토큰으로
+   `POST /__app-session`을 호출해 403과 앱 쿠키 미발급을 확인한다. 503이면
+   Pages의 요청 옵션과 학원 조회를 점검한 뒤 새 후보를 검증한다. 학원·본인·게시
+   권한 조회는 `redirect: "manual"`로 다른 주소를 따라가지 않고 3xx를 거부한다.
 3. 배포 대상 `main` push 또는 main의 수동 재실행에서는 동일 `deploy-bundle`로 `scripts/run-development-release-canary.mjs`와
    `e2e/suites.mjs`에 등록된 개발 real-use 전체 및 exact tenant/user
    cleanup0을 `development-canary` job에서 먼저 통과한다. 이 job의 success 없이는
