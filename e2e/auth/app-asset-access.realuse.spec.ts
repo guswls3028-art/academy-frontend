@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { appScreenFiles, verifyRoleScreenFiles } from "../helpers/appAssetAccess";
 import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 
@@ -17,21 +17,7 @@ test.use({ trace: "off", video: "off", screenshot: "off" });
 
 test("학원 계정 역할별 화면 파일 접근과 새로고침", async ({ browser }) => {
   assertQaStudentParentRuntime();
-  const manifest = JSON.parse(
-    readFileSync(process.env.E2E_ASSET_ACCESS_MAP!, "utf8"),
-  ) as Record<string, number>;
-  function screen(name: string, mask: number) {
-    const file = Object.keys(manifest).find(
-      (key) =>
-        key.includes(name + "-") &&
-        key.endsWith(".js") &&
-        manifest[key] === mask,
-    );
-    expect(file, name).toBeTruthy();
-    return new URL(file!, QA_BASE).href;
-  }
-  const staff = screen("AdminRouter", 2),
-    student = screen("StudentRouter", 4);
+  const files = appScreenFiles(process.env.E2E_ASSET_ACCESS_MAP!, QA_BASE);
   for (const role of ["admin", "student"] as const) {
     const context = await browser.newContext({
       viewport:
@@ -42,7 +28,7 @@ test("학원 계정 역할별 화면 파일 접근과 새로고침", async ({ br
     try {
       const page = await context.newPage();
       await installQaStudentParentBoundary(page, context.request);
-      for (const asset of [staff, student])
+      for (const asset of Object.values(files))
         expect((await context.request.head(asset)).status()).toBe(403);
       if (role === "student") {
         await loginThroughUi(
@@ -59,16 +45,10 @@ test("학원 계정 역할별 화면 파일 접근과 새로고침", async ({ br
       await expect(page).toHaveURL(
         role === "admin" ? /\/workspace/ : /\/student/,
       );
-      const own = role === "admin" ? staff : student,
-        other = role === "admin" ? student : staff;
       const shell = page.locator(role === "admin" ? '[data-app="admin"]' : '[data-app="student"]');
       const check = async () => {
         await expect(shell).toBeVisible({ timeout: 45_000 });
-        const response = await context.request.get(own);
-        expect(response.status()).toBe(200);
-        expect(response.headers()["cache-control"]).toContain("no-store");
-        expect(response.headers()["content-type"]).toMatch(/javascript/);
-        expect((await context.request.get(other)).status()).toBe(403);
+        await verifyRoleScreenFiles(context.request, files, role);
       };
       await check();
       await page.reload();
@@ -82,7 +62,7 @@ test("학원 계정 역할별 화면 파일 접근과 새로고침", async ({ br
         await page.getByRole("menuitem", { name: "로그아웃", exact: true }).click();
         await expect(page).toHaveURL(/\/login(?:\/|$)/, { timeout: 45_000 });
       }
-      expect((await context.request.get(own)).status()).toBe(403);
+      expect((await context.request.get(files[role])).status()).toBe(403);
     } finally {
       await context.close();
     }

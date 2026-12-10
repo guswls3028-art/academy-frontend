@@ -1129,6 +1129,8 @@ jobs:
           exit 1
 
       - name: Run production canary (login smoke)
+        env:
+          E2E_ASSET_ACCESS_MAP: .deploy-bundle/generated/asset-access.json
         run: pnpm test:e2e:canary --retries=0
 
       - name: Upload PII-free production guide evidence
