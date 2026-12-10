@@ -45,7 +45,12 @@ test("학원 계정 역할별 화면 파일 접근과 새로고침", async ({ br
       await expect(page).toHaveURL(
         role === "admin" ? /\/workspace/ : /\/student/,
       );
-      const shell = page.locator(role === "admin" ? '[data-app="admin"]' : '[data-app="student"]');
+      // Dashboard content also carries data-app="admin". Only the outer app owns the profile menu.
+      const shell = role === "admin"
+        ? page.locator('[data-app="admin"]').filter({
+            has: page.getByRole("button", { name: "프로필 메뉴", exact: true, includeHidden: true }),
+          })
+        : page.locator('[data-app="student"]');
       const check = async () => {
         await expect(shell).toBeVisible({ timeout: 45_000 });
         await verifyRoleScreenFiles(context.request, files, role);
