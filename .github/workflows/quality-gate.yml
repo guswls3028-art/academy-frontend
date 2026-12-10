@@ -150,7 +150,7 @@ jobs:
             --reporter=list
 
       - name: Release QA boundary contracts
-        run: node --test scripts/tests/development-release-canary.test.mjs scripts/tests/asset-access.test.mjs
+        run: node --test scripts/tests/development-release-canary.test.mjs scripts/tests/asset-access.test.mjs scripts/tests/settlement-asset-boundary.test.mjs
 
       # 차단 게이트: 빌드 실패 = 서비스 장애
       - name: Build
