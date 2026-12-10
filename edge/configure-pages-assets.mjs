@@ -34,11 +34,12 @@ async function config(method = "GET", body) {
     body,
     redirect: "error",
   });
-  if (!response.ok)
-    throw new Error(
-      "Pages asset configuration failed (" + response.status + ")",
-    );
   const data = await response.json();
+  if (!response.ok) {
+    const code = Number(data.errors?.[0]?.code);
+    throw new Error("Pages asset configuration " + method + " failed (HTTP " + response.status
+      + (Number.isSafeInteger(code) ? ", provider code " + code : "") + ")");
+  }
   if (!data.success || data.result?.name !== project)
     throw new Error("Unexpected Pages project");
   return data.result.deployment_configs[environment];
@@ -59,7 +60,10 @@ if (before.fail_open !== false || !existing) {
     };
   await config(
     "PATCH",
-    JSON.stringify({ deployment_configs: { [environment]: patch } }),
+    // Cloudflare requires the shared fail_open setting in both environment objects in one PATCH.
+    JSON.stringify({ deployment_configs: {
+      production: { fail_open: false }, preview: { fail_open: false }, [environment]: patch,
+    } }),
   );
 }
 const after = await config();
