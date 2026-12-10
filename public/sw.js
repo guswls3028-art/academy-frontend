@@ -9,7 +9,7 @@
 //
 // 캐시 버전 변경 시 CACHE_NAME 숫자 증가 → 오래된 캐시 자동 정리.
 
-const CACHE_NAME = "hakwonplus-shell-v3";
+const CACHE_NAME = "hakwonplus-shell-v4";
 const IS_DEV_CONSOLE_ORIGIN = self.location.hostname === "dev.hakwonplus.com";
 const APP_SHELL = IS_DEV_CONSOLE_ORIGIN
   ? ["/dev/inbox", "/dev-manifest.json"]
@@ -42,6 +42,7 @@ self.addEventListener("fetch", (event) => {
 
   // 다른 origin (R2/CDN 등)은 그대로 통과
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/assets/") || url.pathname === "/__app-session") return;
 
   // API 요청은 캐시 안 함 (항상 fresh)
   if (url.pathname.startsWith("/api/")) return;

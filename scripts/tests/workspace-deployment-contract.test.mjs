@@ -62,7 +62,7 @@ test("workspace route contracts run before the deploy artifact is built", () => 
   assert.ok(contractIndex >= 0, "workspace route contract step is missing");
   assert.ok(buildIndex > contractIndex, "build must follow route contracts");
   assert.ok(uploadIndex > buildIndex, "artifact upload must follow the build");
-  assert.match(workflow, /dist\/\s+functions\/\s+src\/core\/router\/workspaceRoutes\.ts/);
+  assert.match(workflow, /dist\/\s+functions\/\s+generated\/\s+edge\/\s+src\/core\/router\/workspaceRoutes\.ts/);
 });
 
 test("an isolated candidate preview gates the production deploy", () => {
@@ -161,8 +161,10 @@ test("production propagation retries only the interrupted URL within the same de
   assert.match(propagation, /--max-time "\$\(\(remaining < 5 \? remaining : 5\)\)" -o "\$output" "\$url"/);
   assert.match(propagation, /if probe_cloudflare_url "\$VERSION_FILE" "\$\{E2E_BASE_URL\}\/version\.json\?deploy_probe=/);
   assert.match(propagation, /if \[ "\$ACTUAL_VERSION" != "\$EXPECTED_VERSION" \]; then\s+READY=false/);
-  assert.match(propagation, /probe_cloudflare_url \/dev\/null "\$\{E2E_BASE_URL\}\/assets\/\$\{ASSET\}\?deploy_probe=/);
-  assert.match(propagation, /probe_cloudflare_url \/dev\/null "\$\{E2E_BASE_URL\}\/assets\/\$\{ASSET\}"; then/);
+  assert.match(propagation, /probe_role_asset "\$ASSET" "\$\{E2E_BASE_URL\}\/assets\/\$\{ASSET\}\?deploy_probe=/);
+  assert.match(propagation, /probe_role_asset "\$ASSET" "\$\{E2E_BASE_URL\}\/assets\/\$\{ASSET\}"; then/);
+  assert.ok(propagation.includes('if (( mask & 1 )); then probe_cloudflare_url /dev/null "$url"'));
+  assert.ok(propagation.includes('[[ "$code" == 403 ]]'));
   assert.match(propagation, /if \[ "\$CONSECUTIVE" -ge 3 \]; then/);
   assert.match(propagation, /else\s+CONSECUTIVE=0/);
 });

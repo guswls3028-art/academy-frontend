@@ -192,6 +192,7 @@ export const e2eGateSpecs = [
 ];
 
 export const controlledWriteSpecs = [
+  "e2e/auth/app-asset-access.realuse.spec.ts",
   "e2e/flows/survey-collection.realuse.spec.ts",
   "e2e/teacher/teacher-score-parent-realuse.spec.ts",
   "e2e/teacher/weekly-class-guide.realuse.spec.ts",
@@ -221,6 +222,7 @@ export const controlledWriteSpecs = [
 // Relative to the development config's e2e testDir. This is the shared
 // inventory for collection, executed-result acceptance and safe progress.
 export const developmentRealUseCases = Object.freeze({
+  "auth/app-asset-access.realuse.spec.ts": 1,
   "admin/lecture-range-wrong-notes.realuse.spec.ts": 1,
   "flows/survey-collection.realuse.spec.ts": 1,
   "teacher/teacher-score-parent-realuse.spec.ts": 1,

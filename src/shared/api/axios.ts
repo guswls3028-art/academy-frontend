@@ -415,6 +415,11 @@ async function ensureFreshToken(): Promise<AuthAccessResult | null> {
   return refreshAccessToken();
 }
 
+export async function getFreshAssetAccessToken(): Promise<string | null> {
+  if (isStudentSupportWindow()) return getStudentSupportAccessToken();
+  return (await ensureFreshToken())?.access ?? null;
+}
+
 export function isApiError(e: unknown): e is AxiosError {
   return axios.isAxiosError(e);
 }

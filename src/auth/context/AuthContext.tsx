@@ -1,4 +1,5 @@
 // PATH: src/app_admin/domains/auth/context/AuthContext.tsx
+import { ensureAppAssetAccess } from "@/auth/assetSession";
 import React, {
   createContext,
   useCallback,
@@ -149,6 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await api.get<User>("/core/me/");
       const u = normalizeUserDisplay(res.data ?? null);
+      if (u?.tenantRole) await ensureAppAssetAccess(u.tenantRole);
       setUser(u);
       setAuthUnavailable(false);
       if (u) setSentryUser(u);
@@ -163,6 +165,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw err;
     }
   }, [clearAuth]);
+
+  useEffect(() => {
+    if (!user?.tenantRole || import.meta.env.DEV) return;
+    const renew = () => {
+      if (document.visibilityState === "visible") void ensureAppAssetAccess().catch(() => setAuthUnavailable(true));
+    };
+    const timer = window.setInterval(renew, 30_000);
+    window.addEventListener("pageshow", renew);
+    document.addEventListener("visibilitychange", renew);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pageshow", renew);
+      document.removeEventListener("visibilitychange", renew);
+    };
+  }, [user?.id, user?.tenantRole]);
 
   const markFirstLoginGuideCompleted = useCallback(() => {
     setUser((current) => (
@@ -184,6 +201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const res = await api.get<User>("/core/me/");
         const u = normalizeUserDisplay(res.data ?? null);
+        if (u?.tenantRole) await ensureAppAssetAccess(u.tenantRole);
         setUser(u);
         setAuthUnavailable(false);
         if (u) setSentryUser(u);
@@ -262,8 +280,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       api.get<User>("/core/me/").then(
-        (res) => {
+        async (res) => {
           const newUser = normalizeUserDisplay(res.data ?? null);
+          if (newUser?.tenantRole) await ensureAppAssetAccess(newUser.tenantRole);
           setUser(newUser);
           setAuthUnavailable(false);
           if (newUser) setSentryUser(newUser);
@@ -276,7 +295,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
           // 네트워크 오류는 인증 상태 유지
         }
-      );
+      ).catch(() => setAuthUnavailable(true));
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);

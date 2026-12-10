@@ -1,3 +1,4 @@
+import { developmentAssetBoundary } from "./asset-release-boundary.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -1277,13 +1278,14 @@ export function artifactFingerprint(directory) {
   return sha(canonical(entries.sort(([a], [b]) => a.localeCompare(b))));
 }
 
-export function serveArtifact(directory, playbackBoundary, accountBoundary) {
+export async function serveArtifact(directory, playbackBoundary, accountBoundary) {
   const playbackProxy = createPlaybackEndProxy(playbackBoundary);
   const accountProbe = accountBoundary && createAccountProbeHandler(accountBoundary);
   const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
     ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webp": "image/webp",
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4", ".vtt": "text/vtt; charset=utf-8" };
-  const server = http.createServer((request, response) => {
+  const guardAssets = await developmentAssetBoundary(directory, playbackBoundary);
+  const server = http.createServer(async (request, response) => {
     if (request.url?.startsWith("/__qa__/account-registration")) {
       if (accountProbe) void accountProbe(request, response);
       else response.writeHead(404).end();
@@ -1294,6 +1296,7 @@ export function serveArtifact(directory, playbackBoundary, accountBoundary) {
       return;
     }
     try {
+      if (await guardAssets(request, response)) return;
       assert.ok(["GET", "HEAD"].includes(request.method));
       const route = decodeURIComponent(new URL(request.url, WEB_ORIGIN).pathname);
       if (route.startsWith("/__qa__/video-long/")) {
@@ -1682,7 +1685,7 @@ export async function run() {
     assert.ok(secret.Parameter.Value);
     assert.equal(interrupted, false, "Development run interrupted");
     tests = ownedProcess(process.execPath, developmentPlaywrightNodeArgs([path.join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "--config=playwright.development-release.config.ts"]), {
-      env: { ...process.env, E2E_BASE_URL: WEB_ORIGIN, E2E_API_URL: API_ORIGIN, API_BASE_URL: API_ORIGIN,
+      env: { ...process.env, E2E_ASSET_ACCESS_MAP: path.join(bundle, "generated", "asset-access.json"), E2E_BASE_URL: WEB_ORIGIN, E2E_API_URL: API_ORIGIN, API_BASE_URL: API_ORIGIN,
         E2E_RELEASE_API_MODE: "development", E2E_ALLOW_PRODUCTION_WRITES: "0", E2E_STRICT: "strict",
         E2E_STUDENT_PARENT_REALUSE: "1", E2E_ALLOW_REAL_ALIMTALK: "0",
         E2E_ACCOUNT_PROBE_CAPABILITY: multipartOnly ? "" : accountCapability,
