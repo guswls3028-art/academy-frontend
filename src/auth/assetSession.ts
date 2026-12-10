@@ -1,4 +1,4 @@
-import { getFreshAssetAccessToken } from "@/shared/api/axios";
+import { exchangeAppAssetGrant, getFreshAssetAccessToken } from "@/shared/api/axios";
 import { readAuthTokenEnvelopeSafely } from "@/shared/auth/tokenSession";
 import {
   getStudentSupportSessionInfo,
@@ -55,22 +55,9 @@ async function prepare(requirePublisher: boolean, observedRole?: string) {
     if (!token || context()?.key !== ctx.key)
       throw new Error("로그인 세션이 변경되었습니다.");
     bindAssetSession(ctx.generation, ctx.supportId);
-    const response = await fetch("/__app-session", {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-      redirect: "error",
-      headers: {
-        Authorization: "Bearer " + token,
-        "X-Tenant-Code": ctx.tenant,
-        ...(wantPublisher ? { "X-App-Publisher": "1" } : {}),
-      },
+    const grant = await exchangeAppAssetGrant(token, ctx.tenant, wantPublisher).catch(() => {
+      throw new Error("화면 접근 권한을 확인하지 못했습니다. 다시 시도해주세요.");
     });
-    if (!response.ok)
-      throw new Error(
-        "화면 접근 권한을 확인하지 못했습니다. 다시 시도해주세요.",
-      );
-    const grant = await response.json();
     if (context()?.key !== ctx.key || !Number.isFinite(grant.expiresAt))
       throw new Error("로그인 세션이 변경되었습니다.");
     current = {
