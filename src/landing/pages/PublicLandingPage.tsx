@@ -9,9 +9,8 @@
 
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
-import { fetchLandingPublic } from "../api";
+import { usePublicLanding } from "../hooks/usePublicLanding";
 import { getTemplateComponent } from "../templates";
-import type { LandingPublicResponse } from "../types";
 import LandingRoleFab from "../components/LandingRoleFab";
 import useAuth from "@/auth/hooks/useAuth";
 import NoticePopup from "../components/NoticePopup";
@@ -21,30 +20,8 @@ import type { LandingConfig } from "../types";
 
 const LandingInlineEditorFab = lazy(() => import("../components/LandingInlineEditorFab"));
 
-type PublicLandingState =
-  | { status: "loading"; data: null }
-  | { status: "error"; data: null }
-  | { status: "ready"; data: LandingPublicResponse };
-
 export default function PublicLandingPage() {
-  const [state, setState] = useState<PublicLandingState>({
-    status: "loading",
-    data: null,
-  });
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading", data: null });
-    fetchLandingPublic()
-      .then((data) => {
-        if (!cancelled) setState({ status: "ready", data });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ status: "error", data: null });
-      });
-    return () => { cancelled = true; };
-  }, [reloadKey]);
+  const { state, retry } = usePublicLanding();
 
   // hash → section scroll. /landing 외 페이지(reports 등)에서 nav 메뉴 누르면 /landing#features 로
   // 이동하므로, mount 후 sections 렌더 끝나면 해당 section을 찾아 스크롤. retry: 비동기 fetch 후
@@ -123,7 +100,7 @@ export default function PublicLandingPage() {
   }
 
   if (state.status === "error") {
-    return <LandingConnectionError onRetry={() => setReloadKey((current) => current + 1)} />;
+    return <LandingConnectionError onRetry={retry} />;
   }
 
   // 랜딩 없거나, 설정이 불완전하면 로그인으로 이동

@@ -1,6 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { useProgram } from "@/shared/program";
-import { fetchLandingPublic } from "../api";
+import { usePublicLanding } from "../hooks/usePublicLanding";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
 import AuthUnavailableState from "@/auth/components/AuthUnavailableState";
@@ -33,17 +31,12 @@ export function ResourcePublisherRoute() {
 }
 
 function CommunityWriteLogin() {
-  const { program } = useProgram();
-  const landing = useQuery({
-    queryKey: ["landing", "public", program?.tenantCode],
-    queryFn: fetchLandingPublic,
-    retry: false,
-  });
-  if (landing.isPending) return <RouteFallback />;
-  if (landing.isError) return <ResourceLayout>
-    <ResourceFailure message="홈페이지를 불러오지 못했습니다." onRetry={() => { void landing.refetch(); }} />
+  const { state, retry } = usePublicLanding();
+  if (state.status === "loading") return <RouteFallback />;
+  if (state.status === "error") return <ResourceLayout>
+    <ResourceFailure message="홈페이지를 불러오지 못했습니다." onRetry={retry} />
   </ResourceLayout>;
-  if (!landing.data.has_landing || !landing.data.config) return <Navigate to="/login" replace />;
+  if (!state.data.has_landing || !state.data.config) return <Navigate to="/login" replace />;
   return <ResourceLayout>
     <p>글 작성은 로그인 후에 이용하실 수 있습니다.</p><Link to="/login">로그인하기</Link>
   </ResourceLayout>;
