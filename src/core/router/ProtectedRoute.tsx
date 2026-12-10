@@ -183,7 +183,9 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
           onCompleted: markFirstLoginGuideCompleted,
         }} />
       ) : !isStudentSupportSession && location.pathname.startsWith("/workspace") ? (
-        <SubscriptionNoticeGate key={`${program.tenantCode}:${user.id}`} user={user} tenantCode={program.tenantCode} />
+        <Suspense fallback={null}>
+          <SubscriptionNoticeGate key={`${program.tenantCode}:${user.id}`} user={user} tenantCode={program.tenantCode} />
+        </Suspense>
       ) : null}
     </Suspense>
   );
