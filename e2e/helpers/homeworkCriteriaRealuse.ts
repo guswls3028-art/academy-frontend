@@ -248,11 +248,15 @@ export async function verifyHomeworkCriteria(
       await expect(criterion).toHaveValue(String(threshold));
       await expect(policy.getByRole("button", { name: new RegExp(modeLabel) })).toHaveAttribute("aria-pressed", "true");
       checkpoint.phase = "criteria-api";
-      expect(await expectApi(request, "GET", homeworkPath, access)).toMatchObject({
+      const [policyReadback, completionReadback, scores] = await Promise.all([
+        expectApi(request, "GET", homeworkPath, access),
+        expectApi(request, "GET", completionPath, access),
+        expectApi<SessionScoresResponse>(request, "GET", `/results/admin/sessions/${sessionId}/scores/`, access),
+      ]);
+      expect(policyReadback).toMatchObject({
         grading_mode: "SCORE", max_score: 100, cutline_mode: mode, cutline_value: threshold,
       });
-      expect(await expectApi(request, "GET", completionPath, access)).toEqual(completionPolicy);
-      const scores = await expectApi<SessionScoresResponse>(request, "GET", `/results/admin/sessions/${sessionId}/scores/`, access);
+      expect(completionReadback).toEqual(completionPolicy);
       const row = scores.rows.find(item => item.enrollment_id === enrollmentId)!;
       // SessionScores repeats the student's aggregate clinic state in every block.
       const primaryRowClinicRequired = !passed || !completionPassed;

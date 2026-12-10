@@ -74,8 +74,10 @@ export async function verifyWithdrawnSessionVideos(request: APIRequestContext, c
     expect(lecture?.sessions.map(s => s.id)).toEqual([sessions[2].sessionId]);
     expect(lecture?.video_count).toBe(1);
     for (const [index, s] of sessions.entries()) {
-      const list = await get(`/student/video/sessions/${s.sessionId}/videos/?enrollment=${c.enrollmentId}`);
-      const access = await get(`/student/video/videos/${s.videoId}/playback/?access_check=1&enrollment=${c.enrollmentId}`);
+      const [list, access] = await Promise.all([
+        get(`/student/video/sessions/${s.sessionId}/videos/?enrollment=${c.enrollmentId}`),
+        get(`/student/video/videos/${s.videoId}/playback/?access_check=1&enrollment=${c.enrollmentId}`),
+      ]);
       const expected = index === 2 ? 200 : 403;
       expect([list.status(), access.status()], `${role} session ${index + 1}`).toEqual([expected, expected]);
       if (index === 2) expect((await list.json()).items).toEqual([expect.objectContaining({ id: s.videoId })]);
