@@ -12,6 +12,12 @@ export function scoreMessageItems(values: Record<string, string> = {}) {
     }));
 }
 
+/** Old notices have an unnumbered exam. Bind it to one explicit slot, never to a student's first assigned exam. */
+export function bindExamFields(body: string, number: number) {
+  return body.replace(/#\{시험명\}/g, "#{시험" + number + "명}")
+    .replace(/#\{성적\}/g, "#{시험" + number + "결과}");
+}
+
 /** Open existing saved aggregate blocks as editable rows, without writing the saved template. */
 export function expandScoreMessageBlocks(body: string, values: Record<string, string> = {}): string {
   const items = scoreMessageItems(values);

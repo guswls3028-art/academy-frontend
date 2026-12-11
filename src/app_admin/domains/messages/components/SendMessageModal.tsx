@@ -63,7 +63,7 @@ import {
   type ProvidedTemplatePreset,
 } from "../constants/templatePresets";
 import GradesBlockPanel from "./GradesBlockPanel";
-import { expandScoreMessageBlocks, missingScoreMessageItems, preserveScoreMessageBlocks } from "@/shared/messaging/scoreMessageEditor";
+import { bindExamFields, scoreMessageItems, expandScoreMessageBlocks, missingScoreMessageItems, preserveScoreMessageBlocks } from "@/shared/messaging/scoreMessageEditor";
 import TemplatePickerModal from "./TemplatePickerModal";
 import MessageBodyEditor, { type MessageBodyEditorHandle } from "./MessageBodyEditor";
 import { useMessageAcademyName } from "../hooks/useMessageAcademyName";
@@ -75,7 +75,7 @@ import {
   resolveManualAlimtalkTemplateType,
   stripInternalAlimtalkMemoToken,
 } from "../constants/alimtalkEnvelope";
-import { lintAlimtalkTemplateQuality } from "../utils/templateQuality";
+import { lintAlimtalkTemplateQuality, removeInputPrompts } from "../utils/templateQuality";
 import { useTrackedTask } from "@/shared/productAnalytics";
 import "../styles/templateEditor.css";
 
@@ -421,8 +421,13 @@ export default function SendMessageModal({
     && body !== (selectedTemplateConflict ? prepareEditorBody(selectedTemplateConflict.body) : templateBodySnapshot);
   const presetBodyModified = selectedPreset != null && templateBodySnapshot != null && body !== templateBodySnapshot;
   const hasSelectedBodySource = videoHomeworkOnly || !!selectedTemplate || !!selectedPreset || alimtalkFreeForm;
-  const missingScoreItems = effectiveBlockCategory === "grades" && body.trim()
-    ? missingScoreMessageItems(body, alimtalkExtraVars) : [];
+  const legacyExams = effectiveBlockCategory === "grades" && /#\{(?:시험명|성적)\}/.test(body)
+    && !body.includes("#{과제명}") ? scoreMessageItems(alimtalkExtraVars).filter(item => item.kind === "시험") : [];
+  const resolveExamFields = (text: string) => legacyExams.length === 1 ? bindExamFields(text, legacyExams[0].number) : text;
+  const deliveryBody = resolveExamFields(body);
+  const withoutPrompts = effectiveBlockCategory === "grades" ? removeInputPrompts(body) : body;
+  const missingScoreItems = effectiveBlockCategory === "grades" && body.trim() && legacyExams.length < 2
+    ? missingScoreMessageItems(deliveryBody, alimtalkExtraVars) : [];
   const persistedBody = effectiveBlockCategory === "grades"
     ? preserveScoreMessageBlocks(body, scoreBlockSource, alimtalkExtraVars)
     : body;
@@ -430,10 +435,10 @@ export default function SendMessageModal({
   // Validate the draft actually sent. Registered student/score variables remain
   // automatic; the server preflight checks their recipient-specific values.
   const varStatuses = useMemo(() => {
-    const sourceBody = prepareEditorBody(body);
+    const sourceBody = prepareEditorBody(deliveryBody);
     if (!sourceBody) return [];
     return getVarStatuses(sourceBody, alimtalkExtraVars, freeContent);
-  }, [body, alimtalkExtraVars, freeContent, prepareEditorBody]);
+  }, [deliveryBody, alimtalkExtraVars, freeContent, prepareEditorBody]);
 
   // ─── Can Send ───
   // missing 변수 — #{내용}/#{공지내용}/#{선생님메모} 등 학원장 편집 영역(편지)이 비어있거나
@@ -443,6 +448,9 @@ export default function SendMessageModal({
     .filter((v) => v.status === "missing")
     .map((v) => v.name);
   const hasMissingVars = missingVarNames.length > 0;
+  const visibleVarStatuses = legacyExams.length > 1
+    ? varStatuses.filter(v => v.name !== "시험명" && v.name !== "성적")
+    : varStatuses;
   const qualityIssues = useMemo(() => {
     if (!body.trim()) return [];
     return lintAlimtalkTemplateQuality({
@@ -460,7 +468,7 @@ export default function SendMessageModal({
   const frontendReady = (() => {
     if (!hasRecipients || sendToTargets.length === 0) return false;
     if (!hasSelectedBodySource) return false;
-    if (!videoHomeworkOnly && (!body.trim() || hasMissingVars || hasQualityBlockers)) return false;
+    if (!videoHomeworkOnly && (!body.trim() || legacyExams.length > 1 || hasMissingVars || hasQualityBlockers)) return false;
     if (scheduleError) return false;
     return true;
   })();
@@ -480,7 +488,7 @@ export default function SendMessageModal({
     if (selectedTemplateId) payload.template_id = selectedTemplateId;
     if (sessionId != null) payload.session_id = sessionId;
     if (effectiveBlockCategory) payload.block_category = effectiveBlockCategory;
-    const currentBody = body.trim();
+    const currentBody = deliveryBody.trim();
     payload.raw_body = currentBody;
     if (subject.trim()) payload.raw_subject = subject.trim();
     const computedPerStudentVars = recomputePerStudentVarsRef?.current
@@ -505,7 +513,7 @@ export default function SendMessageModal({
   }, [
     alimtalkExtraVars,
     alimtalkExtraVarsPerStudent,
-    body,
+    deliveryBody,
     effectiveBlockCategory,
     recomputePerStudentVarsRef,
     scheduledSendAtIso,
@@ -807,6 +815,7 @@ export default function SendMessageModal({
     setSendToParent(true);
     setSendToStudent(true);
     setShowSaveForm(false);
+    setSaveAsDefault(false);
     setShowVarPalette(blockCategory === "grades");
     setSaveTemplateName("");
     setShowPickerModal(false);
@@ -920,18 +929,22 @@ export default function SendMessageModal({
   const selectTemplate = useCallback(async (t: MessageTemplateItem) => {
     if (!await confirmDiscardDraft(true)) return;
     const nextBody = prepareEditorBody(t.body ?? "");
+    // Reuse the text in the score envelope. Updates/default changes must never target the attendance notice.
+    const copyAttendance = effectiveBlockCategory === "grades" && t.category === "attendance" && !isSystemTpl(t);
     setScoreBlockSource(t.body ?? "");
-    setSelectedTemplateId(t.id);
+    setSelectedTemplateId(copyAttendance ? null : t.id);
     setSelectedPresetId(null);
     setSubject(t.subject ?? "");
     setSubjectSnapshot(t.subject ?? "");
     setBody(nextBody);
     setTemplateBodySnapshot(nextBody);
-    setTemplateVersion(t.updated_at);
+    setTemplateVersion(copyAttendance ? undefined : t.updated_at);
     setTemplateConflict(null);
     setTemplates(previous => previous.map(template => template.id === t.id ? t : template));
-    setAlimtalkFreeForm(false);
-  }, [confirmDiscardDraft, prepareEditorBody]);
+    setAlimtalkFreeForm(copyAttendance);
+    setSaveAsDefault(false);
+    setShowSaveForm(false);
+  }, [confirmDiscardDraft, effectiveBlockCategory, prepareEditorBody]);
 
   const selectPreset = useCallback(async (preset: ProvidedTemplatePreset) => {
     if (!await confirmDiscardDraft(true)) return;
@@ -1368,6 +1381,7 @@ export default function SendMessageModal({
     if (!hasSelectedBodySource) return "문구를 선택하거나 직접 작성해 주세요";
     if (!videoHomeworkOnly && !body.trim()) return "본문을 입력해 주세요";
     if (scheduleError) return scheduleError;
+    if (legacyExams.length > 1) return "안내할 시험을 선택해 주세요";
     if (hasMissingVars) {
       const list = missingVarNames.map((n) => `#{${n}}`).join(", ");
       return `빠진 정보: ${list} — 본문에서 채워 주세요`;
@@ -1552,6 +1566,8 @@ export default function SendMessageModal({
                     {!hasSelectedBodySource ? "문구를 선택하거나 직접 작성해 주세요."
                       : !videoHomeworkOnly && !body.trim() ? "안내문을 입력해 주세요."
                       : !hasRecipients ? "수신자를 선택하면 실제 문구를 확인할 수 있습니다."
+                      : legacyExams.length > 1 ? "안내할 시험을 선택하면 학생별 성적을 확인할 수 있습니다."
+                      : withoutPrompts !== body ? "입력 안내를 바꾸거나 지우면 실제 발송 문구가 표시됩니다."
                       : preflightError ? (
                         <span role="alert">
                           {preflightError} <Button intent="ghost" size="sm" onClick={() => setPreflightRetry((retry) => retry + 1)}>다시 확인</Button>
@@ -1564,9 +1580,9 @@ export default function SendMessageModal({
               )}
 
               {/* 변수 상태 — 미리보기 카드 하단 inline */}
-              {(selectedTemplate || selectedPreset) && varStatuses.length > 0 && (
+              {(selectedTemplate || selectedPreset) && visibleVarStatuses.length > 0 && (
                 <div className="send-modal__var-status">
-                  {varStatuses.map((v) => (
+                  {visibleVarStatuses.map((v) => (
                     <div key={v.name} className="send-modal__var-row" data-status={v.status}>
                       {v.status === "missing"
                         ? <AlertCircle size={ICON.xs} className="send-modal__icon-warning" />
@@ -1873,6 +1889,17 @@ export default function SendMessageModal({
               )}
             </div>
 
+            {legacyExams.length > 1 && <div className="send-modal__missing-results" role="region" aria-label="안내할 시험 선택">
+              <strong>시험명과 성적에 넣을 시험을 선택하세요.</strong>
+              <div className="grades-block-panel__tag-row">{legacyExams.map(item =>
+                <button key={item.number} type="button" className="grades-block-panel__add-btn" disabled={sending || templateEditingLocked}
+                  onClick={() => setBody(current => bindExamFields(current, item.number))}>{item.number}. {item.name}</button>)}</div>
+            </div>}
+            {withoutPrompts !== body && <div className="send-modal__missing-results">
+              <p>입력 안내를 실제 내용으로 바꾸거나 지워 주세요. 작성한 문장은 그대로 남습니다.</p>
+              <Button size="sm" intent="secondary" disabled={sending || templateEditingLocked}
+                onClick={() => setBody(removeInputPrompts)}>입력 안내 지우기</Button>
+            </div>}
             {missingScoreItems.length > 0 && <div className="send-modal__missing-results" role="region" aria-label="본문에 없는 수업 결과">
               <strong>본문에 없는 결과 {missingScoreItems.length}개</strong>
               <p>{missingScoreItems.map(item => item.name).join(" · ")}</p>
@@ -1880,7 +1907,7 @@ export default function SendMessageModal({
               <Button size="sm" intent="secondary" disabled={sending || templateEditingLocked}
                 onClick={() => {
                   setBody(current => {
-                    const missing = missingScoreMessageItems(current, alimtalkExtraVars);
+                    const missing = missingScoreMessageItems(resolveExamFields(current), alimtalkExtraVars);
                     return missing.length ? `${current}${current.endsWith("\n") ? "" : "\n"}${missing.map(item => item.text).join("\n")}` : current;
                   });
                   setAlimtalkFreeForm(true);
@@ -1894,7 +1921,9 @@ export default function SendMessageModal({
                   key={`${open}:${selectedTemplateId ?? selectedPresetId ?? "free"}`}
                   ref={bodyEditorRef}
                   value={body}
-                  previewValues={alimtalkExtraVars}
+                  previewValues={legacyExams.length === 1 ? {
+                    ...alimtalkExtraVars, 시험명: legacyExams[0].name, 성적: alimtalkExtraVars?.[`시험${legacyExams[0].number}결과`] ?? "",
+                  } : alimtalkExtraVars}
                   onChange={(value) => { setBody(value); if (!alimtalkFreeForm && !selectedTemplate && !selectedPreset) setAlimtalkFreeForm(true); }}
                   disabled={sending || templateEditingLocked}
                   placeholder={effectiveBlockCategory === "grades" ? "본문을 작성하거나 이번 수업의 시험·과제 결과를 넣으세요." : "학생/학부모에게 전할 안내 메시지를 입력하세요."}
