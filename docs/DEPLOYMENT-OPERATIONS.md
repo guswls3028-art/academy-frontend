@@ -22,7 +22,9 @@
 정확한 source SHA로 실행한다. 일반 PR/배포 workflow와 필수 check는 변경하지 않는다.
 진단은 같은 GitHub runner에서 기존 relay와 별도 검증된 native response controller를 각각
 새 익명 context로 한 번만 비교한다. 기존 공개 영상 ID와 localhost origin, iframe 권한,
-실사용 spec의 Play → 시간 증가 → Pause 판정을 사용한다. 컨트롤러의 초기/OOPIF arming,
+실사용 spec의 Play → 시간 증가 → Pause 관측 함수를 두 전송 방식에서 그대로 실행한다.
+영상 노드가 준비되는 동안에는 빈 목록을 허용하며 일시정지도 같은 영상 ID, 미디어 시간,
+상태 코드 2까지 대조한다. 컨트롤러의 초기/OOPIF arming,
 frame 신뢰·이탈, 모든 redirect의 원래 제한, deadline, close/drain을 닫힌 fixture로 먼저
 검증해야 하며, 준비되지 않은 native 경로 또는 기존 relay만의 단순 재시도는 실행하지 않는다.
 `scripts/tests/public-video-native-diagnostic.test.mjs`는 실제 Chromium으로 닫힌 응답·프레임
@@ -1074,7 +1076,7 @@ context별 첫 두 요청만 기록하며 기존 이벤트 128개 상한·drop �
 앱의 두 게시자 등록·저장·reload·게시·검색·상세·수정·숨김·삭제·재등록, 정확
 embed origin/path/영상 ID/autoplay·origin 파라미터, 권한·tenant·strict 보안 경계와
 cleanup은 모두 계속 필수다. 외부 관측 뒤에도 후반 앱 여정을 반드시 실행한다.
-41개 사례를 건너뛰거나 Playwright 실패 결과를 성공으로 다시 쓰지 않으며 수업 영상
+시나리오를 건너뛰거나 Playwright 실패 결과를 성공으로 다시 쓰지 않으며 수업 영상
 검증은 변경하지 않는다. 지원 답변이나 외부 시청 전환은 배포 조건이 아니다.
 
 각 폭은 `public-video-availability/v1`의 `publicVideoAvailability`를 하나씩 남긴다.
@@ -1082,7 +1084,9 @@ cleanup은 모두 계속 필수다. 외부 관측 뒤에도 후반 앱 여정을
   확인한 경우만 허용한다. 광고·미디어 오류·표시된 오류는 이 성공을 증명하지 못한다.
 - `bot-confirmation`: 정확 영상 식별, 표시된 정확한 `bot-check` 안내, playerState -1,
   paused=true·ended=false·readyState=0·현재시간 0, 유한한 시작시간, media error 없음과
-  광고 아님이 모두 확인된 별도 결과다. 재생 성공이나 봇 문제 해결을 뜻하지 않는다.
+  광고 아님이 모두 확인된 별도 결과다. 같은 iframe의 기존 오류 영역과 새 안내 화면에서
+  실제 표시된 안내 문구 전체를 대조한다. 숨겨진 안내는 제외하고 외부 본문은 기록하지 않는다.
+  재생 성공이나 봇 문제 해결을 뜻하지 않는다.
 - `not-demonstrated`: 외부 iframe 안의 재생 준비·Play·Pause 관측에서 재생을 입증하지
   못했다. `phase`는 ready/play/pause, `reason`은 provider-state/observation-timeout/
   control-timeout의 닫힌 값이다. buffering, 광고, 공급자 오류와 미확인 상태를 다른

@@ -79,10 +79,11 @@ test("provider evidence requires both viewports, exact source and unique closed 
 test("bounded provider observations keep every external state separate from application success", async () => {
   const spec = stripTypeScriptTypes(readFileSync(new URL("../../e2e/admin/public-video-realuse.spec.ts", import.meta.url), "utf8"))
     .replace(/^import[\s\S]*?;\r?\n/gm, "");
-  for (const mode of ["normal", "lazy-media", "bot-before", "bot-after", "buffering", "unavailable", "media-error", "ad",
+  for (const mode of ["normal", "lazy-media", "touch-button", "touch-shorts", "bot-before", "bot-after", "buffering", "unavailable", "media-error", "ad",
     "missing-media", "ready-timeout", "pause-timeout", "control-timeout", "unknown-identity", "wrong-identity", "transport", "context-closed", "click-transport", "evaluate-timeout", "media-replaced"]) {
     let state = ["bot-before", "unavailable", "media-error", "ad", "wrong-identity"].includes(mode) ? "blocked" : "ready";
     let now = 0;
+    const touch = mode.startsWith("touch-");
     const calls = [], stages = [], snapshots = [];
     const failure = new Error(mode === "context-closed" ? "Target page, context or browser has been closed" : "controlled transport failure");
     if (mode === "evaluate-timeout") failure.name = "TimeoutError";
@@ -103,33 +104,55 @@ test("bounded provider observations keep every external state separate from appl
       return { snapshot, playing: state === "playing", paused: snapshot.paused };
     } };
     const button = kind => ({ filter() { return this; }, first() { return this; },
-      isVisible: async () => mode !== "ready-timeout" && !(mode === "pause-timeout" && kind === "pause"),
+      isVisible: async () => mode !== "ready-timeout" && !(["pause-timeout", "touch-shorts"].includes(mode) && kind === "pause"),
+      tap: async () => {
+        assert.ok(touch);
+        calls.push(kind);
+        state = kind === "play" ? "playing" : "paused";
+      },
       click: async ({ timeout }) => {
+        assert.ok(!touch);
         calls.push(kind);
         if (mode === "click-transport") throw failure;
         if (mode === "media-replaced") now = 59_999;
         if (mode === "control-timeout") { now += timeout; const error = new Error("bounded provider action timeout"); error.name = "TimeoutError"; throw error; }
         state = kind === "play" ? mode === "bot-after" ? "blocked" : ["buffering", "missing-media"].includes(mode) ? "ready" : "playing" : "paused";
       } });
-    const frame = { getByRole: (_role, options) => button(options.name.test("Play") ? "play" : "pause"),
-      locator: selector => selector.includes("video.html5") ? media : { hover: async () => {} } };
-    const visitor = { frameLocator: () => frame, waitForTimeout: async delay => { now += delay; } };
+    const frame = { getByRole: (_role, options) => {
+      if (options.name.test("Play")) return button("play");
+      for (const name of ["Pause", "Pause video", "일시 중지 (k)", "동영상 일시중지"]) assert.match(name, options.name);
+      assert.doesNotMatch("Pause autoplay", options.name);
+      return button("pause");
+    }, locator: selector => { assert.match(selector, /video\.html5/); return media; } };
+    const visitor = { frameLocator: () => frame, waitForTimeout: async delay => { now += delay; },
+      locator: selector => {
+        assert.equal(selector, "iframe");
+        return { hover: async () => assert.ok(!touch), tap: async () => {
+          assert.equal(mode, "touch-shorts");
+          assert.equal(state, "playing");
+          calls.push("pause");
+          state = "paused";
+        } };
+      } };
     const scope = { test: { setTimeout() {}, use() {}, describe() {} }, Error, Date: { now: () => now },
       isPublicVideoBotConfirmation: policy.isPublicVideoBotConfirmation, isPublicVideoPlayedPaused: policy.isPublicVideoPlayedPaused };
     runInNewContext(spec + "\nglobalThis.observe = observePublicVideoPlayback;", scope);
-    const run = () => scope.observe(visitor, id, stage => stages.push(stage), value => snapshots.push(value));
+    const run = () => scope.observe(visitor, id, stage => stages.push(stage), value => snapshots.push(value), touch);
     if (["wrong-identity", "transport", "context-closed", "click-transport", "evaluate-timeout"].includes(mode)) {
       await assert.rejects(run(), mode === "wrong-identity" ? /identity mismatch/ : error => error === failure);
       continue;
     }
     const result = await run();
     assert.ok(now <= 60_000);
-    const positive = ["normal", "lazy-media"].includes(mode);
+    const positive = touch || ["normal", "lazy-media"].includes(mode);
     assert.equal(result.outcome, positive ? "played-paused" : mode.startsWith("bot-") ? "bot-confirmation" : "not-demonstrated", mode);
-    if (positive) assert.deepEqual(calls, ["play", "pause"]);
+    if (positive) {
+      assert.deepEqual(calls, ["play", "pause"]);
+      assert.ok(snapshots.length >= 4, "observe the control across two samples before input");
+    }
     if (mode === "buffering") { assert.equal(result.phase, "play"); assert.equal(result.reason, "observation-timeout"); assert.equal(result.playback.playerState, 3); }
     if (mode === "missing-media") assert.equal(result.playback, null);
-    if (mode === "media-replaced") { assert.equal(now, 60_000); assert.equal(sampleCount, 2); assert.equal(result.playback, null); }
+    if (mode === "media-replaced") { assert.equal(now, 60_000); assert.equal(sampleCount, 3); assert.equal(result.playback, null); }
     if (mode === "control-timeout") { assert.equal(result.phase, "play"); assert.equal(result.reason, "control-timeout"); }
     if (mode === "pause-timeout") assert.equal(result.phase, "pause");
     const output = [];
@@ -624,7 +647,7 @@ test("actual public-video sampler preserves failed playback predicates and emits
     const player = { classList: { contains: name => flags.includes(name) }, getPlayerState: () => 1,
       getVideoData: () => ({ video_id: "private-video-id" }), querySelector: () => null, ...playerOverrides };
     const video = { paused: false, ended: false, readyState: 4, networkState: 1, videoWidth: 1280, videoHeight: 720,
-      currentTime: 28.157, duration: 716, error: null, closest: () => player, ...overrides };
+      currentTime: 28.157, duration: 716, error: null, closest: () => player, ownerDocument: { querySelectorAll: () => [] }, ...overrides };
     return scope.readPlayback([video], { initialTime, expectedId: "private-video-id" });
   };
   assert.equal(scope.readPlayback([], { initialTime: 0, expectedId: "private-video-id" }), undefined);
@@ -669,6 +692,21 @@ test("actual public-video sampler preserves failed playback predicates and emits
     textContent: "Sign in to confirm you're not a bot" }) });
   assert.equal(hiddenPrompt.snapshot.errorVisible, false);
   assert.equal(hiddenPrompt.snapshot.errorClass, "none");
+  const prompt = "Sign in to confirm that you’re not a bot\nThis helps protect our community.\nSign in\nLearn more";
+  const interstitial = (innerText, style = {}) => ({ innerText, style, getBoundingClientRect: () => ({ width: 854, height: 480 }) });
+  for (const [nodes, expected] of [
+    [[interstitial(prompt)], "bot-check"],
+    [[interstitial(prompt, { opacity: "0" })], "none"],
+    [[interstitial(prompt, { visibility: "hidden" }), interstitial("Unavailable")], "unavailable"],
+    [[interstitial(prompt + " Unexpected")], "other"],
+  ]) {
+    const ownerDocument = { querySelectorAll: selector => { assert.equal(selector, "yt-interstitial-view-model"); return nodes; } };
+    const { snapshot } = sample({ ownerDocument, paused: true, readyState: 0, currentTime: 0, videoWidth: 0, videoHeight: 0 },
+      [], { getPlayerState: () => -1 });
+    assert.equal(snapshot.errorClass, expected);
+    assert.equal(policy.isPublicVideoBotConfirmation(snapshot), expected === "bot-check");
+    assert.equal(policy.isPublicVideoPlayedPaused(snapshot), false);
+  }
   for (const hiddenStyle of [{ opacity: "0" }, { opacity: "0.0" }, { visibility: "hidden" },
     { visibility: "collapse" }, { display: "none" }, { contentVisibility: "hidden" }]) {
     for (const inherited of [false, true]) {
