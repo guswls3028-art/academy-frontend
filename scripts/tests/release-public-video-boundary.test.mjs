@@ -79,10 +79,11 @@ test("provider evidence requires both viewports, exact source and unique closed 
 test("bounded provider observations keep every external state separate from application success", async () => {
   const spec = stripTypeScriptTypes(readFileSync(new URL("../../e2e/admin/public-video-realuse.spec.ts", import.meta.url), "utf8"))
     .replace(/^import[\s\S]*?;\r?\n/gm, "");
-  for (const mode of ["normal", "lazy-media", "bot-before", "bot-after", "buffering", "unavailable", "media-error", "ad",
+  for (const mode of ["normal", "lazy-media", "touch-button", "touch-shorts", "bot-before", "bot-after", "buffering", "unavailable", "media-error", "ad",
     "missing-media", "ready-timeout", "pause-timeout", "control-timeout", "unknown-identity", "wrong-identity", "transport", "context-closed", "click-transport", "evaluate-timeout", "media-replaced"]) {
     let state = ["bot-before", "unavailable", "media-error", "ad", "wrong-identity"].includes(mode) ? "blocked" : "ready";
     let now = 0;
+    const touch = mode.startsWith("touch-");
     const calls = [], stages = [], snapshots = [];
     const failure = new Error(mode === "context-closed" ? "Target page, context or browser has been closed" : "controlled transport failure");
     if (mode === "evaluate-timeout") failure.name = "TimeoutError";
@@ -103,8 +104,14 @@ test("bounded provider observations keep every external state separate from appl
       return { snapshot, playing: state === "playing", paused: snapshot.paused };
     } };
     const button = kind => ({ filter() { return this; }, first() { return this; },
-      isVisible: async () => mode !== "ready-timeout" && !(mode === "pause-timeout" && kind === "pause"),
+      isVisible: async () => mode !== "ready-timeout" && !(["pause-timeout", "touch-shorts"].includes(mode) && kind === "pause"),
+      tap: async () => {
+        assert.ok(touch);
+        calls.push(kind);
+        state = kind === "play" ? "playing" : "paused";
+      },
       click: async ({ timeout }) => {
+        assert.ok(!touch);
         calls.push(kind);
         if (mode === "click-transport") throw failure;
         if (mode === "media-replaced") now = 59_999;
@@ -118,23 +125,34 @@ test("bounded provider observations keep every external state separate from appl
       return button("pause");
     }, locator: selector => { assert.match(selector, /video\.html5/); return media; } };
     const visitor = { frameLocator: () => frame, waitForTimeout: async delay => { now += delay; },
-      locator: selector => { assert.equal(selector, "iframe"); return { hover: async () => {} }; } };
+      locator: selector => {
+        assert.equal(selector, "iframe");
+        return { hover: async () => assert.ok(!touch), tap: async () => {
+          assert.equal(mode, "touch-shorts");
+          assert.equal(state, "playing");
+          calls.push("pause");
+          state = "paused";
+        } };
+      } };
     const scope = { test: { setTimeout() {}, use() {}, describe() {} }, Error, Date: { now: () => now },
       isPublicVideoBotConfirmation: policy.isPublicVideoBotConfirmation, isPublicVideoPlayedPaused: policy.isPublicVideoPlayedPaused };
     runInNewContext(spec + "\nglobalThis.observe = observePublicVideoPlayback;", scope);
-    const run = () => scope.observe(visitor, id, stage => stages.push(stage), value => snapshots.push(value));
+    const run = () => scope.observe(visitor, id, stage => stages.push(stage), value => snapshots.push(value), touch);
     if (["wrong-identity", "transport", "context-closed", "click-transport", "evaluate-timeout"].includes(mode)) {
       await assert.rejects(run(), mode === "wrong-identity" ? /identity mismatch/ : error => error === failure);
       continue;
     }
     const result = await run();
     assert.ok(now <= 60_000);
-    const positive = ["normal", "lazy-media"].includes(mode);
+    const positive = touch || ["normal", "lazy-media"].includes(mode);
     assert.equal(result.outcome, positive ? "played-paused" : mode.startsWith("bot-") ? "bot-confirmation" : "not-demonstrated", mode);
-    if (positive) assert.deepEqual(calls, ["play", "pause"]);
+    if (positive) {
+      assert.deepEqual(calls, ["play", "pause"]);
+      assert.ok(snapshots.length >= 4, "observe the control across two samples before input");
+    }
     if (mode === "buffering") { assert.equal(result.phase, "play"); assert.equal(result.reason, "observation-timeout"); assert.equal(result.playback.playerState, 3); }
     if (mode === "missing-media") assert.equal(result.playback, null);
-    if (mode === "media-replaced") { assert.equal(now, 60_000); assert.equal(sampleCount, 2); assert.equal(result.playback, null); }
+    if (mode === "media-replaced") { assert.equal(now, 60_000); assert.equal(sampleCount, 3); assert.equal(result.playback, null); }
     if (mode === "control-timeout") { assert.equal(result.phase, "play"); assert.equal(result.reason, "control-timeout"); }
     if (mode === "pause-timeout") assert.equal(result.phase, "pause");
     const output = [];

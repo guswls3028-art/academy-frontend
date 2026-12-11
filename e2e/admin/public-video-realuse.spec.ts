@@ -62,7 +62,7 @@ function readPublicVideoPlayback(nodes: Element[], { initialTime, expectedId }: 
  * identity, context and transport errors escape to the strict application test. */
 async function observePublicVideoPlayback(visitor: Page, expectedId: string,
   onStage: (stage: PublicVideoJourneyStage) => void,
-  onSnapshot: (snapshot: PublicVideoPlaybackObservation | undefined) => void) {
+  onSnapshot: (snapshot: PublicVideoPlaybackObservation | undefined) => void, touch = false) {
   const player = visitor.frameLocator("iframe");
   const media = player.locator("#movie_player video.html5-main-video").first();
   const playButton = player.getByRole("button", { name: /^(?:Play(?: video)?|동영상 재생|재생)(?: \(k\))?$/i }).filter({ visible: true }).first();
@@ -111,13 +111,21 @@ async function observePublicVideoPlayback(visitor: Page, expectedId: string,
     }
   };
   onStage("player-ready");
-  if (!await wait(async () => { await read(); return unavailable() || await playButton.isVisible(); })) {
+  let playVisible = false;
+  if (!await wait(async () => {
+    await read();
+    if (unavailable()) return true;
+    const visible = await playButton.isVisible();
+    const ready = playVisible && visible;
+    playVisible = visible;
+    return ready;
+  })) {
     return observed("ready", "observation-timeout");
   }
   if (unavailable()) return observed("ready", "provider-state");
   initialTime = playback?.currentTime ?? 0;
   onStage("player-playing");
-  if (!await control(timeout => playButton.click({ timeout }))) return observed("play", "control-timeout");
+  if (!await control(timeout => touch ? playButton.tap({ timeout }) : playButton.click({ timeout }))) return observed("play", "control-timeout");
   let played = false;
   if (!await wait(async () => {
     const result = await read();
@@ -126,16 +134,23 @@ async function observePublicVideoPlayback(visitor: Page, expectedId: string,
   })) return observed("play", "observation-timeout");
   if (!played) return observed("play", "provider-state");
   onStage("player-paused");
-  // The visible controls can cover #movie_player. Move within the iframe, away from the play button.
-  if (!await control(timeout => visitor.locator("iframe").hover({ position: { x: 30, y: 75 }, timeout }))) {
+  const embed = visitor.locator("iframe");
+  // Desktop controls can cover #movie_player. Shorts on touch screens pause on a tap.
+  if (!touch && !await control(timeout => embed.hover({ position: { x: 30, y: 75 }, timeout }))) {
     return observed("pause", "control-timeout");
   }
   const pauseButton = player.getByRole("button", { name: /^(?:Pause(?: video)?|(?:동영상 )?일시 ?중지)(?: ?\(k\))?$/i }).filter({ visible: true }).first();
-  if (!await wait(async () => { await read(); return unavailable() || await pauseButton.isVisible(); })) {
-    return observed("pause", "observation-timeout");
+  if (touch && !await pauseButton.isVisible()) {
+    if (!await control(timeout => embed.tap({ timeout }))) return observed("pause", "control-timeout");
+  } else {
+    if (!await wait(async () => { await read(); return unavailable() || await pauseButton.isVisible(); })) {
+      return observed("pause", "observation-timeout");
+    }
+    if (unavailable()) return observed("pause", "provider-state");
+    if (!await control(timeout => touch ? pauseButton.tap({ timeout }) : pauseButton.click({ timeout }))) {
+      return observed("pause", "control-timeout");
+    }
   }
-  if (unavailable()) return observed("pause", "provider-state");
-  if (!await control(timeout => pauseButton.click({ timeout }))) return observed("pause", "control-timeout");
   if (!await wait(async () => { await read(); return unavailable() || isPublicVideoPlayedPaused(playback); })) {
     return observed("pause", "observation-timeout");
   }
@@ -159,8 +174,8 @@ test.describe("[real-use] public video publishing", () => {
     let playbackObservation: PublicVideoPlaybackObservation | undefined;
     let activeVisitor: Awaited<ReturnType<typeof open>> | undefined;
     let activeWidth: number | undefined;
-    async function open(width: number) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" });
+    async function open(width: number, hasTouch = false) {
+      const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch, serviceWorkers: "block" });
       const guard = await installReleaseContextGuard(context, boundary);
       await context.addInitScript(({ tenant, origin }) => { if (location.origin === origin) { localStorage.setItem("tenant_code", tenant); sessionStorage.setItem("tenantCode", tenant); } }, { tenant: QA_TENANT, origin: new URL(QA_BASE).origin });
       const page = await context.newPage(); const strict = attachStrictBrowserGuards(page); contexts.push({ context, guard, strict });
@@ -220,7 +235,7 @@ test.describe("[real-use] public video publishing", () => {
         await page.getByRole("button", { name: "공개하기", exact: true }).click(); await expect(page.getByRole("status")).toContainText("공개했습니다", { timeout: 30_000 });
         const hero = await api<{ hero: { id: string } }>(request, "GET", "/landing-public/videos/showcase/", ""); expect(hero.body.hero.id).toBe(row.id);
         journeyStage = "public-catalog";
-        const visitor = await open(width); await visitor.goto(`${QA_BASE}/landing/videos`);
+        const visitor = await open(width, width === 390); await visitor.goto(`${QA_BASE}/landing/videos`);
         await expect(visitor.getByRole("heading", { name: `QA 영상 자료 ${width}`, exact: true })).toBeVisible();
         await expect(visitor.getByText("게시자가 직접 정한 영상 소개입니다.", { exact: true })).toBeVisible();
         await visitor.getByRole("navigation", { name: "영상 종류" }).getByRole("button", { name: index ? "Shorts" : "동영상", exact: true }).click();
@@ -249,7 +264,7 @@ test.describe("[real-use] public video publishing", () => {
         expect(originalEmbed).not.toBeNull();
         activeVisitor = visitor;
         const provider = await observePublicVideoPlayback(visitor, row.youtube_video_id,
-          stage => { journeyStage = stage; }, snapshot => { playbackObservation = snapshot; });
+          stage => { journeyStage = stage; }, snapshot => { playbackObservation = snapshot; }, width === 390);
         // These are application assertions, outside the external observer. A
         // removed/replaced/hidden iframe cannot be classified as unavailable.
         expect(await originalEmbed!.evaluate(node => node.isConnected)).toBe(true);

@@ -80,7 +80,7 @@ test("both diagnostic transports use the real media array, identity and pause ch
       filter() { return this; }, first() { return this; }, isVisible: async () => true,
       click: async () => { state = name.test("Play video") ? 1 : 2; },
     }) };
-    const page = { frameLocator: () => frame, locator: () => ({ hover: async () => {} }) };
+    const page = { frameLocator: () => frame, locator: () => ({ hover: async () => {} }), waitForTimeout: async () => {} };
     const result = {};
     await observeDiagnosticPlayback(page, policy, result, () => {});
     assert.equal(result.playing, true);
