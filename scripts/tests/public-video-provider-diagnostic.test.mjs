@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { assertDiagnosticInvocation, diagnosticHtml, prepareDiagnosticSources, prepareNativeDiagnosticSource,
   isApplicationApiRequest, finishDiagnosticContext, finishDiagnosticResources, runBoundedOperation, assertContextCleanup,
-  nativeDiagnosticBridge, closedNativeEvidence,
+  nativeDiagnosticBridge, closedNativeEvidence, loadPolicy, observeDiagnosticPlayback,
   DIAGNOSTIC_LABEL, WEB_ORIGIN } from "../public-video-provider-diagnostic.mjs";
 
 const sha = "a".repeat(40);
@@ -61,6 +61,34 @@ test("diagnostic fixture changes do not modify checked-out release guard or play
   assert.ok(prepared.playbackSource.includes('!moviePlayer.classList.contains("ad-showing")'));
   assert.throws(() => prepareDiagnosticSources(boundary.replace("const publicVideoIds =", "const changedIds ="), spec));
   assert.throws(() => prepareNativeDiagnosticSource(prepared.source.replace("// Relay actual provider responses", "// Changed provider responses")));
+});
+
+test("both diagnostic transports use the real media array, identity and pause checks", async () => {
+  const boundary = fs.readFileSync(new URL("../../e2e/helpers/releaseApiBoundary.ts", import.meta.url), "utf8");
+  const spec = fs.readFileSync(new URL("../../e2e/admin/public-video-realuse.spec.ts", import.meta.url), "utf8");
+  const { source } = prepareDiagnosticSources(boundary, spec);
+  for (const script of [source, prepareNativeDiagnosticSource(source)]) {
+    const policy = await loadPolicy(script);
+    let state = 5;
+    const player = { getPlayerState: () => state, getVideoData: () => ({ video_id: "xgjL2HyrdFM" }),
+      classList: { contains: () => false }, querySelector: () => null };
+    const media = { first() { return this; }, evaluateAll: (sample, args) => sample(state === 5 ? [] : [{
+      closest: () => player, ownerDocument: { querySelectorAll: () => [] }, currentTime: 2, duration: 40,
+      paused: state === 2, ended: false, readyState: 4, networkState: 1, videoWidth: 640, videoHeight: 360,
+    }], args) };
+    const frame = { locator: () => media, getByRole: (_role, { name }) => ({
+      filter() { return this; }, first() { return this; }, isVisible: async () => true,
+      click: async () => { state = name.test("Play video") ? 1 : 2; },
+    }) };
+    const page = { frameLocator: () => frame, locator: () => ({ hover: async () => {} }) };
+    const result = {};
+    await observeDiagnosticPlayback(page, policy, result, () => {});
+    assert.equal(result.playing, true);
+    assert.equal(result.pausedAfterPlay, true);
+    assert.equal(policy.isPublicVideoPlayedPaused(result.playback), true);
+    player.getVideoData = () => ({ video_id: "other" });
+    await assert.rejects(observeDiagnosticPlayback(page, policy, {}, () => {}), /identity mismatch/);
+  }
 });
 
 test("diagnostic workflow cannot grant production, cloud or credential access", () => {

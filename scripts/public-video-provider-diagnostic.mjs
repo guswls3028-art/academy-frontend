@@ -47,7 +47,7 @@ export function prepareDiagnosticSources(boundarySource, specSource) {
   assert.ok(begin >= 0 && end > begin, "Release playback predicate missing");
   assert.equal(specSource.split("function readPublicVideoPlayback(").length, 2);
   const playbackSource = stripTypeScriptTypes(specSource.slice(begin, end));
-  return { source, playbackSource };
+  return { source: source + "\n" + playbackSource + "\nexport { observePublicVideoPlayback };\n", playbackSource };
 }
 
 export function prepareNativeDiagnosticSource(source) {
@@ -192,17 +192,30 @@ export async function finishDiagnosticResources({ browser, server, timeoutMs = C
     passed: (browserClose === "ok" || browserClose === "not-required") && browserClosed && serverClosed };
 }
 
+// Both transports use the release observer, including strict identity and pause checks.
+export async function observeDiagnosticPlayback(page, policy, result, assertActive) {
+  const observation = await policy.observePublicVideoPlayback(page, VIDEO_ID, stage => {
+    assertActive();
+    result.stage = stage;
+    if (stage === "player-paused") result.playing = true;
+  }, snapshot => {
+    assertActive();
+    result.playback = snapshot ?? null;
+  });
+  assertActive();
+  result.pausedAfterPlay = observation.outcome === "played-paused";
+}
+
 async function runDiagnostic() {
   const sourceSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
   const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
   assertDiagnosticInvocation(process.env, event, sourceSha);
   // Both transports must be available before contacting any external provider.
   const { installNativeResponseGuard } = await import("./public-video-native-diagnostic.mjs");
-  const { chromium, expect } = await import("@playwright/test");
+  const { chromium } = await import("@playwright/test");
   const boundarySource = fs.readFileSync(path.join(ROOT, "e2e/helpers/releaseApiBoundary.ts"), "utf8");
   const specSource = fs.readFileSync(path.join(ROOT, "e2e/admin/public-video-realuse.spec.ts"), "utf8");
   const { source, playbackSource } = prepareDiagnosticSources(boundarySource, specSource);
-  const sample = Function(playbackSource + "\nreturn readPublicVideoPlayback;")();
   const nativeSource = prepareNativeDiagnosticSource(source);
   const policies = { relay: await loadPolicy(source), native: await loadPolicy(nativeSource) };
   const report = { schema: "public-video-provider-diagnostic/v1", sourceSha,
@@ -265,28 +278,8 @@ async function runDiagnostic() {
         assertActive();
         result.stage = "player-ready";
         await page.goto(WEB_ORIGIN, { waitUntil: "domcontentloaded", timeout: 30_000 });
-        const player = page.frameLocator("iframe");
-        const play = player.getByRole("button", { name: /^(?:Play(?: video)?|동영상 재생|재생)(?: \(k\))?$/i }).filter({ visible: true }).first();
-        await expect(play).toBeVisible({ timeout: 30_000 });
-        await expect(player.locator(".ytp-error")).toBeHidden();
         assertActive();
-        result.stage = "player-playing";
-        await play.click();
-        const media = player.locator("#movie_player video.html5-main-video").first();
-        const initialTime = await media.evaluate(node => node.currentTime);
-        const read = () => media.evaluate(sample, { initialTime, expectedId: VIDEO_ID });
-        await expect.poll(async () => { const value = await read(); result.playback = value.snapshot; return value.playing; }, { timeout: 30_000 }).toBe(true);
-        assert.equal(result.playback?.identityMatches, true);
-        assertActive();
-        result.playing = true;
-        result.stage = "player-paused";
-        await player.locator("#movie_player").hover();
-        assertActive();
-        await player.getByRole("button", { name: /^(?:Pause|일시중지|일시 중지)(?: ?\(k\))?$/i }).filter({ visible: true }).first().click();
-        await expect.poll(async () => { const value = await read(); result.playback = value.snapshot; return value.paused; }, { timeout: 10_000 }).toBe(true);
-        await expect(player.locator(".ytp-error")).toBeHidden();
-        assertActive();
-        result.pausedAfterPlay = true;
+        await observeDiagnosticPlayback(page, policy, result, assertActive);
         }, result, () => context?.close());
       } catch { /* Preserve stage and closed playback data; never emit raw provider messages/headers. */ }
       finally {

@@ -111,9 +111,14 @@ test("bounded provider observations keep every external state separate from appl
         if (mode === "control-timeout") { now += timeout; const error = new Error("bounded provider action timeout"); error.name = "TimeoutError"; throw error; }
         state = kind === "play" ? mode === "bot-after" ? "blocked" : ["buffering", "missing-media"].includes(mode) ? "ready" : "playing" : "paused";
       } });
-    const frame = { getByRole: (_role, options) => button(options.name.test("Play") ? "play" : "pause"),
-      locator: selector => selector.includes("video.html5") ? media : { hover: async () => {} } };
-    const visitor = { frameLocator: () => frame, waitForTimeout: async delay => { now += delay; } };
+    const frame = { getByRole: (_role, options) => {
+      if (options.name.test("Play")) return button("play");
+      for (const name of ["Pause", "Pause video", "일시 중지 (k)", "동영상 일시중지"]) assert.match(name, options.name);
+      assert.doesNotMatch("Pause autoplay", options.name);
+      return button("pause");
+    }, locator: selector => { assert.match(selector, /video\.html5/); return media; } };
+    const visitor = { frameLocator: () => frame, waitForTimeout: async delay => { now += delay; },
+      locator: selector => { assert.equal(selector, "iframe"); return { hover: async () => {} }; } };
     const scope = { test: { setTimeout() {}, use() {}, describe() {} }, Error, Date: { now: () => now },
       isPublicVideoBotConfirmation: policy.isPublicVideoBotConfirmation, isPublicVideoPlayedPaused: policy.isPublicVideoPlayedPaused };
     runInNewContext(spec + "\nglobalThis.observe = observePublicVideoPlayback;", scope);
@@ -624,7 +629,7 @@ test("actual public-video sampler preserves failed playback predicates and emits
     const player = { classList: { contains: name => flags.includes(name) }, getPlayerState: () => 1,
       getVideoData: () => ({ video_id: "private-video-id" }), querySelector: () => null, ...playerOverrides };
     const video = { paused: false, ended: false, readyState: 4, networkState: 1, videoWidth: 1280, videoHeight: 720,
-      currentTime: 28.157, duration: 716, error: null, closest: () => player, ...overrides };
+      currentTime: 28.157, duration: 716, error: null, closest: () => player, ownerDocument: { querySelectorAll: () => [] }, ...overrides };
     return scope.readPlayback([video], { initialTime, expectedId: "private-video-id" });
   };
   assert.equal(scope.readPlayback([], { initialTime: 0, expectedId: "private-video-id" }), undefined);
@@ -669,6 +674,21 @@ test("actual public-video sampler preserves failed playback predicates and emits
     textContent: "Sign in to confirm you're not a bot" }) });
   assert.equal(hiddenPrompt.snapshot.errorVisible, false);
   assert.equal(hiddenPrompt.snapshot.errorClass, "none");
+  const prompt = "Sign in to confirm that you’re not a bot\nThis helps protect our community.\nSign in\nLearn more";
+  const interstitial = (innerText, style = {}) => ({ innerText, style, getBoundingClientRect: () => ({ width: 854, height: 480 }) });
+  for (const [nodes, expected] of [
+    [[interstitial(prompt)], "bot-check"],
+    [[interstitial(prompt, { opacity: "0" })], "none"],
+    [[interstitial(prompt, { visibility: "hidden" }), interstitial("Unavailable")], "unavailable"],
+    [[interstitial(prompt + " Unexpected")], "other"],
+  ]) {
+    const ownerDocument = { querySelectorAll: selector => { assert.equal(selector, "yt-interstitial-view-model"); return nodes; } };
+    const { snapshot } = sample({ ownerDocument, paused: true, readyState: 0, currentTime: 0, videoWidth: 0, videoHeight: 0 },
+      [], { getPlayerState: () => -1 });
+    assert.equal(snapshot.errorClass, expected);
+    assert.equal(policy.isPublicVideoBotConfirmation(snapshot), expected === "bot-check");
+    assert.equal(policy.isPublicVideoPlayedPaused(snapshot), false);
+  }
   for (const hiddenStyle of [{ opacity: "0" }, { opacity: "0.0" }, { visibility: "hidden" },
     { visibility: "collapse" }, { display: "none" }, { contentVisibility: "hidden" }]) {
     for (const inherited of [false, true]) {

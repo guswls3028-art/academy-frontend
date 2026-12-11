@@ -23,18 +23,26 @@ function readPublicVideoPlayback(nodes: Element[], { initialTime, expectedId }: 
   const finiteTime = (value: number) => Number.isFinite(value) && value >= 0 && value <= 604800 ? value : null;
   const playerState = moviePlayer?.getPlayerState?.();
   const observedId = moviePlayer?.getVideoData?.()?.video_id;
-  const playerError = moviePlayer?.querySelector(".ytp-error");
-  let errorVisible = !!playerError && playerError.getBoundingClientRect().width > 0
-    && playerError.getBoundingClientRect().height > 0;
-  for (let ancestor: Element | null = playerError; ancestor && errorVisible; ancestor = ancestor.parentElement) {
-    const style = getComputedStyle(ancestor);
-    errorVisible = !["hidden", "collapse"].includes(style.visibility) && style.display !== "none"
-      && style.contentVisibility !== "hidden" && Number.parseFloat(style.opacity) !== 0;
-  }
-  const errorText = errorVisible ? playerError?.textContent ?? "" : "";
+  const isVisible = (element: Element | null): element is HTMLElement => {
+    if (!element) return false;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.visibility === "hidden" || style.visibility === "collapse" || style.display === "none"
+        || style.contentVisibility === "hidden" || Number.parseFloat(style.opacity) === 0) return false;
+    }
+    return true;
+  };
+  // The redesigned embed puts its interstitial beside the media player in the same iframe.
+  const legacyError = moviePlayer?.querySelector(".ytp-error") ?? null;
+  const playerError = isVisible(legacyError) ? legacyError
+    : Array.from(video.ownerDocument.querySelectorAll<HTMLElement>("yt-interstitial-view-model")).find(isVisible);
+  const errorVisible = !!playerError;
+  const errorText = playerError?.innerText ?? playerError?.textContent ?? "";
   const normalizedError = errorText.replace(/\s+/g, " ").replace(/[’‘]/g, "'").trim();
   // Keep this specific classification distinct from other provider states.
-  const botConfirmation = /^Sign in to confirm you're not a bot(?:[.!]?\s*This helps protect our community\.?)?(?:\s*Sign in)?(?:\s*Learn more)?$/i.test(normalizedError);
+  const botConfirmation = /^Sign in to confirm (?:that )?you're not a bot(?:[.!]?\s*This helps protect our community\.?)?(?:\s*Sign in)?(?:\s*Learn more)?$/i.test(normalizedError);
   const snapshot: PublicVideoPlaybackObservation = {
     paused: video.paused, ended: video.ended, readyState: video.readyState, networkState: video.networkState,
     width: video.videoWidth, height: video.videoHeight, currentTime: finiteTime(video.currentTime),
@@ -118,8 +126,11 @@ async function observePublicVideoPlayback(visitor: Page, expectedId: string,
   })) return observed("play", "observation-timeout");
   if (!played) return observed("play", "provider-state");
   onStage("player-paused");
-  if (!await control(timeout => player.locator("#movie_player").hover({ timeout }))) return observed("pause", "control-timeout");
-  const pauseButton = player.getByRole("button", { name: /^(?:Pause|일시중지|일시 중지)(?: ?\(k\))?$/i }).filter({ visible: true }).first();
+  // The visible controls can cover #movie_player. Move within the iframe, away from the play button.
+  if (!await control(timeout => visitor.locator("iframe").hover({ position: { x: 30, y: 75 }, timeout }))) {
+    return observed("pause", "control-timeout");
+  }
+  const pauseButton = player.getByRole("button", { name: /^(?:Pause(?: video)?|(?:동영상 )?일시 ?중지)(?: ?\(k\))?$/i }).filter({ visible: true }).first();
   if (!await wait(async () => { await read(); return unavailable() || await pauseButton.isVisible(); })) {
     return observed("pause", "observation-timeout");
   }
