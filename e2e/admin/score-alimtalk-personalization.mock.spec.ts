@@ -884,6 +884,19 @@ test.describe("성적 알림톡 학생별 개인화", () => {
       const editor = modal.getByRole("textbox", { name: "안내문" });
       const makeDefault = modal.getByRole("button", { name: "성적 안내 기본으로 지정", exact: true });
       await expect(editor).toContainText("(여기에 공지 입력하세요)");
+      if (width === 1366) {
+        for (const [w, h] of [[1100, 680], [1366, 768], [1920, 1080]]) {
+          await page.setViewportSize({ width: w, height: h });
+          await expect.poll(() => modal.locator(".send-modal__var-palette").evaluate(node => node.clientHeight)).toBeGreaterThan(200);
+          await expect.poll(() => editor.evaluate(node => {
+            const frame = node.closest(".send-modal__right")!;
+            return frame.getBoundingClientRect().bottom - node.getBoundingClientRect().top;
+          })).toBeGreaterThan(95);
+          await expect.poll(() => modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+          await page.screenshot({ path: testInfo.outputPath(`composer-${w}.png`), animations: "disabled" });
+        }
+        await page.setViewportSize({ width, height: 900 });
+      }
       await expect(makeDefault).toHaveCount(0);
       await modal.getByRole("button", { name: "입력 안내 지우기", exact: true }).click();
       await expect(editor).toContainText("직접 쓴 안내");
@@ -1179,4 +1192,35 @@ test.describe("성적 알림톡 학생별 개인화", () => {
     });
   }
 
+});
+
+test("과제 문구의 공용 성적은 명시적으로 선택한 과제 점수만 발송한다", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const previews: SendPayload[] = [], sends: SendPayload[] = [];
+  const assignment = { id: 993, name: "과제별 안내", category: "assignment", body: "과제 점수: #{성적}", is_system: false, is_user_default: false };
+  await openPersonalizedScores(page, "success", previews, sends, [assignment]);
+  await selectBothStudentsAndOpen(page);
+  const modal = page.getByRole("dialog", { name: "알림톡 발송" });
+  await modal.getByRole("checkbox", { name: "학생", exact: true }).uncheck();
+  await modal.getByRole("button", { name: "안내문 바꾸기", exact: true }).click();
+  const picker = page.getByRole("dialog").filter({ has: page.locator(".tpl-picker__layout") });
+  await picker.getByRole("button", { name: /과제별 안내/ }).click();
+  await picker.getByRole("button", { name: "이 안내문 적용", exact: true }).click();
+  const next = modal.getByRole("button", { name: "보낼 내용 확인", exact: true });
+  await expect(next).toBeDisabled();
+  await expect(modal.getByRole("button", { name: "성적 안내 기본으로 지정", exact: true })).toHaveCount(0);
+  expect(previews).toHaveLength(0);
+  await modal.getByRole("region", { name: "안내할 성적 선택" }).getByRole("button", { name: "과제 1. 단원 복습" }).click();
+  await expect(modal.getByLabel("현재 학생의 실제 발송 문구")).toContainText("과제 점수: 100/100");
+  await page.screenshot({ path: info.outputPath("homework-bound.png") });
+  await next.click();
+  const confirm = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
+  await expect(confirm.getByLabel("카카오톡 실제 발송 미리보기")).toContainText("과제 점수: 100/100");
+  await confirm.getByRole("button", { name: "발송하기", exact: true }).click();
+  await expect.poll(() => sends.length).toBe(1);
+  for (const payload of [...previews, ...sends]) {
+    expect(payload.template_id).not.toBe(assignment.id);
+    expect(payload.alimtalk_extra_vars_per_student?.[9301]?._body_subst).toContain("과제 점수: 100/100");
+    expect(payload.alimtalk_extra_vars_per_student?.[9302]?._body_subst).toContain("과제 점수: 20/100");
+  }
 });

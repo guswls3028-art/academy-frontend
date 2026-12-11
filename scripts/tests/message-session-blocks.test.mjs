@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lintAlimtalkTemplateQuality, removeInputPrompts } from "../../src/app_admin/domains/messages/utils/templateQuality.ts";
-import { bindExamFields, expandScoreMessageBlocks, scoreMessageItems, missingScoreMessageItems, preserveScoreMessageBlocks } from "../../src/shared/messaging/scoreMessageEditor.ts";
+import { absentScoreSlots, replaceScoreSlot, scoreBinding, bindExamFields, expandScoreMessageBlocks, scoreMessageItems, missingScoreMessageItems, preserveScoreMessageBlocks } from "../../src/shared/messaging/scoreMessageEditor.ts";
 
 test("empty/deleted content never creates a message, even when scores are available", () => {
   const values = { 시험1명: "단원평가", 과제1명: "오답노트" };
@@ -82,4 +82,22 @@ test("a generic grade announcement does not claim to name a different class", ()
   assert.equal(warns("[고2 과학 A반] 수업 안내"), false);
   assert.equal(warns("강의명: 다른 수업"), true);
   assert.equal(warns("[B반] 안내"), true);
+});
+
+test("공용 성적은 임의로 시험을 선택하지 않고, 사라진 항목은 정확한 번호만 바꾼다", () => {
+  const vars = { 시험1명: "진단", 과제1명: "복습" };
+  const ambiguous = scoreBinding("과제 점수 #{성적}", vars).choice;
+  assert.equal(ambiguous.label, "성적");
+  assert.equal(ambiguous.apply(ambiguous.choices[1]), "과제 점수 #{과제1결과}");
+  const homework = scoreBinding("#{과제명}: #{성적}", vars);
+  assert.equal(homework.body, "#{과제1명}: #{과제1결과}");
+  for (const input of ["#{시험명}: #{성적}\n#{과제1명}: #{성적}", "#{시험1명}: #{성적}\n#{과제명}: #{성적}", "#{시험명}: #{성적}\n#{과제명}: #{성적}"]) {
+    const result = scoreBinding(input, vars);
+    assert.equal(result.body, "#{시험1명}: #{시험1결과}\n#{과제1명}: #{과제1결과}");
+    assert.equal(result.choice, undefined);
+    assert.equal(result.previewValues.성적, undefined);
+  }
+  assert.equal(scoreBinding("#{시험명}\n과제 점수 #{성적}", vars).choice.line, 2);
+  assert.deepEqual(absentScoreSlots("#{과제1명} #{시험2결과} #{시험2} #{시험2최고점} #{시험20명}", vars), ["시험2", "시험20"]);
+  assert.equal(replaceScoreSlot("#{시험2결과} #{시험20명}", "시험2", ambiguous.choices[0]), "#{시험1결과} #{시험20명}");
 });

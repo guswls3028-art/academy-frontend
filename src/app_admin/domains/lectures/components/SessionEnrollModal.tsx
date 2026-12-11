@@ -941,7 +941,7 @@ export default function SessionEnrollModal({
         <ModalHeader
           type="action"
           title="차시 수강생 등록"
-          description="학생을 선택 목록에서 검토한 뒤 등록합니다. 등록된 출결은 자동 현장 처리 없이 '미입력'으로 시작합니다."
+          description="선택한 학생을 확인하고 등록하세요. 출결은 ‘미입력’으로 시작합니다."
         />
 
         <ModalBody>
@@ -973,7 +973,7 @@ export default function SessionEnrollModal({
           <div
             className="grid gap-4 min-h-0 overflow-hidden ds-split-layout session-enroll-layout"
             style={{
-              gridTemplateColumns: "1fr 220px",
+              gridTemplateColumns: "minmax(0, 1fr) 242px",
               minHeight: 380,
               display: prerequisiteError ? "none" : undefined,
             }}
@@ -1351,7 +1351,7 @@ export default function SessionEnrollModal({
 
             {/* 우측: 불러오기 + 선택 목록 */}
             <div
-              className="flex flex-col gap-4 rounded-xl border p-4 w-[220px] shrink-0 self-stretch min-h-0 overflow-hidden session-enroll-selection"
+              className="flex flex-col gap-4 rounded-xl border p-4 w-full min-w-0 self-stretch min-h-0 overflow-hidden break-keep [overflow-wrap:anywhere] session-enroll-selection"
               style={{
                 borderColor: "var(--color-border-divider)",
                 background: "var(--color-bg-surface)",
@@ -1538,8 +1538,8 @@ export default function SessionEnrollModal({
               >
                 <AttendanceStatusBadge status="UNSET" variant="2ch" />
                 <span className="min-w-0 text-[11px] leading-[1.45] text-[var(--color-text-secondary)]">
-                  <strong className="block text-[12px] text-[var(--color-text-primary)]">등록 후 출결: 미입력</strong>
-                  등원 뒤 현장·영상·결석을 직접 기록합니다.
+                  <strong className="block text-[12px] text-[var(--color-text-primary)]">등록 후 출결: <span className="whitespace-nowrap">미입력</span></strong>
+                  현장·영상·결석을 직접 기록하세요.
                 </span>
               </div>
             </div>

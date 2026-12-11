@@ -45,12 +45,13 @@ function EnrollStudents({ open, onClose, lectureId, enrolledStudentIds }: Props)
     const complete = await notice.submit(selected, async ids => {
       const roster = await fetchLectureEnrollments(lectureId);
       const active = new Set(roster.filter(row => row.status === "ACTIVE").map(row => row.student_id ?? row.student?.id));
-      if (!ids.every(id => active.has(id))) throw new Error("incomplete-readback");
       qc.setQueryData(teacherLectureQueryKeys.lectureEnrollmentsFor(lectureId), roster);
       void qc.invalidateQueries({ queryKey: teacherLectureQueryKeys.legacyLectureDetail });
+      return ids.filter(id => !active.has(id)).length;
     });
     if (complete) {
-      teacherToast.success(`${count}명의 수강 등록을 확인했습니다.`);
+      if (complete === "changed") teacherToast.info("현재 명단을 유지했습니다. 등록과 안내는 다시 요청하지 않았습니다.");
+      else teacherToast.success(`${count}명의 수강 등록을 확인했습니다.`);
       onClose();
     }
   };

@@ -528,6 +528,20 @@ async function verifyEditableScoreMessage(page: Page, request: APIRequestContext
     await expect(legacyPreview).toContainText("91/100");
     await expect(legacyPreview).not.toContainText(owned.exams[0].title);
     await expect(legacyPreview).not.toContainText("여기에 공지 입력하세요");
+    // This session has no exam 99. Recover a stale slot, then explicitly bind a bare score.
+    await editor.fill("이전 안내 #{시험99명}: #{시험99결과} (여기에 공지 입력하세요)");
+    const replace = modal.getByRole("region", { name: "시험99 변경" });
+    await expect(replace).toBeVisible();
+    await expect(modal.getByRole("button", { name: "보낼 내용 확인", exact: true })).toBeDisabled();
+    await replace.getByRole("button", { name: exam.title }).click();
+    await expect(replace).toHaveCount(0);
+    await expect(editor).toContainText(exam.title);
+    await editor.fill("선택한 점수 #{성적}");
+    const scoreChoice = modal.getByRole("region", { name: "안내할 성적 선택" });
+    await expect(scoreChoice).toBeVisible();
+    await expect(modal.getByRole("button", { name: "보낼 내용 확인", exact: true })).toBeDisabled();
+    await scoreChoice.getByRole("button", { name: exam.title }).click();
+    await expect(legacyPreview).toContainText("선택한 점수 91/100");
     const note = `${width}px 직접 작성한 성적 안내`;
     await editor.fill(note);
     await editor.press("Enter");

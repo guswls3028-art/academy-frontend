@@ -85,3 +85,12 @@
     justify-content: center;
   }
 }
+
+.session-enroll-modal .modal-header__description {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.session-enroll-selection .excel-upload-zone__instruction strong {
+  white-space: nowrap;
+}

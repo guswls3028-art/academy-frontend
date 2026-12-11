@@ -47,7 +47,7 @@ export function useNoticeRegistration(lecture: number) {
   const [error, setError] = useState("");
   const explicit = choices.student_notice === "send" || choices.parent_notice === "send";
 
-  async function submit(ids: number[], verifyRoster: (ids: number[]) => Promise<void>): Promise<boolean> {
+  async function submit(ids: number[], verifyRoster: (ids: number[]) => Promise<number>): Promise<boolean | "changed"> {
     if (lock.current || (!pending && !ids.length)) return false;
     lock.current = true;
     setBusy(true);
@@ -94,13 +94,26 @@ export function useNoticeRegistration(lecture: number) {
       const acknowledged = { body, acknowledged: true };
       setRecovery(acknowledged);
       setSessionItem(scope, JSON.stringify(acknowledged));
-      await verifyRoster(body.students);
+      const changed = await verifyRoster(body.students);
+      if (changed) {
+        // A receipt proves the request committed, not that enrollment is still active.
+        // Keep the recovery key until a separate successful read and explicit acknowledgment.
+        if (!pending || !await confirm({
+          title: "등록 당시와 현재 명단이 다릅니다",
+          message: `등록은 접수됐지만 ${changed}명이 현재 수강 중인 명단에 없습니다. 재등록이나 안내 재발송 없이 확인을 마칠까요?`,
+          confirmText: "현재 명단 유지하고 마치기",
+          cancelText: "다시 확인",
+        })) {
+          setError("등록은 접수됐지만 저장된 명단을 확인하지 못했습니다. 등록 결과를 다시 확인해 주세요.");
+          return false;
+        }
+      }
       const queryKey = notificationQueryKeys.registration(scope);
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, receipt);
       removeSessionItem(scope);
       setRecovery(null);
-      return true;
+      return changed ? "changed" : true;
     } catch (cause) {
       const status = isAxiosError(cause) ? cause.response?.status : undefined;
       if (posting && scope && status && [400, 403, 404, 422].includes(status)) {

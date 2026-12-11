@@ -63,7 +63,7 @@ import {
   type ProvidedTemplatePreset,
 } from "../constants/templatePresets";
 import GradesBlockPanel from "./GradesBlockPanel";
-import { bindExamFields, scoreMessageItems, expandScoreMessageBlocks, missingScoreMessageItems, preserveScoreMessageBlocks } from "@/shared/messaging/scoreMessageEditor";
+import { absentScoreSlots, replaceScoreSlot, scoreBinding, scoreMessageItems, expandScoreMessageBlocks, missingScoreMessageItems, preserveScoreMessageBlocks } from "@/shared/messaging/scoreMessageEditor";
 import TemplatePickerModal from "./TemplatePickerModal";
 import MessageBodyEditor, { type MessageBodyEditorHandle } from "./MessageBodyEditor";
 import { useMessageAcademyName } from "../hooks/useMessageAcademyName";
@@ -421,12 +421,14 @@ export default function SendMessageModal({
     && body !== (selectedTemplateConflict ? prepareEditorBody(selectedTemplateConflict.body) : templateBodySnapshot);
   const presetBodyModified = selectedPreset != null && templateBodySnapshot != null && body !== templateBodySnapshot;
   const hasSelectedBodySource = videoHomeworkOnly || !!selectedTemplate || !!selectedPreset || alimtalkFreeForm;
-  const legacyExams = effectiveBlockCategory === "grades" && /#\{(?:시험명|성적)\}/.test(body)
-    && !body.includes("#{과제명}") ? scoreMessageItems(alimtalkExtraVars).filter(item => item.kind === "시험") : [];
-  const resolveExamFields = (text: string) => legacyExams.length === 1 ? bindExamFields(text, legacyExams[0].number) : text;
-  const deliveryBody = resolveExamFields(body);
+  const gradeNotice = effectiveBlockCategory === "grades";
+  const binding = useMemo(() => gradeNotice ? scoreBinding(body, alimtalkExtraVars) : null, [gradeNotice, body, alimtalkExtraVars]);
+  const chooseResult = binding?.choice;
+  const deliveryBody = binding?.body ?? body;
+  const absent = gradeNotice ? absentScoreSlots(deliveryBody, alimtalkExtraVars) : [];
+  const unresolved = !!chooseResult || absent.length > 0;
   const withoutPrompts = effectiveBlockCategory === "grades" ? removeInputPrompts(body) : body;
-  const missingScoreItems = effectiveBlockCategory === "grades" && body.trim() && legacyExams.length < 2
+  const missingScoreItems = effectiveBlockCategory === "grades" && body.trim() && !unresolved
     ? missingScoreMessageItems(deliveryBody, alimtalkExtraVars) : [];
   const persistedBody = effectiveBlockCategory === "grades"
     ? preserveScoreMessageBlocks(body, scoreBlockSource, alimtalkExtraVars)
@@ -437,8 +439,10 @@ export default function SendMessageModal({
   const varStatuses = useMemo(() => {
     const sourceBody = prepareEditorBody(deliveryBody);
     if (!sourceBody) return [];
-    return getVarStatuses(sourceBody, alimtalkExtraVars, freeContent);
-  }, [deliveryBody, alimtalkExtraVars, freeContent, prepareEditorBody]);
+    const statuses = getVarStatuses(sourceBody, alimtalkExtraVars, freeContent);
+    return gradeNotice ? statuses.map(v => absentScoreSlots("#{" + v.name + "}", alimtalkExtraVars).length
+      ? { ...v, status: "missing" as const } : v) : statuses;
+  }, [gradeNotice, deliveryBody, alimtalkExtraVars, freeContent, prepareEditorBody]);
 
   // ─── Can Send ───
   // missing 변수 — #{내용}/#{공지내용}/#{선생님메모} 등 학원장 편집 영역(편지)이 비어있거나
@@ -448,8 +452,8 @@ export default function SendMessageModal({
     .filter((v) => v.status === "missing")
     .map((v) => v.name);
   const hasMissingVars = missingVarNames.length > 0;
-  const visibleVarStatuses = legacyExams.length > 1
-    ? varStatuses.filter(v => v.name !== "시험명" && v.name !== "성적")
+  const visibleVarStatuses = chooseResult
+    ? varStatuses.filter(v => v.name !== "시험명" && v.name !== "과제명" && v.name !== "성적")
     : varStatuses;
   const qualityIssues = useMemo(() => {
     if (!body.trim()) return [];
@@ -468,7 +472,7 @@ export default function SendMessageModal({
   const frontendReady = (() => {
     if (!hasRecipients || sendToTargets.length === 0) return false;
     if (!hasSelectedBodySource) return false;
-    if (!videoHomeworkOnly && (!body.trim() || legacyExams.length > 1 || hasMissingVars || hasQualityBlockers)) return false;
+    if (!videoHomeworkOnly && (!body.trim() || unresolved || hasMissingVars || hasQualityBlockers)) return false;
     if (scheduleError) return false;
     return true;
   })();
@@ -929,19 +933,19 @@ export default function SendMessageModal({
   const selectTemplate = useCallback(async (t: MessageTemplateItem) => {
     if (!await confirmDiscardDraft(true)) return;
     const nextBody = prepareEditorBody(t.body ?? "");
-    // Reuse the text in the score envelope. Updates/default changes must never target the attendance notice.
-    const copyAttendance = effectiveBlockCategory === "grades" && t.category === "attendance" && !isSystemTpl(t);
+    // Reuse the text in the score envelope. Updates/default changes must never target a different category.
+    const copyForGrades = effectiveBlockCategory === "grades" && t.category !== "grades" && !isSystemTpl(t);
     setScoreBlockSource(t.body ?? "");
-    setSelectedTemplateId(copyAttendance ? null : t.id);
+    setSelectedTemplateId(copyForGrades ? null : t.id);
     setSelectedPresetId(null);
     setSubject(t.subject ?? "");
     setSubjectSnapshot(t.subject ?? "");
     setBody(nextBody);
     setTemplateBodySnapshot(nextBody);
-    setTemplateVersion(copyAttendance ? undefined : t.updated_at);
+    setTemplateVersion(copyForGrades ? undefined : t.updated_at);
     setTemplateConflict(null);
     setTemplates(previous => previous.map(template => template.id === t.id ? t : template));
-    setAlimtalkFreeForm(copyAttendance);
+    setAlimtalkFreeForm(copyForGrades);
     setSaveAsDefault(false);
     setShowSaveForm(false);
   }, [confirmDiscardDraft, effectiveBlockCategory, prepareEditorBody]);
@@ -1381,7 +1385,8 @@ export default function SendMessageModal({
     if (!hasSelectedBodySource) return "문구를 선택하거나 직접 작성해 주세요";
     if (!videoHomeworkOnly && !body.trim()) return "본문을 입력해 주세요";
     if (scheduleError) return scheduleError;
-    if (legacyExams.length > 1) return "안내할 시험을 선택해 주세요";
+    if (absent.length) return "이번 수업에 없는 항목을 바꾸거나 지워 주세요";
+    if (chooseResult) return chooseResult.choices.length ? "안내할 결과를 선택해 주세요" : "이번 수업에 없는 항목을 지워 주세요";
     if (hasMissingVars) {
       const list = missingVarNames.map((n) => `#{${n}}`).join(", ");
       return `빠진 정보: ${list} — 본문에서 채워 주세요`;
@@ -1428,7 +1433,7 @@ export default function SendMessageModal({
           {!videoHomeworkOnly && <Button intent="secondary" size="sm" onClick={() => moveToSection(composerSectionRef.current)} aria-label="본문 편집으로 이동">본문 편집</Button>}
           <Button intent="secondary" size="sm" onClick={() => moveToSection(previewSectionRef.current)} aria-label="미리보기로 이동">미리보기</Button>
         </nav>
-        <div className="send-modal__layout" data-video-homework-only={videoHomeworkOnly} inert={videoHomeworkAttempt}>
+        <div className="send-modal__layout" data-score-editor={gradeNotice} data-video-homework-only={videoHomeworkOnly} inert={videoHomeworkAttempt}>
 
           {/* ═══ 좌측: 수신자 + 미리보기 (2 카드 통합) ═══ */}
           <div className="send-modal__left">
@@ -1566,7 +1571,7 @@ export default function SendMessageModal({
                     {!hasSelectedBodySource ? "문구를 선택하거나 직접 작성해 주세요."
                       : !videoHomeworkOnly && !body.trim() ? "안내문을 입력해 주세요."
                       : !hasRecipients ? "수신자를 선택하면 실제 문구를 확인할 수 있습니다."
-                      : legacyExams.length > 1 ? "안내할 시험을 선택하면 학생별 성적을 확인할 수 있습니다."
+                      : unresolved ? (chooseResult?.label === "시험" ? "안내할 시험을 선택하면 학생별 성적을 확인할 수 있습니다." : "본문에 사용할 결과를 확인해 주세요.")
                       : withoutPrompts !== body ? "입력 안내를 바꾸거나 지우면 실제 발송 문구가 표시됩니다."
                       : preflightError ? (
                         <span role="alert">
@@ -1764,14 +1769,14 @@ export default function SendMessageModal({
               <div className="send-modal__tpl-bar-label">
                 {selectedTemplate ? (
                   <div className="send-modal__tpl-bar-name-row">
-                    <span className="send-modal__tpl-bar-name">{selectedTemplate.name}</span>
+                    <span className="send-modal__tpl-bar-name" title={selectedTemplate.name}>{selectedTemplate.name}</span>
                     {isApprovedTpl(selectedTemplate) && <Badge tone="success" size="xs">사용 가능</Badge>}
                     {isSystemTpl(selectedTemplate) && <Badge tone="info" size="xs">시스템</Badge>}
                     {bodyModified && <Badge tone="warning" size="xs">수정됨</Badge>}
                   </div>
                 ) : selectedPreset ? (
                   <div className="send-modal__tpl-bar-name-row">
-                    <span className="send-modal__tpl-bar-name">{selectedPreset.name}</span>
+                    <span className="send-modal__tpl-bar-name" title={selectedPreset.name}>{selectedPreset.name}</span>
                     <Badge tone="primary" size="xs">{effectiveBlockCategory === "grades" ? "작성 예시" : "기본 제공"}</Badge>
                     {selectedPreset.recommended && <Badge tone="success" size="xs">추천</Badge>}
                     {presetBodyModified && <Badge tone="warning" size="xs">수정됨</Badge>}
@@ -1871,8 +1876,8 @@ export default function SendMessageModal({
             )}
 
             {/* ── 본문 영역 라벨 — 일괄 발송 의도 명시 ── */}
-            <div className="send-modal__editor-label">
-              <span className="send-modal__editor-label-title">{effectiveBlockCategory === "grades" ? "성적 안내문" : "안내문"}</span>
+            {!gradeNotice && <div className="send-modal__editor-label">
+              <span className="send-modal__editor-label-title">안내문</span>
               {hasRecipients && recipientCount > 1 ? (
                 <span className="send-modal__editor-label-hint">
                   학생 {recipientCount}명의 공통 안내문입니다. 이름과 성적은 학생별로 바뀝니다.
@@ -1882,33 +1887,33 @@ export default function SendMessageModal({
                   학원명·학생명·강의명 등은 자동으로 채워집니다. <strong>학원장님 안내문은 여기서 직접 수정</strong>할 수 있습니다.
                 </span>
               )}
-              {effectiveBlockCategory === "grades" && (
-                <span className="send-modal__editor-label-hint">
-                  문장과 시험·과제 항목을 직접 편집하세요. 고정 안내와 링크는 미리보기에서 확인합니다.
-                </span>
-              )}
-            </div>
-
-            {legacyExams.length > 1 && <div className="send-modal__missing-results" role="region" aria-label="안내할 시험 선택">
-              <strong>시험명과 성적에 넣을 시험을 선택하세요.</strong>
-              <div className="grades-block-panel__tag-row">{legacyExams.map(item =>
-                <button key={item.number} type="button" className="grades-block-panel__add-btn" disabled={sending || templateEditingLocked}
-                  onClick={() => setBody(current => bindExamFields(current, item.number))}>{item.number}. {item.name}</button>)}</div>
             </div>}
+
+            {chooseResult && <div className="send-modal__missing-results" role="region" aria-label={`안내할 ${chooseResult.label} 선택`}>
+              <strong>{chooseResult.choices.length ? `${chooseResult.line}번째 줄의 ${chooseResult.label}에 넣을 결과를 선택하세요.` : `이번 수업에는 해당 결과가 없습니다. 본문에서 ${chooseResult.label} 항목을 지워 주세요.`}</strong>
+              <div className="grades-block-panel__tag-row">{chooseResult.choices.map(item =>
+                <button key={item.kind + item.number} type="button" className="grades-block-panel__add-btn" disabled={sending || templateEditingLocked}
+                  onClick={() => setBody(chooseResult.apply(item))}>{chooseResult.label === "성적" && item.kind + " "}{item.number}. {item.name}</button>)}</div>
+            </div>}
+            {absent.map(slot => <div key={slot} className="send-modal__missing-results" role="region" aria-label={slot + " 변경"}>
+              <strong>{slot} 항목이 이번 수업에 없습니다. 본문에서 지우거나 다른 결과를 선택하세요.</strong>
+              <div className="grades-block-panel__tag-row">{scoreMessageItems(alimtalkExtraVars).filter(item => slot.startsWith(item.kind)).map(item =>
+                <button key={item.number} type="button" className="grades-block-panel__add-btn" disabled={sending || templateEditingLocked}
+                  onClick={() => setBody(current => replaceScoreSlot(current, slot, item))}>{item.number}. {item.name}</button>)}</div>
+            </div>)}
             {withoutPrompts !== body && <div className="send-modal__missing-results">
-              <p>입력 안내를 실제 내용으로 바꾸거나 지워 주세요. 작성한 문장은 그대로 남습니다.</p>
+              <p>예시만 지우고 작성한 문장은 유지합니다.</p>
               <Button size="sm" intent="secondary" disabled={sending || templateEditingLocked}
                 onClick={() => setBody(removeInputPrompts)}>입력 안내 지우기</Button>
             </div>}
             {missingScoreItems.length > 0 && <div className="send-modal__missing-results" role="region" aria-label="본문에 없는 수업 결과">
-              <strong>본문에 없는 결과 {missingScoreItems.length}개</strong>
-              <p>{missingScoreItems.map(item => item.name).join(" · ")}</p>
-              <p>총점 합산 여부와 관계없이 넣을 수 있습니다. 일부 결과만 안내하려면 현재 본문을 유지하세요.</p>
+              <div className="send-modal__missing-names"><strong>본문에 없는 결과 {missingScoreItems.length}개</strong>
+                <p>{missingScoreItems.map(item => item.name).join(" · ")}</p>
+              </div>
               <Button size="sm" intent="secondary" disabled={sending || templateEditingLocked}
                 onClick={() => {
                   setBody(current => {
-                    const missing = missingScoreMessageItems(resolveExamFields(current), alimtalkExtraVars);
-                    return missing.length ? `${current}${current.endsWith("\n") ? "" : "\n"}${missing.map(item => item.text).join("\n")}` : current;
+                    return `${current}${current.endsWith("\n") ? "" : "\n"}${missingScoreItems.map(item => item.text).join("\n")}`;
                   });
                   setAlimtalkFreeForm(true);
                 }}>빠진 결과를 본문 끝에 넣기</Button>
@@ -1921,9 +1926,7 @@ export default function SendMessageModal({
                   key={`${open}:${selectedTemplateId ?? selectedPresetId ?? "free"}`}
                   ref={bodyEditorRef}
                   value={body}
-                  previewValues={legacyExams.length === 1 ? {
-                    ...alimtalkExtraVars, 시험명: legacyExams[0].name, 성적: alimtalkExtraVars?.[`시험${legacyExams[0].number}결과`] ?? "",
-                  } : alimtalkExtraVars}
+                  previewValues={binding?.previewValues ?? alimtalkExtraVars}
                   onChange={(value) => { setBody(value); if (!alimtalkFreeForm && !selectedTemplate && !selectedPreset) setAlimtalkFreeForm(true); }}
                   disabled={sending || templateEditingLocked}
                   placeholder={effectiveBlockCategory === "grades" ? "본문을 작성하거나 이번 수업의 시험·과제 결과를 넣으세요." : "학생/학부모에게 전할 안내 메시지를 입력하세요."}

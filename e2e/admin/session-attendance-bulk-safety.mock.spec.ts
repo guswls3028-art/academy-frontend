@@ -1753,11 +1753,11 @@ test("전체 현장 출석은 최근 작업 기록에서 서명 토큰으로 되
   const record = page.getByRole("region", { name: "최근 일괄 출결 작업" });
   await expect(record).toContainText("전체 현장 출석 적용됨");
   const undoStorage = await page.evaluate(() => ({
-    scoped: sessionStorage.getItem("attendance:bulk-present-undo:v1:hakwonplus:user:12:session:9902"),
-    wrongTenant: sessionStorage.getItem("attendance:bulk-present-undo:v1:other:user:12:session:9902"),
-    wrongUser: sessionStorage.getItem("attendance:bulk-present-undo:v1:hakwonplus:user:13:session:9902"),
-    wrongSession: sessionStorage.getItem("attendance:bulk-present-undo:v1:hakwonplus:user:12:session:9903"),
-    localToken: localStorage.getItem("attendance:bulk-present-undo:v1:hakwonplus:user:12:session:9902"),
+    scoped: sessionStorage.getItem("attendance:bulk-present-undo:v2:hakwonplus:user:12:session:9902:all"),
+    wrongTenant: sessionStorage.getItem("attendance:bulk-present-undo:v2:other:user:12:session:9902:all"),
+    wrongUser: sessionStorage.getItem("attendance:bulk-present-undo:v2:hakwonplus:user:13:session:9902:all"),
+    wrongSession: sessionStorage.getItem("attendance:bulk-present-undo:v2:hakwonplus:user:12:session:9903:all"),
+    localToken: localStorage.getItem("attendance:bulk-present-undo:v2:hakwonplus:user:12:session:9902:all"),
   }));
   expect(undoStorage.scoped).toContain("signed-bulk-present-token");
   expect(undoStorage.wrongTenant).toBeNull();
@@ -1824,7 +1824,7 @@ test("일괄 출결 이후 충돌하면 기록을 유지하고 일부 복구처�
   await expect(page.getByText("일부 출결이 이미 변경되어 안전하게 되돌릴 수 없습니다. 현재 상태를 확인해 주세요.")).toBeVisible();
 });
 
-test("수강생 검토 레일과 최근 작업은 1366·1100·390px에서 접근 가능하다", async ({ page }) => {
+test("수강생 검토 레일과 최근 작업은 1366·1100·390px에서 접근 가능하다", async ({ page }, info) => {
   const state = createState();
   // Exercise responsive layout on one document without reinstalling auth and booting three times.
   await openAttendance(page, state);
@@ -1837,6 +1837,14 @@ test("수강생 검토 레일과 최근 작업은 1366·1100·390px에서 접근
     await page.getByRole("button", { name: "수강생 등록" }).first().click();
     await expect(page.getByLabel("등록 후 출결 시작 상태")).toBeVisible();
     await expect(page.getByRole("button", { name: "0명 검토 후 등록" })).toBeVisible();
+    const modal = page.getByRole("dialog", { name: "차시 수강생 등록", exact: true });
+    await expect.poll(() => modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await expect.poll(() => modal.locator(".session-enroll-selection").evaluate(panel => {
+      const grid = panel.parentElement!.getBoundingClientRect();
+      const rect = panel.getBoundingClientRect();
+      return rect.left >= grid.left - 1 && rect.right <= grid.right + 1 && panel.scrollWidth <= panel.clientWidth + 1;
+    })).toBe(true);
+    await page.screenshot({ path: info.outputPath("roster-" + viewport.width + ".png"), animations: "disabled" });
     await page.getByRole("button", { name: "취소", exact: true }).click();
   }
 });
@@ -2114,4 +2122,89 @@ test("모바일 차시 선택은 별도 화면에서 제공하고 왕복 문맥�
   await expect(attendanceChoices(page, "결석학생")).toBeVisible();
   expect(state.bulkSetCalls).toBe(0);
   expect(state.attendanceDeleteCalls).toEqual([]);
+});
+
+test("주간 리포트는 수강 해제된 학생의 미저장 내용을 구분하고 나머지를 저장한다", async ({ page }, info) => {
+  await prepareWeeklyGuide(page);
+  let students = Array.from({ length: 15 }, (_, i) => ({
+    enrollment_id: i + 1, student_id: 2001 + i, student_name: "학생 " + (i + 1), completion_percent: null,
+    exam_feedback: "", homework_feedback: "", dimensions: {}, published_at: null,
+  }));
+  const writes: number[][] = [];
+  let common = emptyCommon;
+  let version = 0;
+  await page.route(weeklyReportApi, route => {
+    if (route.request().method() === "PUT") {
+      const rows = route.request().postDataJSON().students;
+      writes.push(rows.map((r: { enrollment_id: number }) => r.enrollment_id));
+      if (writes.length === 1) {
+        students = students.slice(1);
+        return route.fulfill({ status: 400, json: { detail: "현재 명단의 학생만 한 번씩 선택해 주세요." } });
+      }
+      common = route.request().postDataJSON().common;
+      for (const row of rows) Object.assign(students.find(s => s.enrollment_id === row.enrollment_id)!, row);
+      version++;
+    }
+    return route.fulfill({ json: { ...weeklyReport, students, version, common } });
+  });
+  await openWeeklyGuide(page);
+  const save = page.getByRole("button", { name: "작성 내용 저장" });
+  const fields = page.getByText("피드백 · 영역별 성취도 입력", { exact: true });
+  await page.getByLabel("이번 수업 내용").fill("안전 검증");
+  await expect(save).toBeEnabled();
+  for (const [width, height] of [[1366, 768], [1100, 680], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await expect(save).toBeInViewport();
+    await expect.poll(() => save.evaluate(button => {
+      const r = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
+    await expect.poll(() => page.locator("html").evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: info.outputPath("weekly-controls-" + width + ".png"), animations: "disabled" });
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  for (const index of [0, 1]) {
+    await fields.nth(index).click();
+    await page.getByLabel("시험에서 보완할 점").nth(index).fill("작성 " + index);
+  }
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("명단에서 빠진 학생");
+  await page.getByText(/명단에서 빠진 학생의 미저장 입력/).click();
+  await expect(page.getByText("시험 · 작성 0", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("시험에서 보완할 점").first()).toHaveValue("작성 1");
+  await save.click();
+  await expect(page.getByText("작성한 내용을 저장했습니다.")).toBeVisible();
+  expect(writes).toEqual([[1, 2], [2]]);
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.getByRole("button", { name: "출결 안내", exact: true }).click();
+  await expect(page.getByText("시험 · 작성 0", { exact: true })).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "보관한 입력 지우기" }).click();
+  await expect(page.getByText(/명단에서 빠진 학생의 미저장 입력/)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("이번 수업 내용")).toHaveValue("안전 검증");
+  await fields.first().click();
+  await expect(page.getByLabel("시험에서 보완할 점").first()).toHaveValue("작성 1");
+});
+
+test("주간 리포트 미리보기 이후 다른 직원이 접수하면 중복 대상을 제외하고 이어간다", async ({ page }) => {
+  const state = await prepareLargeWeeklyGuide(page, 3);
+  await page.route(weeklyReportApi + "confirm/", async route => {
+    state.published.add(1);
+    state.rosterStatus = 503;
+    await route.fulfill({ status: 409, json: { detail: "미리보기 후 이미 발송이 접수된 학생이 있습니다." } });
+  }, { times: 1 });
+  await openWeeklyGuide(page);
+  const preview = page.getByRole("button", { name: "학생별 미리보기" });
+  await preview.click();
+  await page.getByRole("button", { name: "학부모에게 2건 발송" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "이미 발송이 접수" })).toBeVisible();
+  await expect(preview).toBeDisabled();
+  state.rosterStatus = 200;
+  await page.getByRole("button", { name: "남은 학생 다시 확인" }).click();
+  await expect(preview).toBeEnabled();
+  await expect(page.getByRole("checkbox", { name: "학생 1", exact: true })).not.toBeChecked();
+  await preview.click();
+  await page.getByRole("button", { name: "학부모에게 1건 발송" }).click();
+  await expect.poll(() => state.confirmed).toEqual([[2]]);
 });
