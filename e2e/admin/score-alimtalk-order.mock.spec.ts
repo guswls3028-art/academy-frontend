@@ -193,6 +193,9 @@ test("@alimtalk-order 여러 시험의 기존 시험명·성적은 선택 전 �
   const modal = await harness.open();
   const choose = modal.getByRole("region", { name: "안내할 시험 선택" });
   await expect(choose).toBeVisible();
+  await expect(modal).toContainText("안내할 시험을 선택하면 학생별 성적을 확인할 수 있습니다.");
+  await expect(modal.locator('.send-modal__var-row[data-status="missing"]')).toHaveCount(0);
+  await expect(modal).not.toContainText("강의명이 정적으로 적혀 있을 수 있습니다");
   await expect(modal.getByRole("button", { name: "보낼 내용 확인", exact: true })).toBeDisabled();
   expect(harness.reviewedByRoute.size).toBe(0);
   await choose.getByRole("button", { name: "2. 둘째 시험" }).click();

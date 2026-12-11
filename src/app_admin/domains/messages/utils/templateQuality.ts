@@ -181,10 +181,14 @@ export function lintAlimtalkTemplateQuality(input: LintInput): TemplateQualityIs
   }
 
   const lectureName = (input.extraVars?.["강의명"] || input.extraVars?.["강의"] || "").trim();
+  // A grade notice can say "공부하고", "수업" or "공지" without naming a class.
+  const mentionsLecture = input.blockCategory === "grades"
+    ? /(?:^|[\s[【(])(?:(?:강의|수업|반)(?:명|이름)?[ \t]*[:：][ \t]*\S|(?:중|고)[1-3](?:학년)?[ \t]*[가-힣A-Za-z0-9]*반|[A-Za-z0-9]+반)/m.test(body)
+    : /(?:강의|수업|공지|반|중|고)/.test(body);
   if (
     lectureName
     && ["grades", "attendance", "lecture", "exam", "assignment"].includes(input.blockCategory)
-    && /(?:강의|수업|공지|반|중|고)/.test(body)
+    && mentionsLecture
     && !body.includes("#{강의명}")
     && !body.includes(lectureName)
   ) {

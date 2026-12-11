@@ -448,6 +448,9 @@ export default function SendMessageModal({
     .filter((v) => v.status === "missing")
     .map((v) => v.name);
   const hasMissingVars = missingVarNames.length > 0;
+  const visibleVarStatuses = legacyExams.length > 1
+    ? varStatuses.filter(v => v.name !== "시험명" && v.name !== "성적")
+    : varStatuses;
   const qualityIssues = useMemo(() => {
     if (!body.trim()) return [];
     return lintAlimtalkTemplateQuality({
@@ -1563,6 +1566,8 @@ export default function SendMessageModal({
                     {!hasSelectedBodySource ? "문구를 선택하거나 직접 작성해 주세요."
                       : !videoHomeworkOnly && !body.trim() ? "안내문을 입력해 주세요."
                       : !hasRecipients ? "수신자를 선택하면 실제 문구를 확인할 수 있습니다."
+                      : legacyExams.length > 1 ? "안내할 시험을 선택하면 학생별 성적을 확인할 수 있습니다."
+                      : withoutPrompts !== body ? "입력 안내를 바꾸거나 지우면 실제 발송 문구가 표시됩니다."
                       : preflightError ? (
                         <span role="alert">
                           {preflightError} <Button intent="ghost" size="sm" onClick={() => setPreflightRetry((retry) => retry + 1)}>다시 확인</Button>
@@ -1575,9 +1580,9 @@ export default function SendMessageModal({
               )}
 
               {/* 변수 상태 — 미리보기 카드 하단 inline */}
-              {(selectedTemplate || selectedPreset) && varStatuses.length > 0 && (
+              {(selectedTemplate || selectedPreset) && visibleVarStatuses.length > 0 && (
                 <div className="send-modal__var-status">
-                  {varStatuses.map((v) => (
+                  {visibleVarStatuses.map((v) => (
                     <div key={v.name} className="send-modal__var-row" data-status={v.status}>
                       {v.status === "missing"
                         ? <AlertCircle size={ICON.xs} className="send-modal__icon-warning" />

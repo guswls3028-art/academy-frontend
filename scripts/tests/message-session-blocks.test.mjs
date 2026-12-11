@@ -72,3 +72,14 @@ test("one-click prompt removal preserves instructions, unknown variables and typ
     ["unknown-vars", "fill-placeholder"]);
   assert.equal(removeInputPrompts("(여기에\n직접 쓴 안내\n입력하세요)"), "(여기에\n직접 쓴 안내\n입력하세요)");
 });
+
+test("a generic grade announcement does not claim to name a different class", () => {
+  const warns = body => lintAlimtalkTemplateQuality({ body, blockCategory: "grades", extraVars: { 강의명: "고2 과학 A반" } })
+    .some(issue => issue.id === "lecture-name-mismatch");
+  assert.equal(warns("이번 수업 공지입니다. 개념을 공부하고 다시 풀어 보세요."), false);
+  assert.equal(warns("(여기에 공지 입력하세요)"), false);
+  assert.equal(warns("강의명: #{강의명}"), false);
+  assert.equal(warns("[고2 과학 A반] 수업 안내"), false);
+  assert.equal(warns("강의명: 다른 수업"), true);
+  assert.equal(warns("[B반] 안내"), true);
+});
