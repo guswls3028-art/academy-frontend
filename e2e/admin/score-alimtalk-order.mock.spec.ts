@@ -209,5 +209,19 @@ test("@alimtalk-order 여러 시험의 기존 시험명·성적은 선택 전 �
   await harness.open();
   await expect(preview).toContainText("둘째 시험: 80/100");
   await expect(choose).toHaveCount(0);
+  // Same saved notice, now only one exam. The introduction alone must never pass.
+  harness.scores.meta.exams = harness.scores.meta.exams.filter(e => e.exam_id === 9101);
+  harness.scores.meta.total_config!.exam_order = [9101];
+  for (const row of harness.scores.rows) row.exams = row.exams.filter(e => e.exam_id === 9101);
+  harness.reviewedByRoute.clear();
+  await page.reload();
+  await harness.open();
+  const recovery = modal.getByRole("region", { name: "시험2 변경" });
+  await expect(recovery).toBeVisible();
+  await expect(modal.getByRole("button", { name: "보낼 내용 확인", exact: true })).toBeDisabled();
+  expect(harness.reviewedByRoute.size).toBe(0);
+  await recovery.getByRole("button", { name: "1. 첫 시험" }).click();
+  await expect(preview).toContainText("첫 시험:");
+  await expect(modal.getByRole("button", { name: "보낼 내용 확인", exact: true })).toBeEnabled();
   expect(harness.sends).toHaveLength(0);
 });

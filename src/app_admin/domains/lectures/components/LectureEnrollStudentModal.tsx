@@ -156,7 +156,6 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
       await qc.cancelQueries({ queryKey: adminLectureQueryKeys.lectureEnrollments(lectureId) });
       const saved = await fetchLectureEnrollments(lectureId);
       const active = new Set(saved.filter((row) => row.status === "ACTIVE").map((row) => row.student?.id));
-      if (studentIds.some((id) => !active.has(id))) throw new Error("incomplete-readback");
       qc.setQueryData(adminLectureQueryKeys.lectureEnrollments(lectureId), saved);
       // The authoritative readback is complete. Refresh unrelated screens in the
       // background so a slow dashboard/list request cannot delay this success.
@@ -168,9 +167,11 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
         qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.student }),
         qc.invalidateQueries({ queryKey: adminLectureQueryKeys.sessionEnrollModalStudents }),
       ]);
+      return studentIds.filter(id => !active.has(id)).length;
     });
     if (complete) {
-      feedback.success(`${count}명의 수강 등록을 확인했습니다.`);
+      if (complete === "changed") feedback.info("현재 명단을 유지했습니다. 등록과 안내는 다시 요청하지 않았습니다.");
+      else feedback.success(`${count}명의 수강 등록을 확인했습니다.`);
       onSuccess?.();
       onClose();
     }

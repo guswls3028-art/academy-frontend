@@ -110,7 +110,7 @@ export default function SessionAttendancePage({
   const { prepareStatusChange, secessionDialog } = useSecessionConfirm();
   const { user } = useAuth();
   const tenantCode = getTenantCodeForApiRequest();
-  const [bulkPresentUndo, setBulkPresentUndo] = useBulkPresentUndo(tenantCode, user?.id, sessionId);
+  const [bulkPresentUndo, setBulkPresentUndo] = useBulkPresentUndo(tenantCode, user?.id, sessionId, schedule);
   const sortStorageKey = getTenantUserLocalKey("attendance:sort", user?.id);
   const previousSortStorageKey = user?.id ? `attendance:sort:u${user.id}` : null;
   const { openSendMessageModal } = useSendMessageModal();
@@ -630,7 +630,7 @@ export default function SessionAttendancePage({
             <ShieldCheck size={18} />
           </div>
           <div className="attendance-safety-record__copy">
-            <strong>전체 현장 출석 적용됨</strong>
+            <strong>{schedule === undefined ? "전체 현장 출석 적용됨" : "선택한 수업일 현장 출석 적용됨"}</strong>
             <span>
               {bulkPresentUndo.updated}명의 기존 상태를 바꿨습니다. 현재 상태가 그대로라면 {Math.max(1, Math.ceil((bulkPresentUndo.expiresAt - Date.now()) / 60_000))}분 안에 복구할 수 있습니다.
             </span>

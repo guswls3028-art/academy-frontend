@@ -141,7 +141,7 @@ async function install(page: Page, state: ReturnType<typeof fixture>, expanded =
       const targets = body.schedule === undefined ? roster.map(s => s.enrollment_id) : body.schedule === '0' ? state.config.unassigned_enrollment_ids : state.config.schedules.find(s => String(s.id) === body.schedule)?.enrollment_ids ?? [];
       const updated = targets.filter(id => !state.presentEnrollmentIds.has(id)).length;
       targets.forEach(id => state.presentEnrollmentIds.add(id));
-      return json({ updated, session: 9902, undo_token: null, undo_expires_in: null });
+      return json({ updated, session: 9902, undo_token: updated ? 'mock-undo-' + body.schedule : null, undo_expires_in: updated ? 600 : null });
     }
     if (endpoint === '/results/admin/sessions/9902/scores/') {
       state.reads.push({ kind: 'scores', scope });
@@ -1112,4 +1112,31 @@ test('교사 같은 날짜의 오전·오후는 반 선택 후 진입하고 stal
   await expect(score).toBeEnabled();
   await score.click();
   await expect(page).toHaveURL(/scores\/9902\?schedule=72/);
+});
+
+test('수업일별 일괄 출결 복구는 해당 반으로 돌아왔을 때만 가능하다', async ({ page }) => {
+  const state = fixture(true);
+  await install(page, state);
+  const undos: string[] = [];
+  await page.route('**/lectures/attendance/bulk_undo_present/', route => {
+    undos.push(route.request().postDataJSON().undo_token);
+    return route.fulfill({ json: { restored: 1 } });
+  });
+  await page.goto(BASE + path + '/attendance?schedule=71');
+  const strip = page.getByRole('region', { name: '수업일 선택', exact: true });
+  const record = page.getByRole('region', { name: '최근 일괄 출결 작업' });
+  await page.getByRole('button', { name: '출결 도구', exact: true }).click();
+  await page.getByRole('button', { name: '수업일 현장 출석', exact: true }).click();
+  await page.getByRole('button', { name: '전체 현장 적용', exact: true }).click();
+  await expect(record).toContainText('선택한 수업일 현장 출석 적용됨');
+  await strip.getByRole('button', { name: /^목요일반/ }).click();
+  await expect(page).toHaveURL(/schedule=72/);
+  await expect(record).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('link', { name: '이목현 학생 상세 열기' })).toBeVisible();
+  await expect(record).toHaveCount(0);
+  await strip.getByRole('button', { name: /^수요일반/ }).click();
+  await record.getByRole('button', { name: '되돌리기' }).click();
+  await expect.poll(() => undos).toEqual(['mock-undo-71']);
+  await expect(record).toHaveCount(0);
 });

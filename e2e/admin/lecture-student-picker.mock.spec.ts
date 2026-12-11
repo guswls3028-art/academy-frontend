@@ -645,3 +645,23 @@ for (const committed of [true, false]) {
     await expect(page.getByRole("region", { name: "최근 등록 알림톡 결과" }).getByText("선택에 따라 미발송")).toHaveCount(2);
   });
 }
+
+test("등록 후 휴원한 학생은 재등록하지 않고 확인을 마친 뒤 다음 학생을 등록한다", async ({ page }) => {
+  const { state, dialog } = await openPicker(page);
+  await dialog.getByRole("checkbox", { name: "기존학생002 선택", exact: true }).check();
+  state.failReadback = true;
+  await dialog.getByRole("button", { name: "1명 강의에 추가", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("저장된 명단을 확인하지 못했습니다");
+  state.failReadback = false;
+  state.statuses.set(2, "INACTIVE");
+  await dialog.getByRole("button", { name: "등록 결과 다시 확인" }).click();
+  await page.getByRole("button", { name: "현재 명단 유지하고 마치기" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.posts).toHaveLength(1);
+  expect(state.statuses.get(2)).toBe("INACTIVE");
+  await page.getByRole("button", { name: "수강생 등록", exact: true }).first().click();
+  await dialog.getByRole("checkbox", { name: "기존학생003 선택", exact: true }).check();
+  await dialog.getByRole("button", { name: "1명 강의에 추가", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.posts.map(p => p.students)).toEqual([[2], [3]]);
+});

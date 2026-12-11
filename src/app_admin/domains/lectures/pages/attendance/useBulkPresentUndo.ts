@@ -16,9 +16,9 @@ function readUndo(key: string): BulkPresentUndo | null {
   return null;
 }
 
-export function useBulkPresentUndo(tenantCode: string | null, userId: number | null | undefined, sessionId: number) {
+export function useBulkPresentUndo(tenantCode: string | null, userId: number | null | undefined, sessionId: number, schedule?: string) {
   const key = tenantCode && userId && Number.isInteger(sessionId) && sessionId > 0
-    ? `attendance:bulk-present-undo:v1:${encodeURIComponent(tenantCode)}:user:${userId}:session:${sessionId}`
+    ? `attendance:bulk-present-undo:v2:${encodeURIComponent(tenantCode)}:user:${userId}:session:${sessionId}:${schedule === undefined ? "all" : "schedule:" + encodeURIComponent(schedule)}`
     : null;
   const [state, setState] = useState<{ key: string | null; value: BulkPresentUndo | null }>({ key: null, value: null });
   const currentScope = useRef(key);

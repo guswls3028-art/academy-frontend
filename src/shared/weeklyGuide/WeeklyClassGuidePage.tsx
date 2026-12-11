@@ -90,7 +90,7 @@ function Guide({ scope, session }: { scope: string; session: number }) {
   const rosterPath = mobile ? `/workspace/mobile/attendance/${session}${suffix}` : `/workspace/lectures/${report?.lecture_id}/sessions/${session}/attendance${suffix}`;
   return <div className={styles.guide}>
     {mobile && report && <Link to={back}>차시로 돌아가기</Link>}
-    <div className={styles.heading}><h2>수업 알림</h2><details onToggle={event => setShowTutorial(event.currentTarget.open)}><summary>처음 사용하시나요?</summary><p>수업 중에는 출석부를 체크하세요. 수업이 끝나면 주간 리포트에서 반 공통 안내와 학생별 피드백을 입력하고, 미리보기에서 받는 학생을 확인한 뒤 학부모에게 발송하세요.</p></details></div>
+    <div className={styles.heading}><h2>수업 알림</h2><details onToggle={event => setShowTutorial(event.currentTarget.open)}><summary>처음 사용하시나요? 안내 영상 보기</summary><p>수업 중에는 출석부를 체크하세요. 수업이 끝나면 주간 리포트에서 반 공통 안내와 학생별 피드백을 입력하고, 미리보기에서 받는 학생을 확인한 뒤 학부모에게 발송하세요.</p></details></div>
     {showTutorial && <GuideMedia media={tutorial} />}
     {query.isPending && <p role="status">담당 강의와 수강생을 확인하고 있습니다.</p>}
     {(query.isError || unavailable) && <div role="alert"><p>{unavailable?.message ?? (report
