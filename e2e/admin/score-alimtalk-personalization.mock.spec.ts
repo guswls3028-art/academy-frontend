@@ -854,6 +854,89 @@ test.describe("성적 알림톡 학생별 개인화", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`${width}px 기존 수업 안내에서 입력 안내만 지우고 학생별 성적을 발송한다`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const original = {
+        id: 991, name: "기존 수업 안내", category: "attendance",
+        body: "직접 쓴 안내\n#{시험명}: #{성적}\n(여기에 공지 입력하세요)",
+        is_system: false, is_user_default: false,
+      };
+      const templates: Record<string, unknown>[] = [{ ...original }];
+      const preflights: SendPayload[] = [];
+      const sends: SendPayload[] = [];
+      const originalWrites: string[] = [];
+      page.on("request", request => {
+        if (request.method() !== "GET" && /\/api\/v1\/messaging\/templates\/991\//.test(new URL(request.url()).pathname)) {
+          originalWrites.push(request.method());
+        }
+      });
+      await openPersonalizedScores(page, "success", preflights, sends, templates);
+      await selectBothStudentsAndOpen(page);
+      const modal = page.getByRole("dialog", { name: "알림톡 발송" });
+      await modal.getByRole("checkbox", { name: "학생", exact: true }).uncheck();
+      await modal.getByRole("button", { name: "안내문 바꾸기", exact: true }).click();
+      const picker = page.getByRole("dialog").filter({ has: page.locator(".tpl-picker__layout") });
+      await picker.getByRole("button", { name: /기존 수업 안내/ }).click();
+      await expect(picker.getByLabel("선택할 안내문 내용")).toContainText("(여기에 공지 입력하세요)");
+      await picker.getByRole("button", { name: "이 안내문 적용", exact: true }).click();
+      await expect(picker).toBeHidden();
+
+      const editor = modal.getByRole("textbox", { name: "안내문" });
+      const makeDefault = modal.getByRole("button", { name: "성적 안내 기본으로 지정", exact: true });
+      await expect(editor).toContainText("(여기에 공지 입력하세요)");
+      await expect(makeDefault).toHaveCount(0);
+      await modal.getByRole("button", { name: "입력 안내 지우기", exact: true }).click();
+      await expect(editor).toContainText("직접 쓴 안내");
+      await expect(modal).not.toContainText("여기에 공지 입력하세요");
+      await expect(modal).not.toContainText("현재 화면과 문구 종류가 다릅니다");
+      await expect(modal).not.toContainText("입력 안내 문구가 남아 있습니다");
+      await expect(modal.locator('.send-modal__quality-row[data-severity="blocker"]')).toHaveCount(0);
+      await expect(makeDefault).toHaveCount(0);
+      const saveCopy = modal.getByRole("button", { name: "성적 안내문 저장", exact: true });
+      await expect(saveCopy).toBeEnabled();
+      await expect(modal.getByLabel("현재 학생의 실제 발송 문구")).toContainText("주간 확인: 70/100");
+      await expect.poll(() => modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`score-attendance-draft-${width}.png`) });
+
+      // Exercise both a new grade copy and sending the converted draft directly.
+      if (width === 1366) {
+        await saveCopy.click();
+        await modal.getByPlaceholder("예: 출결 알림, 성적표 안내").fill("수업 성적 사본");
+        await modal.getByRole("button", { name: "저장", exact: true }).click();
+        await expect(modal).toContainText("수업 성적 사본");
+        expect(templates[1]).toMatchObject({ category: "grades", name: "수업 성적 사본" });
+        expect(templates[1].body).toContain("직접 쓴 안내");
+        expect(templates[1].body).not.toContain("여기에 공지 입력하세요");
+      }
+      await modal.getByRole("button", { name: "보낼 내용 확인", exact: true }).click();
+      const confirm = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
+      const preview = confirm.getByLabel("카카오톡 실제 발송 미리보기");
+      await expect(preview).toContainText("직접 쓴 안내");
+      await expect(preview).toContainText("주간 확인: 70/100");
+      await confirm.getByRole("button", { name: "전체 학생 열기" }).click();
+      await confirm.getByRole("radio", { name: /개인화학생2/ }).click();
+      await expect(preview).toContainText("주간 확인: 80/100");
+      await expect(preview).not.toContainText("주간 확인: 70/100");
+      await page.screenshot({ path: testInfo.outputPath(`score-attendance-review-${width}.png`) });
+      expect(sends).toHaveLength(0);
+      const reviewed = preflights.at(-1);
+      await confirm.getByRole("button", { name: "발송하기", exact: true }).click();
+      await expect.poll(() => sends.length).toBe(1);
+      for (const payload of [reviewed, sends[0]]) {
+        expect(payload).toMatchObject({ block_category: "grades", send_to: "parent", student_ids: [9301, 9302] });
+        expect(payload?.template_id).not.toBe(original.id);
+        for (const [id, score] of [["9301", "70"], ["9302", "80"]]) {
+          const body = payload?.alimtalk_extra_vars_per_student?.[id]?._body_subst;
+          expect(body).toContain("직접 쓴 안내");
+          expect(body).toContain(`주간 확인: ${score}/100`);
+          expect(body).not.toContain("여기에 공지 입력하세요");
+        }
+      }
+      expect(sends[0].alimtalk_extra_vars_per_student).toEqual(reviewed?.alimtalk_extra_vars_per_student);
+      expect(templates[0]).toEqual(original);
+      expect(originalWrites).toEqual([]);
+    });
+
     test("선택한 시험의 차시 최고점만 본문과 학생별 검사에 넣는다 " + width, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       const preflights: SendPayload[] = [];

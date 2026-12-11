@@ -186,3 +186,25 @@ test("@alimtalk-order 합산 설정의 순서가 미리보기와 실제 발송 �
     expect(body).toBe(harness.reviewedByRoute.get(String(payload.send_to)));
   }
 });
+
+test("@alimtalk-order 여러 시험의 기존 시험명·성적은 선택 전 발송하지 않고 선택한 항목만 유지한다", async ({ page }) => {
+  const harness = await setup(page, false, false);
+  harness.saved().body = "이번 수업 안내\n#{시험명}: #{성적}";
+  const modal = await harness.open();
+  const choose = modal.getByRole("region", { name: "안내할 시험 선택" });
+  await expect(choose).toBeVisible();
+  await expect(modal.getByRole("button", { name: "보낼 내용 확인", exact: true })).toBeDisabled();
+  expect(harness.reviewedByRoute.size).toBe(0);
+  await choose.getByRole("button", { name: "2. 둘째 시험" }).click();
+  await expect(choose).toHaveCount(0);
+  const preview = modal.getByLabel("현재 학생의 실제 발송 문구", { exact: true });
+  await expect(preview).toContainText("둘째 시험: 80/100");
+  await expect(preview).not.toContainText("첫 시험");
+  await modal.getByRole("button", { name: "변경 내용 저장", exact: true }).click();
+  await expect.poll(() => harness.saved().body).toBe("이번 수업 안내\n#{시험2명}: #{시험2결과}");
+  await page.reload();
+  await harness.open();
+  await expect(preview).toContainText("둘째 시험: 80/100");
+  await expect(choose).toHaveCount(0);
+  expect(harness.sends).toHaveLength(0);
+});

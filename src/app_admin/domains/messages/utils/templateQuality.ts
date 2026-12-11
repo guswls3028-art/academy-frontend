@@ -116,6 +116,11 @@ function hasHardcodedScore(text: string): boolean {
   return /(?:^|[^\w#])\d{1,3}\s*\/\s*\d{1,3}(?:\s*점)?(?:$|[^\w}])/.test(text);
 }
 
+// Only explicit prompt tokens may be removed. Never consume a second line or an author's TODO.
+export function removeInputPrompts(body: string): string {
+  return body.replace(/\(여기에[^\r\n()]*입력하세요\)|\[여기에[^\r\n[\]]*입력\]|#\{내용\}/g, "");
+}
+
 function hasFillPlaceholder(text: string): boolean {
   return /\(여기에\s*[^)]*입력하세요\)|\[여기에\s*[^\]]*입력\]|TODO|TBD/i.test(text);
 }

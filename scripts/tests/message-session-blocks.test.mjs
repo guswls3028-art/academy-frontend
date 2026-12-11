@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lintAlimtalkTemplateQuality } from "../../src/app_admin/domains/messages/utils/templateQuality.ts";
-import { expandScoreMessageBlocks, scoreMessageItems, missingScoreMessageItems, preserveScoreMessageBlocks } from "../../src/shared/messaging/scoreMessageEditor.ts";
+import { lintAlimtalkTemplateQuality, removeInputPrompts } from "../../src/app_admin/domains/messages/utils/templateQuality.ts";
+import { bindExamFields, expandScoreMessageBlocks, scoreMessageItems, missingScoreMessageItems, preserveScoreMessageBlocks } from "../../src/shared/messaging/scoreMessageEditor.ts";
 
 test("empty/deleted content never creates a message, even when scores are available", () => {
   const values = { 시험1명: "단원평가", 과제1명: "오답노트" };
@@ -56,4 +56,19 @@ test("saving untouched automatic lists preserves future assessments without rest
   const deleted = expanded.replace("\n#{시험2명}: #{시험2결과}", "");
   assert.equal(preserveScoreMessageBlocks(deleted, source, values), deleted);
   assert.equal(preserveScoreMessageBlocks("", source, values), "");
+});
+
+test("legacy fields bind both tokens to the chosen exam and preserve unrelated content", () => {
+  const body = "안내\n#{시험명}: #{성적}\n#{시험1명} #{시험1결과}\n#{학생이름}";
+  assert.equal(bindExamFields(body, 2), "안내\n#{시험2명}: #{시험2결과}\n#{시험1명} #{시험1결과}\n#{학생이름}");
+  assert.deepEqual(missingScoreMessageItems(bindExamFields(body, 2), { 시험1명: "A", 시험2명: "B" }), []);
+});
+
+test("one-click prompt removal preserves instructions, unknown variables and typed lines", () => {
+  const draft = "직접 쓴 문장\n(여기에 공지 입력하세요)\n[여기에 내용 입력]#{내용}#{시험명} #{성적}\nTODO\n#{없는항목}";
+  const cleaned = removeInputPrompts(draft);
+  assert.equal(cleaned, "직접 쓴 문장\n\n#{시험명} #{성적}\nTODO\n#{없는항목}");
+  assert.deepEqual(lintAlimtalkTemplateQuality({ body: cleaned, blockCategory: "grades" }).map(issue => issue.id),
+    ["unknown-vars", "fill-placeholder"]);
+  assert.equal(removeInputPrompts("(여기에\n직접 쓴 안내\n입력하세요)"), "(여기에\n직접 쓴 안내\n입력하세요)");
 });

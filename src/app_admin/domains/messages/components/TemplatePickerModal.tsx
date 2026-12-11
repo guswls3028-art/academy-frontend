@@ -240,6 +240,7 @@ export default function TemplatePickerModal({
   // ─── 카드 ───
   const renderCard = (t: MessageTemplateItem) => {
     const isSys = isSystemTpl(t);
+    const copyAttendance = isGradeNotice && t.category === "attendance" && !isSys;
     const isPreview = previewKey === `template:${t.id}`;
     const isSelected = selectedTemplateId === t.id;
     return (
@@ -259,7 +260,7 @@ export default function TemplatePickerModal({
           <div className="tpl-picker__card-title-row">
             {isSys && <Shield size={ICON.xs} className="tpl-picker__icon-sys" />}
             <span className="tpl-picker__card-name">{t.name}</span>
-            {t.is_user_default && <Badge tone="primary" size="xs">기본</Badge>}
+            {t.is_user_default && !copyAttendance && <Badge tone="primary" size="xs">기본</Badge>}
             {t.alimtalk_readiness === "ready" && <Badge tone="success" size="xs">알림톡 준비됨</Badge>}
             {t.alimtalk_readiness === "provider_template_missing" && <Badge tone="warning" size="xs">발송 준비 필요</Badge>}
             {t.alimtalk_readiness === "envelope_selection_required" && <Badge tone="info" size="xs">발송 시 유형 선택</Badge>}
@@ -291,7 +292,7 @@ export default function TemplatePickerModal({
           </form>
         )}
 
-        <div ref={menuOpenId === t.id ? menuRef : undefined} className="tpl-picker__card-menu">
+        {!copyAttendance && <div ref={menuOpenId === t.id ? menuRef : undefined} className="tpl-picker__card-menu">
           <button disabled={busy}
             type="button"
             onClick={(e) => { e.stopPropagation(); setMenuOpenId(menuOpenId === t.id ? null : t.id); }}
@@ -325,7 +326,7 @@ export default function TemplatePickerModal({
               )}
             </div>
           )}
-        </div>
+        </div>}
       </div>
     );
   };
@@ -465,7 +466,9 @@ export default function TemplatePickerModal({
               <>
                 <div className="tpl-picker__preview-header">
                   <p className="tpl-picker__preview-context">
-                    {isGradeNotice
+                    {isGradeNotice && previewTpl?.category === "attendance" && !isSystemTpl(previewTpl)
+                      ? "출결 문구를 복사합니다. 변경한 내용은 성적 안내문으로 따로 저장할 수 있습니다."
+                      : isGradeNotice
                       ? "이 안내문만 편집창에 적용됩니다. 실제 발송 문구는 작성 화면에서 확인하세요."
                       : "문구 배치 예시 · 실제 수신자별 전체 문구는 발송 화면에서 확인합니다"}
                   </p>
