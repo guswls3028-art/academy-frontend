@@ -10,6 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchExamCandidates, fetchHomeworkCandidates, type CandidateRow } from "./omrReviewApi";
@@ -48,11 +49,8 @@ export default function StudentPickerModal({
   const unmatchedOnly = targetType === "exam" && !includeMatched;
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // 최초 열릴 때 input 포커스
-  useEffect(() => {
-    const t = window.setTimeout(() => inputRef.current?.focus(), 30);
-    return () => window.clearTimeout(t);
-  }, []);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogSurface(true, dialogRef, onClose, inputRef);
 
   // debounce: 입력 끝난 뒤 250ms 대기
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -104,14 +102,7 @@ export default function StudentPickerModal({
 
   return createPortal(
     <div className="spm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="spm-wrap" role="dialog" aria-modal="true" aria-label="학생 선택"
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            e.stopPropagation();
-            onClose();
-          }
-        }}>
+      <div ref={dialogRef} data-dialog-popover className="spm-wrap" role="dialog" aria-modal="true" aria-label="학생 선택">
         <div className="spm-header">
           <span className="spm-header__icon" aria-hidden>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

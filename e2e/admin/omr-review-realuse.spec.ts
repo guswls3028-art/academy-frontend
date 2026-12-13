@@ -2363,8 +2363,18 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
         response, "GET", `/submissions/submissions/${replacementId}/manual-edit/`,
       ), { timeout: 30_000 }),
       (async () => {
-        const review = await openOmrReviewFromWorkbox(page, { total: 2, needsIdentification: 1, failed: 1 });
-        await review.locator(".orw-list-row").filter({ hasText: "미식별 학생" }).click();
+        const workbox = await openOmrReviewFromWorkbox(page, { total: 2, needsIdentification: 1, failed: 1 });
+        await workbox.locator(".orw-list-row").filter({ hasText: "미식별 학생" }).click();
+        await expect(workbox.getByRole("button", { name: "학생 검색·연결" })).toBeVisible();
+        await workbox.getByRole("button", { name: "닫기", exact: true }).click();
+        await expect(workbox).toBeHidden();
+
+        // Reopen the receipt and finish identification above the still-open upload dialog.
+        await revealScoreManagement(page);
+        await page.getByRole("button", { name: "OMR 스캔 등록" }).click();
+        await uploadDialog.getByRole("region", { name: "OMR 채점 결과" })
+          .getByRole("button", { name: "1번 답안지 학생 확인", exact: true }).click({ timeout: 30_000 });
+        const review = page.getByRole("dialog", { name: "OMR 검토", exact: true });
         await review.getByRole("tab", { name: "원본", exact: true }).click();
         await expectDecodedOmrScan(review);
         const editTab = review.getByRole("tab", { name: "확인", exact: true });
@@ -2447,6 +2457,10 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       { timeout: 60_000 }).toBe(EXPECTED_SCORE - 1);
     const parent = await expectParentApi<{ exams?: any[] }>(request, "/student/grades/", parentAccess, created.studentId!);
     expect(parent.exams?.find((row) => Number(row.exam_id) === created.examId)?.total_score).toBe(EXPECTED_SCORE - 1);
+    await replacementReview.getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(replacementReview).toBeHidden();
+    await expect(uploadDialog.getByRole("listitem", { name: "1번 답안지", exact: true })).toContainText(STUDENT_NAME);
+    await uploadDialog.getByRole("button", { name: "닫기", exact: true }).click();
     await page.reload({ waitUntil: "domcontentloaded" });
     const current = await expectApi<{ submission_id?: number; total_score?: number }>(request, "GET",
       `/results/admin/exams/${created.examId}/enrollments/${created.enrollmentId}/`, adminAccess);
