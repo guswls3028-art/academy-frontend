@@ -16,6 +16,8 @@ export const scoresQueryKeys = {
   ) => ["attempt-history", sourceType, sourceId, enrollmentId] as const,
   clinicTargets: ["clinic-targets"] as const,
   adminExamResults: ["admin-exam-results"] as const,
+  studentScoreReportComparison: (tenant: string, sessionId: number, lectureId: number, examIds: number[]) =>
+    ["student-score-report-comparison", tenant, sessionId, lectureId, examIds] as const,
   studentScoreReportOmrPreflight: (examIds: number[], enrollmentIds: number[]) =>
     ["student-score-report-omr-preflight", examIds, enrollmentIds] as const,
 };

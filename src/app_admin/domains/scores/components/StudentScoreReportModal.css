@@ -372,7 +372,47 @@
   font-size: 12px;
 }
 
+.student-score-report-compare,
+.student-score-report-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary, #475569);
+  font-size: 12px;
+}
+
+.student-score-report-compare {
+  min-height: 36px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.student-score-report-compare input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--score-report-brand);
+}
+
+.student-score-report-option {
+  flex: 1 0 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.student-score-report-option textarea {
+  width: 100%;
+  resize: none;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-divider, #cbd5e1);
+  border-radius: 6px;
+  color: var(--color-text-primary, #172033);
+  background: var(--color-bg-surface, #fff);
+  font-size: 14px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .student-score-report-option,
   .student-score-report-students {
     animation: student-score-report-reveal 140ms ease-out;
   }
@@ -401,8 +441,10 @@
   }
 
   .student-score-report-preview__toolbar {
-    gap: 6px 10px;
+    gap: 4px 8px;
     padding: 6px 10px;
+    max-height: 38dvh;
+    overflow-y: auto;
   }
 
   .student-score-report-preview__controls {
@@ -414,6 +456,8 @@
     justify-content: flex-end;
   }
 
+  .student-score-report-compare,
+  .student-score-report-preview__controls > .ds-button,
   .student-score-report-student select,
   .student-score-report-preview__student-actions .ds-button,
   .student-score-report-mode button,
