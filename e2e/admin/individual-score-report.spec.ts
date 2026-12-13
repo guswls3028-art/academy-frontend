@@ -628,6 +628,26 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
 }
 
 test.describe("개인 성적표", () => {
+  test("미배정 학생을 선택해도 다른 학생의 성적표가 대신 출력되지 않는다", async ({ page }) => {
+    await installApi(page, { teacherMixedAssignments: true });
+    await page.goto(`${getBaseUrl("admin")}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+    const peer = page.getByRole("checkbox", { name: "박도윤 선택", exact: true });
+    await expect(peer).toBeVisible({ timeout: 30_000 });
+    await peer.check();
+    await page.getByRole("button", { name: "개인 성적표", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("alert")).toContainText("배정된 평가가 없습니다");
+    await expect(dialog.locator("iframe")).toHaveCount(0);
+    const download = dialog.getByRole("button", { name: "개인 성적표 PDF 다운로드" });
+    await expect(download).toBeDisabled();
+    await dialog.getByRole("button", { name: "출력 대상 다시 선택" }).click();
+    await dialog.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" }).check();
+    await expect(dialog.frameLocator("iframe").locator("h1")).toHaveText("김서윤");
+    await expect(dialog.getByText("김서윤 출력 · 상세", { exact: true })).toBeVisible();
+    await expect(download).toBeEnabled();
+  });
+
+
   test("학생별 총평과 공개 범위를 지키며 20문항과 반 비교를 PDF에 담는다", async ({ page }, testInfo) => {
     test.setTimeout(150_000);
     await page.setViewportSize({ width: 1366, height: 900 });

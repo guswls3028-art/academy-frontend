@@ -692,11 +692,11 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-function formatNumber(value: number | null | undefined, digits = 0): string {
+function formatNumber(value: number | null | undefined, digits?: number): string {
   if (value == null || !Number.isFinite(value)) return "-";
   return value.toLocaleString("ko-KR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    minimumFractionDigits: digits ?? 0,
+    maximumFractionDigits: digits ?? 2,
   });
 }
 
@@ -839,7 +839,7 @@ function buildCurrentAssessments(row: SessionScoreRow, meta: SessionScoreMeta) {
     return `
       <div class="assessment-row">
         <div class="assessment-title"><strong>${escapeHtml(exam.title)}</strong><span>${scoreParts}</span></div>
-        <div class="assessment-score">${formatNumber(score, score != null && !Number.isInteger(score) ? 1 : 0)} <small>/ ${formatNumber(maxScore)}</small></div>
+        <div class="assessment-score">${formatNumber(score)} <small>/ ${formatNumber(maxScore)}</small></div>
         <span class="status ${result.className}">${result.text}</span>
       </div>
     `;
@@ -854,7 +854,7 @@ function buildCurrentAssessments(row: SessionScoreRow, meta: SessionScoreMeta) {
       : entry?.block.passed === true ? "통과 (O)"
         : entry?.block.passed === false ? "미통과 (X)" : "판정 대기";
     const scoreMarkup = completion ? completionText
-      : `${formatNumber(score, score != null && !Number.isInteger(score) ? 1 : 0)} <small>/ ${formatNumber(maxScore)}</small>`;
+      : `${formatNumber(score)} <small>/ ${formatNumber(maxScore)}</small>`;
     return `
       <div class="assessment-row">
         <div class="assessment-title"><strong>${escapeHtml(homework.title)}</strong><span>${completion ? "합불형 과제" : "점수형 과제"}${homework.unit ? ` · ${escapeHtml(homework.unit)}` : ""}</span></div>
@@ -911,7 +911,7 @@ function buildHistoryRows(rows: StudentExamGrade[]): string {
       <tr>
         <td data-label="차시">${escapeHtml(exam.session_title || "-")}</td>
         <td data-label="시험"><strong>${escapeHtml(exam.title)}</strong></td>
-        <td class="num" data-label="점수">${pending || exam.total_score == null ? "-" : formatScore(exam.total_score)} / ${formatNumber(exam.max_score)}</td>
+        <td class="num" data-label="점수">${pending || exam.total_score == null ? "-" : formatNumber(exam.total_score)} / ${formatNumber(exam.max_score)}</td>
         <td class="num" data-label="환산">${formatPercent(pct)}</td>
         <td class="history-result ${resultClass}" data-label="판정">${result}</td>
       </tr>
@@ -941,10 +941,6 @@ function reportItems(exam: SessionScoreRow["exams"][number], meta: SessionScoreM
 
 type ReportItem = ReturnType<typeof reportItems>[number];
 
-function formatScore(value: number): string {
-  return value.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
-}
-
 function buildItemSummary(items: ReportItem[]): string {
   const scored = items.filter((item) => item.valid);
   if (!scored.length) return "";
@@ -960,7 +956,7 @@ function buildItemSummary(items: ReportItem[]): string {
       const pct = scorePercent(score, max) ?? 0;
       return `<div class="kind-row"><span>${label}</span>
         <div class="meter"><div style="width:${Math.min(100, Math.max(0, pct))}%"></div></div>
-        <span>${formatScore(score)} / ${formatScore(max)}</span><strong>${formatPercent(pct)}</strong></div>`;
+        <span>${formatNumber(score)} / ${formatNumber(max)}</span><strong>${formatPercent(pct)}</strong></div>`;
     }).join("")}
     <div class="review-note">${review.length
       ? `<strong>다시 볼 문항 ${review.length}개</strong> ${numbers.slice(0, 8).map((n) => `${n}번`).join(", ")}${numbers.length > 8 ? " 외 " + (numbers.length - 8) + "개" : ""}`
@@ -976,8 +972,8 @@ function buildComparison({ comparison, score, pct, enrollmentId }: ExamSection):
     ? Math.max(0, Math.min(4, Math.ceil(pct / 20) - 1)) : -1;
   return `<div class="comparison">
     <h3>반 성적 비교 <span>${counts ? `응시 ${counts.reduce((n, count) => n + count, 0)}명` : "원점수 기준"}</span></h3>
-    <div class="compare-values"><span>내 점수 <strong>${formatScore(score)}점</strong></span>
-      <span>평균 <strong>${formatScore(average)}점</strong></span><span>최고 <strong>${formatScore(highest)}점</strong></span></div>
+    <div class="compare-values"><span>내 점수 <strong>${formatNumber(score)}점</strong></span>
+      <span>평균 <strong>${formatNumber(average)}점</strong></span><span>최고 <strong>${formatNumber(highest)}점</strong></span></div>
     ${counts ? `<div class="score-bands">${counts.map((count, i) =>
       `<div class="band${i === band ? " band--mine" : ""}">
         <b>${i === band ? "나 · " : ""}${count}명</b><div style="height:${count / largest * 34}px"></div>
@@ -994,7 +990,7 @@ function buildItemTable(items: ReportItem[], accuracy: Record<number, number>, s
       return `<tr${review ? ' class="needs-review"' : ""}>
         <td>${item.number != null ? `${escapeHtml(item.number)}번` : "번호 미확인"}</td>
         <td>${item.kindLabel}</td>
-        <td class="num">${item.valid ? `<strong>${formatScore(item.score)}</strong> / ${formatScore(item.max_score)}` : "-"}</td>
+        <td class="num">${item.valid ? `<strong>${formatNumber(item.score)}</strong> / ${formatNumber(item.max_score)}` : "-"}</td>
         <td class="history-result ${review ? "history-result--warn" : item.valid ? "history-result--pass" : ""}">${item.result}</td>
         ${showAccuracy ? `<td><div class="accuracy">${rate != null ? `<div class="meter"><div style="width:${rate}%"></div></div>${formatPercent(rate)}` : "-"}</div></td>` : ""}
       </tr>`;
@@ -1050,8 +1046,8 @@ function shouldSplitDetailedPage(
     (total, exam) => total + String(exam.session_title ?? "").length + String(exam.title ?? "").length,
     0,
   );
-  return itemCount > 20 || (itemCount >= 8 && historyRows.length >= 7)
-    || (itemCount >= 12 && historyRows.length >= 4)
+  // Up to 20 items now occupy at most ten lines in two print columns.
+  return (itemCount > 20 && historyRows.length >= 4)
     || (itemCount >= 6 && historyTextLength >= 300);
 }
 
