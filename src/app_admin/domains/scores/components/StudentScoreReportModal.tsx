@@ -21,11 +21,13 @@ import {
   buildStudentScoreReportHtml,
   downloadStudentScoreReportPdf,
   downloadStudentScoreReportsPdf,
+  downloadStudentScoreReportsZip,
   getStudentScoreReportPageCount,
   type StudentScoreReportParams,
   type StudentScoreReportMode,
 } from "../utils/studentScoreReportGenerator";
 import { resolveStudentScoreReportTheme } from "../utils/studentScoreReportTheme";
+import { fetchReportComparison } from "../utils/studentScoreReportComparison";
 import "./StudentScoreReportModal.css";
 
 type Props = {
@@ -68,11 +70,23 @@ export default function StudentScoreReportModal({
     .filter((exam) => exam.grading_mode !== "written")
     .map((exam) => exam.exam_id), [meta.exams]);
   const reportRows = useMemo(() => REPORTABLE_ROWS(rows), [rows]);
-  const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<number | null>(null);
-  const [selectedReportEnrollmentIds, setSelectedReportEnrollmentIds] = useState<number[]>([]);
+  // The caller mounts a new modal on every open. Refreshes must never replace a
+  // teacher's explicit recipients with the first printable student.
+  const [selectedReportEnrollmentIds, setSelectedReportEnrollmentIds] = useState<number[]>(() => {
+    if (initialEnrollmentIds?.length) return [...new Set(initialEnrollmentIds)];
+    if (initialEnrollmentId != null) return [initialEnrollmentId];
+    return reportRows.length ? [reportRows[0].enrollment_id] : [];
+  });
+  const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<number | null>(() =>
+    reportRows.find((row) => selectedReportEnrollmentIds.includes(row.enrollment_id))?.enrollment_id ?? null,
+  );
   const [search, setSearch] = useState("");
   const [mode, setMode] = useState<StudentScoreReportMode>("detailed");
-  const [showStudentList, setShowStudentList] = useState(false);
+  const [showStudentList, setShowStudentList] = useState(selectedReportEnrollmentIds.length > 1);
+  const [comments, setComments] = useState<Record<number, string>>({});
+  const [editingComment, setEditingComment] = useState(false);
+  const [includeComparison, setIncludeComparison] = useState(false);
+  const [separateFiles, setSeparateFiles] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<{ current: number; total: number } | null>(null);
   const [previewSize, setPreviewSize] = useState({ height: 1123, scale: 1 });
@@ -83,36 +97,11 @@ export default function StudentScoreReportModal({
 
   useEffect(() => {
     if (!open) return;
-    const requestedIds = new Set(
-      (initialEnrollmentIds?.length ?? 0) > 0
-        ? initialEnrollmentIds
-        : initialEnrollmentId != null
-          ? [initialEnrollmentId]
-          : [],
-    );
-    const initialRows = reportRows.filter((row) => requestedIds.has(row.enrollment_id));
-    const initialRow = initialRows[0] ?? reportRows[0];
-    setSelectedEnrollmentId(initialRow?.enrollment_id ?? null);
-    setSelectedReportEnrollmentIds(
-      initialRows.length > 0
-        ? initialRows.map((row) => row.enrollment_id)
-        : initialRow
-          ? [initialRow.enrollment_id]
-          : [],
-    );
-    setSearch("");
-    setMode("detailed");
-    setShowStudentList(initialRows.length > 1);
-    setDownloadProgress(null);
-  }, [open, reportRows, initialEnrollmentId, initialEnrollmentIds]);
-
-  useEffect(() => {
-    if (!open) return;
     return () => previewCleanupRef.current?.();
   }, [open]);
 
   const selectedRow = useMemo(
-    () => reportRows.find((row) => row.enrollment_id === selectedEnrollmentId) ?? reportRows[0] ?? null,
+    () => reportRows.find((row) => row.enrollment_id === selectedEnrollmentId) ?? null,
     [reportRows, selectedEnrollmentId],
   );
   const studentId = Number(selectedRow?.student_id);
@@ -124,6 +113,19 @@ export default function StudentScoreReportModal({
     staleTime: 0,
     refetchOnMount: "always",
   });
+  const comment = selectedRow ? comments[selectedRow.enrollment_id] ?? "" : "";
+  const examIds = useMemo(() => meta.exams.map((exam) => exam.exam_id), [meta.exams]);
+  const canCompare = Boolean(meta.lecture_id && meta.lecture_id === Number(lectureId) && Number(sessionId) > 0 && examIds.length);
+  const compare = includeComparison && canCompare;
+  const comparisonQuery = useQuery({
+    queryKey: scoresQueryKeys.studentScoreReportComparison(program?.tenantCode ?? "", Number(sessionId), Number(lectureId), examIds),
+    queryFn: () => fetchReportComparison(Number(sessionId), Number(lectureId), examIds),
+    enabled: open && compare,
+    staleTime: 0,
+    retry: false,
+    gcTime: 0,
+  });
+  const comparisons = compare && comparisonQuery.isSuccess && !comparisonQuery.isFetching ? comparisonQuery.data : undefined;
   const previewGrades = gradesQuery.isError ? null : gradesQuery.data ?? null;
 
   const filteredRows = useMemo(() => {
@@ -139,6 +141,7 @@ export default function StudentScoreReportModal({
     () => reportRows.filter((row) => selectedReportSet.has(row.enrollment_id)),
     [reportRows, selectedReportSet],
   );
+  const unavailableCount = selectedReportEnrollmentIds.length - selectedReportRows.length;
   const selectedOmrIds = useMemo(() => selectedReportRows.map((row) => row.enrollment_id).sort((a, b) => a - b), [selectedReportRows]);
   const omrPreflight = useQuery({
     queryKey: scoresQueryKeys.studentScoreReportOmrPreflight(omrExamIds, selectedOmrIds),
@@ -181,6 +184,8 @@ export default function StudentScoreReportModal({
   }), [primaryColor, tenantCode, tenantLogoUrl]);
   const reportParams = useMemo(() => selectedRow ? ({
     row: selectedRow,
+    teacherComment: comment,
+    comparisons,
     meta,
     grades: previewGrades,
     sessionTitle,
@@ -193,6 +198,8 @@ export default function StudentScoreReportModal({
     mode,
   }) : null, [
     selectedRow,
+    comment,
+    comparisons,
     meta,
     previewGrades,
     sessionTitle,
@@ -239,6 +246,7 @@ export default function StudentScoreReportModal({
   };
 
   const toggleReportSelection = (enrollmentId: number) => {
+    if (!selectedRow) previewStudent(enrollmentId);
     setSelectedReportEnrollmentIds((current) =>
       current.includes(enrollmentId)
         ? current.filter((id) => id !== enrollmentId)
@@ -247,6 +255,7 @@ export default function StudentScoreReportModal({
   };
 
   const selectAllReports = () => {
+    if (!selectedRow && reportRows.length) previewStudent(reportRows[0].enrollment_id);
     setSelectedReportEnrollmentIds(reportRows.map((row) => row.enrollment_id));
   };
 
@@ -285,7 +294,7 @@ export default function StudentScoreReportModal({
   };
 
   const handleDownload = async () => {
-    if (downloadInProgressRef.current) return;
+    if (downloadInProgressRef.current || unavailableCount > 0) return;
     if (selectedReportRows.length === 0) {
       feedback.info("PDF로 만들 학생을 한 명 이상 선택해 주세요.");
       return;
@@ -296,6 +305,11 @@ export default function StudentScoreReportModal({
       const freshOmr = omrExamIds.length > 0 ? await omrPreflight.refetch() : null;
       if (freshOmr?.isError || freshOmr?.data?.some(({ page }) => page.total > 0)) {
         feedback.warning("성적표를 만들기 전에 OMR 인식·학생 연결 문제를 확인해 주세요.");
+        return;
+      }
+      const freshComparison = compare ? await comparisonQuery.refetch() : null;
+      if (freshComparison?.isError) {
+        feedback.warning("반 비교를 다시 불러오거나 선택을 해제해 주세요.");
         return;
       }
       const paramsList: StudentScoreReportParams[] = [];
@@ -312,6 +326,8 @@ export default function StudentScoreReportModal({
           : null;
         paramsList.push({
           row,
+          teacherComment: comments[row.enrollment_id],
+          comparisons: freshComparison?.data,
           meta,
           grades,
           sessionTitle,
@@ -327,6 +343,9 @@ export default function StudentScoreReportModal({
       if (paramsList.length === 1) {
         await downloadStudentScoreReportPdf(paramsList[0]);
         feedback.success(`${paramsList[0].row.student_name} 학생의 개인 성적표를 다운로드했습니다.`);
+      } else if (separateFiles) {
+        await downloadStudentScoreReportsZip(paramsList);
+        feedback.success(`${paramsList.length}명의 성적표를 학생별 PDF로 압축해 다운로드했습니다.`);
       } else {
         await downloadStudentScoreReportsPdf(paramsList);
         feedback.success(`${paramsList.length}명의 개인 성적표를 한 PDF로 다운로드했습니다.`);
@@ -390,16 +409,17 @@ export default function StudentScoreReportModal({
                   <span>{showStudentList || selectedReportRows.length > 1 ? "미리볼 학생" : "학생"}</span>
                   <select
                     value={selectedRow?.enrollment_id ?? ""}
-                    disabled={!selectedRow}
+                    disabled={reportRows.length === 0 || downloading}
                     onChange={(event) => {
                       const enrollmentId = Number(event.target.value);
                       previewStudent(enrollmentId);
-                      if (!showStudentList && selectedReportRows.length <= 1) {
+                      if (!showStudentList && selectedReportEnrollmentIds.length <= 1) {
                         setSelectedReportEnrollmentIds([enrollmentId]);
                       }
                     }}
                     aria-label="성적표 학생 선택"
                   >
+                    {!selectedRow && <option value="" disabled>학생 선택</option>}
                     {reportRows.map((row) => (
                       <option key={row.enrollment_id} value={row.enrollment_id}>{row.student_name}</option>
                     ))}
@@ -436,10 +456,35 @@ export default function StudentScoreReportModal({
                   상세 {detailedPageCount}쪽
                 </button>
               </div>
+              {selectedRow && (
+                <Button
+                  type="button"
+                  intent="secondary"
+                  size="sm"
+                  aria-expanded={editingComment}
+                  onClick={() => setEditingComment((value) => !value)}
+                >
+                  {editingComment ? "총평 접기" : comment.trim() ? "총평 수정" : "총평 쓰기"}
+                </Button>
+              )}
+              {selectedReportRows.length > 1 && (
+                <label className="student-score-report-compare">
+                  <input type="checkbox" checked={separateFiles} disabled={downloading}
+                    onChange={(event) => setSeparateFiles(event.target.checked)} />
+                  학생별 PDF로 분리 (ZIP)
+                </label>
+              )}
+              {canCompare && (
+                <label className="student-score-report-compare">
+                  <input type="checkbox" checked={includeComparison} disabled={downloading}
+                    onChange={(event) => setIncludeComparison(event.target.checked)} />
+                  반 비교
+                </label>
+              )}
             </div>
             <div className="student-score-report-preview__status">
               <div className="student-score-report-data-state" role="status" aria-live="polite">
-                {gradesQuery.isFetching
+                {!selectedRow ? "미리볼 학생을 선택해 주세요." : gradesQuery.isFetching
                   ? "누적 성적 불러오는 중…"
                   : gradesQuery.isError
                     ? "누적 성적 조회 실패 · 현재 차시만 미리보기"
@@ -451,6 +496,50 @@ export default function StudentScoreReportModal({
                 <Button type="button" intent="secondary" size="sm" onClick={() => void gradesQuery.refetch()}>다시 불러오기</Button>
               )}
             </div>
+            {unavailableCount > 0 && (
+              <div className="student-score-report-option" role="alert">
+                선택한 학생 중 {unavailableCount}명은 이 차시에 배정된 평가가 없습니다. 출력할 학생을 다시 선택해 주세요.
+                {reportRows.length > 0 && (
+                  <Button type="button" intent="secondary" size="sm" onClick={() => {
+                    clearReportSelection();
+                    setShowStudentList(true);
+                  }}>출력 대상 다시 선택</Button>
+                )}
+              </div>
+            )}
+            {selectedReportRows.length > 1 && separateFiles && (
+              <div className="student-score-report-option" role="status">
+                압축을 푼 뒤 학생 이름과 성적표를 확인하고 해당 학생의 PDF만 전달하세요.
+              </div>
+            )}
+            {compare && (
+              <div className="student-score-report-option" role={comparisonQuery.isError ? "alert" : "status"}>
+                {comparisonQuery.isFetching ? "공개된 반 성적을 불러오는 중…" : comparisonQuery.isError ? (
+                  <>
+                    반 비교 조회에 실패했습니다. 다시 시도하거나 반 비교를 해제해 주세요.
+                    <Button type="button" intent="secondary" size="sm" onClick={() => void comparisonQuery.refetch()}>비교 다시 불러오기</Button>
+                  </>
+                ) : comparisons && Object.keys(comparisons).length
+                  ? "공개된 시험의 반 평균과 문항별 정답률을 표시합니다. 인원 비공개 시 분포는 제외됩니다."
+                  : "비교할 시험이 없습니다. 시험 결과와 석차가 공개되고 2명 이상 채점된 시험만 표시합니다."}
+              </div>
+            )}
+            {editingComment && selectedRow && (
+              <label className="student-score-report-option">
+                <span><strong>{selectedRow.student_name} 선생님 총평</strong> · 이번 PDF에만 반영되며 창을 닫으면 지워집니다. {comment.length}/140</span>
+                <textarea
+                  aria-label={`${selectedRow.student_name} 선생님 총평`}
+                  value={comment}
+                  maxLength={140}
+                  rows={2}
+                  disabled={downloading}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setComments((current) => ({ ...current, [selectedRow.enrollment_id]: value }));
+                  }}
+                />
+              </label>
+            )}
           </div>
 
           {showStudentList && <aside id={studentListId} className="student-score-report-students" aria-label="출력할 학생">
@@ -557,7 +646,7 @@ export default function StudentScoreReportModal({
             </div>
           ) : (
             <div className="student-score-report-preview__empty">
-              개인 성적표를 만들 학생이 없습니다.
+              {reportRows.length ? "학생을 선택하면 성적표를 미리 볼 수 있습니다." : "이번 차시에 시험이나 과제를 배정한 뒤 성적표를 열어 주세요."}
             </div>
           )}
         </div>
@@ -579,7 +668,7 @@ export default function StudentScoreReportModal({
               intent="primary"
               size="sm"
               leftIcon={<Download size={ICON_FOR_BUTTON.sm} aria-hidden />}
-              disabled={selectedReportRows.length === 0 || downloading || omrCheckBusy || omrCheckFailed || omrIssuesTotal > 0}
+              disabled={unavailableCount > 0 || selectedReportRows.length === 0 || downloading || (compare && !comparisons) || omrCheckBusy || omrCheckFailed || omrIssuesTotal > 0}
               onClick={() => { void handleDownload(); }}
             >
               {downloading
@@ -587,7 +676,7 @@ export default function StudentScoreReportModal({
                   ? `${downloadProgress.current}/${downloadProgress.total}명 준비 중…`
                   : "PDF 생성 중…"
                 : selectedReportRows.length > 1
-                  ? `${selectedReportRows.length}명 성적표 PDF 다운로드`
+                  ? `${selectedReportRows.length}명 성적표 ${separateFiles ? "ZIP" : "PDF"} 다운로드`
                   : "개인 성적표 PDF 다운로드"}
             </Button>
           </>

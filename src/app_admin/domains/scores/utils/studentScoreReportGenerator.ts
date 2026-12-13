@@ -1,3 +1,4 @@
+import type { ReportComparisons } from "./studentScoreReportComparison";
 import type {
   AssessmentTotal,
   ScoreBlock,
@@ -12,7 +13,6 @@ import type {
 } from "@/shared/api/contracts/studentGrades";
 import { deriveFinalPass } from "@/shared/scoring/achievement";
 import {
-  ALL_LECTURES,
   filterStudentScoreTrend,
   summarizeStudentScoreTrend,
   type StudentScoreTrendDisplayPoint,
@@ -39,6 +39,8 @@ export type StudentScoreReportParams = {
   tenantLogoUrl?: string;
   primaryColor?: string;
   mode?: StudentScoreReportMode;
+  teacherComment?: string;
+  comparisons?: ReportComparisons;
 };
 
 const ATTENDANCE_LABEL: Record<string, string> = {
@@ -61,7 +63,8 @@ const REPORT_STYLE = `
   body {
     background: #d9e1ec;
     color: #172033;
-    font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-family: "Pretendard", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -86,7 +89,7 @@ const REPORT_STYLE = `
     border-bottom: 1.1mm solid var(--report-accent);
     background: var(--report-primary);
     color: var(--report-on-primary);
-    font-size: 9px;
+    font-size: 11px;
     letter-spacing: 0.03em;
   }
   .report-brand {
@@ -131,7 +134,7 @@ const REPORT_STYLE = `
     border-radius: 1.2mm;
     background: var(--report-accent);
     color: var(--report-on-accent);
-    font-size: 9px;
+    font-size: 11px;
     letter-spacing: -0.04em;
   }
   .report-brand-name {
@@ -144,18 +147,8 @@ const REPORT_STYLE = `
     justify-content: space-between;
     align-items: flex-end;
     gap: 8mm;
-    padding: 7mm 0 5mm;
-  }
-  .report-eyebrow {
-    display: inline-flex;
-    margin-bottom: 1.5mm;
-    padding: 1mm 2.4mm;
-    border-left: 1.1mm solid var(--report-accent);
-    background: var(--report-tint);
-    color: var(--report-primary);
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    padding: 6mm 0 4mm;
+    border-bottom: 0.45mm solid #172033;
   }
   h1 {
     margin: 0;
@@ -173,11 +166,8 @@ const REPORT_STYLE = `
     overflow-wrap: anywhere;
   }
   .report-session-stamp {
-    min-width: 47mm;
-    padding: 3mm 4mm;
-    border: 0.3mm solid var(--report-primary);
-    border-top: 1.1mm solid var(--report-accent);
-    border-radius: 2mm;
+    max-width: 53%;
+    overflow-wrap: anywhere;
     text-align: right;
     color: #334155;
   }
@@ -187,15 +177,14 @@ const REPORT_STYLE = `
     color: #172033;
     font-size: 11px;
   }
-  .report-session-stamp span { font-size: 9px; }
+  .report-session-stamp span { font-size: 11px; }
   .flow-band {
     display: grid;
     grid-template-columns: 34mm repeat(4, 1fr);
-    min-height: 22mm;
-    margin-bottom: 6mm;
+    min-height: 16mm;
     overflow: hidden;
-    border: 0.35mm solid var(--report-primary);
-    border-radius: 2mm;
+    border: 0.25mm solid #ced8e6;
+    border-top: 0.45mm solid #253654;
   }
   .flow-label {
     display: flex;
@@ -206,11 +195,11 @@ const REPORT_STYLE = `
     color: var(--report-on-primary);
   }
   .flow-label strong { font-size: 11px; }
-  .flow-label span { margin-top: 1mm; color: var(--report-on-primary); font-size: 8px; opacity: 0.74; }
+  .flow-label span { margin-top: 1mm; color: var(--report-on-primary); font-size: 10.5px; opacity: 0.74; }
   .flow-metric {
     position: relative;
     display: grid;
-    grid-template-rows: 8mm 1fr;
+    grid-template-rows: 6.5mm 1fr;
     border-left: 0.25mm solid #d9e0e8;
   }
   .flow-metric span {
@@ -220,7 +209,7 @@ const REPORT_STYLE = `
     border-bottom: 0.25mm solid var(--report-accent);
     background: var(--report-tint);
     color: #5f6470;
-    font-size: 8px;
+    font-size: 10.5px;
   }
   .flow-metric strong {
     display: flex;
@@ -246,7 +235,9 @@ const REPORT_STYLE = `
     gap: 2mm;
     margin: 0;
     color: #172033;
-    font-size: 12px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
     letter-spacing: -0.02em;
   }
   .section-heading h2::before {
@@ -256,15 +247,15 @@ const REPORT_STYLE = `
     background: var(--report-primary);
     content: "";
   }
-  .section-heading span { color: #7b8798; font-size: 8px; }
+  .section-heading span { flex-shrink: 0; max-width: 60%; text-align: right; overflow-wrap: anywhere; color: #526176; font-size: 10.5px; }
   .current-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 47mm;
+    grid-template-columns: minmax(0, 1fr) 52mm;
     overflow: hidden;
-    border: 0.35mm solid var(--report-primary);
-    border-radius: 2mm;
+    border: 0.25mm solid #ced8e6;
+    border-top: 0.45mm solid #253654;
   }
-  .assessment-list { min-width: 0; }
+  .assessment-list { display: flex; flex-direction: column; min-width: 0; }
   .assessment-table-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 23mm 24mm;
@@ -273,7 +264,7 @@ const REPORT_STYLE = `
     border-bottom: 0.3mm solid var(--report-accent);
     background: var(--report-tint);
     color: #283044;
-    font-size: 8px;
+    font-size: 10.5px;
     font-weight: 800;
   }
   .assessment-table-head span { padding: 0 3mm; }
@@ -282,46 +273,45 @@ const REPORT_STYLE = `
     display: grid;
     grid-template-columns: minmax(0, 1fr) 23mm 24mm;
     align-items: center;
-    min-height: 11mm;
+    min-height: 11.5mm;
+    flex: 1;
     border-bottom: 0.25mm solid #e2e8f0;
-    font-size: 9px;
+    font-size: 11px;
   }
   .assessment-row:last-child { border-bottom: 0; }
   .assessment-title { padding: 0 3mm; min-width: 0; }
   .assessment-title strong {
-    display: -webkit-box;
-    overflow: hidden;
+    display: block;
     color: #1f2937;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.35;
     overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
   }
   .assessment-title span {
     display: block;
     margin-top: 0.5mm;
-    color: #77859a;
-    font-size: 8px;
+    color: #526176;
+    font-size: 10.5px;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
   .assessment-score {
     color: #172033;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
-  .assessment-score small { color: #8a96a8; font-size: 7px; font-weight: 500; }
+  .assessment-score small { color: #526176; font-size: 9px; font-weight: 500; }
   .status {
     justify-self: end;
     min-width: 18mm;
     padding: 1.1mm 1.6mm;
-    border-radius: 99px;
+    margin-right: 2mm;
+    border-radius: 1mm;
     background: #edf2f7;
     color: #516078;
-    font-size: 7.5px;
+    font-size: 10px;
     font-weight: 800;
     text-align: center;
   }
@@ -330,7 +320,8 @@ const REPORT_STYLE = `
   .status--missing { background: #f1f5f9; color: #64748b; }
   .session-summary {
     display: grid;
-    align-content: start;
+    grid-auto-rows: minmax(9mm, auto);
+    grid-template-rows: 8mm;
     border-left: 0.25mm solid #cbd5e1;
     background: #f7f9fc;
   }
@@ -342,7 +333,7 @@ const REPORT_STYLE = `
     border-bottom: 0.3mm solid var(--report-accent);
     background: var(--report-tint);
     color: #283044;
-    font-size: 8px;
+    font-size: 10.5px;
     font-weight: 800;
   }
   .session-fact {
@@ -353,50 +344,43 @@ const REPORT_STYLE = `
     padding: 0 3mm;
     border-bottom: 0.25mm solid #e2e8f0;
     color: #68758a;
-    font-size: 8px;
+    font-size: 10.5px;
   }
   .session-fact:last-child { border-bottom: 0; }
-  .session-fact strong { color: #172033; font-size: 9px; }
-  .session-fact small { display: block; font-size: 7px; font-weight: 500; text-align: right; }
+  .session-fact strong { color: #172033; font-size: 11px; }
+  .session-fact small { display: block; font-size: 9px; font-weight: 500; text-align: right; }
+  .compact .section { margin-top: 3mm; }
+  .compact .assessment-row { min-height: 10mm; }
+  .compact .trend-chart { height: 38mm; }
+  .compact .report-title-row { padding: 4mm 0 3mm; }
   .trend-panel {
-    min-height: 67mm;
-    padding: 4mm 4mm 2mm;
-    border: 0.35mm solid var(--report-primary);
-    border-radius: 2mm;
+    padding: 2mm 0 0;
     background: #fff;
   }
-  .trend-empty {
-    display: flex;
-    min-height: 55mm;
-    align-items: center;
-    justify-content: center;
-    color: #526176;
-    font-size: 11px;
-  }
-  .trend-chart { width: 100%; height: 52mm; overflow: visible; }
+  .trend-chart { width: 100%; height: 46mm; overflow: visible; }
   .trend-chart text { fill: #526176; font-size: 11px; }
   .trend-chart .trend-score { fill: #172033; font-size: 13px; font-weight: 800; }
   .trend-chart .trend-round { fill: #283044; font-size: 12px; font-weight: 700; }
   .trend-note {
     margin-top: 1mm;
     color: #526176;
-    font-size: 9px;
+    font-size: 11px;
     text-align: right;
   }
   .history-table, .item-table {
     width: 100%;
     border-collapse: collapse;
     border-top: 0.45mm solid #172033;
-    font-size: 8px;
+    font-size: 10.5px;
   }
   .history-table { table-layout: fixed; }
-  .history-table col:nth-child(1) { width: 41%; }
-  .history-table col:nth-child(2) { width: 31%; }
-  .history-table col:nth-child(3) { width: 11%; }
-  .history-table col:nth-child(4) { width: 8%; }
-  .history-table col:nth-child(5) { width: 9%; }
+  .history-table col:nth-child(1) { width: 34%; }
+  .history-table col:nth-child(2) { width: 33%; }
+  .history-table col:nth-child(3) { width: 14%; }
+  .history-table col:nth-child(4) { width: 9%; }
+  .history-table col:nth-child(5) { width: 10%; }
   .history-table th, .item-table th {
-    padding: 2.2mm 2mm;
+    padding: 1.8mm 1.6mm;
     border-bottom: 0.3mm solid var(--report-accent);
     background: var(--report-tint);
     color: #283044;
@@ -404,7 +388,7 @@ const REPORT_STYLE = `
     text-align: left;
   }
   .history-table td, .item-table td {
-    padding: 2.2mm 2mm;
+    padding: 1.8mm 1.6mm;
     border-bottom: 0.22mm solid #e2e8f0;
     color: #334155;
   }
@@ -427,18 +411,73 @@ const REPORT_STYLE = `
   .history-result { font-weight: 800; }
   .history-result--pass { color: #15803d; }
   .history-result--warn { color: #c2413b; }
-  .detail-grid {
+  .teacher-comment {
+    display: flex;
+    gap: 5mm;
+    margin-top: 4mm;
+    padding: 3mm 4mm;
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    background: var(--report-tint);
+    border-left: 1mm solid var(--report-primary);
+  }
+  .teacher-comment strong { flex: none; }
+  .analysis-grid, .item-columns {
     display: grid;
-    grid-template-columns: 1.15fr 0.85fr;
-    gap: 6mm;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5mm;
+    align-items: start;
   }
-  .detail-grid--single { grid-template-columns: minmax(0, 1fr); }
-  .detail-grid .section-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 1mm;
+  .analysis-grid > :only-child, .item-columns > :only-child { grid-column: 1 / -1; }
+  .analysis-grid > div {
+    border-top: 0.45mm solid #253654;
+    font-size: 11px;
+    color: #42526b;
   }
-  .detail-grid .section-heading span { padding-left: 4.8mm; }
+  .analysis-grid h3, .coaching-box h3 {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 3mm;
+    margin: 0;
+    font-size: 12px;
+    color: #172033;
+  }
+  .analysis-grid h3 { padding: 2.5mm 0; }
+  .analysis-grid h3 span, .coaching-box h3 span { font-size: 10.5px; font-weight: 500; }
+  .kind-row {
+    display: grid;
+    grid-template-columns: 61px 1fr auto 48px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2.5mm;
+  }
+  .kind-row strong { text-align: right; color: #172033; }
+  .meter { height: 6px; background: #e8edf4; }
+  .meter div { height: 100%; background: var(--report-primary); }
+  .review-note { padding: 2mm 3mm; background: #f3f6fa; line-height: 1.5; }
+  .review-note strong { color: #9c3c13; margin-right: 2mm; }
+  .compare-values { display: flex; gap: 1mm; justify-content: space-between; align-items: center; }
+  .compare-values strong { color: #172033; font-size: 13px; }
+  .score-bands { display: flex; align-items: flex-end; margin-top: 2mm; }
+  .band { flex: 1; text-align: center; font-size: 10px; }
+  .band div { background: #a3b4c9; width: 64%; margin: 3px auto 0; }
+  .band span { display: block; padding-top: 3px; border-top: 1px solid #bbc8d8; }
+  .band--mine div { background: var(--report-primary); }
+  .band--mine span { font-weight: 800; color: #172033; }
+  .item-table tr.needs-review { background: #fff4ed; }
+  .item-table td, .item-table th { padding: 1.9mm 1.1mm; }
+  .item-table td { overflow-wrap: anywhere; }
+  .item-table td:nth-child(4), .item-table th:nth-child(4) { padding-left: 3mm; }
+  .item-table .num { white-space: nowrap; }
+  .item-table .history-result--warn { color: #9c3c13; }
+  .item-table th:last-child { text-align: right; }
+  .item-table td:last-child { text-align: right; }
+  .accuracy { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+  .accuracy .meter { flex: 1; max-width: 60px; min-width: 20px; }
+  .accuracy .meter div { background: #7c94b1; }
+  .needs-review .accuracy .meter div { background: #ce724c; }
   .coaching-box {
     margin-top: 5mm;
     padding: 4mm 5mm;
@@ -446,19 +485,15 @@ const REPORT_STYLE = `
     border-left: 1.2mm solid var(--report-accent);
     background: var(--report-tint);
   }
-  .coaching-box h3 {
-    margin: 0 0 2mm;
-    color: var(--report-primary);
-    font-size: 10px;
-  }
+  .coaching-box h3 { margin-bottom: 2mm; }
   .coaching-box ul {
     margin: 0;
     padding-left: 4mm;
     color: #40506a;
-    font-size: 8.5px;
+    font-size: 11.5px;
     line-height: 1.65;
   }
-  .empty-cell { color: #8a96a8 !important; text-align: center !important; }
+  .empty-cell { color: #526176 !important; text-align: center !important; }
   .report-footer {
     position: absolute;
     right: 14mm;
@@ -469,8 +504,8 @@ const REPORT_STYLE = `
     justify-content: space-between;
     padding-top: 2.5mm;
     border-top: 0.25mm solid #cbd5e1;
-    color: #7b8798;
-    font-size: 7.5px;
+    color: #526176;
+    font-size: 10px;
   }
   @media screen and (max-width: 600px) {
     body { background: #e9eef4; }
@@ -497,20 +532,19 @@ const REPORT_STYLE = `
       align-items: stretch;
       flex-direction: column;
       gap: 14px;
-      padding: 24px 0 18px;
+      padding: 18px 0 12px;
     }
-    .report-eyebrow { align-self: flex-start; margin-bottom: 7px; padding: 5px 9px; font-size: 10px; }
     h1 { font-size: clamp(27px, 9vw, 36px); }
     .report-student-meta { margin-top: 8px; font-size: 12px; }
     .report-session-stamp {
       display: flex;
       width: 100%;
+      max-width: none;
       min-width: 0;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
+      padding: 0;
       text-align: left;
     }
     .report-session-stamp strong { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
@@ -518,7 +552,7 @@ const REPORT_STYLE = `
     .flow-band {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       min-height: 0;
-      margin-bottom: 24px;
+      margin-bottom: 6px;
       border-radius: 9px;
     }
     .flow-label {
@@ -559,9 +593,9 @@ const REPORT_STYLE = `
     .assessment-row { min-height: 58px; font-size: 10px; }
     .assessment-title { padding: 9px 10px; }
     .assessment-title strong { font-size: 12px; }
-    .assessment-title span { font-size: 9px; }
+    .assessment-title span { font-size: 11px; }
     .assessment-score { padding-right: 4px; font-size: 13px; }
-    .status { min-width: 0; margin-right: 8px; padding: 5px 6px; font-size: 9px; }
+    .status { min-width: 0; margin-right: 8px; padding: 5px 6px; font-size: 11px; }
     .session-summary {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       border-top: 1px solid #cbd5e1;
@@ -579,15 +613,29 @@ const REPORT_STYLE = `
     .session-fact--total:nth-child(even) { border-right: 0; }
     .session-fact small { font-size: 10px; line-height: 1.5; }
     .trend-panel { min-height: 0; padding: 14px 10px 8px; border-radius: 9px; }
-    .trend-chart { height: auto; }
+    .trend-chart, .compact .trend-chart { height: auto; }
     .trend-chart text { font-size: 17px; }
     .trend-chart .trend-score, .trend-chart .trend-round { font-size: 19px; }
     .trend-note { margin-top: 4px; font-size: 10px; }
-    .detail-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-    .history-table, .item-table { border-top: 0; font-size: 11px; }
-    .history-table thead, .item-table thead { display: none; }
-    .history-table tbody, .item-table tbody { display: grid; gap: 9px; }
-    .history-table tr, .item-table tr {
+    .analysis-grid, .item-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .section-heading span { max-width: 100%; text-align: left; }
+    .teacher-comment { flex-direction: column; gap: 4px; font-size: 13px; }
+    .item-table th, .item-table td { padding: 8px 2px; }
+    .item-table { font-size: 11px; }
+    .item-table td:nth-child(4), .item-table th:nth-child(4) { padding-left: 6px; }
+    .item-table .accuracy .meter { display: none; }
+    .compare-values strong { font-size: 12px; }
+    .flow-label { flex-direction: row; justify-content: space-between; min-height: 0; }
+    .trend-chart .trend-round, .trend-chart .trend-date { font-size: 17px; }
+    .trend-chart .trend-score { font-size: 17px; }
+    .history-table { display: block; border-top: 0; font-size: 12px; }
+    .history-table colgroup { display: none; }
+    .history-table td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+    .history-table td:nth-child(1) { grid-column: 1 / -1; }
+    .history-table td:nth-child(5) { grid-column: 1 / -1; }
+    .history-table thead { display: none; }
+    .history-table tbody { display: grid; gap: 9px; }
+    .history-table tr {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0;
@@ -597,7 +645,7 @@ const REPORT_STYLE = `
       border-radius: 8px;
       background: #fff;
     }
-    .history-table td, .item-table td {
+    .history-table td {
       display: flex;
       min-width: 0;
       align-items: flex-start;
@@ -608,18 +656,17 @@ const REPORT_STYLE = `
       text-align: right;
       overflow-wrap: anywhere;
     }
-    .history-table td::before, .item-table td::before {
+    .history-table td::before {
       flex: 0 0 auto;
-      color: #7b8798;
-      font-size: 9px;
+      color: #526176;
+      font-size: 11px;
       font-weight: 700;
       content: attr(data-label);
     }
-    .history-table td:nth-last-child(-n + 2),
-    .item-table td:nth-last-child(-n + 2) { border-bottom: 0; }
+    .history-table td:nth-last-child(-n + 2) { border-bottom: 0; }
     .empty-cell { grid-column: 1 / -1; justify-content: center !important; }
     .empty-cell::before { display: none; }
-    .coaching-box { margin-top: 0; padding: 15px 16px; }
+    .coaching-box { margin-top: 24px; padding: 15px 16px; }
     .coaching-box h3 { margin-bottom: 8px; font-size: 12px; }
     .coaching-box ul { padding-left: 18px; font-size: 11px; line-height: 1.7; }
     .report-footer {
@@ -627,7 +674,7 @@ const REPORT_STYLE = `
       gap: 12px;
       margin-top: 30px;
       padding-top: 12px;
-      font-size: 9px;
+      font-size: 11px;
     }
   }
   @media print {
@@ -645,11 +692,11 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-function formatNumber(value: number | null | undefined, digits = 0): string {
+function formatNumber(value: number | null | undefined, digits?: number): string {
   if (value == null || !Number.isFinite(value)) return "-";
   return value.toLocaleString("ko-KR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    minimumFractionDigits: digits ?? 0,
+    maximumFractionDigits: digits ?? 2,
   });
 }
 
@@ -672,7 +719,8 @@ function scorePercent(score: number | null | undefined, maxScore: number | null 
 }
 
 function isReportExamPending(block: ScoreBlock | null | undefined): boolean {
-  return isSubjectivePendingScoreBlock(block) || block?.is_provisional === true;
+  return isSubjectivePendingScoreBlock(block) || block?.is_provisional === true
+    || Boolean(block?.grading_pending_reason) || getScoreBlockOmrReviewStatus(block) === "review";
 }
 
 function resultLabel(block: ScoreBlock | null | undefined, kind: "exam" | "homework" = "exam"): { text: string; className: string } {
@@ -689,7 +737,7 @@ function resultLabel(block: ScoreBlock | null | undefined, kind: "exam" | "homew
   if (getScoreBlockOmrReviewStatus(block) === "review") {
     return { text: "검토중", className: "status--warn" };
   }
-  if (kind === "exam" && block.is_provisional) {
+  if (kind === "exam" && isReportExamPending(block)) {
     return { text: "채점 확인 중", className: "status--warn" };
   }
   if (block.score == null) return { text: "미응시", className: "status--missing" };
@@ -717,20 +765,14 @@ function buildTotalFact(label: string, total: AssessmentTotal | undefined): stri
 }
 
 function scopeGrades(grades: StudentGradesResponse | null | undefined, lectureId: number | null | undefined) {
-  if (!grades) return { exams: [], trend: [] };
-  const lectureFilter = lectureId == null ? ALL_LECTURES : lectureId;
+  if (!grades || lectureId == null) return { exams: [], trend: [] };
   return {
-    exams: lectureId == null
-      ? grades.exams
-      : grades.exams.filter((item) => item.lecture_id === lectureId),
-    trend: filterStudentScoreTrend(grades.exam_trend, lectureFilter),
+    exams: grades.exams.filter((item) => item.lecture_id === lectureId),
+    trend: filterStudentScoreTrend(grades.exam_trend, lectureId),
   };
 }
 
 function buildTrendSvg(points: StudentScoreTrendDisplayPoint[], theme: StudentScoreReportTheme): string {
-  if (points.length === 0) {
-    return `<div class="trend-empty">누적 시험 점수가 쌓이면 변화 추이가 표시됩니다.</div>`;
-  }
 
   const width = 560;
   const height = 176;
@@ -777,12 +819,12 @@ function buildTrendSvg(points: StudentScoreTrendDisplayPoint[], theme: StudentSc
       <path d="${path}" fill="none" stroke="${theme.primary}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
       ${pointsMarkup}
     </svg>
-    <div class="trend-note">최근 ${points.length}회 · 100점 환산 기준</div>
+    <div class="trend-note">가로축은 시험 순서와 수업일입니다.</div>
   `;
 }
 
 function buildCurrentAssessments(row: SessionScoreRow, meta: SessionScoreMeta) {
-  const examRows = (meta.exams ?? []).map((exam) => {
+  const examRows = (meta.exams ?? []).filter((exam) => row.exams.some((entry) => entry.exam_id === exam.exam_id)).map((exam) => {
     const entry = row.exams.find((item) => item.exam_id === exam.exam_id);
     const scorePending = isReportExamPending(entry?.block);
     const score = scorePending ? null : entry?.block.score;
@@ -797,7 +839,7 @@ function buildCurrentAssessments(row: SessionScoreRow, meta: SessionScoreMeta) {
     return `
       <div class="assessment-row">
         <div class="assessment-title"><strong>${escapeHtml(exam.title)}</strong><span>${scoreParts}</span></div>
-        <div class="assessment-score">${formatNumber(score, score != null && !Number.isInteger(score) ? 1 : 0)} <small>/ ${formatNumber(maxScore)}</small></div>
+        <div class="assessment-score">${formatNumber(score)} <small>/ ${formatNumber(maxScore)}</small></div>
         <span class="status ${result.className}">${result.text}</span>
       </div>
     `;
@@ -812,7 +854,7 @@ function buildCurrentAssessments(row: SessionScoreRow, meta: SessionScoreMeta) {
       : entry?.block.passed === true ? "통과 (O)"
         : entry?.block.passed === false ? "미통과 (X)" : "판정 대기";
     const scoreMarkup = completion ? completionText
-      : `${formatNumber(score, score != null && !Number.isInteger(score) ? 1 : 0)} <small>/ ${formatNumber(maxScore)}</small>`;
+      : `${formatNumber(score)} <small>/ ${formatNumber(maxScore)}</small>`;
     return `
       <div class="assessment-row">
         <div class="assessment-title"><strong>${escapeHtml(homework.title)}</strong><span>${completion ? "합불형 과제" : "점수형 과제"}${homework.unit ? ` · ${escapeHtml(homework.unit)}` : ""}</span></div>
@@ -853,16 +895,23 @@ function buildHistoryRows(rows: StudentExamGrade[]): string {
     return `<tr><td class="empty-cell" colspan="5">누적 시험 기록이 없습니다.</td></tr>`;
   }
   return rows.map((exam) => {
-    const pct = scorePercent(exam.total_score, exam.max_score);
-    const passed = exam.final_pass === true || exam.is_pass === true || exam.achievement === "PASS" || exam.achievement === "REMEDIATED";
+    const pending = exam.is_provisional || exam.grading_status === "subjective_pending";
+    const pct = pending ? null : scorePercent(exam.total_score, exam.max_score);
+    const passed = deriveFinalPass({
+      achievement: exam.achievement ?? null,
+      final_pass: exam.final_pass ?? null,
+      is_pass: exam.is_pass ?? null,
+      remediated: exam.remediated ?? null,
+      meta_status: exam.meta_status ?? null,
+    });
     const missing = exam.total_score == null || exam.achievement === "NOT_SUBMITTED";
-    const result = missing ? "미응시" : passed ? "통과" : "보완필요";
-    const resultClass = passed ? "history-result--pass" : missing ? "" : "history-result--warn";
+    const result = pending ? "채점 중" : missing ? "미응시" : passed == null ? "판정 대기" : passed ? "통과" : "보완필요";
+    const resultClass = pending || missing || passed == null ? "" : passed ? "history-result--pass" : "history-result--warn";
     return `
       <tr>
         <td data-label="차시">${escapeHtml(exam.session_title || "-")}</td>
         <td data-label="시험"><strong>${escapeHtml(exam.title)}</strong></td>
-        <td class="num" data-label="점수">${formatNumber(exam.total_score)} / ${formatNumber(exam.max_score)}</td>
+        <td class="num" data-label="점수">${pending || exam.total_score == null ? "-" : formatNumber(exam.total_score)} / ${formatNumber(exam.max_score)}</td>
         <td class="num" data-label="환산">${formatPercent(pct)}</td>
         <td class="history-result ${resultClass}" data-label="판정">${result}</td>
       </tr>
@@ -870,51 +919,122 @@ function buildHistoryRows(rows: StudentExamGrade[]): string {
   }).join("");
 }
 
-function buildItemAnalysis(
-  row: SessionScoreRow,
-  meta: SessionScoreMeta,
-): { examTitle: string; rows: string; hasItems: boolean; itemCount: number } {
-  const exam = row.exams.find((entry) => (
-    !isReportExamPending(entry.block) && (entry.items?.length ?? 0) > 0
-  ));
-  const items = exam?.items ?? [];
-  if (!exam || items.length === 0) {
+const ITEMS_PER_PAGE = 32;
+
+function reportItems(exam: SessionScoreRow["exams"][number], meta: SessionScoreMeta) {
+  const questions = new Map(meta.exams.find((entry) => entry.exam_id === exam.exam_id)
+    ?.questions?.map((q) => [q.question_id, q]));
+  return (exam.items ?? []).map((item) => {
+    const question = questions.get(item.question_id);
+    const kind = item.question_kind ?? question?.kind;
+    const valid = Number.isFinite(item.score) && Number.isFinite(item.max_score) && item.max_score > 0;
+    const result = !valid ? "확인 필요" : item.score >= item.max_score ? "만점" : item.score > 0 ? "부분득점" : "0점";
     return {
-      examTitle: "",
-      rows: "",
-      hasItems: false,
-      itemCount: 0,
+      ...item,
+      number: item.question_number ?? question?.number,
+      kindLabel: kind === "essay" ? "주관식" : kind === "choice" ? "객관식" : "유형 미확인",
+      result,
+      valid,
     };
-  }
-  const questionNumbers = new Map(
-    (meta.exams.find((entry) => entry.exam_id === exam.exam_id)?.questions ?? [])
-      .map((question) => [question.question_id, question.number]),
-  );
-  const numberedItems = items
-    .map((item) => ({
-      item,
-      questionNumber: item.question_number ?? questionNumbers.get(item.question_id) ?? null,
-    }))
-    .sort((a, b) => (a.questionNumber ?? Number.MAX_SAFE_INTEGER) - (b.questionNumber ?? Number.MAX_SAFE_INTEGER))
-    .slice(0, 16);
-  return {
-    examTitle: exam.title,
-    hasItems: true,
-    itemCount: numberedItems.length,
-    rows: numberedItems.map(({ item, questionNumber }) => {
-      const ratio = item.max_score > 0 ? item.score / item.max_score : 0;
-      const result = ratio >= 1 ? "만점" : ratio > 0 ? "부분득점" : "0점";
-      const resultClass = ratio >= 1 ? "history-result--pass" : "history-result--warn";
-      return `
-        <tr>
-          <td data-label="문항">${questionNumber != null ? `${questionNumber}번` : "번호 미확인"}</td>
-          <td data-label="유형">${item.question_kind === "essay" ? "주관식" : "객관식"}</td>
-          <td class="num" data-label="득점"><strong>${formatNumber(item.score)}</strong> / ${formatNumber(item.max_score)}</td>
-          <td class="history-result ${resultClass}" data-label="결과">${result}</td>
-        </tr>
-      `;
-    }).join(""),
-  };
+  }).sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
+}
+
+type ReportItem = ReturnType<typeof reportItems>[number];
+
+function buildItemSummary(items: ReportItem[]): string {
+  const scored = items.filter((item) => item.valid);
+  if (!scored.length) return "";
+  const review = scored.filter((item) => item.result !== "만점");
+  const numbers = review.flatMap((item) => item.number == null || !Number.isInteger(item.number) ? [] : [item.number]);
+  const groups = Array.from(new Set(scored.map((item) => item.kindLabel)));
+  return `<div class="item-summary">
+    <h3>유형별 득점 <span>만점 문항 ${scored.length - review.length} / ${scored.length}</span></h3>
+    ${groups.map((label) => {
+      const group = scored.filter((item) => item.kindLabel === label);
+      const score = group.reduce((sum, item) => sum + item.score, 0);
+      const max = group.reduce((sum, item) => sum + item.max_score, 0);
+      const pct = scorePercent(score, max) ?? 0;
+      return `<div class="kind-row"><span>${label}</span>
+        <div class="meter"><div style="width:${Math.min(100, Math.max(0, pct))}%"></div></div>
+        <span>${formatNumber(score)} / ${formatNumber(max)}</span><strong>${formatPercent(pct)}</strong></div>`;
+    }).join("")}
+    <div class="review-note">${review.length
+      ? `<strong>다시 볼 문항 ${review.length}개</strong> ${numbers.slice(0, 8).map((n) => `${n}번`).join(", ")}${numbers.length > 8 ? " 외 " + (numbers.length - 8) + "개" : ""}`
+      : "기록된 문항에서 모두 만점을 받았습니다."}</div>
+  </div>`;
+}
+
+function buildComparison({ comparison, score, pct, enrollmentId }: ExamSection): string {
+  if (!comparison || pct == null) return "";
+  const { average, highest, counts, rates } = comparison;
+  const largest = Math.max(1, ...(counts ?? []));
+  const band = rates?.[enrollmentId] === Math.round(pct * 10) / 10
+    ? Math.max(0, Math.min(4, Math.ceil(pct / 20) - 1)) : -1;
+  return `<div class="comparison">
+    <h3>반 성적 비교 <span>${counts ? `응시 ${counts.reduce((n, count) => n + count, 0)}명` : "원점수 기준"}</span></h3>
+    <div class="compare-values"><span>내 점수 <strong>${formatNumber(score)}점</strong></span>
+      <span>평균 <strong>${formatNumber(average)}점</strong></span><span>최고 <strong>${formatNumber(highest)}점</strong></span></div>
+    ${counts ? `<div class="score-bands">${counts.map((count, i) =>
+      `<div class="band${i === band ? " band--mine" : ""}">
+        <b>${i === band ? "나 · " : ""}${count}명</b><div style="height:${count / largest * 34}px"></div>
+        <span>${i === 0 ? "0" : `>${i * 20}`}–${(i + 1) * 20}%</span></div>`).join("")}</div>` : ""}
+  </div>`;
+}
+
+function buildItemTable(items: ReportItem[], accuracy: Record<number, number>, showAccuracy: boolean) {
+  return `<table class="item-table">
+    <thead><tr><th>문항</th><th>유형</th><th class="num">득점</th><th>결과</th>${showAccuracy ? "<th>반 정답률</th>" : ""}</tr></thead>
+    <tbody>${items.map((item) => {
+      const rate = accuracy[item.question_id];
+      const review = item.valid && item.result !== "만점";
+      return `<tr${review ? ' class="needs-review"' : ""}>
+        <td>${item.number != null ? `${escapeHtml(item.number)}번` : "번호 미확인"}</td>
+        <td>${item.kindLabel}</td>
+        <td class="num">${item.valid ? `<strong>${formatNumber(item.score)}</strong> / ${formatNumber(item.max_score)}` : "-"}</td>
+        <td class="history-result ${review ? "history-result--warn" : item.valid ? "history-result--pass" : ""}">${item.result}</td>
+        ${showAccuracy ? `<td><div class="accuracy">${rate != null ? `<div class="meter"><div style="width:${rate}%"></div></div>${formatPercent(rate)}` : "-"}</div></td>` : ""}
+      </tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+function reportExamSections({ row, meta, comparisons }: StudentScoreReportParams) {
+  return row.exams.flatMap((exam) => {
+    const info = meta.exams.find((entry) => entry.exam_id === exam.exam_id);
+    if (!info || isReportExamPending(exam.block) || exam.block.score == null || exam.block.meta?.status === "NOT_SUBMITTED") return [];
+    const items = reportItems(exam, meta);
+    const comparison = comparisons?.[exam.exam_id];
+    if (!items.length && !comparison) return [];
+    const max = info.max_score ?? exam.block.max_score;
+    const pct = max && max > 0 ? exam.block.score / max * 100 : null;
+    return [{ title: info.title, items, comparison, pct, score: exam.block.score, enrollmentId: row.enrollment_id }];
+  });
+}
+
+type ExamSection = ReturnType<typeof reportExamSections>[number];
+
+function buildAnalysis(exam: ExamSection): string {
+  const summary = buildItemSummary(exam.items);
+  const comparison = buildComparison(exam);
+  if (!summary && !comparison) return "";
+  return `<div class="section analysis">
+    <div class="section-heading"><h2>${escapeHtml(exam.title)}</h2><span>${summary ? "기록된 문항 기준" : "원점수 기준"}</span></div>
+    <div class="analysis-grid">${summary}${comparison}</div>
+  </div>`;
+}
+
+function buildItemSection(exam: ExamSection, offset: number) {
+  const items = exam.items.slice(offset, offset + ITEMS_PER_PAGE);
+  if (!items.length) return "";
+  const accuracy = exam.comparison?.accuracy ?? {};
+  const showAccuracy = items.some((item) => accuracy[item.question_id] != null);
+  const split = items.length > 8 ? Math.ceil(items.length / 2) : items.length;
+  return `<div class="section detail-grid">
+    <div class="section-heading"><h2>현재 시험 문항별 득점</h2>
+      <span>${escapeHtml(exam.title)} · ${offset + 1}–${offset + items.length} / ${exam.items.length}문항</span></div>
+    <div class="item-columns">
+      ${buildItemTable(items.slice(0, split), accuracy, showAccuracy)}
+      ${items.length > split ? buildItemTable(items.slice(split), accuracy, showAccuracy) : ""}
+    </div></div>`;
 }
 
 function shouldSplitDetailedPage(
@@ -926,8 +1046,8 @@ function shouldSplitDetailedPage(
     (total, exam) => total + String(exam.session_title ?? "").length + String(exam.title ?? "").length,
     0,
   );
-  return (itemCount >= 8 && historyRows.length >= 7)
-    || (itemCount >= 12 && historyRows.length >= 4)
+  // Up to 20 items now occupy at most ten lines in two print columns.
+  return (itemCount > 20 && historyRows.length >= 4)
     || (itemCount >= 6 && historyTextLength >= 300);
 }
 
@@ -938,18 +1058,14 @@ function buildCoachingPoints(
 ): string[] {
   const points: string[] = [];
   const missingCount = [
-    ...row.exams.filter((entry) => !entry.block.is_provisional || isSubjectivePendingScoreBlock(entry.block)).map((entry) => (
-      isSubjectivePendingScoreBlock(entry.block) ? null : entry.block.score
-    )),
+    ...row.exams.filter((entry) => !isReportExamPending(entry.block)).map((entry) => entry.block.score),
     ...row.homeworks.map((entry) => entry.block.score),
   ].filter((score) => score == null).length;
   const retakeCount = row.exams.reduce((sum, entry) => sum + Math.max(0, Number(entry.attempt_count ?? 0) - 1), 0);
 
-  if (summary.latest != null && summary.average != null) {
-    const gap = summary.latest - summary.average;
-    if (gap >= 5) points.push(`최근 시험이 누적 평균보다 ${formatNumber(gap, 1)}%p 높아 상승 흐름입니다.`);
-    else if (gap <= -5) points.push(`최근 시험이 누적 평균보다 ${formatNumber(Math.abs(gap), 1)}%p 낮아 오답 점검이 필요합니다.`);
-    else points.push("최근 시험 점수가 누적 평균 범위 안에서 안정적으로 유지되고 있습니다.");
+  if (summary.change != null) {
+    points.push(summary.change === 0 ? "직전과 같은 득점률을 기록했습니다."
+      : `직전 시험보다 득점률이 ${formatNumber(Math.abs(summary.change), 1)}%p ${summary.change > 0 ? "올랐습니다." : "낮아졌습니다."}`);
   } else if (trend.length === 1) {
     points.push("시험 기록이 1회 쌓였습니다. 다음 결과부터 변화 폭을 함께 확인할 수 있습니다.");
   } else {
@@ -958,12 +1074,12 @@ function buildCoachingPoints(
 
   if (missingCount > 0) points.push(`현재 차시에 미응시·미입력 평가가 ${missingCount}건 있습니다.`);
   const provisionalCount = row.exams.filter((entry) => (
-    entry.block.is_provisional && !isSubjectivePendingScoreBlock(entry.block)
+    isReportExamPending(entry.block)
   )).length;
   if (provisionalCount > 0) points.push(`채점 확인 중인 시험이 ${provisionalCount}건 있습니다. 확정 후 점수와 문항별 득점을 확인해 주세요.`);
   if (row.clinic_required) points.push("현재 차시 기준 클리닉 보완 대상으로 표시되어 있습니다.");
   if (retakeCount > 0) points.push(`현재 차시에서 재응시 ${retakeCount}회가 기록되어 있습니다.`);
-  if (missingCount === 0 && !row.clinic_required && retakeCount === 0) {
+  if (missingCount === 0 && provisionalCount === 0 && !row.clinic_required && retakeCount === 0) {
     points.push("현재 차시의 등록된 평가가 모두 입력되어 있습니다.");
   }
   return points.slice(0, 4);
@@ -1002,15 +1118,19 @@ function buildFooter(tenantName: string, date: string, page: number, total: numb
 function resolveDetailedLayout(params: StudentScoreReportParams) {
   const scoped = scopeGrades(params.grades, params.meta.lecture_id);
   const historyRows = selectHistoryRows(scoped.exams);
-  const itemAnalysis = buildItemAnalysis(params.row, params.meta);
-  const splitDetailPage = shouldSplitDetailedPage(historyRows, itemAnalysis.itemCount);
-  return {
-    scoped,
-    historyRows,
-    itemAnalysis,
-    splitDetailPage,
-    totalPages: splitDetailPage ? 3 : 2,
-  };
+  const exams = reportExamSections(params);
+  const parts = exams.flatMap((exam, index) => {
+    const length = Math.max(1, Math.ceil(exam.items.length / ITEMS_PER_PAGE));
+    return Array.from({ length }, (_, page) => ({
+      exam,
+      offset: page * ITEMS_PER_PAGE,
+      includeSummary: index > 0 && page === 0,
+    }));
+  });
+  const first = exams[0];
+  const splitHistory = first && shouldSplitDetailedPage(historyRows, first.items.length);
+  const totalPages = 2 + (splitHistory ? parts.length : Math.max(0, parts.length - 1));
+  return { scoped, historyRows, first, parts, splitHistory, totalPages };
 }
 
 export function getStudentScoreReportPageCount(params: StudentScoreReportParams): number {
@@ -1029,17 +1149,18 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
   });
   const { row, meta } = params;
   const detailedLayout = resolveDetailedLayout(params);
-  const { scoped, historyRows, itemAnalysis, splitDetailPage } = detailedLayout;
+  const { scoped, historyRows, first, parts, splitHistory } = detailedLayout;
   const totalPages = mode === "detailed" ? detailedLayout.totalPages : 1;
   const recentTrend = [...scoped.trend]
     .sort((a, b) => a.round_index - b.round_index)
-    .slice(-4);
+    .slice(-7);
+  const windowSize = recentTrend.length;
   const summary = summarizeStudentScoreTrend(recentTrend);
   const currentExamMaxScores = new Map(
     (meta.exams ?? []).map((exam) => [exam.exam_id, exam.max_score]),
   );
   const currentExamScores = row.exams
-    .filter((entry) => !isReportExamPending(entry.block))
+    .filter((entry) => currentExamMaxScores.has(entry.exam_id) && !isReportExamPending(entry.block))
     .map((entry) => scorePercent(
       entry.block.score,
       currentExamMaxScores.get(entry.exam_id) ?? entry.block.max_score,
@@ -1050,7 +1171,7 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
     : null;
   const currentHomeworkMeta = new Map(meta.homeworks.map((homework) => [homework.homework_id, homework]));
   const currentHomeworkScores = row.homeworks
-    .filter((entry) => currentHomeworkMeta.get(entry.homework_id)?.grading_mode !== "COMPLETION")
+    .filter((entry) => currentHomeworkMeta.get(entry.homework_id)?.grading_mode === "SCORE")
     .map((entry) => scorePercent(entry.block.score, currentHomeworkMeta.get(entry.homework_id)?.max_score ?? entry.block.max_score))
     .filter((value): value is number => value != null);
   const currentHomeworkAverage = currentHomeworkScores.length > 0
@@ -1063,15 +1184,16 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
     : `${summary.change > 0 ? "+" : ""}${formatNumber(summary.change, 1)}%p`;
   const coachingPoints = buildCoachingPoints(row, recentTrend, summary);
 
+  const comment = params.teacherComment?.trim().replace(/\s+/g, " ");
+  const compact = meta.exams.length + meta.homeworks.length >= 4 || (first?.title.length ?? 0) > 40;
   const pageOne = `
-    <section class="student-report-page" data-page="1">
+    <section class="student-report-page${compact ? " compact" : ""}" data-page="1">
       <div class="report-topline">
         ${buildBrandIdentity(tenantName, theme)}
         <span>학생 개인 성적표</span>
       </div>
       <div class="report-title-row">
         <div>
-          <div class="report-eyebrow">학습 성적표</div>
           <h1>${escapeHtml(row.student_name)}</h1>
           <div class="report-student-meta">${escapeHtml(params.lectureTitle)}</div>
         </div>
@@ -1080,15 +1202,9 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
           <span>${escapeHtml(date)} 기준</span>
         </div>
       </div>
-      <div class="flow-band">
-        <div class="flow-label"><strong>최근 4회</strong><span>같은 강의 시험 기준</span></div>
-        <div class="flow-metric"><span>최근</span><strong>${formatPercent(summary.latest)}</strong></div>
-        <div class="flow-metric"><span>평균</span><strong>${formatPercent(summary.average)}</strong></div>
-        <div class="flow-metric"><span>최고</span><strong>${formatPercent(summary.best)}</strong></div>
-        <div class="flow-metric"><span>직전 대비</span><strong class="${changeClass}">${changeText}</strong></div>
-      </div>
+      ${comment ? `<aside class="teacher-comment"><strong>선생님 총평</strong><span>${escapeHtml(comment)}</span></aside>` : ""}
       <div class="section">
-        <div class="section-heading"><h2>현재 차시 결과</h2><span>입력된 원점수와 최종 판정</span></div>
+        <div class="section-heading"><h2>현재 차시 결과</h2><span>원점수와 최종 판정</span></div>
         <div class="current-grid">
           <div class="assessment-list">
             <div class="assessment-table-head"><span>현재 평가</span><span>점수</span><span>판정</span></div>
@@ -1105,62 +1221,52 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
           </aside>
         </div>
       </div>
-      <div class="section">
-        <div class="section-heading"><h2>최근 4회 학습 흐름</h2><span>같은 강의의 확정 성적</span></div>
+      ${first ? buildAnalysis(first) : ""}
+      ${recentTrend.length ? `<div class="section">
+        <div class="section-heading"><h2>최근 ${windowSize}회 학습 흐름</h2><span>같은 강의의 확정 성적</span></div>
+        <div class="flow-band">
+          <div class="flow-label"><strong>개인 득점률</strong><span>100점 환산</span></div>
+          <div class="flow-metric"><span>최근</span><strong>${formatPercent(summary.latest)}</strong></div>
+          <div class="flow-metric"><span>평균</span><strong>${formatPercent(summary.average)}</strong></div>
+          <div class="flow-metric"><span>최고</span><strong>${formatPercent(summary.best)}</strong></div>
+          <div class="flow-metric"><span>직전 대비</span><strong class="${changeClass}">${changeText}</strong></div>
+        </div>
         <div class="trend-panel">${buildTrendSvg(recentTrend, theme)}</div>
-      </div>
+      </div>` : ""}
       ${buildFooter(tenantName, date, 1, totalPages)}
     </section>
   `;
 
-  const detailSection = `
-    <div class="section detail-grid${itemAnalysis.hasItems ? "" : " detail-grid--single"}">
-      ${itemAnalysis.hasItems ? `<div>
-        <div class="section-heading"><h2>현재 시험 문항별 득점</h2><span>${itemAnalysis.examTitle ? `${escapeHtml(itemAnalysis.examTitle)} · ` : ""}최대 16문항</span></div>
-        <table class="item-table">
-          <thead><tr><th>문항</th><th>유형</th><th class="num">득점</th><th>결과</th></tr></thead>
-          <tbody>${itemAnalysis.rows}</tbody>
-        </table>
-      </div>` : ""}
-      <div>
-        <div class="section-heading"><h2>상담 체크포인트</h2><span>입력 데이터 자동 요약</span></div>
-        <div class="coaching-box">
-          <h3>다음 상담에서 확인해 보세요</h3>
-          <ul>${coachingPoints.map((point) => `<li>${escapeHtml(point)}</li>`).join("")}</ul>
+  const history = `
+    <div class="section">
+      <div class="section-heading"><h2>최근 시험 기록</h2><span>최신순 최대 9건</span></div>
+      <table class="history-table">
+        <colgroup><col /><col /><col /><col /><col /></colgroup>
+        <thead><tr><th>차시</th><th>시험</th><th class="num">점수</th><th class="num">환산</th><th>판정</th></tr></thead>
+        <tbody>${buildHistoryRows(historyRows)}</tbody>
+      </table>
+    </div>`;
+  const coaching = `
+    <div class="section coaching-box">
+      <h3>상담 체크포인트 <span>성적 기록 자동 요약</span></h3>
+      <ul>${coachingPoints.map((point) => `<li>${escapeHtml(point)}</li>`).join("")}</ul>
+    </div>`;
+  const otherPages = Array.from({ length: totalPages - 1 }, (_, index) => {
+    const part = parts[index - (splitHistory ? 1 : 0)];
+    const page = index + 2;
+    return `
+      <section class="student-report-page" data-page="${page}">
+        <div class="report-topline">
+          ${buildBrandIdentity(tenantName, theme)}
+          <span>${escapeHtml(row.student_name)} · 상세 학습 기록</span>
         </div>
-      </div>
-    </div>
-  `;
-
-  const pageTwo = mode === "detailed" ? `
-    <section class="student-report-page" data-page="2">
-      <div class="report-topline">
-        ${buildBrandIdentity(tenantName, theme)}
-        <span>${escapeHtml(row.student_name)} · 상세 학습 기록</span>
-      </div>
-      <div class="section" style="margin-top:7mm">
-        <div class="section-heading"><h2>최근 시험 기록</h2><span>최신순 최대 9건</span></div>
-        <table class="history-table">
-          <colgroup><col /><col /><col /><col /><col /></colgroup>
-          <thead><tr><th>차시</th><th>시험</th><th class="num">점수</th><th class="num">환산</th><th>판정</th></tr></thead>
-          <tbody>${buildHistoryRows(historyRows)}</tbody>
-        </table>
-      </div>
-      ${splitDetailPage ? "" : detailSection}
-      ${buildFooter(tenantName, date, 2, totalPages)}
-    </section>
-  ` : "";
-
-  const pageThree = mode === "detailed" && splitDetailPage ? `
-    <section class="student-report-page" data-page="3">
-      <div class="report-topline">
-        ${buildBrandIdentity(tenantName, theme)}
-        <span>${escapeHtml(row.student_name)} · 문항 분석과 상담</span>
-      </div>
-      ${detailSection}
-      ${buildFooter(tenantName, date, 3, totalPages)}
-    </section>
-  ` : "";
+        ${index === 0 ? history : ""}
+        ${part?.includeSummary ? buildAnalysis(part.exam) : ""}
+        ${part ? buildItemSection(part.exam, part.offset) : ""}
+        ${index === 0 ? coaching : ""}
+        ${buildFooter(tenantName, date, page, totalPages)}
+      </section>`;
+  }).join("");
 
   return `<!doctype html>
 <html lang="ko" style="${buildThemeStyle(theme)}">
@@ -1170,7 +1276,7 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
     <title>${escapeHtml(row.student_name)} 개인 성적표</title>
     <style>${REPORT_STYLE}</style>
   </head>
-  <body>${pageOne}${pageTwo}${pageThree}</body>
+  <body>${pageOne}${otherPages}</body>
 </html>`;
 }
 
@@ -1224,13 +1330,36 @@ async function isolatePageForCapture(pages: HTMLElement[], targetIndex: number):
   });
 }
 
-export async function downloadStudentScoreReportPdf(params: StudentScoreReportParams): Promise<void> {
+async function renderStudentScoreReport(params: StudentScoreReportParams) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import("html2canvas"),
     import("jspdf"),
   ]);
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   await appendStudentScoreReportPages(pdf, params, html2canvas, false);
+  return pdf;
+}
+
+export async function downloadStudentScoreReportsZip(paramsList: StudentScoreReportParams[]): Promise<void> {
+  if (!paramsList.length) throw new Error("출력할 학생을 선택해 주세요.");
+  const { default: JSZip } = await import("jszip");
+  const archive = new JSZip();
+  for (const [index, params] of paramsList.entries()) {
+    const pdf = await renderStudentScoreReport(params);
+    // The sequence keeps duplicate or sanitized names from overwriting each other.
+    const position = String(index + 1).padStart(2, "0");
+    const name = safeFilenamePart(params.row.student_name);
+    archive.file(`${position}_${name}_개인성적표.pdf`, pdf.output("arraybuffer"));
+  }
+  const first = paramsList[0];
+  const title = safeFilenamePart(first.lectureTitle);
+  const date = safeFilenamePart(resolveDate(first.date));
+  const blob = await archive.generateAsync({ type: "blob" });
+  downloadBlob(blob, `개인성적표_${title}_${paramsList.length}명_${date}.zip`);
+}
+
+export async function downloadStudentScoreReportPdf(params: StudentScoreReportParams): Promise<void> {
+  const pdf = await renderStudentScoreReport(params);
 
   const reportDate = resolveDate(params.date).replace(/[.\s/]/g, "");
   const filename = [

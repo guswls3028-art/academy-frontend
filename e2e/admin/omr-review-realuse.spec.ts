@@ -2437,6 +2437,13 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await studentPicker.getByRole("button", { name: new RegExp(STUDENT_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).click();
     await expect(studentPicker).toBeHidden();
     await expect(replacementReview.locator(".orw-identifier__picked")).toContainText(STUDENT_NAME);
+    // The score toolbar moves at 1023px. The pending match stays with this scan.
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await expect(page.locator(".scores-primary-actions")).toBeVisible();
+    await expect(replacementReview.locator(".orw-identifier__picked")).toContainText(STUDENT_NAME);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".scores-management > summary")).toContainText("차시·성적 작업");
+    await expect(replacementReview.locator(".orw-identifier__picked")).toBeVisible();
     const duplicateResponse = page.waitForResponse((response) => matchesApiResponse(
       response, "POST", `/submissions/submissions/${replacementId}/manual-edit/`,
     ));

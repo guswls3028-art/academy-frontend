@@ -21,6 +21,7 @@ type InstallApiOptions = {
   provisionalExam?: boolean;
   totalState?: "zero" | "pending" | "none";
   denseReport?: boolean;
+  reportAnalysis?: boolean;
   omrIssue?: boolean;
   omrIssueEnrollmentId?: number;
   omrIssueQueryFailure?: boolean;
@@ -364,6 +365,17 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
       ? denseScoreRows()
       : scoreRows;
   const activeScoreRows = initialScoreRows.map((row, index) => {
+    if (options.reportAnalysis && index === 0) return {
+      ...row,
+      exams: row.exams.map((exam) => ({
+        ...exam,
+        block: { ...exam.block, score: 85, objective_score: 65, subjective_score: 20 },
+        items: Array.from({ length: 20 }, (_, i) => ({
+          question_id: 6000 + i, question_number: i + 1, question_kind: i < 15 ? "choice" : "essay",
+          score: [5, 6, 19].includes(i) ? 0 : 5, max_score: 5,
+        })),
+      })),
+    };
     if (options.teacherMixedAssignments && index > 0) return {
       ...row,
       exams: [],
@@ -403,6 +415,8 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
   let studentGradesRequestCount = 0;
   let studentGradesUnavailable = options.studentGradesUnavailable ?? false;
   let omrIssueResolved = false;
+  let policy: "private" | "error" | "sizeHidden" | "published" = "private";
+  let analysisReads = 0;
 
   await page.route("**/version.json?*", async (route) => {
     await route.fulfill({ status: 404, contentType: "text/plain", body: "" });
@@ -422,6 +436,29 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
       json,
     });
 
+    if (options.reportAnalysis && pathname.endsWith("/exams/") && url.searchParams.get("session_id") === String(SESSION_ID)) {
+      await fulfill([{ id: 3101, title: "방정식 단원평가", max_score: 100,
+        student_results_published: true, student_rank_published: policy !== "private",
+        student_cohort_size_published: policy === "published" }]);
+      return;
+    }
+    if (options.reportAnalysis && pathname.includes("/results/admin/exams/3101/")) {
+      expect(url.searchParams.get("lecture_id")).toBe(String(LECTURE_ID));
+      if (pathname.endsWith("/analysis-insights/")) {
+        analysisReads++;
+        await fulfill(policy === "error" ? {} : {
+          scored_count: 28, score_summary: { average: 72.4, highest: 98, distribution_counts: [1, 2, 7, 13, 5] },
+          trends: [{ enrollment_id: 9101, current_rate: 85 }],
+        });
+        return;
+      }
+      if (pathname.endsWith("/questions/")) {
+        await fulfill(Array.from({ length: 20 }, (_, i) => ({
+          question_id: 6000 + i, attempts: 28, accuracy: i === 19 ? 0.64 : (27 - (i * 7 % 13)) / 28,
+        })));
+        return;
+      }
+    }
     if (pathname.endsWith("/token/refresh/")) {
       await fulfill({ access: token, refresh: `${token}-refresh` });
       return;
@@ -489,7 +526,9 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
             pass_score: 70,
             max_score: 100,
             display_order: 1,
-            questions: options.denseReport
+            questions: options.reportAnalysis
+              ? Array.from({ length: 20 }, (_, i) => ({ question_id: 6000 + i, number: i + 1, max_score: 5, kind: i < 15 ? "choice" : "essay" }))
+              : options.denseReport
               ? Array.from({ length: 16 }, (_, index) => ({
                   question_id: 6000 + index,
                   number: index + 1,
@@ -580,6 +619,8 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
   }, token);
 
   return {
+    analysisReads: () => analysisReads,
+    setPolicy: (value: "private" | "error" | "sizeHidden" | "published") => { policy = value; },
     getStudentGradesRequestCount: () => studentGradesRequestCount,
     restoreStudentGrades: () => { studentGradesUnavailable = false; },
     resolveOmrIssue: () => { omrIssueResolved = true; },
@@ -587,6 +628,103 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
 }
 
 test.describe("개인 성적표", () => {
+  test("미배정 학생을 선택해도 다른 학생의 성적표가 대신 출력되지 않는다", async ({ page }) => {
+    await installApi(page, { teacherMixedAssignments: true });
+    await page.goto(`${getBaseUrl("admin")}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+    const peer = page.getByRole("checkbox", { name: "박도윤 선택", exact: true });
+    await expect(peer).toBeVisible({ timeout: 30_000 });
+    await peer.check();
+    await page.getByRole("button", { name: "개인 성적표", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("alert")).toContainText("배정된 평가가 없습니다");
+    await expect(dialog.locator("iframe")).toHaveCount(0);
+    const download = dialog.getByRole("button", { name: "개인 성적표 PDF 다운로드" });
+    await expect(download).toBeDisabled();
+    await dialog.getByRole("button", { name: "출력 대상 다시 선택" }).click();
+    await dialog.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" }).check();
+    await expect(dialog.frameLocator("iframe").locator("h1")).toHaveText("김서윤");
+    await expect(dialog.getByText("김서윤 출력 · 상세", { exact: true })).toBeVisible();
+    await expect(download).toBeEnabled();
+  });
+
+
+  test("학생별 총평과 공개 범위를 지키며 20문항과 반 비교를 PDF에 담는다", async ({ page }, testInfo) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const api = await installApi(page, { reportAnalysis: true });
+    await page.goto(`${getBaseUrl("admin")}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+    await revealScoreManagement(page);
+    const entry = page.getByRole("button", { name: "개인 성적표", exact: true });
+    await expect(entry).toBeVisible({ timeout: 30_000 });
+    await entry.click();
+    const dialog = page.getByRole("dialog");
+    const frame = page.frameLocator('iframe[title="김서윤 개인 성적표 미리보기"]');
+    const comment = "연립방정식의 풀이 과정이 정확해졌습니다. 6번과 7번은 부호를 확인하고, 20번은 식을 세운 뒤 대입해서 답을 검산해 보세요.";
+    await dialog.getByRole("button", { name: "총평 쓰기" }).click();
+    const input = dialog.getByRole("textbox", { name: "김서윤 선생님 총평" });
+    await input.fill("<b>학생별 총평</b>");
+    await expect(frame.locator(".teacher-comment span")).toHaveText("<b>학생별 총평</b>");
+    await input.fill(comment);
+    const selector = dialog.getByRole("combobox", { name: "성적표 학생 선택" });
+    await selector.selectOption("9102");
+    await expect(dialog.getByRole("textbox", { name: "박도윤 선생님 총평" })).toHaveValue("");
+    await expect(page.frameLocator('iframe[title="박도윤 개인 성적표 미리보기"]').locator(".teacher-comment")).toHaveCount(0);
+    await selector.selectOption("9101");
+    await expect(input).toHaveValue(comment);
+    await dialog.getByRole("button", { name: "총평 접기" }).click();
+    const compare = dialog.getByRole("checkbox", { name: "반 비교" });
+    await compare.check();
+    await expect(dialog.getByText(/비교할 시험이 없습니다/)).toBeVisible();
+    expect(api.analysisReads()).toBe(0);
+    await compare.uncheck();
+    api.setPolicy("error");
+    await compare.check();
+    await expect(dialog.getByText(/반 비교 조회에 실패/)).toBeVisible();
+    api.setPolicy("sizeHidden");
+    await dialog.getByRole("button", { name: "비교 다시 불러오기" }).click();
+    await expect(frame.locator(".compare-values")).toContainText("72.4점");
+    await expect(frame.locator(".score-bands")).toHaveCount(0);
+    await compare.uncheck();
+    api.setPolicy("published");
+    await compare.check();
+    await expect(frame.locator(".band--mine")).toContainText("나 · 5명");
+    await expect(frame.locator(".teacher-comment")).toContainText(comment);
+    await expect(frame.locator(".review-note")).toContainText("6번, 7번, 20번");
+    await expect(frame.locator(".item-table tbody tr")).toHaveCount(20);
+    await expect(frame.locator(".item-table tr.needs-review")).toHaveCount(3);
+    await expect(frame.locator(".item-table tbody tr").last()).toContainText("64%");
+    await expect(frame.locator(".student-report-page")).toHaveCount(2);
+    await expect(frame.locator("body")).not.toContainText("박도윤");
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(frame.locator(".history-table")).toHaveCSS("display", width === 390 ? "block" : "table");
+      expect(await frame.locator(".history-table td, .item-table td").evaluateAll((cells) =>
+        cells.every((cell) => cell.scrollWidth <= cell.clientWidth + 1))).toBe(true);
+      await expect.poll(() => frame.locator("html").evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      for (const [i, target] of [".teacher-comment", ".analysis", ".history-table", ".item-table"].entries()) {
+        await frame.locator(target).first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: testInfo.outputPath(`analysis-${width}-${i}.png`), animations: "disabled" });
+      }
+    }
+    const reads = api.analysisReads();
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60_000 }),
+      dialog.getByRole("button", { name: "개인 성적표 PDF 다운로드" }).click(),
+    ]);
+    expect(api.analysisReads()).toBeGreaterThan(reads);
+    const file = testInfo.outputPath("individual-analysis.pdf");
+    await download.saveAs(file);
+    expect((await PDFDocument.load(await readFile(file))).getPageCount()).toBe(2);
+    await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+    await page.reload();
+    await revealScoreManagement(page);
+    await entry.click();
+    await expect(frame.locator("h1")).toHaveText("김서윤");
+    await expect(frame.locator(".teacher-comment")).toHaveCount(0);
+    await expect(compare).not.toBeChecked();
+  });
+
+
   for (const width of [1366, 390]) {
     test(`@assessment-report-provisional ${width}px 미확정 시험은 점수·평균·문항 분석으로 확정 표시하지 않는다`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 1366, height: 900 });
@@ -800,7 +938,7 @@ test.describe("개인 성적표", () => {
     await expect(firstFrame.locator(".student-report-page")).toHaveCount(2);
     await expect(firstFrame.locator("h1")).toHaveText("김서윤");
     await expect(firstFrame.locator("body")).toContainText("중등 수학 심화");
-    await expect(firstFrame.getByText("최근 4회 학습 흐름", { exact: true })).toBeVisible();
+    await expect(firstFrame.getByText("최근 3회 학습 흐름", { exact: true })).toBeVisible();
     await expect(firstFrame.locator(".trend-round")).toHaveText(["1회차", "2회차", "3회차"]);
     await expect(firstFrame.locator(".trend-date")).toHaveText(["07.10", "07.11", "07.12"]);
     await expect(firstFrame.locator(".report-topline").first()).toHaveCSS("background-color", "rgb(37, 99, 235)");
@@ -874,6 +1012,22 @@ test.describe("개인 성적표", () => {
     const batchPdf = await PDFDocument.load(batchPdfBytes);
     expect(batchPdf.getPageCount()).toBe(4);
     expect(batchPdfBytes.byteLength).toBeLessThan(4_000_000);
+
+    const separateFiles = dialog.getByRole("checkbox", { name: "학생별 PDF로 분리 (ZIP)" });
+    await separateFiles.check();
+    const [archive] = await Promise.all([
+      page.waitForEvent("download", { timeout: 90_000 }),
+      dialog.getByRole("button", { name: "2명 성적표 ZIP 다운로드" }).click(),
+    ]);
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(await readFile(await archive.path() as string));
+    const names = Object.keys(zip.files);
+    expect(names).toEqual(["01_김서윤_개인성적표.pdf", "02_박도윤_개인성적표.pdf"]);
+    for (const name of names) {
+      const bytes = await zip.files[name].async("uint8array");
+      expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+    }
+    await separateFiles.uncheck();
 
     await page.setViewportSize({ width: 1100, height: 800 });
     await expect(dialog.locator(".student-score-report-students")).toBeVisible();

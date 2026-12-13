@@ -1469,6 +1469,13 @@ export default function SessionScoresEntryPage({
     setShowMoreMenu(false);
   };
 
+  // The toolbar moves into <details> on mobile. Keep the upload and its draft
+  // mounted at the session level when only the location of the trigger changes.
+  const retryExamId = Number(searchParams.get("omrRetryExamId"));
+  const retryExam = omrExamOptions.find((exam) => exam.exam_id === retryExamId);
+  const uploadTarget = omrUploadExam ?? (retryExam ? { examId: retryExam.exam_id, title: retryExam.title } : null);
+  const resumeBatchId = !omrUploadExam && retryExam ? searchParams.get("omrRetryBatchId") : null;
+
   const primaryAction = (
     <div className="scores-primary-actions" role="group" aria-label="시험·과제 추가와 답안 등록">
       {hasExamsOrHomeworks && (
@@ -1485,7 +1492,7 @@ export default function SessionScoresEntryPage({
       ) : null}>
       <SessionOmrUploadAction
         exams={omrExamOptions}
-        onRefresh={invalidateScores}
+        onOpen={setOmrUploadExam}
         preparing={draft.isStartingEdit || (
           isBlankScoreSheet && !isEditMode && !recoveryBlocked
           && !autoEditSettledSessions.has(sessionIdForDraft)
@@ -2020,7 +2027,7 @@ export default function SessionScoresEntryPage({
       )}
 
       {/* 시험명에서 바로 여는 직접 채점표. 선택형은 아래 OMR 검토로 분기한다. */}
-      {gradingExam && !omrReviewExam && !omrUploadExam && (
+      {gradingExam && !omrReviewExam && !uploadTarget && (
         <AdminModal
           open
           onClose={() => { void closeManualGrading(); }}
@@ -2140,7 +2147,7 @@ export default function SessionScoresEntryPage({
         </AdminModal>
       )}
 
-      {omrReviewExam && !omrUploadExam && (
+      {omrReviewExam && !uploadTarget && (
         <Suspense fallback={null}>
           <OmrReviewWorkspace
             examId={omrReviewExam.examId}
@@ -2159,15 +2166,27 @@ export default function SessionScoresEntryPage({
         </Suspense>
       )}
 
-      {omrUploadExam && <Suspense fallback={<div role="status">OMR 등록 화면을 불러오는 중…</div>}>
-      <SessionOmrUploadModal
-        target={omrUploadExam}
-        onClose={() => setOmrUploadExam(null)}
-        onRefresh={() => {
-          if (omrUploadExam) invalidateExamWorkflow(omrUploadExam.examId);
-        }}
-      />
-      </Suspense>}
+      {uploadTarget && (
+        <Suspense fallback={<div role="status">OMR 등록 화면을 불러오는 중…</div>}>
+          <SessionOmrUploadModal
+            key={`${uploadTarget.examId}:${resumeBatchId ?? "new"}`}
+            target={uploadTarget}
+            resumeBatchId={resumeBatchId}
+            onClose={() => {
+              setOmrUploadExam(null);
+              if (retryExam) {
+                setSearchParams((previous) => {
+                  const next = new URLSearchParams(previous);
+                  next.delete("omrRetryBatchId");
+                  next.delete("omrRetryExamId");
+                  return next;
+                }, { replace: true });
+              }
+            }}
+            onRefresh={() => invalidateExamWorkflow(uploadTarget.examId)}
+          />
+        </Suspense>
+      )}
 
       {/* 성적표 인쇄 미리보기 */}
       {showRangeWrongNotes && wrongNoteScope && (
