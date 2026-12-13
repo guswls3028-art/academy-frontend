@@ -694,7 +694,22 @@ test.describe("OMR durable batch progress", () => {
         await input.fill("한별");
         await expect(picker.getByRole("button", { name: /김한별/ })).toBeVisible();
         await input.press("Enter");
-        await expect(review.locator(".orw-identifier__picked")).toContainText("김한별");
+        const student = review.locator(".orw-identifier__picked");
+        await expect(student).toContainText("김한별");
+        if (width === 1366) {
+          const choice = review.locator(".orw-q-row").getByRole("button", { name: "2", exact: true });
+          await choice.click();
+          await expect(choice).toHaveAttribute("aria-pressed", "true");
+          await page.setViewportSize({ width: 390, height: 844 });
+          await expect(page.locator(".scores-management > summary")).toContainText("차시·성적 작업");
+          await review.getByRole("tab", { name: "확인", exact: true }).click();
+          await expect(student).toBeVisible();
+          await expect(choice).toHaveAttribute("aria-pressed", "true");
+          await page.setViewportSize({ width, height: 900 });
+          await expect(page.locator(".scores-primary-actions")).toBeVisible();
+          await expect(student).toContainText("김한별");
+          await expect(choice).toHaveAttribute("aria-pressed", "true");
+        }
         await page.keyboard.press("Escape");
         const discard = page.getByRole("alertdialog", { name: "변경 사항 닫기" });
         await discard.getByRole("button", { name: "계속 편집" }).click();
@@ -1435,6 +1450,12 @@ test.describe("OMR durable batch progress", () => {
       await expect(rows.nth(0)).toContainText("21번 답안지");
       await expect(rows.nth(1)).toContainText("remaining-22.pdf");
       await expect(rows.nth(1)).toContainText("22번 답안지");
+      if (width === 390) {
+        await page.setViewportSize({ width: 1100, height: 900 });
+        await expect(page.locator(".scores-primary-actions")).toBeVisible();
+        await expect(rows.nth(0)).toContainText("remaining-21.pdf");
+        await expect(rows.nth(1)).toContainText("remaining-22.pdf");
+      }
       await expect(retry).toBeEnabled();
       await retry.click();
 
@@ -1444,6 +1465,10 @@ test.describe("OMR durable batch progress", () => {
       expect([...body.matchAll(/filename="([^"]+)"/g)].map((match) => match[1]))
         .toEqual(["remaining-21.pdf", "remaining-22.pdf"]);
       expect(api.uploadState().initializePosts).toBe(0);
+      await expect.poll(() => api.uploadState().uploadResponses).toBe(1);
+      await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page).toHaveURL(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
     });
   }
 
