@@ -13,6 +13,8 @@ const SESSION_ID = 990102;
 const DENSE_EXAM_TITLE = "매우 긴 한국어 시험 제목으로 줄바꿈과 페이지 경계를 확인하는 누적 종합 평가 내용을 학부모에게 충분히 설명하는 평가";
 
 type InstallApiOptions = {
+  reportScores?: () => object | null;
+  grades?: ReturnType<typeof studentGrades>;
   studentGradesUnavailable?: boolean;
   homeworkModes?: boolean;
   teacherPartialTotals?: boolean;
@@ -514,6 +516,12 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
       return;
     }
     if (pathname.endsWith(`/results/admin/sessions/${SESSION_ID}/scores/`)) {
+      if (options.reportScores) {
+        const report = options.reportScores();
+        if (report) await fulfill(report);
+        else await route.fulfill({ status: 503, headers: corsHeaders, json: { detail: "unavailable" } });
+        return;
+      }
       await fulfill({
         meta: {
           session_title: "4차시",
@@ -559,7 +567,7 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
       });
       return;
     }
-    if (pathname.endsWith("/submissions/submissions/exams/3101/")) {
+    if (pathname.endsWith("/submissions/submissions/exams/3101/") || pathname.endsWith("/submissions/submissions/exams/3102/")) {
       const issue = {
         id: 9001, enrollment_id: options.omrIssueEnrollmentId ?? 0,
         student_name: options.omrIssueEnrollmentId ? "다른 학생" : "", status: "needs_identification",
@@ -596,7 +604,7 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
         return;
       }
       const studentId = Number(url.searchParams.get("student_id"));
-      await fulfill(options.denseReport ? denseStudentGrades(studentId) : studentGrades(studentId));
+      await fulfill(options.grades ?? (options.denseReport ? denseStudentGrades(studentId) : studentGrades(studentId)));
       return;
     }
     if (pathname.endsWith(`/results/admin/sessions/${SESSION_ID}/score-draft/`)) {
@@ -628,6 +636,127 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
 }
 
 test.describe("개인 성적표", () => {
+  test("채점 대기·미배정 항목을 제외하고 상세에 배정된 평가 전체를 출력한다", async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    const source = scoreRows[0];
+    const definitions = ["매칭 시험", "검토 시험", "보강 시험", "미입력 시험", "영점 시험"].map((title, index) => ({
+      title, exam_id: 3101 + index, max_score: 100, pass_score: 0, display_order: index + 1,
+      grading_mode: index < 2 ? "mixed" : "written",
+    }));
+    const blocks = [
+      { score: 82, grading_status: "subjective_pending", grading_pending_reason: "objective_pending" },
+      { score: 76, grading_status: "subjective_pending", grading_pending_reason: "manual_review_required" },
+      { score: null, meta: { status: "NOT_SUBMITTED" }, achievement: "REMEDIATED", final_pass: true },
+      { score: null },
+      { score: 0 },
+    ];
+    const exams = definitions.map((exam, i) => ({
+      ...exam, ranking_score: i === 4 ? 0 : null,
+      block: { passed: null, max_score: 100, clinic_required: false, ...blocks[i] },
+      items: i < 2 ? source.exams[0].items : [],
+    }));
+    const homeworkMeta = ["다른 학생 전용", "검사 과제", "제출 과제", "검수 과제"].map((title, index) => ({
+      title, homework_id: 4101 + index, grading_mode: "COMPLETION", max_score: 1, display_order: index + 1,
+    }));
+    const homeworks = homeworkMeta.slice(1).map((item, index) => ({
+      ...item, block: { score: null, passed: null, teacher_accepted: index === 0, max_score: 1,
+        clinic_required: false, submission_state: index === 1 ? "needs_submission" : "awaiting_review" },
+    }));
+    const grades = studentGrades(7001);
+    for (const [index, item] of definitions.slice(0, 2).entries()) {
+      Object.assign(grades.exams[2 - index], item, { session_id: SESSION_ID });
+      Object.assign(grades.exam_trend[2 - index], item, { session_id: SESSION_ID });
+    }
+    // Earlier staff-only provisional result and a different enrollment must not change the average.
+    const earlier = { ...grades.exams[0], exam_id: 4000, title: "이전 보류 시험", total_score: 99, is_provisional: true };
+    grades.exams.push(earlier, { ...grades.exams[0], exam_id: 4001, title: "다른 수강 기록", enrollment_id: 9102 });
+    grades.exam_trend.push({ ...grades.exam_trend[0], exam_id: 4000, score_pct: 99 },
+      { ...grades.exam_trend[0], exam_id: 4001, score_pct: 100, enrollment_id: 9102 });
+    const meta = { lecture_id: LECTURE_ID, exams: definitions, homeworks: homeworkMeta };
+    await installApi(page, { reportScores: () => ({ meta, rows: [{ ...source, exams, homeworks }] }), grades });
+    await page.goto(`${getBaseUrl("admin")}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+    await revealScoreManagement(page);
+    await page.getByRole("button", { name: "개인 성적표", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const frame = page.frameLocator('iframe[title="김서윤 개인 성적표 미리보기"]');
+    await expect(frame.locator(".history-table")).toContainText("누적평가 1");
+    await expect(frame.locator(".assessment-row .status")).toHaveText([
+      "OMR 매칭 대기", "검토 필요", "보강통과", "미입력", "입력됨", "검사 완료", "제출 필요", "검수 대기",
+    ]);
+    await expect(frame.locator(".assessment-score").nth(4)).toHaveText("0 / 100");
+    await expect(frame.locator(".assessment-title").first()).not.toContainText("통과 0점");
+    await expect(frame.locator("body")).not.toContainText("다른 학생 전용");
+    await expect(frame.locator(".history-result")).toHaveText(["채점 중", "채점 중", "통과", "채점 중"]);
+    await expect(frame.locator(".history-table")).not.toContainText("다른 수강 기록");
+    await expect(frame.locator(".history-table")).not.toContainText(/82 \/ 100|76 \/ 100/);
+    await expect(frame.locator(".trend-score")).toHaveText(["70"]);
+    await expect(frame.locator(".flow-metric").filter({ hasText: "평균" })).toContainText("70%");
+    await expect(frame.locator(".item-table")).toHaveCount(0);
+    await expect(frame.locator(".coaching-box")).toContainText("제출이 필요한 평가가 2건");
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60_000 }),
+      dialog.getByRole("button", { name: "개인 성적표 PDF 다운로드" }).click(),
+    ]);
+    const pdfPath = testInfo.outputPath("report-continuation.pdf");
+    await download.saveAs(pdfPath);
+    expect((await PDFDocument.load(await readFile(pdfPath))).getPageCount()).toBe(2);
+    await expect(frame.locator('[data-page="2"] .assessment-row')).toHaveCount(2);
+    await dialog.getByRole("button", { name: "요약 1쪽" }).click();
+    await expect(frame.locator(".student-report-page")).toHaveCount(1);
+    await expect(frame.locator("body")).toContainText("총 8건 중 6건");
+  });
+
+  test("출력 직전 변경·조회 실패·취소를 거쳐 총평을 유지하고 최신 성적표만 내려받는다", async ({ page }) => {
+    test.setTimeout(120_000);
+    const downloads: string[] = [];
+    page.on("download", download => downloads.push(download.suggestedFilename()));
+    const rows = structuredClone(scoreRows);
+    const meta = {
+      lecture_id: LECTURE_ID,
+      exams: [{ exam_id: 3101, title: "방정식 단원평가", display_order: 1, max_score: 100, pass_score: 70 }],
+      homeworks: [{ homework_id: 4101, title: "방정식 오답 과제", grading_mode: "SCORE", max_score: 100, display_order: 1 }],
+    };
+    let failed = false;
+    await installApi(page, { reportScores: () => failed ? null : { meta, rows } });
+    await page.goto(`${getBaseUrl("admin")}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+    await revealScoreManagement(page);
+    await page.getByRole("button", { name: "개인 성적표", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const frame = page.frameLocator('iframe[title="김서윤 개인 성적표 미리보기"]');
+    const download = dialog.getByRole("button", { name: "개인 성적표 PDF 다운로드" });
+    await expect(frame.locator(".assessment-score").first()).toHaveText("82 / 100");
+    await dialog.getByRole("button", { name: "총평 쓰기" }).click();
+    await dialog.getByRole("textbox", { name: "김서윤 선생님 총평" }).fill("확인용 총평");
+    rows[0].exams[0].block.score = 89;
+    await download.click();
+    await expect(dialog.getByText(/성적이나 배정이 변경되었습니다/)).toBeVisible();
+    await expect(frame.locator(".assessment-score").first()).toHaveText("89 / 100");
+    failed = true;
+    await download.click();
+    await expect(dialog.getByText(/최신 성적을 확인하지 못했습니다/)).toBeVisible({ timeout: 20_000 });
+    failed = false;
+    let resume!: () => void;
+    const held = new Promise<void>(resolve => { resume = resolve; });
+    await page.route("**/results/admin/student-grades/**", async route => {
+      if (route.request().method() === "GET") await held;
+      await route.fallback();
+    });
+    await dialog.getByRole("button", { name: "여러 명 출력" }).click();
+    const request = page.waitForRequest(req => req.method() === "GET" && req.url().includes("/student-grades/"));
+    await download.click();
+    await request;
+    await expect(dialog.getByRole("button", { name: "요약 1쪽" })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox", { name: "박도윤 성적표 출력 선택" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "생성 취소" }).click();
+    await expect(download).toBeEnabled();
+    resume();
+    await expect(frame.locator(".teacher-comment")).toContainText("확인용 총평");
+    await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), download.click()]);
+    await expect(dialog.getByRole("button", { name: "닫기", exact: true })).toBeVisible();
+    expect(downloads).toHaveLength(1);
+    expect(downloads[0]).toContain("김서윤");
+  });
+
   test("미배정 학생을 선택해도 다른 학생의 성적표가 대신 출력되지 않는다", async ({ page }) => {
     await installApi(page, { teacherMixedAssignments: true });
     await page.goto(`${getBaseUrl("admin")}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
@@ -998,6 +1127,7 @@ test.describe("개인 성적표", () => {
     const students = dialog.getByRole("complementary", { name: "출력할 학생" });
     await students.getByRole("button", { name: "이전 학생" }).click();
     await expect(firstFrame.locator("h1")).toHaveText("김서윤");
+    await expect(dialog.getByText(/김서윤 학생은 출력 대상에서 제외/)).toBeVisible();
     await expect(students.getByRole("checkbox", { name: "박도윤 성적표 출력 선택" })).toBeChecked();
     await expect(students.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" })).not.toBeChecked();
     await dialog.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" }).check();

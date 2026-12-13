@@ -2214,6 +2214,10 @@ export default function SessionScoresEntryPage({
           <StudentScoreReportModal
             open={showStudentReport}
             onClose={() => setShowStudentReport(false)}
+            refreshScores={async () => {
+              const latest = await refetch();
+              return latest.isError ? undefined : latest.data;
+            }}
             rows={data.rows}
             meta={data.meta}
             sessionTitle={sessionTitle}

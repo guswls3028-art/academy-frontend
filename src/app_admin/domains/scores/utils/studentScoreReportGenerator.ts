@@ -11,14 +11,14 @@ import type {
   StudentExamTrendPoint,
   StudentGradesResponse,
 } from "@/shared/api/contracts/studentGrades";
-import { deriveFinalPass } from "@/shared/scoring/achievement";
+import { deriveAchievement, deriveFinalPass, type AchievementInput } from "@/shared/scoring/achievement";
 import {
   filterStudentScoreTrend,
   summarizeStudentScoreTrend,
   type StudentScoreTrendDisplayPoint,
 } from "@/shared/scoring/studentScoreTrend";
 import { downloadBlob } from "@/shared/utils/safeDownload";
-import { getScoreBlockOmrReviewStatus } from "./sessionScoreRowVerdict";
+import { getScoreBlockOmrReviewStatus, isHomeworkReviewComplete, outstandingHomeworkSubmission } from "./sessionScoreRowVerdict";
 import {
   resolveStudentScoreReportTheme,
   type StudentScoreReportTheme,
@@ -255,6 +255,13 @@ const REPORT_STYLE = `
     border: 0.25mm solid #ced8e6;
     border-top: 0.45mm solid #253654;
   }
+  @media (min-width: 601px) {
+    .single-assessment .assessment-title strong { font-size: 16px; }
+    .single-assessment .assessment-title span { margin-top: 2mm; font-size: 11px; }
+    .single-assessment .assessment-score { font-size: 20px; line-height: 1.3; }
+    .single-assessment .assessment-score small { display: block; font-size: 11px; }
+    .single-assessment .assessment-row { background: linear-gradient(90deg, var(--report-tint), #fff 88%); }
+  }
   .assessment-list { display: flex; flex-direction: column; min-width: 0; }
   .assessment-table-head {
     display: grid;
@@ -296,6 +303,7 @@ const REPORT_STYLE = `
     overflow-wrap: anywhere;
   }
   .assessment-score {
+    padding-right: 2mm;
     color: #172033;
     font-size: 14px;
     font-weight: 800;
@@ -350,7 +358,6 @@ const REPORT_STYLE = `
   .session-fact strong { color: #172033; font-size: 11px; }
   .session-fact small { display: block; font-size: 9px; font-weight: 500; text-align: right; }
   .compact .section { margin-top: 3mm; }
-  .compact .assessment-row { min-height: 10mm; }
   .compact .trend-chart { height: 38mm; }
   .compact .report-title-row { padding: 4mm 0 3mm; }
   .trend-panel {
@@ -595,7 +602,7 @@ const REPORT_STYLE = `
     .assessment-title strong { font-size: 12px; }
     .assessment-title span { font-size: 11px; }
     .assessment-score { padding-right: 4px; font-size: 13px; }
-    .status { min-width: 0; margin-right: 8px; padding: 5px 6px; font-size: 11px; }
+    .status { min-width: 0; margin-right: 8px; padding: 5px 6px; font-size: 11px; word-break: keep-all; }
     .session-summary {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       border-top: 1px solid #cbd5e1;
@@ -720,38 +727,40 @@ function scorePercent(score: number | null | undefined, maxScore: number | null 
 
 function isReportExamPending(block: ScoreBlock | null | undefined): boolean {
   return isSubjectivePendingScoreBlock(block) || block?.is_provisional === true
-    || Boolean(block?.grading_pending_reason) || getScoreBlockOmrReviewStatus(block) === "review";
+    || Boolean(block?.grading_pending_reason) || getScoreBlockOmrReviewStatus(block) === "review"
+    || block?.lock_reason === "GRADING" || block?.meta?.manual_review_required === true;
 }
 
-function resultLabel(block: ScoreBlock | null | undefined, kind: "exam" | "homework" = "exam"): { text: string; className: string } {
-  if (kind === "homework") {
-    if (!block) return { text: "미배정", className: "status--missing" };
-    if (block.score == null) {
-      return { text: block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "미입력", className: "status--missing" };
-    }
+function examStatus(input: AchievementInput, score: number | null, fallback: string) {
+  const achievement = deriveAchievement(input);
+  if (achievement === "REMEDIATED") return { text: "보강통과", className: "status--pass" };
+  if (achievement === "NOT_SUBMITTED" || input.meta_status === "NOT_SUBMITTED") {
+    return { text: "미응시", className: "status--missing" };
   }
-  if (!block) return { text: "미응시", className: "status--missing" };
-  if (isSubjectivePendingScoreBlock(block)) {
-    return { text: "서술형 입력 필요", className: "status--warn" };
-  }
-  if (getScoreBlockOmrReviewStatus(block) === "review") {
-    return { text: "검토중", className: "status--warn" };
-  }
-  if (kind === "exam" && isReportExamPending(block)) {
-    return { text: "채점 확인 중", className: "status--warn" };
-  }
-  if (block.score == null) return { text: "미응시", className: "status--missing" };
-  const finalPass = deriveFinalPass({
-    achievement: block.achievement ?? null,
-    is_pass: block.passed ?? null,
-    final_pass: block.final_pass ?? null,
-    remediated: block.remediated ?? null,
-    meta_status: block.meta?.status ?? null,
-  });
-  if (block.remediated && finalPass) return { text: "보강통과", className: "status--pass" };
+  if (score == null) return { text: "미입력", className: "status--missing" };
+  const finalPass = deriveFinalPass(input);
   if (finalPass === true) return { text: "통과", className: "status--pass" };
   if (finalPass === false) return { text: "보완필요", className: "status--warn" };
-  return { text: "입력됨", className: "" };
+  return { text: fallback, className: "" };
+}
+
+function resultLabel(block: ScoreBlock, kind: "exam" | "homework" = "exam") {
+  if (kind === "homework" && block.score == null) {
+    if (isHomeworkReviewComplete(block)) return { text: "검사 완료", className: "status--pass" };
+    if (block.meta?.status === "VIDEO_MAKEUP") return { text: "검사 대기", className: "status--warn" };
+    const submission = outstandingHomeworkSubmission(block);
+    if (submission === "awaiting_review") return { text: "검수 대기", className: "status--warn" };
+    const text = submission === "needs_submission" ? "제출 필요" : block.meta?.status === "NOT_SUBMITTED" ? "미제출" : "미입력";
+    return { text, className: "status--missing" };
+  }
+  if (kind === "exam" && isReportExamPending(block)) {
+    const reason = block.grading_pending_reason;
+    const text = reason === "manual_review_required" || block.meta?.manual_review_required || getScoreBlockOmrReviewStatus(block)
+      ? "검토 필요" : reason === "objective_pending" ? "OMR 매칭 대기"
+        : reason === "subjective_pending" || isSubjectivePendingScoreBlock(block) ? "서술형 입력 필요" : "채점 확인 중";
+    return { text, className: "status--warn" };
+  }
+  return examStatus({ ...block, meta_status: block.meta?.status }, block.score, "입력됨");
 }
 
 function buildTotalFact(label: string, total: AssessmentTotal | undefined): string {
@@ -764,12 +773,21 @@ function buildTotalFact(label: string, total: AssessmentTotal | undefined): stri
   return `<div class="session-fact session-fact--total"><span>${label}</span><strong>${value}${pending}</strong></div>`;
 }
 
-function scopeGrades(grades: StudentGradesResponse | null | undefined, lectureId: number | null | undefined) {
+function scopeGrades({ grades, meta, row }: StudentScoreReportParams) {
+  const lectureId = meta.lecture_id;
   if (!grades || lectureId == null) return { exams: [], trend: [] };
-  return {
-    exams: grades.exams.filter((item) => item.lecture_id === lectureId),
-    trend: filterStudentScoreTrend(grades.exam_trend, lectureId),
-  };
+  // A staff history response may still contain a provisional raw score and trend point.
+  const pending = new Set(row.exams.filter(({ block }) => isReportExamPending(block)).map(({ exam_id }) => exam_id));
+  const exams = grades.exams
+    .filter((item) => item.lecture_id === lectureId && item.enrollment_id === row.enrollment_id)
+    .map((item) => {
+      if (!pending.has(item.exam_id) && !item.is_provisional && !isSubjectivePendingScoreBlock(item)) return item;
+      pending.add(item.exam_id);
+      return { ...item, is_provisional: true, total_score: null };
+    });
+  const trend = filterStudentScoreTrend(grades.exam_trend.filter((point) =>
+    point.enrollment_id === row.enrollment_id && !pending.has(point.exam_id)), lectureId);
+  return { exams, trend };
 }
 
 function buildTrendSvg(points: StudentScoreTrendDisplayPoint[], theme: StudentScoreReportTheme): string {
@@ -824,60 +842,69 @@ function buildTrendSvg(points: StudentScoreTrendDisplayPoint[], theme: StudentSc
 }
 
 function buildCurrentAssessments(row: SessionScoreRow, meta: SessionScoreMeta) {
-  const examRows = (meta.exams ?? []).filter((exam) => row.exams.some((entry) => entry.exam_id === exam.exam_id)).map((exam) => {
-    const entry = row.exams.find((item) => item.exam_id === exam.exam_id);
-    const scorePending = isReportExamPending(entry?.block);
-    const score = scorePending ? null : entry?.block.score;
-    const maxScore = exam.max_score ?? entry?.block.max_score;
-    const result = resultLabel(entry?.block);
+  const exams = new Map(row.exams.map((entry) => [entry.exam_id, entry]));
+  const homeworks = new Map(row.homeworks.map((entry) => [entry.homework_id, entry]));
+  const examRows = meta.exams.flatMap((exam) => {
+    const entry = exams.get(exam.exam_id);
+    if (!entry) return [];
+    const scorePending = isReportExamPending(entry.block);
+    const score = scorePending ? null : entry.block.score;
+    const maxScore = exam.max_score ?? entry.block.max_score;
+    const result = resultLabel(entry.block);
     const scoreParts = [
       "시험",
-      `통과 ${formatNumber(exam.pass_score)}점`,
-      !scorePending && entry?.block.objective_score != null ? `객관 ${formatNumber(entry.block.objective_score)}점` : null,
-      !scorePending && entry?.block.subjective_score != null ? `주관 ${formatNumber(entry.block.subjective_score)}점` : null,
+      exam.pass_score > 0 ? `통과 ${formatNumber(exam.pass_score)}점` : null,
+      !scorePending && entry.block.objective_score != null ? `객관 ${formatNumber(entry.block.objective_score)}점` : null,
+      !scorePending && entry.block.subjective_score != null ? `주관 ${formatNumber(entry.block.subjective_score)}점` : null,
     ].filter(Boolean).join(" · ");
-    return `
+    return { units: 1 + Math.floor(exam.title.length / 25), html: `
       <div class="assessment-row">
         <div class="assessment-title"><strong>${escapeHtml(exam.title)}</strong><span>${scoreParts}</span></div>
         <div class="assessment-score">${formatNumber(score)} <small>/ ${formatNumber(maxScore)}</small></div>
         <span class="status ${result.className}">${result.text}</span>
       </div>
-    `;
+    ` };
   });
-  const homeworkRows = (meta.homeworks ?? []).map((homework) => {
-    const entry = row.homeworks.find((item) => item.homework_id === homework.homework_id);
-    const score = entry?.block.score;
-    const maxScore = homework.max_score ?? entry?.block.max_score;
-    const result = resultLabel(entry?.block, "homework");
+  const homeworkRows = meta.homeworks.flatMap((homework) => {
+    const entry = homeworks.get(homework.homework_id);
+    if (!entry) return [];
+    const score = entry.block.score;
+    const maxScore = homework.max_score ?? entry.block.max_score;
+    const result = resultLabel(entry.block, "homework");
     const completion = homework.grading_mode === "COMPLETION";
-    const completionText = score == null ? result.text
-      : entry?.block.passed === true ? "통과 (O)"
-        : entry?.block.passed === false ? "미통과 (X)" : "판정 대기";
+    const completionText = score == null ? (result.text === "미입력" || result.text === "미제출" ? result.text : "-")
+      : entry.block.passed === true ? "통과 (O)"
+        : entry.block.passed === false ? "미통과 (X)" : "판정 대기";
     const scoreMarkup = completion ? completionText
       : `${formatNumber(score)} <small>/ ${formatNumber(maxScore)}</small>`;
-    return `
+    return { units: 1 + Math.floor((homework.title.length + (homework.unit?.length ?? 0)) / 25), html: `
       <div class="assessment-row">
         <div class="assessment-title"><strong>${escapeHtml(homework.title)}</strong><span>${completion ? "합불형 과제" : "점수형 과제"}${homework.unit ? ` · ${escapeHtml(homework.unit)}` : ""}</span></div>
         <div class="assessment-score">${scoreMarkup}</div>
         <span class="status ${result.className}">${result.text}</span>
       </div>
-    `;
+    ` };
   });
-  const rows = [...examRows, ...homeworkRows];
-  if (rows.length === 0) {
-    return `<div class="assessment-row"><div class="assessment-title"><strong>등록된 평가가 없습니다.</strong></div></div>`;
+  // Reserve extra space for wrapped Korean titles. The one-page summary and
+  // the detailed copy always use the same first page and assignment order.
+  const pages: string[][] = [[]];
+  let remaining = 6;
+  for (const { html, units } of [...examRows, ...homeworkRows]) {
+    if (units > remaining && pages[pages.length - 1].length) {
+      pages.push([]);
+      remaining = 16;
+    }
+    pages[pages.length - 1].push(html);
+    remaining -= units;
   }
-  const visibleRows = rows.slice(0, 6);
-  if (rows.length > visibleRows.length) {
-    visibleRows[visibleRows.length - 1] = `
-      <div class="assessment-row">
-        <div class="assessment-title"><strong>외 ${rows.length - visibleRows.length + 1}건의 평가</strong><span>전체 점수는 성적 입력 화면에서 확인</span></div>
-        <div class="assessment-score"></div>
-        <span class="status">더보기</span>
-      </div>
-    `;
-  }
-  return visibleRows.join("");
+  return { pages, count: examRows.length + homeworkRows.length, remaining };
+}
+
+function assessmentList(rows: string[], featureScore = false) {
+  return `<div class="assessment-list${featureScore ? " single-assessment" : ""}">
+    <div class="assessment-table-head"><span>현재 평가</span><span>점수</span><span>판정</span></div>
+    ${rows.join("") || '<div class="assessment-row"><div class="assessment-title"><strong>등록된 평가가 없습니다.</strong></div></div>'}
+  </div>`;
 }
 
 function selectHistoryRows(exams: StudentExamGrade[]): StudentExamGrade[] {
@@ -897,16 +924,11 @@ function buildHistoryRows(rows: StudentExamGrade[]): string {
   return rows.map((exam) => {
     const pending = exam.is_provisional || exam.grading_status === "subjective_pending";
     const pct = pending ? null : scorePercent(exam.total_score, exam.max_score);
-    const passed = deriveFinalPass({
-      achievement: exam.achievement ?? null,
-      final_pass: exam.final_pass ?? null,
-      is_pass: exam.is_pass ?? null,
-      remediated: exam.remediated ?? null,
-      meta_status: exam.meta_status ?? null,
-    });
-    const missing = exam.total_score == null || exam.achievement === "NOT_SUBMITTED";
-    const result = pending ? "채점 중" : missing ? "미응시" : passed == null ? "판정 대기" : passed ? "통과" : "보완필요";
-    const resultClass = pending || missing || passed == null ? "" : passed ? "history-result--pass" : "history-result--warn";
+    const status = pending ? { text: "채점 중", className: "" }
+      : examStatus(exam, exam.total_score, "판정 대기");
+    const result = status.text;
+    const resultClass = status.className === "status--pass" ? "history-result--pass"
+      : status.className === "status--warn" ? "history-result--warn" : "";
     return `
       <tr>
         <td data-label="차시">${escapeHtml(exam.session_title || "-")}</td>
@@ -1057,10 +1079,12 @@ function buildCoachingPoints(
   summary: ReturnType<typeof summarizeStudentScoreTrend>,
 ): string[] {
   const points: string[] = [];
-  const missingCount = [
-    ...row.exams.filter((entry) => !isReportExamPending(entry.block)).map((entry) => entry.block.score),
-    ...row.homeworks.map((entry) => entry.block.score),
-  ].filter((score) => score == null).length;
+  const missingExams = row.exams.filter(({ block }) =>
+    block.score == null && !isReportExamPending(block) && deriveAchievement(block) !== "REMEDIATED");
+  const openHomework = row.homeworks.filter(({ block }) => block.score == null && !isHomeworkReviewComplete(block));
+  const awaiting = openHomework.filter(({ block }) =>
+    block.meta?.status === "VIDEO_MAKEUP" || outstandingHomeworkSubmission(block) === "awaiting_review").length;
+  const missingCount = missingExams.length + openHomework.length - awaiting;
   const retakeCount = row.exams.reduce((sum, entry) => sum + Math.max(0, Number(entry.attempt_count ?? 0) - 1), 0);
 
   if (summary.change != null) {
@@ -1072,15 +1096,16 @@ function buildCoachingPoints(
     points.push("누적 시험 기록이 충분하지 않아 현재 차시 결과를 중심으로 확인합니다.");
   }
 
-  if (missingCount > 0) points.push(`현재 차시에 미응시·미입력 평가가 ${missingCount}건 있습니다.`);
+  if (missingCount > 0) points.push(`현재 차시에 미응시·미입력 또는 제출이 필요한 평가가 ${missingCount}건 있습니다.`);
+  if (awaiting > 0) points.push(`교사 확인을 기다리는 과제가 ${awaiting}건 있습니다.`);
   const provisionalCount = row.exams.filter((entry) => (
     isReportExamPending(entry.block)
   )).length;
   if (provisionalCount > 0) points.push(`채점 확인 중인 시험이 ${provisionalCount}건 있습니다. 확정 후 점수와 문항별 득점을 확인해 주세요.`);
   if (row.clinic_required) points.push("현재 차시 기준 클리닉 보완 대상으로 표시되어 있습니다.");
   if (retakeCount > 0) points.push(`현재 차시에서 재응시 ${retakeCount}회가 기록되어 있습니다.`);
-  if (missingCount === 0 && provisionalCount === 0 && !row.clinic_required && retakeCount === 0) {
-    points.push("현재 차시의 등록된 평가가 모두 입력되어 있습니다.");
+  if (missingCount === 0 && awaiting === 0 && provisionalCount === 0 && !row.clinic_required && retakeCount === 0) {
+    points.push("현재 차시의 평가가 모두 입력 또는 확인되었습니다.");
   }
   return points.slice(0, 4);
 }
@@ -1116,7 +1141,7 @@ function buildFooter(tenantName: string, date: string, page: number, total: numb
 }
 
 function resolveDetailedLayout(params: StudentScoreReportParams) {
-  const scoped = scopeGrades(params.grades, params.meta.lecture_id);
+  const scoped = scopeGrades(params);
   const historyRows = selectHistoryRows(scoped.exams);
   const exams = reportExamSections(params);
   const parts = exams.flatMap((exam, index) => {
@@ -1129,8 +1154,13 @@ function resolveDetailedLayout(params: StudentScoreReportParams) {
   });
   const first = exams[0];
   const splitHistory = first && shouldSplitDetailedPage(historyRows, first.items.length);
-  const totalPages = 2 + (splitHistory ? parts.length : Math.max(0, parts.length - 1));
-  return { scoped, historyRows, first, parts, splitHistory, totalPages };
+  const assessments = buildCurrentAssessments(params.row, params.meta);
+  // A short continuation can share the history page when there is no item table.
+  const shareHistory = assessments.pages.length > 1 && !parts.length && assessments.remaining >= 11
+    && historyRows.every((exam) => exam.title.length <= 24 && (exam.session_title?.length ?? 0) <= 24);
+  const historyPage = assessments.pages.length + (shareHistory ? 0 : 1);
+  const totalPages = historyPage + (splitHistory ? parts.length : Math.max(0, parts.length - 1));
+  return { scoped, historyRows, first, parts, splitHistory, assessments, historyPage, totalPages };
 }
 
 export function getStudentScoreReportPageCount(params: StudentScoreReportParams): number {
@@ -1149,7 +1179,8 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
   });
   const { row, meta } = params;
   const detailedLayout = resolveDetailedLayout(params);
-  const { scoped, historyRows, first, parts, splitHistory } = detailedLayout;
+  const { scoped, historyRows, first, parts, splitHistory, assessments } = detailedLayout;
+  const [current, ...continued] = assessments.pages;
   const totalPages = mode === "detailed" ? detailedLayout.totalPages : 1;
   const recentTrend = [...scoped.trend]
     .sort((a, b) => a.round_index - b.round_index)
@@ -1185,7 +1216,7 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
   const coachingPoints = buildCoachingPoints(row, recentTrend, summary);
 
   const comment = params.teacherComment?.trim().replace(/\s+/g, " ");
-  const compact = meta.exams.length + meta.homeworks.length >= 4 || (first?.title.length ?? 0) > 40;
+  const compact = assessments.count >= 4 || (first?.title.length ?? 0) > 40;
   const pageOne = `
     <section class="student-report-page${compact ? " compact" : ""}" data-page="1">
       <div class="report-topline">
@@ -1204,12 +1235,11 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
       </div>
       ${comment ? `<aside class="teacher-comment"><strong>선생님 총평</strong><span>${escapeHtml(comment)}</span></aside>` : ""}
       <div class="section">
-        <div class="section-heading"><h2>현재 차시 결과</h2><span>원점수와 최종 판정</span></div>
+        <div class="section-heading"><h2>현재 차시 결과</h2><span>${continued.length
+          ? `총 ${assessments.count}건 중 ${current.length}건 · ${mode === "detailed" ? "다음 쪽에 계속" : "상세 성적표에서 전체 확인"}`
+          : "원점수와 최종 판정"}</span></div>
         <div class="current-grid">
-          <div class="assessment-list">
-            <div class="assessment-table-head"><span>현재 평가</span><span>점수</span><span>판정</span></div>
-            ${buildCurrentAssessments(row, meta)}
-          </div>
+          ${assessmentList(current, assessments.count === 1)}
           <aside class="session-summary">
             <div class="session-summary-title">현재 차시 요약</div>
             ${buildTotalFact("시험 총점", row.exam_total)}
@@ -1223,7 +1253,7 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
       </div>
       ${first ? buildAnalysis(first) : ""}
       ${recentTrend.length ? `<div class="section">
-        <div class="section-heading"><h2>최근 ${windowSize}회 학습 흐름</h2><span>같은 강의의 확정 성적</span></div>
+        <div class="section-heading"><h2>최근 ${windowSize}회 학습 흐름</h2><span>같은 강의의 성적 기록</span></div>
         <div class="flow-band">
           <div class="flow-label"><strong>개인 득점률</strong><span>100점 환산</span></div>
           <div class="flow-metric"><span>최근</span><strong>${formatPercent(summary.latest)}</strong></div>
@@ -1252,18 +1282,24 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
       <ul>${coachingPoints.map((point) => `<li>${escapeHtml(point)}</li>`).join("")}</ul>
     </div>`;
   const otherPages = Array.from({ length: totalPages - 1 }, (_, index) => {
-    const part = parts[index - (splitHistory ? 1 : 0)];
     const page = index + 2;
+    const detailIndex = page - detailedLayout.historyPage;
+    const part = parts[detailIndex - (splitHistory ? 1 : 0)];
+    const continuation = continued[index];
     return `
       <section class="student-report-page" data-page="${page}">
         <div class="report-topline">
           ${buildBrandIdentity(tenantName, theme)}
           <span>${escapeHtml(row.student_name)} · 상세 학습 기록</span>
         </div>
-        ${index === 0 ? history : ""}
+        ${continuation ? `<div class="section">
+          <div class="section-heading"><h2>현재 차시 결과 · 계속</h2><span>${escapeHtml(params.sessionTitle)}</span></div>
+          ${assessmentList(continuation)}
+        </div>` : ""}
+        ${detailIndex === 0 ? history : ""}
         ${part?.includeSummary ? buildAnalysis(part.exam) : ""}
         ${part ? buildItemSection(part.exam, part.offset) : ""}
-        ${index === 0 ? coaching : ""}
+        ${detailIndex === 0 ? coaching : ""}
         ${buildFooter(tenantName, date, page, totalPages)}
       </section>`;
   }).join("");
@@ -1330,22 +1366,32 @@ async function isolatePageForCapture(pages: HTMLElement[], targetIndex: number):
   });
 }
 
-async function renderStudentScoreReport(params: StudentScoreReportParams) {
+type ReportExportOptions = {
+  signal?: AbortSignal;
+  onRendering?: (current: number) => void;
+};
+
+async function renderStudentScoreReport(params: StudentScoreReportParams, signal?: AbortSignal) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
     import("html2canvas"),
     import("jspdf"),
   ]);
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-  await appendStudentScoreReportPages(pdf, params, html2canvas, false);
+  await appendStudentScoreReportPages(pdf, params, html2canvas, false, signal);
   return pdf;
 }
 
-export async function downloadStudentScoreReportsZip(paramsList: StudentScoreReportParams[]): Promise<void> {
+export async function downloadStudentScoreReportsZip(
+  paramsList: StudentScoreReportParams[],
+  { signal, onRendering }: ReportExportOptions = {},
+): Promise<void> {
   if (!paramsList.length) throw new Error("출력할 학생을 선택해 주세요.");
   const { default: JSZip } = await import("jszip");
   const archive = new JSZip();
   for (const [index, params] of paramsList.entries()) {
-    const pdf = await renderStudentScoreReport(params);
+    signal?.throwIfAborted();
+    onRendering?.(index + 1);
+    const pdf = await renderStudentScoreReport(params, signal);
     // The sequence keeps duplicate or sanitized names from overwriting each other.
     const position = String(index + 1).padStart(2, "0");
     const name = safeFilenamePart(params.row.student_name);
@@ -1355,11 +1401,17 @@ export async function downloadStudentScoreReportsZip(paramsList: StudentScoreRep
   const title = safeFilenamePart(first.lectureTitle);
   const date = safeFilenamePart(resolveDate(first.date));
   const blob = await archive.generateAsync({ type: "blob" });
+  signal?.throwIfAborted();
   downloadBlob(blob, `개인성적표_${title}_${paramsList.length}명_${date}.zip`);
 }
 
-export async function downloadStudentScoreReportPdf(params: StudentScoreReportParams): Promise<void> {
-  const pdf = await renderStudentScoreReport(params);
+export async function downloadStudentScoreReportPdf(
+  params: StudentScoreReportParams,
+  { signal, onRendering }: ReportExportOptions = {},
+): Promise<void> {
+  onRendering?.(1);
+  const pdf = await renderStudentScoreReport(params, signal);
+  signal?.throwIfAborted();
 
   const reportDate = resolveDate(params.date).replace(/[.\s/]/g, "");
   const filename = [
@@ -1374,6 +1426,7 @@ export async function downloadStudentScoreReportPdf(params: StudentScoreReportPa
 
 export async function downloadStudentScoreReportsPdf(
   paramsList: StudentScoreReportParams[],
+  { signal, onRendering }: ReportExportOptions = {},
 ): Promise<void> {
   if (paramsList.length === 0) {
     throw new Error("PDF로 만들 학생을 한 명 이상 선택해 주세요.");
@@ -1384,14 +1437,18 @@ export async function downloadStudentScoreReportsPdf(
   ]);
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   for (let index = 0; index < paramsList.length; index += 1) {
+    signal?.throwIfAborted();
+    onRendering?.(index + 1);
     await appendStudentScoreReportPages(
       pdf,
       paramsList[index],
       html2canvas,
       index > 0,
+      signal,
     );
   }
 
+  signal?.throwIfAborted();
   const first = paramsList[0];
   const reportDate = resolveDate(first.date).replace(/[.\s/]/g, "");
   const filename = [
@@ -1409,7 +1466,9 @@ async function appendStudentScoreReportPages(
   params: StudentScoreReportParams,
   html2canvas: (typeof import("html2canvas"))["default"],
   addPageBefore: boolean,
+  signal?: AbortSignal,
 ): Promise<void> {
+  signal?.throwIfAborted();
   const html = buildStudentScoreReportHtml(params);
   const iframe = document.createElement("iframe");
   iframe.style.cssText = "position:fixed;left:0;top:0;width:794px;height:2400px;opacity:0;pointer-events:none;z-index:-1";
@@ -1429,7 +1488,9 @@ async function appendStudentScoreReportPages(
     const pdfHeight = pdf.internal.pageSize.getHeight();
 
     for (let index = 0; index < pageElements.length; index += 1) {
+      signal?.throwIfAborted();
       await isolatePageForCapture(pageElements, index);
+      signal?.throwIfAborted();
       assertPageContentFits(pageElements[index]);
       const canvas = await html2canvas(pageElements[index], {
         scale: 2,
@@ -1439,10 +1500,12 @@ async function appendStudentScoreReportPages(
         windowWidth: doc.documentElement.scrollWidth,
         windowHeight: doc.documentElement.scrollHeight,
       });
+      signal?.throwIfAborted();
       if (addPageBefore || index > 0) pdf.addPage();
       addPageBefore = false;
-      const imageData = canvas.toDataURL("image/jpeg", 0.94);
       const ratio = canvas.width / canvas.height;
+      const imageData = canvas.toDataURL("image/jpeg", 0.94);
+      canvas.width = canvas.height = 0;
       let drawWidth = pdfWidth;
       let drawHeight = pdfWidth / ratio;
       if (drawHeight > pdfHeight) {
