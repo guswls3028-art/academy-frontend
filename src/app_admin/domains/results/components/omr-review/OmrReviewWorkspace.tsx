@@ -1107,6 +1107,9 @@ function EditPane({
   );
 
   const dirty = Object.keys(answerEdits).length > 0 || pickedStudent != null;
+  // The sibling list belongs to the saved student, not a new selection.
+  const siblings: DuplicateSibling[] = pickedStudent ? [] : detail?.duplicate_siblings ?? [];
+  const hasDuplicates = siblings.length > 0 && detail?.enrollment_id != null;
   const answerReviewVersion = !dirty && !identifierNeeded ? detail?.answer_review_version : null;
   const needsMarkReview = detail?.meta?.manual_review?.required === true;
 
@@ -1152,7 +1155,7 @@ function EditPane({
       const idPayload =
         pickedStudent
           ? { enrollment_id: pickedStudent.enrollment_id }
-          : canConfirmCurrentStudent && detail.enrollment_id != null
+          : (canConfirmCurrentStudent || hasDuplicates) && detail.enrollment_id != null
             ? { enrollment_id: detail.enrollment_id }
           : null;
       return await manualEditSubmissionApi({
@@ -1192,7 +1195,6 @@ function EditPane({
           data?: {
             detail?: string;
             code?: string;
-            conflict_submission_id?: number;
             submission_id?: number;
             can_resume_absence?: boolean;
             recovery?: { enrollment_id?: number };
@@ -1232,12 +1234,10 @@ function EditPane({
       }
       // 409 DUPLICATE_ENROLLMENT — 운영자에게 덮어쓰기 확인 후 재시도
       if (status === 409 && code === "DUPLICATE_ENROLLMENT") {
-        const conflictId = err?.response?.data?.conflict_submission_id;
         confirm({
           title: "이미 매칭된 답안지가 있습니다",
           message:
-            `이 학생은 이미 다른 답안지(#${conflictId ?? "?"})에 매칭돼 있습니다. ` +
-            "이 답안지로 덮어쓰기 하시겠어요? (기존 답안지는 그대로 남지만 대표 답안지는 변경됩니다.)",
+            "수정한 내용을 저장하고 이 답안지를 채택할까요? 같은 학생의 다른 답안지는 채점이 끝났으면 대체하고, 아직 채점 중이면 폐기합니다.",
           confirmText: "덮어쓰기",
           cancelText: "취소",
           danger: true,
@@ -1250,23 +1250,30 @@ function EditPane({
     },
   });
 
-  // 같은 (시험, 학생) 다른 OMR 후보들. 채택 한 번으로 다른 후보 자동 처리.
-  const siblings: DuplicateSibling[] = useMemo(
-    () => detail?.duplicate_siblings ?? [],
-    [detail],
-  );
-
   const acceptMut = useMutation({
     mutationFn: async () => {
       if (!detail) throw new Error("no detail");
-      return await acceptFromDuplicatesApi(detail.submission_id, sessionId);
+      return await acceptFromDuplicatesApi(detail.submission_id, sessionId, detail.edit_revision);
     },
-    onSuccess: () => {
-      feedback.success("이 답안을 채택했습니다. 다른 답안지는 자동 정리됐어요.");
-      onSaved();
+    onSuccess: (data) => {
+      if (data.graded === false) {
+        feedback.warning("채점을 완료하지 못했습니다. 답안지와 시험 설정을 확인해 주세요.");
+        void qc.invalidateQueries({ queryKey: adminResultsQueryKeys.omrReviewList(examId) });
+        void qc.invalidateQueries({ queryKey: adminResultsQueryKeys.omrReviewDetail(data.submission_id) });
+        return;
+      }
+      return onSaved({ score: data.score, graded: data.graded });
     },
     onError: (e: unknown) => {
-      const err = e as { response?: { data?: { detail?: string } }; message?: string };
+      const err = e as { response?: { data?: { code?: string; detail?: string } }; message?: string };
+      if (err.response?.data?.code === "OMR_EDIT_CHANGED") {
+        setEditConflict(true);
+        return;
+      }
+      if (err.response?.data?.code === "OMR_EDIT_RETIRED" && detail) {
+        onRetired(detail.submission_id);
+        return;
+      }
       feedback.error(err?.response?.data?.detail || err?.message || "채택 실패");
     },
   });
@@ -1288,11 +1295,26 @@ function EditPane({
   });
 
   // mutate / navigate를 ref로 안정화 → 키보드 effect dep 최소화
-  const canSave = !archived && !detailError && !editConflict && Boolean(dirty || canConfirmCurrentStudent || answerReviewVersion) &&
+  const canSave = !archived && !detailError && !editConflict && Boolean(hasDuplicates || dirty || canConfirmCurrentStudent || answerReviewVersion) &&
     !mut.isPending && !discardMut.isPending && !acceptMut.isPending;
+  const acceptCurrent = async () => {
+    const ok = await confirm({
+      title: "이 답안 채택",
+      message: (dirty ? "수정한 내용을 저장하고 " : "") +
+        `이 답안지를 채택할까요? 같은 학생의 다른 답안지 ${siblings.length}장은 채점이 끝났으면 대체하고, 나머지는 폐기합니다.`,
+      confirmText: "채택",
+      cancelText: "취소",
+      danger: true,
+    });
+    if (!ok) return;
+    if (dirty) mut.mutate({ allowDuplicate: true });
+    else acceptMut.mutate();
+  };
   const submitRef = useRef<() => void>(() => {});
   submitRef.current = () => {
-    if (canSave) mut.mutate({});
+    if (!canSave) return;
+    if (hasDuplicates) void acceptCurrent();
+    else mut.mutate({});
   };
   const navigateRef = useRef<(d: 1 | -1) => void>(() => {});
   navigateRef.current = (d) => onNavigate(d);
@@ -1322,7 +1344,7 @@ function EditPane({
   // 키보드: J/K, ⌘S, 1~5, n/p (다음/이전 flagged), Enter (다음 문항)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (archived || reviewingLatest) return;
+      if (archived || reviewingLatest || acceptMut.isPending) return;
       const target = e.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -1376,7 +1398,7 @@ function EditPane({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // detail/focusedQid는 ref 없이 closure에서 사용 — 변경 시 리바인딩
-  }, [archived, detail, answers, focusedQid, mut.isPending, reviewingLatest]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [archived, detail, answers, focusedQid, mut.isPending, acceptMut.isPending, reviewingLatest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (archived) {
     return (
@@ -1466,7 +1488,7 @@ function EditPane({
             </div>
             <div className="orw-duplicate-cluster__desc">
               같은 시험에 같은 학생의 OMR이 여러 장 들어왔어요. 스캔 이미지를 비교한 뒤
-              <b> "이 답안 채택"</b>을 누르면 본 답안만 채점되고 나머지는 자동 정리됩니다.
+              <b> {dirty ? "수정 후 채택" : "이 답안 채택"}</b>을 누르면 본 답안만 채점되고 나머지는 자동 정리됩니다.
             </div>
             <div className="orw-duplicate-cluster__list">
               {siblings.map((sib) => (
@@ -1582,7 +1604,7 @@ function EditPane({
                 current={answers[a.question_id] ?? ""}
                 flagged={needsMarkReview && isFlagged(a)}
                 focused={focusedQid === a.question_id}
-                disabled={mut.isPending || reviewingLatest}
+                disabled={mut.isPending || acceptMut.isPending || reviewingLatest}
                 onFocusRow={() => setFocusedQid(a.question_id)}
                 onChange={(v) => changeAnswer(a.question_id, v)}
               />
@@ -1592,27 +1614,6 @@ function EditPane({
       </div>
 
       <div className="orw-edit-pane__footer">
-        {siblings.length > 0 && detail.enrollment_id != null && (
-          <button
-            className="orw-accept-btn"
-            type="button"
-            onClick={() => {
-              confirm({
-                title: "이 답안 채택",
-                message:
-                  `이 답안지를 이 학생의 답안으로 채택합니다. 같은 학생의 다른 답안지 ${siblings.length}장은 자동 정리됩니다(완료된 답안지는 대체, 그 외는 폐기).`,
-                confirmText: "채택",
-                cancelText: "취소",
-              }).then((ok) => {
-                if (ok) acceptMut.mutate();
-              });
-            }}
-            disabled={detailError || reviewingLatest || acceptMut.isPending || mut.isPending || discardMut.isPending}
-            title="이 답안만 학생의 답안으로 채택 + 다른 답안 자동 정리"
-          >
-            {acceptMut.isPending ? "처리 중…" : "이 답안 채택"}
-          </button>
-        )}
         {editConflict && <div role="alert" className="orw-edit-conflict">
           <p>다른 변경 사항이 저장되었습니다. 입력한 답안은 유지됩니다.</p>
           <button type="button" className="orw-accept-btn"
@@ -1633,6 +1634,11 @@ function EditPane({
                     throw new Error("Missing OMR edit revision");
                   }
                   onRetired(detail.submission_id);
+                  return;
+                }
+                if (!dirty) {
+                  draftRevision.current = undefined;
+                  setEditConflict(false);
                   return;
                 }
                 const comparedAnswers = latest.answers
@@ -1664,10 +1670,12 @@ function EditPane({
         <button
           className="orw-save-btn"
           type="button"
-          onClick={() => mut.mutate({})}
+          onClick={() => submitRef.current()}
           disabled={!canSave}
         >
-          {mut.isPending
+          {hasDuplicates
+            ? acceptMut.isPending || mut.isPending ? "처리 중…" : dirty ? "수정 후 채택" : "이 답안 채택"
+            : mut.isPending
             ? canConfirmCurrentStudent || answerReviewVersion
               ? "확정 중…"
               : "저장 중…"

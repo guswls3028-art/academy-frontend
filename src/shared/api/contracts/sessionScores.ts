@@ -42,6 +42,8 @@ export type ScoreBlock = {
 
 export type ScoreAttemptEntry = {
   attempt_index: number;
+  /** 정정 후 처음 남은 일반 응시. 이전 서버는 이 필드를 생략한다. */
+  is_initial_grade?: boolean;
   score: number | null;
   max_score?: number | null;
   pass_score?: number | null;

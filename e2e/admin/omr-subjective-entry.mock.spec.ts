@@ -1,6 +1,7 @@
 import { revealScoreManagement } from "../helpers/revealScoreManagement";
 import { expect, test, type Page, type Route } from "../fixtures/strictTest";
 import { getBaseUrl } from "../helpers/auth";
+import { installWorkspaceReadApiStubs } from "../helpers/workspaceReadApiStubs";
 import {
   installLocalAuthApiStubs,
   installTenantOneInitScript,
@@ -80,6 +81,9 @@ async function installRoutes(page: Page, options: ScoreRouteOptions = {}) {
     const fulfill = (body: unknown, status = 200) => route.fulfill({ status, json: body });
 
     if (method === "OPTIONS") return route.fulfill({ status: 204 });
+    if (path.endsWith(`/lectures/sessions/${SESSION_ID}/schedules/`) && method === "GET") return fulfill([]);
+    const exam = exams.find(item => path === `/api/v1/exams/${item.exam_id}/`);
+    if (exam && method === "GET") return fulfill({ ...exam, id: exam.exam_id, max_score: 100, pass_score: 60 });
     if (path.endsWith(`/results/admin/sessions/${SESSION_ID}/scores/`) && method === "GET") {
       return fulfill({
         meta: {
@@ -392,6 +396,7 @@ async function openScores(page: Page, options: ScoreRouteOptions & { gradingExam
     "OMR·서술형 진입 route-mock은 로컬 dev 서버 전용",
   );
   await installLocalAuthApiStubs(page);
+  await installWorkspaceReadApiStubs(page);
   await installTenantOneInitScript(page);
   await page.addInitScript((token) => {
     localStorage.setItem("access", token);
@@ -543,6 +548,84 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
     await expect(page.getByRole("region", { name: "혼합 채점 워크스페이스" })).toBeVisible();
     await expect(page).not.toHaveURL(/gradingExamId=/);
   });
+
+  for (const width of [1366, 390]) {
+    test(`${width}px OMR 중복 답안 채택은 최신 버전과 수정한 답안을 보존해 재시도한다`, async ({ page }, testInfo) => {
+      await page.route("**/api/v1/**", async route => {
+        throw new Error("Unexpected score fixture request: " + route.request().method() + " " + new URL(route.request().url()).pathname);
+      });
+      await page.setViewportSize({ width, height: 900 });
+      const unexpected = await openScores(page);
+      const submissionId = 10021;
+      const requests: Array<{ path: string; body: Record<string, unknown> }> = [];
+      let saved = false;
+      const recovery = "새 답안지를 채점할 수 없어 기존 답안지와 성적을 유지했습니다.";
+      await page.route("**/api/v1/submissions/submissions/**", async route => {
+        const url = new URL(route.request().url());
+        const status = saved ? "done" : "answers_ready";
+        const reasons = saved ? [] : ["DUPLICATE_ENROLLMENT"];
+        if (url.pathname.endsWith(`/exams/${MIXED_EXAM_ID}/`)) {
+          const row = {
+            id: submissionId, status, source: "omr_scan", enrollment_id: 9911, student_name: "테스트 학생",
+            score: saved ? 35 : null, created_at: "2026-09-01T12:00:00+09:00", has_file: true,
+            manual_review_required: !saved, manual_review_reasons: reasons, identifier_status: "matched",
+          };
+          return route.fulfill({ json: url.searchParams.has("review_issues")
+            ? { items: saved ? [] : [row], total: Number(!saved), next_cursor: null } : [row] });
+        }
+        if (!url.pathname.includes(`/${submissionId}/`)) return route.fallback();
+        if (route.request().method() === "POST") {
+          requests.push({ path: url.pathname + url.search, body: route.request().postDataJSON() });
+          if (requests.length === 1) return route.fulfill({ status: 409, json: { code: "OMR_EDIT_CHANGED" } });
+          if (requests.length === 2) return route.fulfill({ status: 409, json: { code: "OMR_REPLACEMENT_NOT_READY", detail: recovery } });
+          saved = true;
+          return route.fulfill({ json: { submission_id: submissionId, graded: true, status: "done", score: 35 } });
+        }
+        return route.fulfill({ json: {
+          submission_id: submissionId, enrollment_id: 9911, submission_status: status,
+          target_type: "exam", target_id: MIXED_EXAM_ID, identifier: {}, edit_revision: requests.length ? "v2" : "v1",
+          meta: { manual_review: { required: !saved, reasons } },
+          duplicate_siblings: saved ? [] : [{ submission_id: 10022, status: "answers_ready" }],
+          answers: [{ question_id: 10001, question_no: 1, answer: saved && width === 390 ? "1,2" : "1",
+            omr: { marking: "single", status: "ok", confidence: 1 } }],
+        } });
+      });
+      await page.getByTestId("subjective-pending-banner")
+        .getByRole("button", { name: "중대부고 2회차 혼합형 문항별 점수 입력" }).click();
+      await page.getByRole("button", { name: "OMR 결과 보정", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "OMR 검토", exact: true });
+      if (width === 390) await dialog.getByRole("tab", { name: "확인", exact: true }).click();
+      const adopt = async (edited: boolean) => {
+        await dialog.getByRole("button", { name: edited ? "수정 후 채택" : "이 답안 채택", exact: true }).click();
+        const confirm = page.getByRole("alertdialog", { name: "이 답안 채택" });
+        await confirm.getByRole("button", { name: "채택", exact: true }).click();
+      };
+      await adopt(false);
+      await dialog.getByRole("button", { name: "최신 답안 확인" }).click();
+      expect(requests[0].path).toMatch(/\/accept-from-duplicates\/$/);
+      expect(requests[0].body).toMatchObject({ expected_edit_revision: "v1", session_id: SESSION_ID });
+      const edited = width === 390;
+      const choice = dialog.locator(".orw-q-row").getByRole("button", { name: "2", exact: true });
+      if (edited) await choice.click();
+      await adopt(edited);
+      await expect(page.getByText(recovery)).toBeVisible();
+      if (edited) {
+        await expect(choice).toHaveAttribute("aria-pressed", "true");
+        expect(requests[1].path).toMatch(/\/manual-edit\/\?allow_duplicate=1$/);
+        expect(requests[1].body).toMatchObject({ identifier: { enrollment_id: 9911 },
+          answers: [{ exam_question_id: 10001, answer: "1,2" }] });
+      }
+      expect(requests[1].body).toMatchObject({ expected_edit_revision: "v2", session_id: SESSION_ID });
+      await expect.poll(() => dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await dialog.screenshot({ path: testInfo.outputPath(`omr-duplicate-${width}.png`) });
+      await adopt(edited);
+      await expect(dialog.getByRole("button", { name: "변경 사항 없음" })).toBeDisabled();
+      await expect(dialog.locator(".orw-list-row__score")).toHaveText("저장 35점");
+      expect(requests[2]).toEqual(requests[1]);
+      expect(requests).toHaveLength(3);
+      expect(unexpected).toEqual([]);
+    });
+  }
 
   test("OMR 복수 선택과 빈칸을 확인하고 오래된 검수와 편집에서 복구한다", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1366, height: 900 });

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { getBaseUrl } from "../helpers/auth";
+import { installWorkspaceReadApiStubs } from "../helpers/workspaceReadApiStubs";
 import {
   installLocalAuthApiStubs,
   installTenantOneInitScript,
@@ -113,6 +114,8 @@ async function installScoreAlimtalkRoutes(
               title: "주간 확인",
               pass_score: 60,
               attempt_count: 1,
+              attempts: index === 0 ? [{ attempt_index: 3, is_initial_grade: true, source: "grade",
+                score: examScore, passed: examScore == null ? null : examScore >= 60 }] : [],
               clinic_link_id: null,
               block: {
                 score: examScore,
@@ -373,6 +376,7 @@ async function openPersonalizedScores(
     mockOnlyReason ?? "성적 알림톡 개인화 route-mock 검증은 로컬 dev 서버 전용",
   );
   await installLocalAuthApiStubs(page);
+  await installWorkspaceReadApiStubs(page);
   if (tenantCode === "hakwonplus") await installTenantOneInitScript(page);
   await page.addInitScript(({ token, tenantCode }) => {
     if (tenantCode !== "hakwonplus") {
@@ -493,12 +497,15 @@ test.describe("성적 알림톡 학생별 개인화", () => {
     });
 
     test(`${width}px 전체 선택은 출석·지각만 미리보고 같은 학생으로 발송을 접수한다`, async ({ page }, testInfo) => {
+      await page.route("**/api/v1/**", async route => {
+        throw new Error("Unexpected score fixture request: " + route.request().method() + " " + new URL(route.request().url()).pathname);
+      });
       await page.setViewportSize({ width, height: 900 });
       const preflights: SendPayload[] = [];
       const sends: SendPayload[] = [];
       const attendanceStatuses = ["PRESENT", "LATE", "UNSET", "ONLINE", null];
       await openPersonalizedScores(page, "success", preflights, sends, [{
-        id: 991, name: "수업 결과", category: "grades", body: "#{학생이름} #{시험총점}",
+        id: 991, name: "수업 결과", category: "grades", body: "#{학생이름} #{시험1명} #{시험1결과}",
         is_system: false, is_user_default: true,
       }], undefined, false, attendanceStatuses);
       const open = page.getByRole("button", { name: "수업결과 알림톡 발송" });
@@ -527,6 +534,10 @@ test.describe("성적 알림톡 학생별 개인화", () => {
       await modal.getByRole("button", { name: "보낼 내용 확인", exact: true }).click();
       const confirm = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
       await expect(confirm.getByLabel("카카오톡 실제 발송 미리보기")).toContainText("개인화학생1");
+      const preview = confirm.getByLabel("카카오톡 실제 발송 미리보기");
+      expect((await preview.innerText()).match(/70\/100/g)).toHaveLength(1);
+      await expect.poll(() => confirm.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      await confirm.screenshot({ path: testInfo.outputPath(`score-attempt-preview-${width}.png`) });
       expect(sends).toHaveLength(0);
       await confirm.getByRole("button", { name: "발송하기", exact: true }).click();
       await expect.poll(() => sends.length).toBe(1);
@@ -534,6 +545,8 @@ test.describe("성적 알림톡 학생별 개인화", () => {
       for (const payload of [...preflights, ...sends]) {
         expect(payload.student_ids).toEqual([9301, 9302]);
         expect(Object.keys(payload.alimtalk_extra_vars_per_student ?? {})).toEqual(["9301", "9302"]);
+        expect(payload.alimtalk_extra_vars_per_student?.["9301"]._body_subst.match(/70\/100/g)).toHaveLength(1);
+        expect(payload.alimtalk_extra_vars_per_student?.["9302"]._body_subst).toContain("80/100");
       }
     });
 

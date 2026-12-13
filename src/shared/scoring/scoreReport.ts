@@ -7,6 +7,7 @@
  */
 
 import type {
+  ScoreAttemptEntry,
   SessionScoreExamEntry,
   SessionScoreRow,
   SessionScoreMeta,
@@ -167,9 +168,28 @@ function finalPassForExam(exam: SessionScoreExamEntry): boolean | null {
   });
 }
 
+function scoreReportAttempts(exam: SessionScoreExamEntry, max: number | null): ScoreAttemptEntry[] {
+  const attempts = [...(exam.attempts ?? [])].sort((a, b) => a.attempt_index - b.attempt_index);
+  const only = attempts.length === 1 ? attempts[0] : undefined;
+  if (only && (only.is_initial_grade ?? (only.attempt_index === 1))) return [];
+  // Reassignment preserves the original ordinals. Only legacy partial histories
+  // can need a missing first entry reconstructed from the score block.
+  if (attempts.length && exam.block.score != null &&
+    attempts.every(a => a.is_initial_grade == null && a.attempt_index > 1)) {
+    attempts.unshift({
+      attempt_index: 1,
+      score: exam.block.score,
+      max_score: max,
+      pass_score: exam.pass_score,
+      passed: exam.block.passed,
+    });
+  }
+  return attempts;
+}
+
 function formatAttemptLine(
   examTitle: string,
-  attemptIndex: number,
+  attemptLabel: string,
   score: number | null | undefined,
   maxScore: number | null | undefined,
   passScore: number | null | undefined,
@@ -179,10 +199,10 @@ function formatAttemptLine(
   failLabel: string,
 ): string {
   const label = passed === true ? passLabel : passed === false ? failLabel : "";
-  if (score == null) return `- ${examTitle} ${attemptIndex}차시험 결과: ${missingScoreLabel("exam", metaStatus)}`;
+  if (score == null) return `- ${examTitle} ${attemptLabel} 결과: ${missingScoreLabel("exam", metaStatus)}`;
   const maxStr = maxScore != null ? `/${maxScore}` : "";
   const cutline = passScore != null ? ` 커트라인 ${passScore}` : "";
-  return `- ${examTitle} ${attemptIndex}차시험 결과: ${score}${maxStr}${cutline}${label ? ` ${label}` : ""}`;
+  return `- ${examTitle} ${attemptLabel} 결과: ${score}${maxStr}${cutline}${label ? ` ${label}` : ""}`;
 }
 
 function buildExamDisplayLines(
@@ -198,10 +218,9 @@ function buildExamDisplayLines(
   const metaExam = meta?.exams?.find((e) => e.exam_id === exam.exam_id);
   const max = exam.block.max_score ?? metaExam?.max_score ?? null;
   const finalPass = finalPassForExam(exam);
-  const attempts = [...(exam.attempts ?? [])].sort((a, b) => a.attempt_index - b.attempt_index);
-  const hasRetakeHistory = attempts.length > 1 || attempts.some((a) => a.attempt_index >= 2);
+  const attempts = scoreReportAttempts(exam, max);
 
-  if (!hasRetakeHistory) {
+  if (!attempts.length) {
     return [formatScoreLine(
       exam.title,
       exam.block.score,
@@ -213,25 +232,12 @@ function buildExamDisplayLines(
     )];
   }
 
-  const normalized = attempts.some((a) => a.attempt_index === 1) || exam.block.score == null
-    ? attempts
-    : [
-        {
-          attempt_index: 1,
-          score: exam.block.score,
-          max_score: max,
-          pass_score: exam.pass_score,
-          passed: exam.block.passed,
-        },
-        ...attempts,
-      ];
-
-  return normalized.map((a) => {
+  return attempts.map((a) => {
     const attemptMax = a.max_score ?? max;
     const attemptPass = a.pass_score ?? exam.pass_score;
     return formatAttemptLine(
       exam.title,
-      a.attempt_index,
+      String(a.attempt_index) + (a.source === "clinic" ? "차 클리닉" : "차시험"),
       a.score,
       attemptMax,
       attemptPass,
@@ -424,10 +430,9 @@ function buildExamDetailCardLines(
   const metaExam = meta?.exams?.find((e) => e.exam_id === exam.exam_id);
   const max = exam.block.max_score ?? metaExam?.max_score ?? null;
   const finalPass = finalPassForExam(exam);
-  const attempts = [...(exam.attempts ?? [])].sort((a, b) => a.attempt_index - b.attempt_index);
-  const hasRetakeHistory = attempts.length > 1 || attempts.some((a) => a.attempt_index >= 2);
+  const attempts = scoreReportAttempts(exam, max);
 
-  if (!hasRetakeHistory) {
+  if (!attempts.length) {
     const absentLabel = missingScoreLabel("exam", exam.block.meta?.status);
     appendScoreCard(
       lines,
@@ -437,26 +442,13 @@ function buildExamDetailCardLines(
     return lines;
   }
 
-  const normalized = attempts.some((a) => a.attempt_index === 1) || exam.block.score == null
-    ? attempts
-    : [
-        {
-          attempt_index: 1,
-          score: exam.block.score,
-          max_score: max,
-          pass_score: exam.pass_score,
-          passed: exam.block.passed,
-        },
-        ...attempts,
-      ];
-
-  for (const a of normalized) {
+  for (const a of attempts) {
     const attemptMax = a.max_score ?? max;
     const attemptPass = a.pass_score ?? exam.pass_score;
     const cutline = attemptPass != null && attemptPass > 0 ? ` · 컷 ${attemptPass}` : "";
     appendScoreCard(
       lines,
-      `${exam.title} ${a.attempt_index}차`,
+      `${exam.title} ${a.attempt_index}차${a.source === "clinic" ? " 클리닉" : ""}`,
       `${formatCompactScore(a.score, attemptMax, missingScoreLabel("exam", a.meta_status))}${cutline}${a.score == null ? "" : compactPassSuffix(a.passed, passLabel, failLabel)}`,
     );
   }
