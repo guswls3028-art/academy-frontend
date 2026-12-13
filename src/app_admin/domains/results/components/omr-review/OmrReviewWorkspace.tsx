@@ -22,8 +22,9 @@
  * - failed: 처리 실패 (FAILED)
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, RotateCw, Upload } from "lucide-react";
 
@@ -336,20 +337,10 @@ export default function OmrReviewWorkspace({
     setFocusedQid(null);
   }, [selectedId]);
 
-  // ESC 키로 닫기 (dirty 가드 적용)
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !navigationPromptOpen.current) {
-        // StudentPickerModal이 열려있으면 그쪽이 먼저 가로챔 — 본 리스너는 최상단에서만 작동
-        // 실제로는 PickerModal도 Esc로 닫히므로 여기까지 오지 않음
-        e.preventDefault();
-        handleClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, handleClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogSurface(open, dialogRef, () => {
+    if (!navigationPromptOpen.current) void handleClose();
+  });
 
   // 브라우저 탭 닫기·새로고침·뒤로가기 — dirty 시 기본 confirm 프롬프트 유도
   useEffect(() => {
@@ -399,7 +390,8 @@ export default function OmrReviewWorkspace({
   return createPortal(
     <>
       <div className="orw-backdrop" onClick={handleClose} aria-hidden />
-      <div className="orw-wrap" role="dialog" aria-modal="true" aria-label="OMR 검토">
+      {/* Let this portal handle Escape/Enter before the upload modal underneath. */}
+      <div ref={dialogRef} data-dialog-popover className="orw-wrap" role="dialog" aria-modal="true" aria-label="OMR 검토">
         <header className="orw-header">
           <div className="orw-header__left">
             <span className="orw-header__title">OMR 검토</span>
@@ -1124,7 +1116,8 @@ function EditPane({
   };
 
   // 상위 워크스페이스에 dirty 상태 전파 (백드롭·ESC·X 버튼 close 가드에 사용)
-  useEffect(() => {
+  // A picker selection can be followed immediately by Escape, before passive effects run.
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
@@ -1344,7 +1337,7 @@ function EditPane({
   // 키보드: J/K, ⌘S, 1~5, n/p (다음/이전 flagged), Enter (다음 문항)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (archived || reviewingLatest || acceptMut.isPending) return;
+      if (pickerOpen || e.defaultPrevented || e.isComposing || archived || reviewingLatest || acceptMut.isPending) return;
       const target = e.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -1398,7 +1391,7 @@ function EditPane({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // detail/focusedQid는 ref 없이 closure에서 사용 — 변경 시 리바인딩
-  }, [archived, detail, answers, focusedQid, mut.isPending, acceptMut.isPending, reviewingLatest]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [archived, detail, answers, focusedQid, mut.isPending, acceptMut.isPending, reviewingLatest, pickerOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (archived) {
     return (

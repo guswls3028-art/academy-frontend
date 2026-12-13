@@ -7,7 +7,7 @@
   inset: 0;
   background: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(2px);
-  z-index: 80;
+  z-index: var(--z-panel-overlay, 2000);
 }
 
 .orw-wrap {
@@ -19,7 +19,17 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  z-index: 81;
+  z-index: calc(var(--z-panel-overlay, 2000) + 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .orw-wrap {
+    animation: orw-enter 140ms ease-out;
+  }
+}
+
+@keyframes orw-enter {
+  from { opacity: 0; transform: translateY(4px); }
 }
 
 /* ───────── 상단 헤더 ───────── */
@@ -238,6 +248,7 @@
 }
 .orw-scan-pane__toolbar {
   flex-shrink: 0;
+  flex-wrap: wrap;
   padding: 8px 16px;
   border-bottom: 1px solid var(--color-border-divider, #e5e7eb);
   background: var(--color-bg-surface, #fff);
@@ -253,6 +264,8 @@
 }
 .orw-scan-pane__controls {
   display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   flex-shrink: 0;
@@ -923,7 +936,6 @@
   }
   .orw-scan-pane__controls {
     width: 100%;
-    flex-wrap: wrap;
   }
   .orw-edit-pane__footer {
     flex-wrap: wrap;

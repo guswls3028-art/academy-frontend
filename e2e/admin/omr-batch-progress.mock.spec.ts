@@ -657,6 +657,54 @@ test.describe("OMR durable batch progress", () => {
       await results.screenshot({ path: testInfo.outputPath(`omr-results-${size}.png`) });
       await results.getByRole("button", { name: /확인 필요 3장만 보기/ }).click();
       await expect(results.getByRole("listitem")).toHaveCount(3);
+      if (!mobile) {
+        const row = {
+          id: 2003, status: "needs_identification", student_name: "", enrollment_id: null,
+          source: "omr_scan", identifier_status: "missing", created_at: "2026-09-01T12:00:00+09:00",
+        };
+        await page.route(url => url.pathname.endsWith(`/submissions/exams/${EXAM_ID}/`), route =>
+          safeJson(route, { items: [row], total: 1, next_cursor: null }));
+        await page.route("**/api/v1/submissions/submissions/2003/manual-edit/", route => safeJson(route, {
+          submission_id: row.id, submission_status: row.status, enrollment_id: null,
+          target_type: "exam", target_id: EXAM_ID, identifier: {}, meta: {}, duplicate_siblings: [],
+          scan_image_url: "", answers: [{ question_id: 901, question_no: 1, answer: "1", omr: null }],
+        }));
+        await page.route(url => url.pathname.endsWith(`/submissions/exams/${EXAM_ID}/candidates/`), route =>
+          safeJson(route, {
+            session_id: SESSION_ID,
+            candidates: new URL(route.request().url()).searchParams.get("q") === "한별"
+              ? [{ enrollment_id: 503, student_name: "김한별", already_matched: false }] : [],
+          }));
+
+        const identify = results.getByRole("button", { name: "3번 답안지 학생 확인" });
+        await identify.click();
+        const review = page.getByRole("dialog", { name: "OMR 검토", exact: true });
+        if (width === 390) await review.getByRole("tab", { name: "확인", exact: true }).click();
+        const search = review.getByRole("button", { name: "학생 검색·연결" });
+        await search.click();
+        const picker = page.getByRole("dialog", { name: "학생 선택" });
+        const input = picker.getByRole("textbox", { name: "학생 검색" });
+        await expect(input).toBeFocused();
+        await input.fill("없는학생");
+        await expect(picker.getByText("일치하는 학생이 없습니다.")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(picker).toBeHidden();
+        await expect(search).toBeFocused();
+        await search.click();
+        await input.fill("한별");
+        await expect(picker.getByRole("button", { name: /김한별/ })).toBeVisible();
+        await input.press("Enter");
+        await expect(review.locator(".orw-identifier__picked")).toContainText("김한별");
+        await page.keyboard.press("Escape");
+        const discard = page.getByRole("alertdialog", { name: "변경 사항 닫기" });
+        await discard.getByRole("button", { name: "계속 편집" }).click();
+        await expect(review.locator(".orw-identifier__picked")).toContainText("김한별");
+        await review.getByRole("button", { name: "닫기", exact: true }).click();
+        await discard.getByRole("button", { name: "닫기", exact: true }).click();
+        await expect(review).toBeHidden();
+        await expect(results.getByRole("listitem")).toHaveCount(3);
+        await expect(identify).toBeEnabled();
+      }
       await pending.getByRole("button", { name: /1칸 입력/ }).click();
       const input = pending.getByLabel("32번 점수");
       const save = pending.getByRole("button", { name: "점수 저장" });
