@@ -26,6 +26,47 @@ const scoreMeta: SessionScoreMeta = {
   homeworks: [{ homework_id: 21, title: "연습과제", unit: null, grading_mode: "SCORE", max_score: 10, display_order: 1 }],
 };
 
+test("OMR 귀속을 정정한 뒤 최초 응시가 3번이어도 성적 안내에 한 번만 넣는다", () => {
+  const row = scoreRow(null);
+  const exam = row.exams[0];
+  exam.block.score = 65;
+  exam.attempts = [{ attempt_index: 3, is_initial_grade: true, source: "grade", score: 65, passed: false }];
+  const vars = buildScoreVars(row, scoreMeta);
+  for (const text of [
+    vars["시험1결과"], vars["시험이력"], vars["시험목록"], vars["시험성적"], generateScoreReport(row, scoreMeta),
+    scoreMessageStudentVars("#{시험1명} #{시험1결과}", row, scoreMeta, vars)._body_subst,
+  ]) {
+    expect(text.match(/65\/100/g)).toHaveLength(1);
+    expect(text).not.toContain("1차");
+  }
+
+  exam.attempts.push({ attempt_index: 1, is_initial_grade: false, source: "clinic", score: 99, passed: true });
+  const mixed = buildScoreVars(row, scoreMeta);
+  expect(mixed["시험1"]).toBe("65");
+  for (const text of [mixed["시험1결과"], mixed["시험이력"], mixed["시험성적"]]) {
+    expect(text).toMatch(/1차 클리닉[\s\S]*99\/100[\s\S]*3차[\s\S]*65\/100/);
+  }
+  expect(exam.attempts.map(a => a.attempt_index)).toEqual([3, 1]);
+});
+
+test("최초 응시가 빠진 이전 응답은 0점도 보존하고 재시험을 중복하지 않는다", () => {
+  const row = scoreRow(null);
+  const exam = row.exams[0];
+  exam.block.score = 0;
+  exam.attempts = [{ attempt_index: 2, score: 85, passed: true }];
+  const legacy = buildScoreVars(row, scoreMeta);
+  expect(legacy["시험1결과"]).toMatch(/1차시험 결과: 0\/100[\s\S]*2차시험 결과: 85\/100/);
+  exam.attempts[0].is_initial_grade = false;
+  exam.attempts.push({ attempt_index: 1, is_initial_grade: true, score: 0, passed: false });
+  const complete = buildScoreVars(row, scoreMeta);
+  expect(complete["시험1결과"]).toBe(legacy["시험1결과"]);
+  expect(complete["시험성적"]).toBe(legacy["시험성적"]);
+  exam.block.score = null;
+  exam.block.meta = { status: "NOT_SUBMITTED" };
+  exam.attempts = [{ attempt_index: 2, score: 85, passed: true }];
+  expect(buildScoreVars(row, scoreMeta)["시험1결과"]).toContain("2차시험 결과: 85/100");
+});
+
 function scoreRow(status: string | null): SessionScoreRow {
   return {
     enrollment_id: 1,

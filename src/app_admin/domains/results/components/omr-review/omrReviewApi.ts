@@ -115,6 +115,7 @@ export type OmrReviewDetail = {
 };
 
 export type AcceptFromDuplicatesResult = {
+  graded?: boolean;
   submission_id: number;
   status: string;
   discarded_count: number;
@@ -154,10 +155,14 @@ export async function rotateRescanApi(
 export async function acceptFromDuplicatesApi(
   submissionId: number,
   sessionId?: number,
+  expectedEditRevision?: string | null,
 ): Promise<AcceptFromDuplicatesResult> {
   const res = await api.post(
     `/submissions/submissions/${submissionId}/accept-from-duplicates/`,
-    sessionId === undefined ? undefined : { session_id: sessionId },
+    {
+      ...(sessionId === undefined ? {} : { session_id: sessionId }),
+      ...(expectedEditRevision == null ? {} : { expected_edit_revision: expectedEditRevision }),
+    },
   );
   return res.data as AcceptFromDuplicatesResult;
 }
