@@ -22,7 +22,7 @@
  * - failed: 처리 실패 (FAILED)
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1116,7 +1116,8 @@ function EditPane({
   };
 
   // 상위 워크스페이스에 dirty 상태 전파 (백드롭·ESC·X 버튼 close 가드에 사용)
-  useEffect(() => {
+  // A picker selection can be followed immediately by Escape, before passive effects run.
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 

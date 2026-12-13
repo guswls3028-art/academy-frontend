@@ -670,7 +670,11 @@ test.describe("OMR durable batch progress", () => {
           scan_image_url: "", answers: [{ question_id: 901, question_no: 1, answer: "1", omr: null }],
         }));
         await page.route(url => url.pathname.endsWith(`/submissions/exams/${EXAM_ID}/candidates/`), route =>
-          safeJson(route, { session_id: SESSION_ID, candidates: [] }));
+          safeJson(route, {
+            session_id: SESSION_ID,
+            candidates: new URL(route.request().url()).searchParams.get("q") === "한별"
+              ? [{ enrollment_id: 503, student_name: "김한별", already_matched: false }] : [],
+          }));
 
         const identify = results.getByRole("button", { name: "3번 답안지 학생 확인" });
         await identify.click();
@@ -686,7 +690,17 @@ test.describe("OMR durable batch progress", () => {
         await page.keyboard.press("Escape");
         await expect(picker).toBeHidden();
         await expect(search).toBeFocused();
+        await search.click();
+        await input.fill("한별");
+        await expect(picker.getByRole("button", { name: /김한별/ })).toBeVisible();
+        await input.press("Enter");
+        await expect(review.locator(".orw-identifier__picked")).toContainText("김한별");
         await page.keyboard.press("Escape");
+        const discard = page.getByRole("alertdialog", { name: "변경 사항 닫기" });
+        await discard.getByRole("button", { name: "계속 편집" }).click();
+        await expect(review.locator(".orw-identifier__picked")).toContainText("김한별");
+        await review.getByRole("button", { name: "닫기", exact: true }).click();
+        await discard.getByRole("button", { name: "닫기", exact: true }).click();
         await expect(review).toBeHidden();
         await expect(results.getByRole("listitem")).toHaveCount(3);
         await expect(identify).toBeEnabled();

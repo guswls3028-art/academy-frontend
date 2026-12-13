@@ -248,6 +248,7 @@
 }
 .orw-scan-pane__toolbar {
   flex-shrink: 0;
+  flex-wrap: wrap;
   padding: 8px 16px;
   border-bottom: 1px solid var(--color-border-divider, #e5e7eb);
   background: var(--color-bg-surface, #fff);
@@ -263,6 +264,8 @@
 }
 .orw-scan-pane__controls {
   display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   flex-shrink: 0;
@@ -933,7 +936,6 @@
   }
   .orw-scan-pane__controls {
     width: 100%;
-    flex-wrap: wrap;
   }
   .orw-edit-pane__footer {
     flex-wrap: wrap;
