@@ -1,0 +1,41 @@
+name: Dawon campus review
+on:
+  push:
+    branches:
+      - codex/dawon-campus-1215-01a2
+      - codex/dawon-campus-qa-stage-*
+      - codex/dawon-campus-qa-live-*
+permissions:
+  contents: read
+jobs:
+  campus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+      - name: Check staff roles, SQL and lesson history
+        run: node --test deploy/dawon/campus-*.test.mjs
+      - name: Browser runtime
+        run: |
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/review" --no-audit --no-fund @playwright/test@1.63.0
+          "$RUNNER_TEMP/review/node_modules/.bin/playwright" install chromium
+      - name: Verify the exact private, staged or public review
+        run: |
+          case "$GITHUB_REF_NAME" in
+            codex/dawon-campus-1215-01a2) export STAGE=private ;;
+            codex/dawon-campus-qa-stage-*) export STAGE=stage VERSION="${GITHUB_REF_NAME#codex/dawon-campus-qa-stage-}" ;;
+            codex/dawon-campus-qa-live-*) export STAGE=live ;;
+            *) exit 1 ;;
+          esac
+          PW_PATH="$RUNNER_TEMP/review/node_modules/@playwright/test" node deploy/dawon/campus-browser.cjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: dawon-review
+          path: proof/
+          retention-days: 7
