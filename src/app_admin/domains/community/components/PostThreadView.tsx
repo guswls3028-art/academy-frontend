@@ -52,6 +52,7 @@ interface PostThreadViewProps {
   /** 답변 등록 가능 여부 (예: 삭제된 학생 글) */
   allowReply?: boolean;
   enableReplyPhotos?: boolean;
+  mobileAnswer?: boolean;
   /** 등록 후 추가 invalidation */
   invalidateKeys?: readonly (readonly unknown[])[];
   /** 답변 미존재 안내 (없으면 기본값) */
@@ -71,6 +72,7 @@ export default function PostThreadView({
   mode = "comment",
   allowReply = true,
   enableReplyPhotos = false,
+  mobileAnswer = false,
   invalidateKeys = [],
   emptyText,
   placeholder,
@@ -103,6 +105,7 @@ export default function PostThreadView({
           mode={mode}
           allowReply={allowReply}
           enableReplyPhotos={enableReplyPhotos}
+          mobileAnswer={mobileAnswer}
           invalidateKeys={invalidateKeys}
           placeholder={placeholder}
           onReplyCreated={onReplyCreated}
@@ -298,6 +301,7 @@ function ThreadComposer({
   mode,
   allowReply,
   enableReplyPhotos,
+  mobileAnswer,
   invalidateKeys,
   placeholder,
   onReplyCreated,
@@ -306,11 +310,13 @@ function ThreadComposer({
   mode: ThreadMode;
   allowReply: boolean;
   enableReplyPhotos: boolean;
+  mobileAnswer: boolean;
   invalidateKeys: readonly (readonly unknown[])[];
   placeholder?: string;
   onReplyCreated?: () => void;
 }) {
   const [content, setContent] = useState("");
+  const [showAllTools, setShowAllTools] = useState(false);
   const photos = useReplyPhotoDraft();
   const qc = useQueryClient();
 
@@ -355,6 +361,7 @@ function ThreadComposer({
               onChange={setContent}
               placeholder={placeholder ?? "답변을 작성하세요…"}
               minHeight={80}
+              compact={mobileAnswer && !showAllTools}
               readOnly={createMut.isPending || photos.locked}
               onImageAttach={enableReplyPhotos ? photos.add : undefined}
             />
@@ -386,7 +393,18 @@ function ThreadComposer({
           </p>
         )}
         <div className="qna-inbox__composer-footer">
-          {mode === "answer" ? (
+          {mobileAnswer ? (
+            <Button
+              intent="ghost"
+              size="sm"
+              aria-expanded={showAllTools}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setShowAllTools((shown) => !shown)}
+              disabled={createMut.isPending || photos.locked}
+            >
+              {showAllTools ? "서식 접기" : "서식 더보기"}
+            </Button>
+          ) : mode === "answer" ? (
             <span className="qna-inbox__composer-hint">
               {enableReplyPhotos ? "사진 선택 또는 Ctrl+V로 붙여넣기" : "텍스트 · 링크 · 서식 지원"}
             </span>

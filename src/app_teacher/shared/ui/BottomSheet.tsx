@@ -4,6 +4,7 @@ import { useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ControlSizeContext } from "@/shared/ui/ds/ControlSizeContext";
 import styles from "./BottomSheet.module.css";
+import { useVisualViewport } from "@/shared/hooks/useVisualViewport";
 import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 
 interface Props {
@@ -14,13 +15,15 @@ interface Props {
   footer?: ReactNode;
   initialFocusRef?: RefObject<HTMLElement | null>;
   closeDisabled?: boolean;
+  fillVisibleViewport?: boolean;
 }
 
-export default function BottomSheet({ open, onClose, title, children, footer, initialFocusRef, closeDisabled = false }: Props) {
+export default function BottomSheet({ open, onClose, title, children, footer, initialFocusRef, closeDisabled = false, fillVisibleViewport = false }: Props) {
   const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
   const requestClose = () => { if (!closeDisabled) onClose(); };
   useDialogSurface(open, sheetRef, requestClose, initialFocusRef);
+  useVisualViewport(sheetRef, open && fillVisibleViewport);
 
   if (!open) return null;
 
@@ -29,7 +32,7 @@ export default function BottomSheet({ open, onClose, title, children, footer, in
       <div className={styles.overlay} aria-hidden="true" onClick={requestClose} />
       <div
         ref={sheetRef}
-        className={styles.sheet}
+        className={fillVisibleViewport ? `${styles.sheet} ${styles.viewport}` : styles.sheet}
         data-app="teacher"
         role="dialog"
         tabIndex={-1}

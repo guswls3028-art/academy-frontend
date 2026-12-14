@@ -416,6 +416,9 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
     expect(before.all).toBe(before.pending + before.resolved);
     await page.getByPlaceholder("질문 제목").fill(studentQuestionTitle);
     await page.locator(".ProseMirror").fill("QA 학생이 화면에서 등록한 학습 질문입니다.");
+    await page.locator(".community-file-picker__input").setInputFiles(attachment);
+    const photoUpload = page.waitForResponse((response) => response.request().method() === "POST"
+      && new URL(response.url()).pathname.endsWith("/attachments/"));
     const studentSubmitted = page.waitForResponse((response) => response.request().method() === "POST"
       && new URL(response.url()).pathname === "/api/v1/community/posts/");
     await page.getByRole("button", { name: "질문 보내기", exact: true }).click();
@@ -424,6 +427,10 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
     const studentQuestion = await studentResponse.json() as { id: number; created_by: number; author_role: string };
     postIds.push(studentQuestion.id);
     expect(studentQuestion).toMatchObject({ created_by: primary.id, author_role: "student" });
+    const uploadedPhoto = await photoUpload;
+    expect(uploadedPhoto.status()).toBe(201);
+    expect(new URL(uploadedPhoto.url()).pathname).toBe(`/api/v1/community/posts/${studentQuestion.id}/attachments/`);
+    await expect(page.getByText(studentQuestionTitle, { exact: true })).toBeVisible();
     await reloadStudentApp(page);
     await expect(page.getByText(studentQuestionTitle, { exact: true })).toBeVisible();
     boundary.assertClean();
@@ -462,10 +469,23 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
       }, answerPng);
       await editor.press("Control+v");
       await expect(adminPage.getByRole("list", { name: "첨부할 답변 사진" }).getByRole("img")).toHaveCount(2);
+      // Keep the same draft and both answer files when entering the phone workbench.
+      await adminPage.setViewportSize({ width: 390, height: 844 });
+      await adminPage.getByRole("tab", { name: "답변 작성" }).click();
+      const reference = adminPage.getByRole("region", { name: "질문 사진" });
+      const questionPhoto = reference.getByRole("img", { name: attachment.name, exact: true });
+      await expect(questionPhoto).toHaveJSProperty("naturalWidth", 640);
+      await expect(questionPhoto).toBeInViewport();
+      await expect(editor).toContainText(answerContent);
+      await expect(adminPage.getByRole("list", { name: "첨부할 답변 사진" }).getByRole("img")).toHaveCount(2);
+      await expect(adminPage.getByRole("button", { name: "답변 등록", exact: true })).toBeInViewport({ ratio: 1 });
+      await assertNoHorizontalOverflow(adminPage);
       const replied = adminPage.waitForResponse((response) => response.request().method() === "POST"
         && new URL(response.url()).pathname === `/api/v1/community/posts/${studentQuestion.id}/replies/with-images/`);
       await adminPage.getByRole("button", { name: "답변 등록", exact: true }).click();
       expect((await replied).status()).toBe(201);
+      await expectAnswerPhotos(adminPage);
+      await adminPage.setViewportSize({ width: 1366, height: 900 });
       await adminPage.reload({ waitUntil: "domcontentloaded" });
       await expect(totals).toHaveText(displayCounts(before.pending, before.resolved + 1));
       await adminPage.locator(".qna-inbox__filter-group").getByRole("button", { name: /답변 완료/ }).click();
