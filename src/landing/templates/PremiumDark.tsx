@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import useAuth from "@/auth/hooks/useAuth";
+import { numberText } from "@/shared/utils/displayText";
 
 import { fetchMatchupShowcaseList, type MatchupShowcaseCard } from "../api/matchupShowcase";
 import {
@@ -21,6 +22,7 @@ import { formatLandingYmdDateOrRaw as formatArchiveDate } from "../utils/dateFor
 import { resolvePublicProgramCopy } from "../utils/publicProgramCopy";
 import { resolvePublicReportUrl } from "../utils/publicReportUrl";
 import { matchupHitRateLabel } from "../utils/matchupHitRate";
+import { publicStudentQuestionCount } from "../utils/publicQnaTotal";
 import { resolveTenantCode } from "@/shared/tenant";
 import {
   getEnabledSections,
@@ -87,7 +89,8 @@ const TCHUL_INQUIRIES = [
   { label: "박철 과학 연구소", phone: "010-3502-3313" },
 ];
 
-export default function PremiumDark({ config }: TemplateProps) {
+export default function PremiumDark({ config, qnaTotal }: TemplateProps) {
+  const studentQuestions = publicStudentQuestionCount(qnaTotal);
   const sections = getEnabledSections(config);
   const hero = findSection(sections, "hero");
   const instructor = firstItem<InstructorProfileItem>(findSection(sections, "instructor_profile"));
@@ -188,6 +191,12 @@ export default function PremiumDark({ config }: TemplateProps) {
                 </Link>
               </div>
 
+              {studentQuestions !== null && (
+                <Link className={styles.questionLink} to="/landing/community/qna" data-testid="qna-total">
+                  <span>누적 학생 질문 <strong>{numberText(studentQuestions)}건</strong></span>
+                  <span>질문게시판 <Arrow /></span>
+                </Link>
+              )}
               <div className={styles.heroProof} aria-label="강의 핵심 정보">
                 <span>대치동 현장 강의</span>
                 <span>학교별 내신 분석</span>

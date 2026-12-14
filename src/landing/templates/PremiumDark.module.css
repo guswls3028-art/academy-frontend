@@ -169,6 +169,45 @@
 .uploadAction:hover { transform: translateY(-2px); background: #d8f1ff; }
 .secondaryAction:hover { border-color: rgba(154, 216, 255, 0.6); background: rgba(102, 163, 255, 0.1); }
 
+.questionLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  width: min(100%, 360px);
+  min-height: 52px;
+  margin-top: 22px;
+  padding-block: 6px;
+  border-block: 1px solid rgba(154, 216, 255, 0.24);
+  color: #e2ebf8;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: border-color 160ms ease;
+}
+
+.questionLink strong {
+  margin-left: 5px;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--official-cyan);
+}
+
+.questionLink span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  transition: transform 160ms ease;
+}
+
+.questionLink:hover,
+.questionLink:focus-visible { border-color: var(--official-cyan); }
+.questionLink:hover span:last-child { transform: translateX(3px); }
+.questionLink + .heroProof { margin-top: 16px; }
+
 .heroProof {
   margin-top: 36px;
   display: flex;

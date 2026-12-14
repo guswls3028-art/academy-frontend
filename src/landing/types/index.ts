@@ -196,6 +196,7 @@ export interface TemplateMeta {
 }
 
 export interface LandingPublicResponse {
+  qna_total?: number;
   has_landing: boolean;
   template_key?: TemplateKey;
   config?: LandingConfig;

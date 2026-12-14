@@ -13,6 +13,8 @@ import { useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   fetchCommunityQuestions,
+  QUESTIONS_PER_PAGE,
+  type QuestionFilter,
   fetchPost,
   deletePost,
   getAttachmentDownloadUrl,
@@ -24,7 +26,9 @@ import { ExternalLink, Image as ImageIcon, Maximize2, Minimize2, RotateCcw, Rota
 import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { useConfirm } from "@/shared/ui/confirm";
 import { feedback } from "@/shared/ui/feedback/feedback";
-import { useOperationalNotificationCounts } from "@/shared/hooks/useOperationalNotificationCounts";
+import { numberText } from "@/shared/utils/displayText";
+import { resolveTenantCodeString } from "@/shared/tenant";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import type { OperationalNotificationCountsResult } from "@/shared/api/contracts/notifications";
 import { useVisualViewport } from "@/shared/hooks/useVisualViewport";
@@ -56,7 +60,9 @@ type MatchupResultItem = {
   source_session_title: string; source_exam_title: string;
 };
 
-type FilterKind = "all" | "pending" | "resolved";
+const QUESTION_FILTERS = [
+  ["all", "전체 질문"], ["pending", "답변 필요"], ["resolved", "답변 완료"],
+] as const;
 
 function lectureInfosFromTitle(title?: string | null) {
   const lectureName = title?.trim();
@@ -68,44 +74,33 @@ export default function QnaInboxPage() {
   const selectedIdParam = searchParams.get("id");
   const selectedId = selectedIdParam && /^\d+$/.test(selectedIdParam) ? Number(selectedIdParam) : null;
 
-  // QnA는 항상 전체 질문을 표시 — scope 필터 불필요
-  const allScopeParams = useMemo(() => ({ scope: "all" as const }), []);
-
-  const [filter, setFilter] = useState<FilterKind>("all");
+  const [filter, setFilter] = useState<QuestionFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const query = useDebouncedValue(searchQuery.trim());
   const [expanded, setExpanded] = useState(false);
+  const [page, setPage] = useState(1);
   const listRef = useRef<HTMLDivElement>(null);
-  const operationalNotifications = useOperationalNotificationCounts();
-
   const {
-    data: questions = [],
+    data,
     isLoading,
     isError,
     refetch: refetchQuestions,
-  } = useQuery<Question[]>({
-    queryKey: adminCommunityQueryKeys.questionsAll,
-    queryFn: () => fetchCommunityQuestions(allScopeParams),
+  } = useQuery({
+    queryKey: adminCommunityQueryKeys.questionPage(resolveTenantCodeString(), filter, query, page),
+    queryFn: ({ signal }) => fetchCommunityQuestions(page, filter, query, signal),
+    enabled: searchQuery.trim() === query,
   });
+  const questions = data?.results ?? [];
+  const totalPages = data ? Math.max(1, Math.ceil(data.count / QUESTIONS_PER_PAGE)) : 1;
+  const searching = searchQuery.trim() !== query;
 
-  const filtered = useMemo(() => {
-    let list = questions;
-    if (filter === "pending") list = list.filter((q) => !q.is_answered);
-    if (filter === "resolved") list = list.filter((q) => q.is_answered);
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (x) =>
-          (x.student_name ?? "").toLowerCase().includes(q) ||
-          x.title.toLowerCase().includes(q) ||
-          (x.content || "").toLowerCase().includes(q) ||
-          (x.lecture_title ?? "").toLowerCase().includes(q)
-      );
-    }
-    return list;
-  }, [questions, filter, searchQuery]);
+  useEffect(() => {
+    if (data && page > totalPages) setPage(totalPages);
+  }, [data, page, totalPages]);
 
-  const pendingCount = operationalNotifications.counts.qnaPending;
-  const answeredCount = useMemo(() => questions.filter((q) => q.is_answered).length, [questions]);
+  useEffect(() => {
+    listRef.current?.scrollTo(0, 0);
+  }, [page, query, filter]);
 
   const setSelectedId = useCallback(
     (id: number | null) => {
@@ -124,7 +119,8 @@ export default function QnaInboxPage() {
     const handleKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable) return;
-      if (filtered.length === 0) return;
+      const filtered = data?.results;
+      if (!filtered?.length || searching || isError) return;
       const idx = selectedId != null ? filtered.findIndex((q) => q.id === selectedId) : -1;
       if (e.key === "j" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
@@ -138,12 +134,7 @@ export default function QnaInboxPage() {
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [filtered, selectedId, setSelectedId]);
-
-  useEffect(() => {
-    if (selectedId == null || isLoading) return;
-    if (!filtered.some((q) => q.id === selectedId)) setSelectedId(null);
-  }, [filtered, selectedId, isLoading, setSelectedId]);
+  }, [data, searching, isError, selectedId, setSelectedId]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -161,34 +152,24 @@ export default function QnaInboxPage() {
 
   return (
     <div className={`qna-inbox qna-inbox--viewport${selectedId != null ? " qna-inbox--has-selection" : ""}${expanded ? " qna-inbox--expanded" : ""}`}>
-      <aside className="qna-inbox__list" ref={listRef}>
+      <aside className="qna-inbox__list qna-inbox__questions">
         <div className="qna-inbox__list-header">
           <h2 className="qna-inbox__list-title">질의응답</h2>
           <div className="qna-inbox__filter-group">
-            <button
-              type="button"
-              className={`qna-inbox__filter-btn ${filter === "all" ? "qna-inbox__filter-btn--active" : ""}`}
-              onClick={() => setFilter("all")}
-            >
-              <span>전체 질문</span>
-              <span className="qna-inbox__filter-badge">{questions.length}</span>
-            </button>
-            <button
-              type="button"
-              className={`qna-inbox__filter-btn ${filter === "pending" ? "qna-inbox__filter-btn--active" : ""}`}
-              onClick={() => setFilter("pending")}
-            >
-              <span>답변 필요</span>
-              <span className="qna-inbox__filter-badge">{pendingCount}</span>
-            </button>
-            <button
-              type="button"
-              className={`qna-inbox__filter-btn ${filter === "resolved" ? "qna-inbox__filter-btn--active" : ""}`}
-              onClick={() => setFilter("resolved")}
-            >
-              <span>답변 완료</span>
-              <span className="qna-inbox__filter-badge">{answeredCount}</span>
-            </button>
+            {QUESTION_FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                className={`qna-inbox__filter-btn ${filter === key ? "qna-inbox__filter-btn--active" : ""}`}
+                onClick={() => { setFilter(key); setPage(1); }}
+              >
+                <span>{label}</span>
+                <span className="qna-inbox__filter-badge">
+                  {isError || data?.counts[key] == null ? "—" : numberText(data.counts[key])}
+                </span>
+              </button>
+            ))}
           </div>
           <div className="qna-inbox__search">
             <input
@@ -196,13 +177,24 @@ export default function QnaInboxPage() {
               className="ds-input"
               placeholder="학생 이름 · 질문 내용 · 강의"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              maxLength={100}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
               aria-label="검색"
             />
           </div>
         </div>
-        <div className="qna-inbox__list-body">
-          {isLoading ? (
+        {data && !isError && !searching && (totalPages > 1 || query) && (
+          <nav className="qna-inbox__pagination" aria-label="질문 목록 페이지">
+            {totalPages > 1 && <Button size="sm" intent="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>이전</Button>}
+            <span aria-live="polite">
+              {query ? "검색 " : ""}{numberText(data.count)}건
+              {totalPages > 1 && <span> · {page} / {totalPages}쪽</span>}
+            </span>
+            {totalPages > 1 && <Button size="sm" intent="secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>다음</Button>}
+          </nav>
+        )}
+        <div className="qna-inbox__list-body" ref={listRef} aria-busy={isLoading || searching}>
+          {isLoading || searching ? (
             <CommunityEmptyState variant="loading" postType="qna" />
           ) : isError ? (
             <EmptyState
@@ -216,14 +208,14 @@ export default function QnaInboxPage() {
                 </Button>
               }
             />
-          ) : filtered.length === 0 ? (
+          ) : questions.length === 0 ? (
             <CommunityEmptyState
               variant={searchQuery.trim() || filter !== "all" ? "no-results" : "no-posts"}
               postType="qna"
               description={searchQuery.trim() || filter !== "all" ? "필터를 바꾸거나 다른 검색어를 입력해 보세요." : "학생이 질문을 등록하면 여기에 표시됩니다."}
             />
           ) : (
-            filtered.map((q) => (
+            questions.map((q) => (
               <QuestionCard
                 key={q.id}
                 question={q}
@@ -385,11 +377,6 @@ function ThreadView({
     if ((post?.replies_count ?? 0) > 0 || answeredOptimisticallyRef.current === postId) return;
     answeredOptimisticallyRef.current = postId;
 
-    qc.setQueriesData<Question[]>({ queryKey: adminCommunityQueryKeys.questions }, (current) => (
-      current?.map((question) => (
-        question.id === postId ? { ...question, is_answered: true } : question
-      ))
-    ));
     qc.setQueriesData<OperationalNotificationCountsResult>(
       { queryKey: notificationQueryKeys.operationalCounts },
       (current) => {
@@ -441,18 +428,20 @@ function ThreadView({
         tone="error"
         title="질문을 불러오지 못했습니다"
         actions={
-          <Button intent="secondary" size="sm" onClick={() => void refetchPost()}>
-            다시 시도
-          </Button>
+          <>
+            <Button intent="secondary" size="sm" onClick={() => void refetchPost()}>다시 시도</Button>
+            <Button intent="secondary" size="sm" onClick={onClose}>목록으로</Button>
+          </>
         }
       />
     );
   }
 
-  if (!post) {
+  if (!post || post.post_type !== "qna") {
     return (
       <div className="qna-inbox__empty">
         <p className="qna-inbox__empty-title">질문을 찾을 수 없습니다.</p>
+        <Button intent="secondary" size="sm" onClick={onClose}>목록으로</Button>
       </div>
     );
   }
