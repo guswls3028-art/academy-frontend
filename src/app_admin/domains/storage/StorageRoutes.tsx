@@ -6,6 +6,7 @@ import { lazyWithRetry as lazy } from "@/shared/utils/lazyWithRetry";
 import { renderLazyRoute } from "@/core/router/renderLazyRoute";
 import { EmptyState } from "@/shared/ui/ds";
 import useAuth from "@/auth/hooks/useAuth";
+import { storagePermissions } from "@/shared/storage/storagePermissions";
 
 const StorageLayout = lazy(() => import("./StorageLayout"));
 const MyStoragePage = lazy(() => import("./pages/MyStoragePage"));
@@ -32,8 +33,7 @@ function StudentRedirect() {
 
 export default function StorageRoutes() {
   const { user } = useAuth();
-  const isAdmin = user?.tenantRole === "owner" || user?.tenantRole === "admin";
-  const canUseMatchup = isAdmin || user?.tenantRole === "teacher";
+  const { isAdmin, canUseMatchup } = storagePermissions(user?.tenantRole);
   const defaultPath = `/workspace/storage/${canUseMatchup ? "matchup" : "files"}`;
   return (
     <Routes>

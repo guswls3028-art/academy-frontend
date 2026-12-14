@@ -654,52 +654,19 @@ test("주간 리포트는 재연결 시 최신 본문과 명단을 표시하고 
   expect(writes).toEqual([2]);
 });
 
-test("발송 담당자 지정과 해제는 이전 직원 목록이 늦게 도착해도 저장한 상태를 유지한다", async ({ page }, info) => {
+test("강의별 담당자 권한이 남아 있는 이전 응답도 직원 권한 설정을 열지 않는다", async ({ page }) => {
   await prepareWeeklyGuide(page);
   await page.route(weeklyReportApi, route => route.fulfill({ json: { ...weeklyReport, can_manage_grants: true } }));
-  let granted = false;
-  const writes: boolean[] = [];
-  let hold: Promise<void> | undefined;
-  const grantsPath = `/api/v1/results/admin/sessions/${SESSION_ID}/weekly-guide/grants/`;
-  await page.route(`**${grantsPath}`, async route => {
-    if (route.request().method() === "PUT") {
-      const payload = route.request().postDataJSON();
-      expect(payload.membership_id).toBe(41);
-      granted = payload.granted;
-      writes.push(granted);
-    }
-    const members = [{ membership_id: 41, name: "검증 조교", granted }];
-    if (route.request().method() === "GET") await hold;
-    await route.fulfill({ json: { members } });
+  const grants: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname.endsWith("/weekly-guide/grants/")) grants.push(req.method());
   });
   await openWeeklyGuide(page);
-  const summary = page.getByText("이 강의의 발송 담당자 관리", { exact: true });
-  const box = page.getByRole("checkbox", { name: "검증 조교", exact: true });
-  await summary.click();
-  await expect(box).not.toBeChecked();
-  for (const next of [true, false]) {
-    let release = () => {};
-    hold = new Promise<void>(resolve => { release = resolve; });
-    const pending = page.waitForRequest(req => req.method() === "GET" && new URL(req.url()).pathname === grantsPath);
-    await reconnectAfterQueryGoesStale(page);
-    const request = await pending;
-    try {
-      await box.click();
-      await expect(box).toBeChecked({ checked: next });
-    } finally {
-      release();
-      hold = undefined;
-    }
-    const response = await request.response();
-    await response?.finished();
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    await expect(box).toBeChecked({ checked: next });
-    if (next) await page.screenshot({ path: info.outputPath("weekly-staff-grant.png") });
-  }
-  expect(writes).toEqual([true, false]);
+  await expect(page.getByText("이 강의의 발송 담당자 관리", { exact: true })).toHaveCount(0);
   await page.reload();
-  await summary.click();
-  await expect(box).not.toBeChecked();
+  await expect(page.getByLabel("이번 수업 내용")).toBeVisible();
+  await expect(page.getByText("이 강의의 발송 담당자 관리", { exact: true })).toHaveCount(0);
+  expect(grants).toEqual([]);
 });
 
 for (const width of [1366, 390]) {
@@ -754,7 +721,8 @@ for (const width of [1366, 390]) {
       await reconnectAfterQueryGoesStale(page);
       await expect(field).toHaveCount(0);
       await expect(retry).toBeVisible();
-      if (denied === 403) await expect(page.getByText("발송 담당자 지정을 요청", { exact: false })).toBeVisible();
+      await expect(page.getByRole("alert")).toContainText("조회할 수 없습니다.");
+      await expect(page.getByText("발송 담당자 지정을 요청", { exact: false })).toHaveCount(0);
       status = 501;
       const deniedRetry = page.waitForResponse(response => response.url().endsWith(`/sessions/${SESSION_ID}/weekly-guide/`) && response.status() === 501);
       await retry.click();

@@ -333,13 +333,16 @@ test("1366px 관리자는 관리자·수납 기능을 보되 대표원장·급�
 });
 
 
-test("일반 직원에게 분석·검수 목적지를 잘못 안내하지 않는다", async ({ page }) => {
+test("일반 직원은 매치업과 본인 보고서를 찾고 관리자 전용 기능은 볼 수 없다", async ({ page }) => {
   await installWorkspaceMocks(page, { role: "staff", payrollManager: false });
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoAndSettle(page, `${BASE}/workspace/mobile/desktop-only`);
   await expect(page.getByRole("heading", { name: "기능 찾기", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /자료실 전체/ })).toBeVisible();
-  for (const name of ["매치업 분석", "적중 보고서", "문제 매칭 제안", "확정 급여·정산 내역"]) {
+  for (const name of ["매치업 분석", "적중 보고서"]) {
+    await expect(page.getByRole("button", { name: new RegExp(name) })).toBeVisible();
+  }
+  for (const name of ["문제 매칭 제안", "확정 급여·정산 내역", "직원 급여 운영", "홈페이지 편집", "수납 템플릿"]) {
     await expect(page.getByRole("button", { name: new RegExp(name) })).toHaveCount(0);
   }
   await expectNoHorizontalOverflow(page);

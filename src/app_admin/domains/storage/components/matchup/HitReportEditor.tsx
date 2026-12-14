@@ -38,6 +38,7 @@ import { SelectionPanel } from "./HitReportEditor.parts/SelectionPanel";
 import type { CandidateMeta } from "./HitReportEditor.parts/types";
 import { publishMatchupShowcase } from "@/landing/api/matchupShowcase";
 import { useAuthContext } from "@/auth/context/AuthContext";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import {
   getLocalItem,
   getTenantUserLocalKey,
@@ -95,6 +96,7 @@ function selectedMetaById(resp: HitReportDraftResponse): Record<number, HitRepor
 export default function HitReportEditor({ docId, onClose }: Props) {
   const confirm = useConfirm();
   const { user } = useAuthContext();
+  const canPublish = isTenantAdminRole(user?.tenantRole);
   const loadSeqRef = useRef(0);
   const candidateProblemIdsRef = useRef<number[]>([]);
   const [data, setData] = useState<HitReportDraftResponse | null>(null);
@@ -438,19 +440,24 @@ export default function HitReportEditor({ docId, onClose }: Props) {
   const submit = useCallback(async () => {
     if (!reportId) return;
     if (isSubmitted) {
-      feedback.info("이미 작성 완료된 보고서입니다. 자료실 게시 상태는 보고서 목록에서 확인해 주세요.");
+      feedback.info("이미 작성 완료된 보고서입니다.");
       return;
     }
     const confirmMsg = dirtyCount > 0
       ? `미저장 ${dirtyCount}건을 자동 저장하고 학원 홈페이지 매치업 게시판에 올립니다. 진행할까요?`
       : "이 보고서를 학원 홈페이지 매치업 게시판에 올리시겠어요?";
-    const ok = await confirm({
+    const ok = await confirm(canPublish ? {
       title: "학원 홈페이지에 게시",
       message: confirmMsg,
       confirmText: "홈페이지에 게시",
       cancelText: "취소",
       rememberKey: submitSkipConfirmKey ?? undefined,
       rememberLabel: "다음부터 묻지 않고 바로 게시",
+    } : {
+      title: "적중 보고서 작성 완료",
+      message: "내용을 저장하고 작성을 마칠까요? 홈페이지에는 게시되지 않습니다.",
+      confirmText: "작성 완료",
+      cancelText: "취소",
     });
     if (!ok) return;
     // confirm 통과 후 flag state 재동기 — 사용자가 방금 체크했으면 다음부터 인디케이터 노출
@@ -469,6 +476,10 @@ export default function HitReportEditor({ docId, onClose }: Props) {
       }
       const r = await submitHitReport(reportId, { publishToLanding: false });
       setData((prev) => (prev ? { ...prev, report: r } : prev));
+      if (!canPublish) {
+        feedback.success("보고서 작성을 완료했습니다.");
+        return;
+      }
       try {
         const card = await publishMatchupShowcase({
           hit_report_id: reportId,
@@ -496,11 +507,12 @@ export default function HitReportEditor({ docId, onClose }: Props) {
       }
     } catch (e) {
       console.error(e);
-      feedback.error("게시 실패. 잠시 후 다시 시도해 주세요.");
+      feedback.error("보고서 작성을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
       setSubmitting(false);
     }
   }, [
+    canPublish,
     confirm,
     dirtyCount,
     documentTitle,
@@ -518,7 +530,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
     if (!reportId || !isSubmitted || unsubmitting) return;
     const ok = await confirm({
       title: "보고서 작성 다시 열기",
-      message: "보고서를 다시 편집할 수 있게 엽니다. 이미 홈페이지에 게시된 스냅샷은 그대로 유지되며 자료실 관리에서 별도로 내릴 수 있습니다.",
+      message: "보고서를 다시 편집할 수 있게 엽니다. 이미 홈페이지에 게시된 내용은 그대로 유지됩니다.",
       confirmText: "작성 다시 열기",
       cancelText: "그대로 두기",
     });
@@ -850,8 +862,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
             >
               {zipDownloading ? "압축 중…" : "카페·블로그용 이미지 묶음"}
             </Button>
-            {/* 한 번의 버튼으로 작성 완료 후 실제 공개 스냅샷 게시까지 실행한다. */}
-            {!isSubmitted && submitSkipConfirm && (
+            {canPublish && !isSubmitted && submitSkipConfirm && (
               <span
                 data-testid="matchup-hit-report-skip-confirm-indicator"
                 title="다음 게시부터 확인창을 띄우지 않습니다."
@@ -890,11 +901,13 @@ export default function HitReportEditor({ docId, onClose }: Props) {
                 intent="primary"
                 onClick={() => void submit()}
                 disabled={submitting}
-                data-testid="matchup-hit-report-publish-btn"
-                title="이 보고서를 학원 홈페이지 매치업 게시판에 올립니다"
+                data-testid={canPublish ? "matchup-hit-report-publish-btn" : "matchup-hit-report-submit-btn"}
+                title={canPublish ? "이 보고서를 학원 홈페이지 매치업 게시판에 올립니다" : "공개하지 않고 보고서 작성을 마칩니다"}
                 leftIcon={<Send size={ICON.sm} />}
               >
-                {submitting ? "게시 중…" : "🌐 홈페이지에 게시"}
+                {canPublish
+                  ? (submitting ? "게시 중…" : "🌐 홈페이지에 게시")
+                  : (submitting ? "저장 중…" : "작성 완료")}
               </Button>
             )}
             {isSubmitted && (

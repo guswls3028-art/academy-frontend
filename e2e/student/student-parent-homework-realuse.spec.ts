@@ -1116,7 +1116,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
     const browser = attachStrictBrowserGuards(page);
     const admin = await loginAdmin(request);
     created.adminAccess = admin.access;
-    created.family = await createQaFamily(request, admin.access, "homework", 1);
+    created.family = await createQaFamily(request, admin.access, "homework", 1, { withStudentPhones: true });
     const student = created.family.students[0];
     await seedHomework(request, admin.access, created.family);
     await seedSameTitleLecture(request);
@@ -1336,10 +1336,34 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
             await row.click();
             await expect(main.getByText("1명 선택됨", { exact: true })).toBeVisible();
             await expect(main.getByRole("button", { name: "태그", exact: true })).toBeVisible();
-            await expect(main.getByRole("button", { name: /^(알림톡|예약)$/ })).toHaveCount(0);
             await assertNoHorizontalOverflow(staffPage);
+            await main.getByRole("button", { name: "알림톡", exact: true }).click();
+            const compose = staffPage.getByRole("dialog", { name: "1명에게 알림톡" });
+            const body = "이번 주 과제를 확인해 주세요.";
+            await compose.getByLabel("선생님 안내문 (자유롭게 수정)").fill(body);
+            for (const [recipient, target] of [["학부모", "parent"], ["학생", "student"]]) {
+              await compose.getByRole("button", { name: recipient, exact: true }).click();
+              const preflight = staffPage.waitForResponse(res => res.request().method() === "POST"
+                && new URL(res.url()).pathname === "/api/v1/messaging/send/preflight/");
+              await compose.getByRole("button", { name: "수신자별 발송 문구 확인" }).click();
+              const checked = await preflight;
+              expect(checked.status()).toBe(200);
+              expect(checked.request().postDataJSON()).toMatchObject({ student_ids: [student.id], send_to: target, message_mode: "alimtalk" });
+              const expectedPhone = target === "parent" ? student.parent_phone : student.phone;
+              expect(expectedPhone).toMatch(/^010\d{8}$/);
+              expect(student.phone).not.toBe(student.parent_phone);
+              expect((await checked.json()).preview_recipients).toMatchObject([
+                { student_id: student.id, phone: expectedPhone, excluded: false },
+              ]);
+              const review = staffPage.getByRole("dialog", { name: "보내기 전 마지막 확인" });
+              await expect(review.getByLabel("카카오톡 실제 발송 미리보기")).toContainText(body);
+              await expect(review.getByRole("button", { name: recipient + " 1건 발송하기", exact: true })).toBeEnabled();
+              await assertNoHorizontalOverflow(staffPage);
+              await review.getByRole("button", { name: "문구 수정", exact: true }).click();
+            }
+            await compose.getByRole("button", { name: "닫기", exact: true }).click();
           }
-          expect(manualSendRequests).toEqual([]);
+          expect(manualSendRequests).toEqual(Array(4).fill("/api/v1/messaging/send/preflight/"));
         } finally {
           staffPage.off("request", observeManualSend);
         }

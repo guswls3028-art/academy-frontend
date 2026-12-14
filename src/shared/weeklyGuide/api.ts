@@ -23,7 +23,6 @@ export type Student = {
 };
 export type Report = { session_id: number; lecture_id: number; version: number; common: Common; students: Student[]; can_manage_grants: boolean };
 export type Preview = { token: string; recipients: { enrollment_id: number; student_name: string; body: string; eligible: boolean; reason: string }[]; eligible_count: number };
-export type Member = { membership_id: number; name: string; granted: boolean };
 export type AttendancePlan = {
   enabled: boolean; default_time: string; version: number; due_at: string | null; state: string;
   checked: number; unchecked: number; accepted: number; excluded: number; detail: string;
@@ -38,8 +37,6 @@ export function reportApi(session: number, schedule: string | null) {
       (await api.put<Report>(base, { version, common, students }, config)).data,
     preview: async (enrollment_ids: number[]) => (await api.post<Preview>(base + "preview/", { enrollment_ids }, config)).data,
     confirm: async (token: string) => (await api.post<{ accepted_count: number }>(base + "confirm/", { token }, config)).data,
-    grants: async (signal?: AbortSignal) => (await api.get<{ members: Member[] }>(base + "grants/", { ...config, signal })).data.members,
-    setGrant: async (membership_id: number, granted: boolean) => (await api.put<{ members: Member[] }>(base + "grants/", { membership_id, granted }, config)).data.members,
     attendance: async (signal?: AbortSignal) => (await api.get<AttendancePlan>(attendance, { ...config, signal })).data,
     previewAttendance: async () => (await api.post<Preview>(attendance + "preview/", {}, config)).data,
     confirmAttendance: async (token: string) => (await api.post<{ accepted_count: number }>(attendance + "confirm/", { token }, config)).data,

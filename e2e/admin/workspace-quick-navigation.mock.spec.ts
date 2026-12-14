@@ -674,13 +674,16 @@ test.describe("업무 화면 기능 검색", () => {
     await expect(page).toHaveURL(/\/workspace\/mobile\/guide$/);
   });
 
-  test("일반 직원의 검색 결과에는 분석·검수·급여 목적지가 없다", async ({ page }) => {
+  test("일반 직원은 매치업과 본인 보고서를 찾고 관리자 전용 기능은 볼 수 없다", async ({ page }) => {
     await installApi(page, "staff", false);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${BASE}/workspace/mobile`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "기능 검색", exact: true }).click();
     const finder = page.getByRole("dialog", { name: "기능 검색" });
-    for (const name of ["매치업 분석", "적중 보고서", "문제 매칭 제안", "확정 급여·정산 내역"]) {
+    for (const name of ["매치업 분석", "적중 보고서"]) {
+      await expect(finder.getByRole("button", { name: new RegExp(name) })).toBeVisible();
+    }
+    for (const name of ["문제 매칭 제안", "확정 급여·정산 내역", "직원 급여 운영", "홈페이지 편집", "수납 템플릿"]) {
       await expect(finder.getByRole("button", { name: new RegExp(name) })).toHaveCount(0);
     }
     await expect(finder.getByRole("button", { name: /자료실 전체/ })).toBeVisible();

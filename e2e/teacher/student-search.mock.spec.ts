@@ -29,7 +29,7 @@ for (const surface of ["enrollment", "inventory"] as const) {
         if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
         const json = (body: unknown, status = 200) => route.fulfill({ json: body, status });
         if (path === "/core/program/") return json({ tenantCode: "hakwonplus", display_name: "검색 검증 학원", is_active: true, feature_flags: {} });
-        if (path === "/core/me/") return json({ id: 12, name: "검색 담당자", username: "search-owner", is_staff: true, tenantRole: "owner", must_change_password: false, first_login_guide_required: false });
+        if (path === "/core/me/") return json({ id: 12, name: "검색 담당자", username: "search-user", is_staff: true, tenantRole: shortSheet ? "staff" : "owner", must_change_password: false, first_login_guide_required: false });
         if (path === "/core/subscription/") return json({ plan: "all", subscription_status: "active", is_subscription_active: true, days_remaining: 30 });
         if (path === "/lectures/lectures/9965/") return json({ id: 9965, title: "검색 검증 강의", is_active: true });
         if (path === "/enrollments/register-with-notices/" && request.method() === "POST") {

@@ -10,6 +10,8 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router";
 import { scrollToLandingSection } from "../utils/scrollToSection";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
+import { storagePermissions } from "@/shared/storage/storagePermissions";
 import api, { type ApiRequestConfig, saveReturnPath } from "@/shared/api/axios";
 import { resolveTenantCode, getTenantIdFromCode, getTenantBranding } from "@/shared/tenant";
 import { fetchPublicHitReportsCached, hitReportIdsKey, normalizeHitReportIds } from "../api/hitReports";
@@ -255,7 +257,7 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
   const logoUrl = useResolvedLogo(config, "nav");
   const isDark = tokens.bg.includes("10,14,26");
   const { user } = useAuth();
-  const isOwner = !!(user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin");
+  const isOwner = isTenantAdminRole(user?.tenantRole);
   const categories = buildMenuCategories(sections, isOwner);
   const navigate = useNavigate();
   const location = useLocation();
@@ -640,7 +642,7 @@ function NavRoleAuthMenu({ cta: _cta, ctaLink: _ctaLink, tokens, variant = "head
   if (role === "student") { myPath = "/student"; roleLabel = "내 학생앱"; }
   else if (role === "parent") { myPath = "/student"; roleLabel = "학부모 페이지"; }
   else if (role === "teacher") { myPath = "/workspace"; roleLabel = "강사 콘솔"; }
-  else if (role === "assistant") { myPath = "/workspace"; roleLabel = "조교 콘솔"; }
+  else if (role === "staff" || role === "assistant") { myPath = "/workspace"; roleLabel = "조교 콘솔"; }
 
   const isFooter = variant === "footer";
 
@@ -911,27 +913,11 @@ export function useTenantHitStats(reportIds: number[]): { reportCount: number; a
  * - 학원장이 보고서를 게시 안 했거나 ID 비어있으면 카드 자체 안 그림.
  * - SSR fetch 실패해도 placeholder만 그리고 끝남(랜딩 깨지면 안 됨).
  */
-/** 학원 운영진/강사 권한 체크 — 카드에 "수정" 액션 노출 결정.
- * - owner/admin: 학원장 (홈페이지 자체 + 보고서 둘 다 수정)
- * - teacher: 강사 (자기 보고서 수정)
- * - student/parent/외부 관전자: 액션 없음 (카드 보기만)
- */
-function useStaffRole(): "owner_admin" | "teacher" | null {
-  const { user, isAuthenticated } = useAuth();
-  if (!isAuthenticated) return null;
-  const u = user as { tenantRole?: string | null; is_superuser?: boolean } | null;
-  if (u?.is_superuser) return "owner_admin";
-  const role = (u?.tenantRole ?? "").toLowerCase();
-  if (role === "owner" || role === "admin") return "owner_admin";
-  if (role === "teacher") return "teacher";
-  return null;
-}
-
 export function HitReportCards({ items, color, rgb, theme = "light" }: { items: HitReportShowcaseItem[]; color: string; rgb: string; theme?: "light" | "dark" }) {
   const [cards, setCards] = useState<HitReportPublicCard[] | null>(null);
   const [error, setError] = useState(false);
-  const staffRole = useStaffRole();
-  const canManage = staffRole !== null; // owner/admin/teacher 모두 카드에 액션 노출
+  const { user } = useAuth();
+  const { canUseMatchup: canManage } = storagePermissions(user?.tenantRole);
   const navigate = useNavigate();
 
   const cardIdsKey = normalizeHitReportIds((items || []).map((it) => it.report_id)).join(",");

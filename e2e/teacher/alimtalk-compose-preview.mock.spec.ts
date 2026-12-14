@@ -100,7 +100,7 @@ async function installMessagingMocks(
     }
     if (path === "/messaging/send/" && request.method() === "POST") {
       onSend(request.postDataJSON() as Record<string, unknown>);
-      return route.fulfill({ json: { detail: "accepted", enqueued: 2 } });
+      return route.fulfill({ json: { detail: "accepted", enqueued: request.postDataJSON().student_ids.length } });
     }
     return route.fulfill({ json: { count: 0, results: [] } });
   });
@@ -108,12 +108,12 @@ async function installMessagingMocks(
 
 test.use({ serviceWorkers: "block" });
 
-test("선생님은 저장 문구를 수정하고 서버의 학생별 전체 문구를 확인한 뒤 발송한다", async ({ page }) => {
+test("조교는 저장 문구를 수정하고 서버의 학생별 전체 문구를 확인한 뒤 발송한다", async ({ page }) => {
   const mockOnlyReason = realMessagingSkipReason(BASE, "", "0");
   test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), mockOnlyReason ?? "알림톡 route-mock 검증은 로컬 서버 전용");
   let preflightCalls = 0;
   let sendPayload: Record<string, unknown> | null = null;
-  await installMessagingMocks(page, () => ++preflightCalls === 1, (payload) => { sendPayload = payload; });
+  await installMessagingMocks(page, () => ++preflightCalls === 1, (payload) => { sendPayload = payload; }, "staff");
 
   let releaseEditor!: () => void;
   const editorLoading = new Promise<void>((resolve) => { releaseEditor = resolve; });
@@ -201,6 +201,7 @@ test("선생님은 저장 문구를 수정하고 서버의 학생별 전체 문�
       await expect(review.getByLabel("카카오톡 실제 발송 미리보기")).toContainText(STUDENTS[0].name);
       await expect(review).not.toContainText(STUDENTS[1].name);
       await expect(review.getByRole("button", { name: "학부모 1건 발송하기", exact: true })).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath(`staff-parent-${width}.png`), animations: "disabled" });
       await review.getByRole("button", { name: "문구 수정", exact: true }).click();
       await expect(compose.getByLabel("선생님 안내문 (자유롭게 수정)"))
         .toHaveText("다음 주 상담 일정을 확인해 주세요.");
@@ -311,10 +312,10 @@ for (const width of [1366, 390]) {
       test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), "Local synthetic API only");
       await page.setViewportSize({ width, height: 900 });
       const requests: string[] = [];
-      await installMessagingMocks(page, () => {
-        requests.push("preflight");
-        return true;
-      }, () => requests.push("send"), role);
+      await installMessagingMocks(page, payload => {
+        requests.push("preflight-" + payload.send_to);
+        return false;
+      }, payload => requests.push("send-" + payload.send_to), role);
       await page.addInitScript(() => {
         const intent = new URLSearchParams(location.search).get("qaSendIntent");
         if (intent) {
@@ -342,47 +343,41 @@ for (const width of [1366, 390]) {
       await student.click();
       await expect(main.getByText("1명 선택됨", { exact: true })).toBeVisible();
       await expect(main.getByRole("button", { name: "태그", exact: true })).toBeVisible();
-      if (role === "teacher") {
-        await manualSend.click();
-        await expect(page.getByRole("dialog", { name: "1명에게 알림톡" })).toBeVisible();
-      } else {
-        await expect(manualSend).toHaveCount(0);
-      }
+      await manualSend.click();
+      const compose = page.getByRole("dialog", { name: "1명에게 알림톡" });
+      await expect(compose).toBeVisible();
+      await compose.getByRole("button", { name: "학생", exact: true }).click();
+      await compose.getByLabel("선생님 안내문 (자유롭게 수정)").fill("수업 시간을 확인해 주세요.");
+      await compose.getByRole("button", { name: "수신자별 발송 문구 확인" }).click();
+      const review = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
+      await expect(review.getByLabel("카카오톡 실제 발송 미리보기")).toContainText("수업 시간을 확인해 주세요.");
+      expect(requests).toEqual(["preflight-student"]);
+      if (role === "staff") await page.screenshot({ path: test.info().outputPath(`staff-student-${width}.png`), animations: "disabled" });
+      await review.getByRole("button", { name: "학생 1건 발송하기", exact: true }).click();
+      await expect(review).toBeHidden();
+      expect(requests).toEqual(["preflight-student", "send-student"]);
 
       await page.goto(`${BASE}/workspace/mobile/students?qaSendIntent=scheduled`);
       await expect(student).toBeVisible();
-      if (role === "teacher") {
-        await expect(cancelSelection).toBeVisible();
-        await student.click();
-        await main.getByRole("button", { name: "예약", exact: true }).click();
-        await expect(page.getByLabel("예약 발송 시각")).toBeVisible();
-      } else {
-        await expect(selection).toBeVisible();
-        await expect(cancelSelection).toHaveCount(0);
-      }
+      await expect(cancelSelection).toBeVisible();
+      await student.click();
+      await main.getByRole("button", { name: "예약", exact: true }).click();
+      await expect(page.getByLabel("예약 발송 시각")).toBeVisible();
 
       await page.goto(`${BASE}/workspace/mobile/message-log`);
       await expect(main.getByText("발송 내역이 없습니다", { exact: true })).toBeVisible();
       const sendFromLog = main.getByRole("button", { name: "학생 선택 발송" });
-      if (role === "teacher") {
-        await sendFromLog.click();
-        await expect(cancelSelection).toBeVisible();
-      } else {
-        await expect(sendFromLog).toHaveCount(0);
-      }
+      await sendFromLog.click();
+      await expect(cancelSelection).toBeVisible();
 
       await page.goto(`${BASE}/workspace/mobile`);
       await expect(main.getByText("바로 처리", { exact: true })).toBeVisible();
       const sendNow = main.getByRole("button", { name: /알림톡 학생 선택/ });
       const sendLater = main.getByRole("button", { name: /예약 발송 시간 설정/ });
-      if (role === "teacher") {
-        await expect(sendNow).toBeVisible();
-        await expect(sendLater).toBeVisible();
-      } else {
-        await expect(sendNow).toHaveCount(0);
-        await expect(sendLater).toHaveCount(0);
-      }
-      expect(requests).toEqual([]);
+      await expect(sendNow).toBeVisible();
+      await expect(sendLater).toBeVisible();
+      if (role === "staff") await page.screenshot({ path: test.info().outputPath(`staff-today-${width}.png`), animations: "disabled" });
+      expect(requests).toEqual(["preflight-student", "send-student"]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     });
   }

@@ -24,6 +24,7 @@ import { formatLandingYmdDateOrRaw as formatDate } from "../utils/dateFormat";
 import { resolvePublicReportUrl } from "../utils/publicReportUrl";
 import { resolveTenantCode } from "@/shared/tenant";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import MatchupInlinePdf from "../components/MatchupInlinePdf";
 import { matchupHitRateLabel } from "../utils/matchupHitRate";
 
@@ -34,7 +35,7 @@ export default function LandingMatchupBoardDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
-  const isOwner = !!(user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin");
+  const isOwner = isTenantAdminRole(user?.tenantRole);
   const tenantCode = resolveTenantCode();
 
   const reload = useCallback(async () => {

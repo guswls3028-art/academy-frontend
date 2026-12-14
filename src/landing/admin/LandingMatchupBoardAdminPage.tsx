@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { useConfirm } from "@/shared/ui/confirm";
 import {
@@ -57,7 +58,7 @@ export default function LandingMatchupBoardAdminPage({
   onChanged,
 }: LandingMatchupBoardAdminPageProps = {}) {
   const { user, isAuthenticated, isLoading } = useAuth();
-  const isOwner = !!(user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin");
+  const isOwner = isTenantAdminRole(user?.tenantRole);
   const navigate = useNavigate();
   const confirm = useConfirm();
 

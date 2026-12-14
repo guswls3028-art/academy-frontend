@@ -19,6 +19,7 @@ export type QaStudent = {
   name: string;
   ps_number: string;
   parent_phone: string;
+  phone?: string;
   password: string;
 };
 
@@ -291,7 +292,7 @@ export async function createQaFamily(
       }, [201]);
       expect(createdStudent.id).toBeGreaterThan(0);
       expect(createdStudent.parent_phone).toBe(parentPhone);
-      students.push({ ...createdStudent, password: QA_STUDENT_PASSWORD });
+      students.push({ ...createdStudent, phone: studentPhone, password: QA_STUDENT_PASSWORD });
     }
   } catch (creationError) {
     if (students.length > 0) {

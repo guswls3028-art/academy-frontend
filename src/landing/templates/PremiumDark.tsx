@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import { numberText } from "@/shared/utils/displayText";
 
 import { fetchMatchupShowcaseList, type MatchupShowcaseCard } from "../api/matchupShowcase";
@@ -113,9 +114,7 @@ export default function PremiumDark({ config, qnaTotal }: TemplateProps) {
     ? { label: "두각학원 수강 문의", link: `tel:${TCHUL_INQUIRIES[0].phone.replace(/[^0-9+]/g, "")}` }
     : primaryCta;
   const { user } = useAuth();
-  const isOwner = Boolean(
-    user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin",
-  );
+  const isOwner = isTenantAdminRole(user?.tenantRole);
   const [archive, setArchive] = useState<ArchiveState>({ loading: true, failed: false, items: [] });
   const [analysis, setAnalysis] = useState<AnalysisState>({ loading: true, failed: false, items: [] });
 
