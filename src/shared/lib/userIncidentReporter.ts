@@ -12,6 +12,21 @@ type UserIncidentPayload = {
   sentryEventId?: string;
 };
 
+/** Some browsers omit ErrorEvent.error. Never persist the message or source URL. */
+export function windowErrorName(event: ErrorEvent): string {
+  const name = event.error?.name;
+  if (typeof name === "string" && name) return name;
+  const message = (event.message || "").trim();
+  if (message === "ResizeObserver loop limit exceeded" ||
+      message === "ResizeObserver loop completed with undelivered notifications.") {
+    return "ResizeObserverLoop";
+  }
+  if (/^Script error\.?$/i.test(message)) return "OpaqueScriptError";
+  // Recover only standard exception names. Messages may include private page data.
+  const match = /^(?:Uncaught )?(TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError):/.exec(message);
+  return match?.[1] ?? "WindowError";
+}
+
 function autoReportKey(route: string, errorName: string): string {
   const raw = `${route}|${errorName}`;
   let hash = 0;
