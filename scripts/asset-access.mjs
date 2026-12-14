@@ -94,6 +94,39 @@ export function classifyAssets(nodes, roots) {
   return Object.fromEntries([...access].sort(([a], [b]) => a.localeCompare(b)).map(([name, mask]) => ["/" + name, mask]));
 }
 
+// Pages accepts at most 100 routing rules and 100 header blocks. Only emit
+// literal paths from this build, never an audience-wide prefix or extension.
+export function staticAssetRoutes(nodes, entries, policy, routes, headers) {
+  const headerRules = headers.split(/\r?\n/).filter(line => /^\S/.test(line) && !line.startsWith("#")).length;
+  const budget = Math.min(100 - headerRules, 100 - routes.include.length - routes.exclude.length);
+  if (budget < 1 || routes.exclude.some(rule => rule.startsWith("/assets") || rule.includes("*"))) {
+    throw new Error("Invalid Pages static routing baseline");
+  }
+
+  // Prefer shell resources from both HTML entries and their eager imports.
+  // Fill spare rules with public dependencies shared by many lazy routes.
+  const ordered = new Set(entries);
+  for (const file of ordered) {
+    for (const dependency of nodes.get(file).dependencies) ordered.add(dependency);
+  }
+  const uses = new Map();
+  for (const node of nodes.values()) {
+    for (const file of node.dependencies) uses.set(file, (uses.get(file) ?? 0) + 1);
+  }
+  for (const [file] of [...uses].sort((a, b) => b[1] - a[1])) ordered.add(file);
+  const paths = [...ordered].map(name => "/" + name).filter(name =>
+    policy[name] === PUBLIC && name.length <= 100 && /^\/assets\/[\w.-]+\.(?:m?js|css|woff2?|png|svg|webp)$/.test(name)
+  ).slice(0, budget);
+  if (!paths.length) throw new Error("Missing public Pages entry files");
+
+  return {
+    routes: { ...routes, exclude: [...routes.exclude, ...paths] },
+    headers: headers.trimEnd() + "\n\n" + paths.map(name =>
+      name + "\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable"
+    ).join("\n\n") + "\n",
+  };
+}
+
 export function assetAccessPlugin() {
   const nodes = new Map();
   const entries = new Set();
@@ -151,6 +184,13 @@ export function assetAccessPlugin() {
         if (!nodes.has(name)) throw new Error("Asset outside build graph: " + name);
       }
       const policy = classifyAssets(nodes, [...entries]);
+      const staticRules = staticAssetRoutes(
+        nodes, entries, policy,
+        JSON.parse(fs.readFileSync(path.join(outDir, "_routes.json"), "utf8")),
+        fs.readFileSync(path.join(outDir, "_headers"), "utf8"),
+      );
+      fs.writeFileSync(path.join(outDir, "_routes.json"), JSON.stringify(staticRules.routes, null, 2) + "\n");
+      fs.writeFileSync(path.join(outDir, "_headers"), staticRules.headers);
       fs.mkdirSync(path.join(root, "generated"), { recursive: true });
       fs.writeFileSync(path.join(root, "generated", "asset-access.json"), JSON.stringify(policy) + "\n");
     },

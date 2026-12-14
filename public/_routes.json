@@ -1,5 +1,5 @@
 {
   "version": 1,
   "include": ["/*"],
-  "exclude": ["/omr-sheet", "/omr-sheet.html"]
+  "exclude": ["/omr-sheet", "/omr-sheet.html", "/version.json", "/sw.js", "/teacher-sw.js"]
 }

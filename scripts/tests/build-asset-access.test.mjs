@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyAssets } from "../asset-access.mjs";
+import { readFileSync } from "node:fs";
+import { classifyAssets, staticAssetRoutes } from "../asset-access.mjs";
 
 function asset(entry, dependencies = [], lazy = []) {
   return { entry, modules: entry ? [entry] : [], dependencies, lazy };
@@ -48,4 +49,51 @@ test("unclassified files, missing imports and role UI accidentally merged into a
   assert.throws(() => classifyAssets(new Map([
     ["root", asset("main.tsx", [], ["student", "staff"])], ["student", student], ["staff", staff],
   ]), ["root"]), /wider audience/);
+});
+
+
+test("Pages skips Functions only for this build's literal public files and fixed static endpoints", () => {
+  const names = ["entry.js", "legacy.js", "public.css", "staff.js", "family.js", "admin.js", "shared.js",
+    "publish.js", "bad*.js", "x".repeat(95) + ".js"];
+  const nodes = new Map(names.map(name => ["assets/" + name, asset()]));
+  const roots = ["assets/entry.js", "assets/legacy.js"];
+  nodes.get(roots[0]).dependencies = names.slice(2).map(name => "assets/" + name);
+  const masks = [1, 1, 1, 2, 4, 8, 6, 16, 1, 1];
+  const policy = Object.fromEntries(names.map((name, i) => ["/assets/" + name, masks[i]]));
+  const base = JSON.parse(readFileSync("public/_routes.json", "utf8"));
+  const headers = readFileSync("public/_headers", "utf8");
+  const result = staticAssetRoutes(nodes, roots, policy, base, headers);
+  assert.deepEqual(result.routes.include, ["/*"]);
+  const files = ["/assets/entry.js", "/assets/legacy.js", "/assets/public.css"];
+  assert.deepEqual(result.routes.exclude, [
+    "/omr-sheet", "/omr-sheet.html", "/version.json", "/sw.js", "/teacher-sw.js", ...files,
+  ]);
+  assert.ok(result.headers.startsWith(headers.trimEnd()));
+  for (const file of files) {
+    assert.ok(result.headers.includes(file + "\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n"));
+  }
+  assert.match(headers, /\/version\.json\s+Cache-Control: no-store/);
+  assert.match(headers, /\/assets\/\*\s+Cache-Control: private, no-store/);
+  assert.throws(() => staticAssetRoutes(nodes, roots, policy, { ...base, exclude: ["/assets/*"] }, headers), /baseline/);
+  assert.throws(() => staticAssetRoutes(nodes, roots, {}, base, headers), /Missing public/);
+});
+
+test("both Pages budgets prioritize HTML and eager files before common public dependencies", () => {
+  const nodes = new Map([
+    ["assets/app.js", asset(null, ["assets/start.css"], ["assets/a.js", "assets/b.js"])],
+    ["assets/start.css", asset()],
+    ["assets/a.js", asset(null, ["assets/cold.js", "assets/shared.js"])],
+    ["assets/b.js", asset(null, ["assets/shared.js"])],
+    ["assets/cold.js", asset()],
+    ["assets/shared.js", asset()],
+  ]);
+  const policy = classifyAssets(nodes, ["assets/app.js"]);
+  const rules = Array.from({length: 97}, (_, i) => "/fixed-" + i);
+  for (const [exclude, headers] of [
+    [[], rules.map(rule => rule + "\n  Cache-Control: no-cache").join("\n")],
+    [rules.slice(0, 96), ""],
+  ]) {
+    const { routes } = staticAssetRoutes(nodes, ["assets/app.js"], policy, { include: ["/*"], exclude }, headers);
+    assert.deepEqual(routes.exclude.slice(exclude.length), ["/assets/app.js", "/assets/start.css", "/assets/shared.js"]);
+  }
 });
