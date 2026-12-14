@@ -170,32 +170,28 @@ for (const role of ["owner", "teacher", "staff"] as const) {
     await page.reload();
     await expect(page.getByText("QA 과제 제출 학생", { exact: true })).toBeVisible();
     const missingNotice = page.getByRole("button", { name: "미제출 알림 발송", exact: true });
-    if (role === "staff") {
-      await expect(missingNotice).toHaveCount(0);
-    } else {
-      await page.route("**/messaging/manual-notification/preview/", route => {
-        expect(route.request().postDataJSON()).toMatchObject({
-          trigger: "assignment_not_submitted", context_source: { type: "assignment_not_submitted", homework_id: 71 },
-        });
-        expect(route.request().postDataJSON()).not.toHaveProperty("student_ids");
-        const recipients = mobile ? [{
-          student_id: 91, student_name: "QA 미제출 학생", full_message_body: "QA 워크북 미제출 안내",
-          phone_masked: "010-****-0091", excluded: false,
-        }] : [];
-        return route.fulfill({ json: { preview_token: recipients.length ? "qa-preview" : null,
-          recipients, total_count: recipients.length, sendable_count: recipients.length, excluded_count: 0 } });
+    await page.route("**/messaging/manual-notification/preview/", route => {
+      expect(route.request().postDataJSON()).toMatchObject({
+        trigger: "assignment_not_submitted", context_source: { type: "assignment_not_submitted", homework_id: 71 },
       });
-      await missingNotice.click();
-      if (mobile) {
-        const dialog = page.getByRole("dialog");
-        await expect(dialog.getByRole("radio")).toHaveCount(1);
-        await expect(dialog.getByRole("radio")).toContainText("QA 미제출 학생");
-        await expect(dialog.locator(".kakao-alimtalk-preview__body")).toHaveText("QA 워크북 미제출 안내");
-      } else {
-        await expect(page.getByText("발송 가능한 대상이 없습니다. 제외 사유를 확인해 주세요.")).toBeVisible();
-      }
-      await page.getByRole("dialog").getByRole("button", { name: "취소", exact: true }).click();
+      expect(route.request().postDataJSON()).not.toHaveProperty("student_ids");
+      const recipients = mobile ? [{
+        student_id: 91, student_name: "QA 미제출 학생", full_message_body: "QA 워크북 미제출 안내",
+        phone_masked: "010-****-0091", excluded: false,
+      }] : [];
+      return route.fulfill({ json: { preview_token: recipients.length ? "qa-preview" : null,
+        recipients, total_count: recipients.length, sendable_count: recipients.length, excluded_count: 0 } });
+    });
+    await missingNotice.click();
+    if (mobile) {
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("radio")).toHaveCount(1);
+      await expect(dialog.getByRole("radio")).toContainText("QA 미제출 학생");
+      await expect(dialog.locator(".kakao-alimtalk-preview__body")).toHaveText("QA 워크북 미제출 안내");
+    } else {
+      await expect(page.getByText("발송 가능한 대상이 없습니다. 제외 사유를 확인해 주세요.")).toBeVisible();
     }
+    await page.getByRole("dialog").getByRole("button", { name: "취소", exact: true }).click();
     expect(new Set(state.homeworkSubmissionRequests)).toEqual(new Set([71]));
     await page.goBack();
     await expect(math).toBeVisible();

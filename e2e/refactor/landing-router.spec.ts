@@ -133,7 +133,7 @@ async function stubLandingBootstrap(page: Page) {
   });
 }
 
-async function authenticateLandingUser(page: Page, userId = 12, role = "teacher") {
+async function authenticateLandingUser(page: Page, userId = 12, role = "teacher", superuser = false) {
   const token = localJwt(userId);
   await page.addInitScript(({ access }) => {
     localStorage.setItem("access", access);
@@ -147,8 +147,8 @@ async function authenticateLandingUser(page: Page, userId = 12, role = "teacher"
         id: userId,
         username: `dnb-teacher-${userId}`,
         name: "담당 강사",
-        is_staff: role === "teacher",
-        is_superuser: false,
+        is_staff: role === "teacher" || role === "staff",
+        is_superuser: superuser,
         tenantRole: role,
         must_change_password: false,
         first_login_guide_required: false,
@@ -161,6 +161,26 @@ test.describe("landing route island", () => {
   test.beforeEach(async ({ page }) => {
     await stubLandingBootstrap(page);
   });
+
+  for (const width of [1366, 390]) {
+    test(`조교에게 본인 보고서만 안내하고 홈페이지 편집과 게시 관리를 차단한다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await authenticateLandingUser(page, 12, "staff", width === 1366);
+      const editRequests: string[] = [];
+      await page.route("**/api/v1/core/landing/admin/", async route => {
+        editRequests.push(route.request().method());
+        await route.fulfill({ status: 403, json: { detail: "권한이 없습니다." } });
+      });
+      await page.goto(`${BASE}/landing?edit=1`, { waitUntil: "domcontentloaded" });
+      await page.getByTestId("landing-role-fab-toggle").click();
+      await expect(page.getByTestId("landing-fab-matchup-console")).toHaveAttribute("href", "/workspace/storage/hit-reports");
+      await expect(page.getByTestId("landing-fab-landing-edit")).toHaveCount(0);
+      await expect(page.getByTestId("landing-fab-matchup-publish")).toHaveCount(0);
+      await page.goto(`${BASE}/landing/admin/matchup-board`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: "접근 권한이 없습니다" })).toBeVisible();
+      expect(editRequests).toEqual([]);
+    });
+  }
 
   for (const kind of ["board", "reviews"] as const) test(`${kind} 사진 실패 후 파일을 유지하고 저장·새로고침까지 완료한다`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

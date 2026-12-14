@@ -1,6 +1,8 @@
 import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
+import { storagePermissions } from "@/shared/storage/storagePermissions";
 import { useFeesEnabled } from "@/shared/hooks/useFeesEnabled";
 import { fetchStaffMe } from "@/shared/staff/api";
 import { staffWorkQueryKeys } from "@/shared/staff/queryKeys";
@@ -273,12 +275,11 @@ export function useWorkspaceFeatures() {
 
   const visibleFeatures = useMemo(() => FEATURES.filter((feature) => {
     if (!hasWorkspaceAccess) return false;
-    // Match the existing storage route boundary: a general staff account must
-    // not be sent to a different page by an advertised analysis/review action.
-    const storageAdmin = role === "owner" || role === "admin";
+    const { isAdmin: storageAdmin, canUseMatchup } = storagePermissions(role);
     if (feature.path === "/workspace/storage/proposals" && !storageAdmin) return false;
     if (["/workspace/storage/matchup", "/workspace/storage/hit-reports"].includes(feature.path)
-      && !storageAdmin && role !== "teacher") return false;
+      && !canUseMatchup) return false;
+    if (feature.path === "/workspace/settings/landing" && !isTenantAdminRole(role)) return false;
     if (feature.access === "tenantAdmin" && !isTenantAdmin) return false;
     if (feature.access === "owner" && !isOwner) return false;
     if (feature.access === "payrollManager" && !isPayrollManager) return false;

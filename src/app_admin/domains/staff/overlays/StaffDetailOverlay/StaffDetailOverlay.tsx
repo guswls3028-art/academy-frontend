@@ -340,7 +340,7 @@ export default function StaffDetailOverlay({
                 <InfoRow label="전화번호" value={formatPhone(staff.phone)} />
                 <InfoRow label="급여유형" value={staff.pay_type === "HOURLY" ? "시급" : "월급(수동 확인)"} />
                 <InfoRow label="계정 유형" value={staffAccountRoleLabel(staff.account_role, staff.role)} />
-                <div className="ds-overlay-info-row" title="강사·조교의 직원 관리(시급·급여·비용) 접근 권한입니다. 대표·관리자는 항상 접근할 수 있고, OFF여도 본인 출퇴근 등 일반 기능은 사용할 수 있습니다.">
+                <div className="ds-overlay-info-row" title="강사·조교의 직원 관리(시급·급여·비용) 접근 권한입니다. 대표·관리자는 항상 접근할 수 있고, 이 권한이 없어도 학생·학부모 알림톡 발송과 본인 출퇴근이 가능합니다.">
                   <span className="ds-overlay-info-row__label">직원관리 권한</span>
                   <span className="ds-overlay-info-row__value">
                     {canManage && canEditStaffAccountRole(staff.account_role) ? (

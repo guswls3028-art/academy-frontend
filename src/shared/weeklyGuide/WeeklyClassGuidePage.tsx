@@ -12,7 +12,6 @@ import GuideMedia from "@/shared/ui/guide/GuideMedia";
 import tutorial from "./tutorial.json";
 import ReportEditor from "./ReportEditor";
 import AttendanceGuide from "./AttendanceGuide";
-import GrantSettings from "./GrantSettings";
 import { weeklyGuideQueryKeys } from "./queryKeys";
 import styles from "./WeeklyGuide.module.css";
 
@@ -46,7 +45,7 @@ function Guide({ scope, session }: { scope: string; session: number }) {
         if (signal.aborted || (isAxiosError(cause) && cause.code !== "ERR_CANCELED" &&
           (status === undefined || status === 408 || status === 429 || status >= 500))) throw cause;
         // A definitive response replaces the cached report, including during later network failures.
-        return { report: null, unavailable: { message: extractApiError(cause, "수업 알림을 열지 못했습니다."), forbidden: status === 403 } };
+        return { report: null, unavailable: extractApiError(cause, "수업 알림을 열지 못했습니다.") };
       }
     },
   });
@@ -92,11 +91,11 @@ function Guide({ scope, session }: { scope: string; session: number }) {
     {mobile && report && <Link to={back}>차시로 돌아가기</Link>}
     <div className={styles.heading}><h2>수업 알림</h2><details onToggle={event => setShowTutorial(event.currentTarget.open)}><summary>처음 사용하시나요? 안내 영상 보기</summary><p>수업 중에는 출석부를 체크하세요. 수업이 끝나면 주간 리포트에서 반 공통 안내와 학생별 피드백을 입력하고, 미리보기에서 받는 학생을 확인한 뒤 학부모에게 발송하세요.</p></details></div>
     {showTutorial && <GuideMedia media={tutorial} />}
-    {query.isPending && <p role="status">담당 강의와 수강생을 확인하고 있습니다.</p>}
-    {(query.isError || unavailable) && <div role="alert"><p>{unavailable?.message ?? (report
+    {query.isPending && <p role="status">강의와 수강생을 확인하고 있습니다.</p>}
+    {(query.isError || unavailable) && <div role="alert"><p>{unavailable ?? (report
       ? "최신 수업 정보를 불러오지 못했습니다. 작성 중인 내용은 이 화면에 유지됩니다."
       : extractApiError(query.error, "수업 알림을 열지 못했습니다."))}</p>
-      {unavailable?.forbidden && <p>학원 관리자에게 이 강의의 발송 담당자 지정을 요청하세요. 관리자는 이 화면 아래의 ‘이 강의의 발송 담당자 관리’에서 선생님을 선택할 수 있습니다.</p>}<Button onClick={() => void query.refetch()}>다시 확인</Button></div>}
+      <Button onClick={() => void query.refetch()}>다시 확인</Button></div>}
     {report && <><div className={styles.tasks} role="group" aria-label="알림 선택">
       <button type="button" aria-pressed={attendance} onClick={() => changeTask("attendance")}>출결 안내</button>
       <button type="button" aria-pressed={!attendance} onClick={() => changeTask("report")}>주간 리포트</button>
@@ -110,6 +109,6 @@ function Guide({ scope, session }: { scope: string; session: number }) {
           return current?.report ?? record;
         }}
         initialSelection={initialSelection} onSelectionChange={rememberRecipients} />}
-    {report.can_manage_grants && <GrantSettings api={api} queryKey={queryKey} />}</>}
+    </>}
   </div>;
 }

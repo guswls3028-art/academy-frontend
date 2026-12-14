@@ -4,7 +4,7 @@ import { expect, test } from "../fixtures/strictTest";
 const BASE = process.env.E2E_LOCAL_BASE_URL || "http://127.0.0.1:5174";
 
 for (const width of [1366, 390]) {
-  for (const [role, superuser] of [["teacher", true], ["teacher", false], ["owner", false], ["admin", false], ["staff", true]] as const) {
+  for (const [role, superuser] of [["teacher", true], ["teacher", false], ["owner", false], ["admin", false], ["staff", true], ["staff", false]] as const) {
     test(`${width}px ${role} global-superuser=${superuser}: reports and review use tenant role`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const token = `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "hakwonplus", user_id: 41 })).toString("base64url")}.sig`;
@@ -16,6 +16,7 @@ for (const width of [1366, 390]) {
       }, { access: token });
       const admin = role === "owner" || role === "admin";
       const mineReads: boolean[] = [];
+      const reportWrites: string[] = [];
       const report = {
         id: 101, document_id: 301, document_title: "권한 검증 시험지", document_category: "과학",
         author_id: 41, author_name: "QA 강사", title: "내 분석 보고서", status: "draft",
@@ -40,7 +41,13 @@ for (const width of [1366, 390]) {
         }
         if (path === "/matchup/documents/") return json([{ id: 301, title: "권한 검증 시험지", category: "과학", status: "done", problem_count: 0, r2_key: "qa/exam.pdf", original_name: "exam.pdf", meta: { source_type: "exam" }, created_at: report.created_at, updated_at: report.updated_at }]);
         if (path === "/matchup/problems/" || path === "/matchup/categories/" || path === "/results/admin/clinic-targets/") return json([]);
-        if (path === "/matchup/documents/301/hit-report-draft/") return json({ report: null, entries: [] });
+        if (path === "/matchup/documents/301/hit-report-draft/") return json({ report, entries: [], exam_problems: [], selected_problem_meta: [] });
+        if (request.method() === "POST" && (path.endsWith("/submit/") || path.startsWith("/landing-public/matchup-showcase/"))) {
+          reportWrites.push(path);
+          expect(request.postDataJSON()).toEqual({ publish_to_landing: false });
+          report.status = "submitted";
+          return json(report);
+        }
         if (path === "/matchup/hit-reports/board-preview/") return json({ reports: [], total_published: 0 });
         if (path === "/matchup/proposals/") {
           expect(admin).toBe(true);
@@ -50,18 +57,12 @@ for (const width of [1366, 390]) {
       };
       await page.route("**/api/v1/**", handleApi);
       if (role === "staff") {
-        for (const path of ["", "/matchup", "/hit-reports", "/proposals"]) {
-          await page.goto(`${BASE}/workspace/storage${path}`);
-          await expect(page).toHaveURL(/\/workspace\/storage\/files$/);
-          await expect(page.getByText("직원 공용 자료", { exact: true }).first()).toBeVisible();
-          await expect(page.getByRole("tab", { name: "분리 검수", exact: true })).toHaveCount(0);
-          await expect(page.getByRole("tab", { name: "적중 보고서", exact: true })).toHaveCount(0);
-        }
-        await page.reload();
+        await page.goto(`${BASE}/workspace/storage/files`);
         await expect(page.getByText("직원 공용 자료", { exact: true }).first()).toBeVisible();
-        return;
+        await page.getByRole("tab", { name: "적중 보고서", exact: true }).click();
+      } else {
+        await page.goto(`${BASE}/workspace/storage/hit-reports`);
       }
-      await page.goto(`${BASE}/workspace/storage/hit-reports`);
       await expect(page.getByTestId("hit-report-card")).toHaveCount(admin ? 2 : 1);
       await expect(page.getByRole("tab", { name: "분리 검수", exact: true })).toHaveCount(admin ? 1 : 0);
       const allTab = page.getByRole("button", { name: "전체 (학원장 inbox)", exact: true });
@@ -74,7 +75,10 @@ for (const width of [1366, 390]) {
       }
       await page.reload();
       await expect(page.getByTestId("hit-report-card")).toHaveCount(admin ? 2 : 1);
-      if (!admin) expect(mineReads.every(Boolean)).toBe(true);
+      if (!admin) {
+        expect(mineReads.every(Boolean)).toBe(true);
+        await expect(page.getByTestId("hit-report-showcase-action")).toHaveCount(0);
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       await page.goto(`${BASE}/workspace/storage/matchup?docId=301`);
       await expect(page.getByText("권한 검증 시험지", { exact: true }).first()).toBeVisible();
@@ -89,6 +93,17 @@ for (const width of [1366, 390]) {
       } else {
         await expect(review).toHaveCount(0);
         await expect(page.getByText("내 적중 보고서 모음", { exact: true })).toBeVisible();
+        if (role === "staff" && !superuser) {
+          await page.getByText("내 적중 보고서 모음", { exact: true }).click();
+          await page.getByText(report.title, { exact: true }).click();
+          await expect(page.getByTestId("matchup-hit-report-publish-btn")).toHaveCount(0);
+          await page.getByTestId("matchup-hit-report-submit-btn").click();
+          const confirm = page.getByRole("alertdialog", { name: "적중 보고서 작성 완료" });
+          await expect(confirm).toContainText("홈페이지에는 게시되지 않습니다.");
+          await confirm.getByRole("button", { name: "작성 완료", exact: true }).click();
+          await expect(page.getByTestId("matchup-hit-report-submitted-badge")).toBeVisible();
+          expect(reportWrites).toEqual(["/matchup/hit-reports/101/submit/"]);
+        }
         await page.goto(`${BASE}/workspace/storage/proposals`);
         await expect(page).toHaveURL((url) => url.pathname === "/workspace/storage/matchup");
         await expect(page.getByText("내 적중 보고서 모음", { exact: true })).toBeVisible();

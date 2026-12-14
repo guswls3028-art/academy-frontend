@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 
 import { fetchLandingPublic } from "../api";
 import { fetchMatchupShowcaseList, type MatchupShowcaseCard } from "../api/matchupShowcase";
@@ -22,9 +23,7 @@ export default function LandingMatchupBoardPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
-  const isOwner = Boolean(
-    user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin",
-  );
+  const isOwner = isTenantAdminRole(user?.tenantRole);
 
   const reload = useCallback(async () => {
     setLoading(true);

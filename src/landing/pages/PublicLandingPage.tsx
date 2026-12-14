@@ -14,6 +14,7 @@ import { getTemplateComponent, type TemplateProps } from "../templates";
 import { showsPublicQnaTotal } from "../utils/publicQnaTotal";
 import LandingRoleFab from "../components/LandingRoleFab";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import NoticePopup from "../components/NoticePopup";
 import { setLandingMeta as setMeta } from "../utils/seoMeta";
 import { scrollToLandingSection } from "../utils/scrollToSection";
@@ -200,7 +201,7 @@ function PublicLandingContent({ template: Template, initialConfig, qnaTotal, not
   notice: unknown;
 }) {
   const { user } = useAuth();
-  const canEdit = user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin";
+  const canEdit = isTenantAdminRole(user?.tenantRole);
   const [config, setConfig] = useState<LandingConfig>(initialConfig);
   const onConfigPreview = (partial: Partial<LandingConfig>) => {
     setConfig((prev) => ({ ...prev, ...partial }));

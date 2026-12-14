@@ -5,6 +5,8 @@
 // 사용자 spec(2026-05-11 추가 cycle #10).
 /* eslint-disable no-restricted-syntax */
 
+import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
@@ -31,6 +33,7 @@ const POST_TYPE_LABEL: Record<string, string> = {
 const DAYS_OPTIONS = [7, 30, 90];
 
 export default function CommunityStatsPage() {
+  const { user } = useAuth();
   const [days, setDays] = useState(30);
   const [data, setData] = useState<CommunityStats | null>(null);
   const [error, setError] = useState(false);
@@ -163,11 +166,11 @@ export default function CommunityStatsPage() {
                     <Link to={`/landing/community/${p.post_type}/posts/${p.id}`} target="_blank" rel="noopener noreferrer"
                       style={{ padding: "6px 12px", borderRadius: 8, background: "#fff", border: "1px solid #CBD5E1", color: "#475569", fontSize: 11.5, fontWeight: 600, textDecoration: "none" }}
                     >보기 ↗</Link>
-                    <Link
+                    {isTenantAdminRole(user?.tenantRole) && <Link
                       to={`/workspace/settings/landing?prefill_hero_post=${p.id}&post_type=${p.post_type}`}
                       title="이 글을 학원 홈페이지 hero 캐러셀에 등록"
                       style={{ padding: "6px 12px", borderRadius: 8, background: "rgba(37,99,235,0.08)", border: "1px solid rgba(37,99,235,0.2)", color: "#1E40AF", fontSize: 11.5, fontWeight: 700, textDecoration: "none" }}
-                    >⭐ Hero에 등록</Link>
+                    >홈페이지에 등록</Link>}
                   </li>
                 ))}
               </ol>

@@ -4,7 +4,7 @@
 // 학원장 spec: "로그인 계정이 대표 계정이라면. 랜딩페이지내에서 수정하기 버튼 내지 우상단
 // 톱니바퀴 버튼 노출 등으로. 시각적으로 보면서 직관적으로 수정 할수있게."
 //
-// - owner / admin / superuser 만 노출.
+// - 현재 학원의 owner / admin에게만 노출.
 // - 클릭 → 우측 drawer slide-in.
 // - drawer 내 입력 → PublicLandingPage state 즉시 갱신 → Template re-render WYSIWYG.
 // - "저장 + 게시" → backend PUT /core/landing/admin/ (draft) + POST /core/landing/publish/.
@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import api from "@/shared/api/axios";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import type { LandingConfig } from "../types";
@@ -36,7 +37,7 @@ const TEMPLATES: Array<{ key: string; label: string; tone: string }> = [
 
 export default function LandingInlineEditorFab({ config, onConfigPreview }: Props) {
   const { user } = useAuth();
-  const isOwner = !!(user?.is_superuser || user?.tenantRole === "owner" || user?.tenantRole === "admin");
+  const isOwner = isTenantAdminRole(user?.tenantRole);
   const [open, setOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 

@@ -1,6 +1,8 @@
 // PATH: src/app_admin/app/AdminRouter.tsx
 // 선생앱(관리자) 라우터 — 라우트별 lazy 로딩으로 첫 진입·탭 전환 시 청크 분리
 
+import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import { Suspense, type ComponentType } from "react";
 import ProductUpdatePage from "@/shared/product/ProductUpdateNotes";
 import { lazyAppPage as lazy } from "@/auth/lazyAppPage";
@@ -145,6 +147,7 @@ function QnaReadRedirect() {
 }
 
 export default function AdminRouter() {
+  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const locationState = location.state as {
@@ -324,7 +327,7 @@ export default function AdminRouter() {
           <Route path="organization" element={renderLazyRoute(OrganizationSettingsPage)} />
           <Route path="messaging" element={<Navigate to="/workspace/message/settings" replace />} />
           <Route path="appearance" element={renderLazyRoute(AppearancePage)} />
-          <Route path="landing" element={renderLazyRoute(LandingEditorPage)} />
+          <Route path="landing" element={isTenantAdminRole(user?.tenantRole) ? renderLazyRoute(LandingEditorPage) : <Navigate to="/workspace/settings/profile" replace />} />
           <Route path="consult" element={renderLazyRoute(LandingConsultInboxPage)} />
           <Route path="billing" element={renderLazyRoute(BillingSettingsPage)} />
           <Route path="security" element={<Navigate to="/workspace/settings/profile" replace />} />

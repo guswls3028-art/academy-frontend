@@ -1,14 +1,14 @@
 import { expect, test } from "../fixtures/strictTest";
-import { api, assertNoHorizontalOverflow, assertQaStudentParentRuntime, createQaFamily, expectApi,
+import { assertNoHorizontalOverflow, assertQaStudentParentRuntime, createQaFamily, expectApi,
   installQaStudentParentBoundary, loginAdmin, loginApi, seedBrowserAuth, selectParentStudentThroughUi,
   QA_BASE, QA_STUDENT_PASSWORD, STUDENT_PARENT_REALUSE_ENABLED } from "../helpers/qaStudentParentScenario";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 import { gotoAndSettle } from "../helpers/wait";
-import type { Report, Member } from "../../src/shared/weeklyGuide/api";
+import type { Report } from "../../src/shared/weeklyGuide/api";
 
 test.use({ serviceWorkers: "block", screenshot: "off", trace: "off", video: "off" });
 test.setTimeout(300_000);
-test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모 리포트를 각각 발송하고 다시 확인한다", async ({ browser, page, request }, info) => {
+test("처음 사용하는 조교가 별도 지정 없이 두 학생의 학부모 리포트를 각각 발송하고 다시 확인한다", async ({ browser, page, request }, info) => {
   test.skip(!STUDENT_PARENT_REALUSE_ENABLED, "격리 개발 배포에서 실행");
   assertQaStudentParentRuntime();
   const boundary = await installQaStudentParentBoundary(page, request);
@@ -38,12 +38,6 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
   const base = `/results/admin/sessions/${session.id}/weekly-guide/`;
   const entry = `/workspace/mobile/classes/${lecture.id}/sessions/${session.id}`;
   const url = QA_BASE + entry + "/weekly-guide";
-  const ungranted = await api(request, "GET", base, staffToken.access);
-  expect(ungranted.status).toBe(403);
-  const members = await expectApi<{members:Member[]}>(request, "GET", base + "grants/", admin.access);
-  const member = members.members.find(m => m.name === staffName);
-  expect(member).toBeDefined();
-  const grant = { membership_id: member!.membership_id, granted: true };
   let parentContext;
   let awaitingReceipts = false;
   try {
@@ -54,7 +48,7 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await seedBrowserAuth(assistant, staffToken);
       await gotoAndSettle(assistant, url);
       await acknowledgeInitialAccountPromptsIfVisible(assistant);
-      await expect(assistant.getByRole("alert")).toContainText("발송 담당자 지정을 요청");
+      await expect(assistant.getByRole("heading", { name: "학생별 리포트" })).toBeVisible();
       await seedBrowserAuth(page, admin);
       await page.setViewportSize({ width: 1366, height: 900 });
       await gotoAndSettle(page, QA_BASE + `/workspace/lectures/${lecture.id}/sessions/${session.id}/scores`);
@@ -66,14 +60,7 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
       await page.getByRole("button", { name: "주간 리포트", exact: true }).click();
       await expect(page.getByRole("checkbox", { name: first.name, exact: true })).toBeChecked();
       await expect(page.getByRole("checkbox", { name: second.name, exact: true })).not.toBeChecked();
-      await page.getByText("이 강의의 발송 담당자 관리", { exact: true }).click();
-      const grantBox = page.getByRole("checkbox", { name: staffName, exact: true });
-      await expect(grantBox).not.toBeChecked();
-      await grantBox.click();
-      await expect(grantBox).toBeChecked();
-      await expect.poll(async () => (await api(request, "GET", base, staffToken.access)).status).toBe(200);
-      await assistant.getByRole("button", { name: "다시 확인" }).click();
-      await expect(assistant.getByRole("heading", { name: "학생별 리포트" })).toBeVisible();
+      await expect(page.getByText("이 강의의 발송 담당자 관리", { exact: true })).toHaveCount(0);
       await gotoAndSettle(assistant, QA_BASE + entry);
       await acknowledgeInitialAccountPromptsIfVisible(assistant);
       await assistant.getByRole("button", { name: "수업 알림", exact: true }).click();
@@ -185,8 +172,6 @@ test("처음 사용하는 조교가 반 권한을 받아 두 학생의 학부모
     await parentContext?.close();
     // The worker rechecks the original actor. Preserve the isolated fixture for cleanup if admission is unsettled.
     if (!awaitingReceipts) {
-      await expectApi(request, "PUT", base + "grants/", admin.access, { ...grant, granted: false });
-      expect((await api(request, "GET", base, staffToken.access)).status).toBe(403);
       await expectApi(request, "DELETE", `/staffs/${staff.id}/`, admin.access, undefined, [200,204]);
     }
     // The isolated tenant cleanup verifies mock receipts against their still-owned enrollment and

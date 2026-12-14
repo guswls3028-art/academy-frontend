@@ -41,7 +41,7 @@ function landingResponse(sections = initialSections) {
   };
 }
 
-async function installLandingEditor(page: Page) {
+async function installLandingEditor(page: Page, role = "owner", superuser = false) {
   let current = landingResponse();
   const saveBodies: Array<Record<string, unknown>> = [];
   const access = localJwt();
@@ -73,11 +73,11 @@ async function installLandingEditor(page: Page) {
     if (pathname === "/core/me/") {
       return json({
         id: 12,
-        username: "owner",
-        name: "학원장",
+        username: role,
+        name: role === "owner" ? "학원장" : "검증 조교",
         is_staff: true,
-        is_superuser: false,
-        tenantRole: "owner",
+        is_superuser: superuser,
+        tenantRole: role,
         must_change_password: false,
         first_login_guide_required: false,
       });
@@ -120,6 +120,21 @@ async function activeTypes(page: Page): Promise<string[]> {
 test.use({ serviceWorkers: "block" });
 
 test.describe("홈페이지 모듈 순서 편집", () => {
+  for (const width of [1366, 390]) {
+    test(`조교가 홈페이지 편집 주소를 직접 열어도 비공개 설정을 요청하지 않는다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await installLandingEditor(page, "staff", width === 1366);
+      const requests: string[] = [];
+      page.on("request", req => {
+        if (new URL(req.url()).pathname === "/api/v1/core/landing/admin/") requests.push(req.method());
+      });
+      await page.goto(`${BASE}/workspace/settings/landing?prefill_hero_post=42`, { waitUntil: "domcontentloaded" });
+      await expect(page).toHaveURL(/\/workspace\/settings\/profile$/);
+      await expect(page.getByTestId("landing-section-organizer")).toHaveCount(0);
+      expect(requests).toEqual([]);
+    });
+  }
+
   test("현재 공개 흐름과 모듈 라이브러리를 구분하고 저장 후 유지한다", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     const saveBodies = await installLandingEditor(page);

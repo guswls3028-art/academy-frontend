@@ -1,6 +1,7 @@
 import { usePublicLanding } from "../hooks/usePublicLanding";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import AuthUnavailableState from "@/auth/components/AuthUnavailableState";
 import PublisherAssetGate from "../components/PublisherAssetGate";
 import RouteFallback from "@/core/router/RouteFallback";
@@ -51,7 +52,7 @@ export function SignedInLandingRoute({ ownerOnly = false }: { ownerOnly?: boolea
     if (pathname.startsWith("/landing/community/")) return <CommunityWriteLogin />;
     return <Navigate to={"/login?next=" + encodeURIComponent(pathname)} replace />;
   }
-  if (ownerOnly && !user.is_superuser && user.tenantRole !== "owner" && user.tenantRole !== "admin") {
+  if (ownerOnly && !isTenantAdminRole(user.tenantRole)) {
     return <ResourceLayout><h2>접근 권한이 없습니다</h2>
       <p>학원장(원장/운영자)만 접근할 수 있는 페이지입니다.</p><Link to="/landing">홈으로 돌아가기</Link></ResourceLayout>;
   }

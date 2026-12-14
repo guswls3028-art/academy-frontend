@@ -13,6 +13,7 @@
 import { useEffect, useState, useRef } from "react";
 import { Link } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
+import { isTenantAdminRole } from "@/shared/auth/tenantRoles";
 import { getLocalItem, setLocalItem } from "@/shared/utils/safeLocalStorage";
 
 type RoleAction = {
@@ -25,8 +26,8 @@ type RoleAction = {
 };
 
 /** role별 액션 SSOT. backend role(TenantMembership.role) 기준. */
-function actionsForRole(role: string, isSuperuser: boolean): RoleAction[] {
-  if (isSuperuser || role === "owner" || role === "admin") {
+function actionsForRole(role: string): RoleAction[] {
+  if (isTenantAdminRole(role)) {
     return [
       {
         key: "landing-edit", label: "홈페이지 꾸미기", to: "/workspace/settings/landing",
@@ -48,7 +49,7 @@ function actionsForRole(role: string, isSuperuser: boolean): RoleAction[] {
       },
     ];
   }
-  if (role === "teacher" || role === "assistant") {
+  if (role === "teacher" || role === "staff" || role === "assistant") {
     return [
       {
         key: "matchup-console", label: "매치업 보고서", to: "/workspace/storage/hit-reports",
@@ -65,8 +66,8 @@ function actionsForRole(role: string, isSuperuser: boolean): RoleAction[] {
         ),
       },
       {
-        key: "teacher-console", label: "강사 콘솔로", to: "/workspace",
-        title: "강사 콘솔로 이동", emphasis: true,
+        key: "teacher-console", label: role === "teacher" ? "강사 콘솔로" : "조교 콘솔로", to: "/workspace",
+        title: "업무 화면으로 이동", emphasis: true,
       },
     ];
   }
@@ -103,11 +104,9 @@ export default function LandingRoleActions() {
   const isPreviewPublic = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "public";
   if (!isAuthenticated) return null;
   if (isPreviewPublic) return <PreviewPublicBanner />;
-  const u = user as { tenantRole?: string | null; is_superuser?: boolean } | null;
-  const role = (u?.tenantRole ?? "").toLowerCase();
-  const isSuper = !!u?.is_superuser;
-  const actions = actionsForRole(role, isSuper);
-  const isOwnerLike = isSuper || role === "owner" || role === "admin";
+  const role = user?.tenantRole ?? "";
+  const actions = actionsForRole(role);
+  const isOwnerLike = isTenantAdminRole(role);
   if (!actions.length) return null;
   return <FabCollapsible actions={actions} isOwnerLike={isOwnerLike} />;
 }

@@ -3,6 +3,7 @@
 
 import { Outlet } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
+import { storagePermissions } from "@/shared/storage/storagePermissions";
 import { DomainLayout } from "@/shared/ui/layout";
 import type { DomainTab } from "@/shared/ui/domain";
 
@@ -26,8 +27,7 @@ const STORAGE_TABS: DomainTab[] = [
 
 export default function StorageLayout() {
   const { user } = useAuth();
-  const isAdmin = user?.tenantRole === "owner" || user?.tenantRole === "admin";
-  const canUseMatchup = isAdmin || user?.tenantRole === "teacher";
+  const { isAdmin, canUseMatchup } = storagePermissions(user?.tenantRole);
   const tabs = STORAGE_TABS.filter((tab) => (
     tab.key === "files" || (tab.key === "proposals" ? isAdmin : canUseMatchup)
   ));

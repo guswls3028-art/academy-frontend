@@ -6526,6 +6526,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lectures/weekly-guide/{session_id}/attendance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lectures_weekly_guide_attendance_retrieve"];
+        put: operations["lectures_weekly_guide_attendance_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lectures/weekly-guide/{session_id}/attendance/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["lectures_weekly_guide_attendance_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lectures/weekly-guide/{session_id}/attendance/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["lectures_weekly_guide_attendance_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/admin/videos/landing-stats/": {
         parameters: {
             query?: never;
@@ -9311,6 +9359,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/admin/sessions/{session_id}/weekly-guide/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_sessions_weekly_guide_retrieve"];
+        put: operations["results_admin_sessions_weekly_guide_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/sessions/{session_id}/weekly-guide/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["results_admin_sessions_weekly_guide_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/sessions/{session_id}/weekly-guide/grants/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Retired control for older clients. Preserve historical grants without modifying them. */
+        get: operations["results_admin_sessions_weekly_guide_grants_retrieve"];
+        /** @description Retired control for older clients. Preserve historical grants without modifying them. */
+        put: operations["results_admin_sessions_weekly_guide_grants_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/sessions/{session_id}/weekly-guide/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["results_admin_sessions_weekly_guide_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/admin/student-grades/": {
         parameters: {
             query?: never;
@@ -9449,6 +9563,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["results_me_exams_attempts_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/me/weekly-guides/{session_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_me_weekly_guides_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13574,6 +13704,7 @@ export interface components {
             /** Format: date-time */
             at: string | null;
             attempt_index: number;
+            is_initial_grade?: boolean;
             /** Format: double */
             max_score?: number | null;
             meta_status?: string | null;
@@ -14441,6 +14572,17 @@ export interface components {
         CommentWriteRequest: {
             text: string;
             version: number;
+        };
+        CommonRequest: {
+            next_exam: string;
+            next_homework: string;
+            next_lesson: string;
+            this_exam: string;
+            this_homework: string;
+            this_lesson: string;
+        };
+        ConfirmRequest: {
+            token: string;
         };
         /**
          * @description * `PENDING` - PENDING
@@ -15347,6 +15489,24 @@ export interface components {
          * @enum {string}
          */
         GradingStatusEnum: "subjective_pending";
+        GrantRequest: {
+            granted: boolean;
+            membership_id: number;
+        };
+        GuideStudentRequest: {
+            completion_percent: number | null;
+            dimensions?: {
+                [key: string]: number;
+            };
+            enrollment_id: number;
+            exam_feedback?: string;
+            homework_feedback?: string;
+        };
+        GuideWriteRequest: {
+            common: components["schemas"]["CommonRequest"];
+            students: components["schemas"]["GuideStudentRequest"][];
+            version: number;
+        };
         /**
          * @description * `account_inactive` - account_inactive
          *     * `password_setup_required` - password_setup_required
@@ -18806,6 +18966,9 @@ export interface components {
          * @enum {string}
          */
         PostTypeEnum: "notice" | "board" | "materials" | "qna" | "counsel";
+        PreviewRequest: {
+            enrollment_ids: number[];
+        };
         ProblemReviewExportCreate: {
             readonly download_url: string;
             readonly filename: string;
@@ -19762,6 +19925,12 @@ export interface components {
          * @enum {integer}
          */
         RotationDegreesEnum: 90 | 180 | 270;
+        RuleInputRequest: {
+            /** Format: time */
+            default_time?: string | null;
+            enabled: boolean;
+            version: number;
+        };
         ScheduleInput: {
             /** Format: date */
             date: string;
@@ -33465,6 +33634,128 @@ export interface operations {
             };
         };
     };
+    lectures_weekly_guide_attendance_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    lectures_weekly_guide_attendance_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RuleInputRequest"];
+                "multipart/form-data": components["schemas"]["RuleInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    lectures_weekly_guide_attendance_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+                "application/x-www-form-urlencoded": {
+                    [key: string]: unknown;
+                };
+                "multipart/form-data": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    lectures_weekly_guide_attendance_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+                "application/x-www-form-urlencoded": {
+                    [key: string]: unknown;
+                };
+                "multipart/form-data": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     media_admin_videos_landing_stats_retrieve: {
         parameters: {
             query?: never;
@@ -38159,6 +38450,168 @@ export interface operations {
             };
         };
     };
+    results_admin_sessions_weekly_guide_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    results_admin_sessions_weekly_guide_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuideWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["GuideWriteRequest"];
+                "multipart/form-data": components["schemas"]["GuideWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    results_admin_sessions_weekly_guide_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ConfirmRequest"];
+                "multipart/form-data": components["schemas"]["ConfirmRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    results_admin_sessions_weekly_guide_grants_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    results_admin_sessions_weekly_guide_grants_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["GrantRequest"];
+                "multipart/form-data": components["schemas"]["GrantRequest"];
+            };
+        };
+        responses: {
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    results_admin_sessions_weekly_guide_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PreviewRequest"];
+                "multipart/form-data": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     results_admin_student_grades_retrieve: {
         parameters: {
             query?: never;
@@ -38296,6 +38749,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    results_me_weekly_guides_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
         };
     };
