@@ -25,7 +25,7 @@ import { ConfirmProvider } from "@/shared/ui/confirm/ConfirmProvider";
 import { ModalWindowProvider } from "@/shared/ui/modal/ModalWindowContext";
 import ModalTaskbar from "@/shared/ui/modal/ModalTaskbar";
 import { sanitizeObservabilityPath } from "@/shared/lib/sentryContext";
-import { reportClientException } from "@/shared/lib/userIncidentReporter";
+import { reportClientException, windowErrorName } from "@/shared/lib/userIncidentReporter";
 import { bootstrapStudentSupportSession } from "@/shared/auth/supportPreviewSession";
 
 import "./index.css";
@@ -67,7 +67,7 @@ function installChunkReloadHandler() {
       reloadOnce();
       return;
     }
-    reportClientException((e as ErrorEvent).error?.name || "WindowError");
+    reportClientException(windowErrorName(e));
   });
   window.addEventListener("unhandledrejection", (e) => {
     const msg = String((e as PromiseRejectionEvent).reason?.message || "");

@@ -229,3 +229,61 @@ test.describe("production bundle error recovery", () => {
     });
   }
 });
+
+test("automatic reports distinguish unnamed browser errors without sending raw messages", async ({ page }) => {
+  const origin = new URL(BASE).origin;
+  const reports: Array<{ error_name: string; route: string }> = [];
+  const access = `e30.${Buffer.from(JSON.stringify({
+    exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "hakwonplus", user_id: 12,
+  })).toString("base64url")}.test`;
+  await installBuiltAssetAccess(page, BASE, { token: access, tenant: "hakwonplus", role: "student" });
+  await page.addInitScript((token) => {
+    sessionStorage.setItem("tenantCode", "hakwonplus");
+    localStorage.setItem("tenant_code", "hakwonplus");
+    const generation = "auto-incident";
+    localStorage.setItem("academy:auth-active-generation:v1", generation);
+    localStorage.setItem(`academy:auth-tokens:v1:${generation}`, JSON.stringify({
+      access: token, generation, refresh: "fixture-refresh",
+    }));
+  }, access);
+  await page.route("**/*", (route) => new URL(route.request().url()).origin === origin
+    ? route.fallback() : route.abort());
+  await page.route("**/api/v1/**", (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const headers = {
+      "access-control-allow-origin": origin, "access-control-allow-credentials": "true",
+      "access-control-allow-headers": req.headers()["access-control-request-headers"] || "authorization,content-type,x-tenant-code",
+      "access-control-allow-methods": "GET,POST,OPTIONS",
+    };
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (path === "/api/v1/core/problem-reports/" && req.method() === "POST") {
+      reports.push(req.postDataJSON());
+      return route.fulfill({ status: 201, headers, json: { incident_id: reports.length } });
+    }
+    if (path === "/api/v1/core/me/") return route.fulfill({ headers, json: {
+      id: 12, tenantRole: "student", is_staff: false, must_change_password: false,
+    } });
+    return route.fulfill({ headers, json: { tenantCode: "hakwonplus", is_active: true, ui_config: {}, feature_flags: {} } });
+  });
+  await page.goto(`${BASE}/promo?probe=private-value`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: PROMO_TITLE })).toBeVisible();
+  await page.evaluate(() => {
+    const emit = (message: string, error?: Error) =>
+      window.dispatchEvent(new ErrorEvent("error", { message, error }));
+    emit("ResizeObserver loop completed with undelivered notifications.");
+    emit("Script error.");
+    emit("Script error.");
+    emit("Script error.");
+    emit("TypeError: private-value");
+    emit("private-value", new TypeError("private-value"));
+    emit("ResizeObserver loop limit exceeded");
+    emit("unknown private-value");
+    emit("unknown private-value");
+  });
+  await expect.poll(() => reports.map(r => r.error_name).sort()).toEqual(
+    ["OpaqueScriptError", "ResizeObserverLoop", "TypeError", "WindowError"],
+  );
+  expect(reports.every(r => r.route === "/promo")).toBe(true);
+  expect(JSON.stringify(reports)).not.toContain("private-value");
+});
