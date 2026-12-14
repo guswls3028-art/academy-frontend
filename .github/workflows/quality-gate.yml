@@ -358,9 +358,19 @@ jobs:
             exit 1
           fi
 
+          # The static version can propagate before Functions load this deployment's manifest.
           for ROLE_MASK in 2 4; do
             FILE=$(jq -er --argjson mask "$ROLE_MASK" 'to_entries | map(select(.value == $mask and (.key|endswith(".js")))) | first.key' generated/asset-access.json)
-            CODE=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "${PREVIEW_URL}${FILE}")
+            CODE=""
+            DEADLINE=$((SECONDS + 60))
+            for ATTEMPT in {1..12}; do
+              REMAINING=$((DEADLINE - SECONDS))
+              (( REMAINING > 0 )) || break
+              CODE=$(curl --silent --show-error --max-time "$((REMAINING < 15 ? REMAINING : 15))" -o /dev/null -w '%{http_code}' "${PREVIEW_URL}${FILE}")
+              if [[ "$CODE" != 404 ]] || (( ATTEMPT == 12 || SECONDS + 5 >= DEADLINE )); then break; fi
+              echo "Waiting for preview role $ROLE_MASK manifest after 404 (attempt $ATTEMPT)"
+              sleep 5
+            done
             [[ "$CODE" == 403 ]] || { echo "::error::Private preview asset returned $CODE"; exit 1; }
           done
 

@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { assetAccess } from "../../edge/asset-access.mjs";
@@ -191,4 +193,40 @@ test("delegated student support closes independently of the staff session", asyn
   assert.equal((await fetchAsset("/assets/pupil.css",grants+"; "+supportBind)).status,200);
   assert.equal((await fetchAsset("/assets/work.js",grants)).status,200);
   assert.equal((await fetchAsset("/assets/pupil.css",grants)).status,403);
+});
+
+test("preview requires both private assets to return 403, retrying only transient 404s", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/quality-gate.yml", import.meta.url), "utf8").replaceAll("\r", "");
+  const probe = workflow.match(/^          for ROLE_MASK in 2 4; do$[\s\S]*?^          done$/m)?.[0];
+  assert.ok(probe);
+  function run(first, second) {
+    return spawnSync("bash", ["-c", `
+      set -euo pipefail
+      PREVIEW_URL=https://preview.invalid
+      jq() { echo "/assets/$ROLE_MASK.js"; }
+      sleep() { :; }
+      curl() {
+        echo "\${!#}" >&2
+        if [[ "$ROLE_MASK" == 4 ]]; then echo "$SECOND"
+        elif (( ATTEMPT == 1 )); then echo "$FIRST"
+        else echo 403; fi
+      }
+      ${probe}
+    `], { encoding: "utf8", env: { ...process.env, FIRST: first, SECOND: second } });
+  }
+  const role = mask => `https://preview.invalid/assets/${mask}.js\n`;
+  const ready = run("403", "403");
+  assert.equal(ready.status, 0, ready.stderr);
+  assert.equal(ready.stderr, role(2) + role(4));
+  const delayed = run("404", "403");
+  assert.equal(delayed.status, 0, delayed.stderr);
+  assert.equal(delayed.stderr, role(2) + role(2) + role(4));
+  const missing = run("403", "404");
+  assert.equal(missing.status, 1);
+  assert.equal(missing.stderr, role(2) + role(4).repeat(12));
+  for (const code of ["200", "302", "401", "500", "000"]) {
+    const unsafe = run(code, "403");
+    assert.equal(unsafe.status, 1);
+    assert.equal(unsafe.stderr, role(2));
+  }
 });
