@@ -1349,6 +1349,12 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
               const checked = await preflight;
               expect(checked.status()).toBe(200);
               expect(checked.request().postDataJSON()).toMatchObject({ student_ids: [student.id], send_to: target, message_mode: "alimtalk" });
+              const expectedPhone = target === "parent" ? student.parent_phone : student.phone;
+              expect(expectedPhone).toMatch(/^010\d{8}$/);
+              expect(student.phone).not.toBe(student.parent_phone);
+              expect((await checked.json()).preview_recipients).toMatchObject([
+                { student_id: student.id, phone: expectedPhone, excluded: false },
+              ]);
               const review = staffPage.getByRole("dialog", { name: "보내기 전 마지막 확인" });
               await expect(review.getByLabel("카카오톡 실제 발송 미리보기")).toContainText(body);
               await expect(review.getByRole("button", { name: recipient + " 1건 발송하기", exact: true })).toBeEnabled();
