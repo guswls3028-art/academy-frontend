@@ -5,7 +5,7 @@ export function showsPublicQnaTotal(): boolean {
   return tenant.ok && tenant.code === "tchul";
 }
 
-export function formatPublicQnaTotal(value: unknown): string | null {
+export function publicStudentQuestionCount(value: unknown): number | null {
   if (!showsPublicQnaTotal() || typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return null;
-  return value.toLocaleString("ko-KR");
+  return value;
 }

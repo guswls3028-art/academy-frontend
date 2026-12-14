@@ -18,6 +18,8 @@ export const adminCommunityQueryKeys = {
   materialsPostsList: (query: string) => ["community-materials-posts-all", query] as const,
   counselPosts: ["community-counsel-posts"] as const,
   questions: ["community-questions"] as const,
+  questionPage: (tenant: string, filter: string, query: string, page: number) =>
+    ["community-questions", tenant, filter, query, page] as const,
 
   post: (postId: number | null | undefined) => ["community-post", postId] as const,
   postReplies: (postId: number | null | undefined) => ["post-replies", postId] as const,

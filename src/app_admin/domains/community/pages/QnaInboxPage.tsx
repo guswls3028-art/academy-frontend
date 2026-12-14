@@ -26,6 +26,7 @@ import { ExternalLink, Image as ImageIcon, Maximize2, Minimize2, RotateCcw, Rota
 import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { useConfirm } from "@/shared/ui/confirm";
 import { feedback } from "@/shared/ui/feedback/feedback";
+import { numberText } from "@/shared/utils/displayText";
 import { resolveTenantCodeString } from "@/shared/tenant";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
@@ -85,7 +86,7 @@ export default function QnaInboxPage() {
     isError,
     refetch: refetchQuestions,
   } = useQuery({
-    queryKey: [...adminCommunityQueryKeys.questions, resolveTenantCodeString(), filter, query, page],
+    queryKey: adminCommunityQueryKeys.questionPage(resolveTenantCodeString(), filter, query, page),
     queryFn: ({ signal }) => fetchCommunityQuestions(page, filter, query, signal),
     enabled: searchQuery.trim() === query,
   });
@@ -165,7 +166,7 @@ export default function QnaInboxPage() {
               >
                 <span>{label}</span>
                 <span className="qna-inbox__filter-badge">
-                  {isError ? "—" : data?.counts[key]?.toLocaleString("ko-KR") ?? "—"}
+                  {isError || data?.counts[key] == null ? "—" : numberText(data.counts[key])}
                 </span>
               </button>
             ))}
@@ -186,7 +187,7 @@ export default function QnaInboxPage() {
           <nav className="qna-inbox__pagination" aria-label="질문 목록 페이지">
             {totalPages > 1 && <Button size="sm" intent="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>이전</Button>}
             <span aria-live="polite">
-              {query ? "검색 " : ""}{data.count.toLocaleString("ko-KR")}건
+              {query ? "검색 " : ""}{numberText(data.count)}건
               {totalPages > 1 && <span> · {page} / {totalPages}쪽</span>}
             </span>
             {totalPages > 1 && <Button size="sm" intent="secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>다음</Button>}

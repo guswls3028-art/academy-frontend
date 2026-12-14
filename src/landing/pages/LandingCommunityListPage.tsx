@@ -17,8 +17,9 @@ import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { Heart, LockKeyhole, PencilLine } from "lucide-react";
 import api, { type ApiRequestConfig, saveReturnPath } from "@/shared/api/axios";
 import useAuth from "@/auth/hooks/useAuth";
+import { numberText } from "@/shared/utils/displayText";
 import { usePublicLanding } from "../hooks/usePublicLanding";
-import { formatPublicQnaTotal, showsPublicQnaTotal } from "../utils/publicQnaTotal";
+import { publicStudentQuestionCount, showsPublicQnaTotal } from "../utils/publicQnaTotal";
 import { LandingNavBar, type NavBarTokens } from "../templates/shared";
 import LandingFooter, { FOOTER_TOKENS_DARK } from "../components/LandingFooter";
 import LandingRoleFab from "../components/LandingRoleFab";
@@ -154,7 +155,7 @@ export default function LandingCommunityListPage() {
 
   const cfg = state.data.config;
   if (!state.data.has_landing || !cfg) return <Navigate to="/login" replace />;
-  const studentQuestions = active === "qna" ? formatPublicQnaTotal(state.data.qna_total) : null;
+  const studentQuestions = active === "qna" ? publicStudentQuestionCount(state.data.qna_total) : null;
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const tabLabel = LANDING_COMMUNITY_BOARD_LABEL[active];
 
@@ -189,7 +190,7 @@ export default function LandingCommunityListPage() {
             </h1>
             {studentQuestions !== null && (
               <p data-testid="qna-total" style={{ margin: 0, color: textSecondary, fontSize: 14 }}>
-                누적 학생 질문 <strong style={{ color: gold, fontSize: 20, fontVariantNumeric: "tabular-nums" }}>{studentQuestions}건</strong>
+                누적 학생 질문 <strong style={{ color: gold, fontSize: 20, fontVariantNumeric: "tabular-nums" }}>{numberText(studentQuestions)}건</strong>
               </p>
             )}
           </div>
