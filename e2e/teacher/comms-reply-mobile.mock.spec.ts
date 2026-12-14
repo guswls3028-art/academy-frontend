@@ -164,9 +164,10 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
   });
 
-  test("Q&A 사진을 본 뒤 답변 등록 버튼이 하단 탭바에 가려지지 않고 답변을 등록한다", async ({ page }) => {
+  test("Q&A 사진을 보며 키보드 위에서 답변을 작성하고 실패한 사진 첨부를 다시 등록한다", async ({ page }) => {
     const { url } = await installHomeworkHeicPreview(page);
     const answer = "감수 2분열이라서 그래요.";
+    const replyKeys: string[] = [];
     const photoBytes = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGM4aFYDRww4OQBWkBFlOSF6ngAAAABJRU5ErkJggg==";
     const photo = {
       id: 992,
@@ -177,7 +178,11 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
       download_url: `data:image/png;base64,${photoBytes}`,
     };
     const post = {
-      attachments: [{ id: 991, original_name: "질문사진.heic", size_bytes: homeworkHeic.length, content_type: "image/heic", download_url: url }],
+      attachments: [
+        { id: 991, original_name: "질문사진.heic", size_bytes: homeworkHeic.length, content_type: "image/heic", download_url: url },
+        { ...photo, id: 993, original_name: "문제 지문.pdf", content_type: "application/pdf", download_url: null },
+        { ...photo, id: 994, original_name: "질문 두 번째.png" },
+      ],
       id: POST_ID,
       post_type: "qna",
       title: "[E2E] 모바일 답변 버튼 회귀",
@@ -248,7 +253,10 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
         const body = request.postDataBuffer()?.toString("utf8");
         expect(body).toContain(answer);
         expect(body).toContain('name="files"');
-        expect(body).toContain('name="idempotency_key"');
+        const requestKey = body?.match(/name="idempotency_key"\r\n\r\n([^\r\n]+)/)?.[1];
+        expect(requestKey).toBeTruthy();
+        replyKeys.push(requestKey ?? "");
+        if (replyKeys.length === 1) return json({ detail: "답변 사진을 저장하지 못했습니다." }, 503);
         const reply = {
           id: 880001,
           post: POST_ID,
@@ -287,13 +295,50 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
     const sheet = page.getByRole("dialog", { name: "답변 작성" });
     await expect(sheet).toBeVisible({ timeout: 10_000 });
 
-    await sheet.locator(".ProseMirror").fill(answer);
+    const reference = sheet.getByRole("region", { name: "질문 사진" });
+    const firstPhoto = reference.getByRole("img", { name: "질문사진.heic", exact: true });
+    const photoStage = reference.getByRole("group", { name: "사진 보기" });
+    const editor = sheet.locator(".ProseMirror");
+    await expect(firstPhoto).toHaveJSProperty("naturalWidth", 640);
+    await expect(editor).toHaveCSS("font-size", "16px");
+    await editor.fill(answer);
+
+    // iOS shrinks and pans only the visual viewport when the keyboard opens.
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 420 },
+        offsetTop: { configurable: true, value: 36 },
+      });
+      viewport.dispatchEvent(new Event("resize"));
+      viewport.dispatchEvent(new Event("scroll"));
+    });
+    const fitsAboveKeyboard = () => sheet.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const visible = window.visualViewport!;
+      return box.top >= visible.offsetTop - 1 && box.bottom <= visible.offsetTop + visible.height + 1
+        && node.scrollWidth <= node.clientWidth + 1;
+    });
+    await expect.poll(fitsAboveKeyboard).toBe(true);
+    await expect(reference).toBeInViewport({ ratio: 1 });
+    await reference.getByRole("button", { name: "다음 사진" }).click();
+    await expect(reference.getByRole("img", { name: "질문 두 번째.png" })).toHaveJSProperty("naturalWidth", 4);
+    await reference.getByRole("button", { name: "이전 사진" }).click();
+    await expect(firstPhoto).toHaveJSProperty("naturalWidth", 640);
+    await reference.getByRole("button", { name: "질문 사진 확대" }).click();
+    await expect.poll(() => photoStage.evaluate((stage) => stage.scrollWidth > stage.clientWidth)).toBe(true);
+    await expect(editor).toHaveText(answer);
+    await page.screenshot({ path: test.info().outputPath("teacher-photo-answer-390.png") });
     const chooser = page.waitForEvent("filechooser");
     await sheet.getByRole("button", { name: "이미지 삽입", exact: true }).click();
     await (await chooser).setFiles({ name: photo.original_name, mimeType: photo.content_type, buffer: Buffer.from(photoBytes, "base64") });
     await expect(sheet.getByRole("img", { name: photo.original_name, exact: true })).toBeVisible();
 
-    const submit = sheet.getByRole("button", { name: "등록" });
+    await expect(firstPhoto).toBeInViewport();
+    await expect(photoStage).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(() => photoStage.evaluate((stage) => stage.clientHeight)).toBeGreaterThanOrEqual(40);
+    await expect(editor).toBeInViewport({ ratio: 0.95 });
+    const submit = sheet.getByRole("button", { name: "등록", exact: true });
     await expect(submit).toBeVisible();
     await expect(submit).toBeEnabled();
     await expect
@@ -304,12 +349,22 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
       }))
       .toBe(true);
 
+    await submit.click();
+    await expect(sheet.getByRole("alert")).toContainText("답변 사진을 저장하지 못했습니다.");
+    await expect(editor).toHaveText(answer);
+    await expect(firstPhoto).toBeInViewport();
+    await expect(photoStage).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(() => photoStage.evaluate((stage) => stage.clientHeight)).toBeGreaterThanOrEqual(40);
+    await expect(sheet.getByRole("img", { name: photo.original_name, exact: true })).toBeVisible();
+    await expect.poll(fitsAboveKeyboard).toBe(true);
     const replyResponse = page.waitForResponse(
       (res) => res.request().method() === "POST" && res.url().includes(`/community/posts/${POST_ID}/replies/`),
       { timeout: 10_000 },
     );
-    await submit.click();
+    await sheet.getByRole("button", { name: "다시 등록", exact: true }).click();
     expect((await replyResponse).status()).toBe(201);
+    expect(replyKeys).toHaveLength(2);
+    expect(replyKeys[1]).toBe(replyKeys[0]);
 
     await expect(sheet).not.toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(answer)).toBeVisible({ timeout: 10_000 });

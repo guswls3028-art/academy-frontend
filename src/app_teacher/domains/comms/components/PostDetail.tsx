@@ -9,6 +9,8 @@ import type { Post, Reply, PostAttachment } from "../api";
 import BottomSheet from "@teacher/shared/ui/BottomSheet";
 import MobileRichEditor from "@teacher/shared/ui/MobileRichEditor";
 import { usePostAttachmentBatch } from "@/shared/hooks/usePostAttachmentBatch";
+import QuestionPhotoReference from "@/shared/ui/media/QuestionPhotoReference";
+import styles from "./PostDetail.module.css";
 import PhotoPreview from "@/shared/ui/media/PhotoPreview";
 import { isPhotoFile } from "@/shared/ui/media/photoType";
 import RichHtmlContent from "@/shared/ui/content/RichHtmlContent";
@@ -103,6 +105,10 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
   const replyPhotos = useReplyPhotoDraft();
+  const questionPhotos = isQna
+    ? post.attachments?.filter((file) => isPhotoFile(file.original_name, file.content_type)) ?? []
+    : [];
+  const hasQuestionPhotos = questionPhotos.length > 0;
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
 
   const replyMutation = useMutation({
@@ -414,9 +420,9 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
       {/* Reply BottomSheet */}
       <BottomSheet
         open={canReply && replyOpen}
-        onClose={() => {
-          if (!replyMutation.isPending) setReplyOpen(false);
-        }}
+        fillVisibleViewport={hasQuestionPhotos}
+        closeDisabled={replyMutation.isPending}
+        onClose={() => setReplyOpen(false)}
         title={isAnswerPost ? "답변 작성" : "댓글 작성"}
         footer={(
           <div className="flex gap-2">
@@ -430,10 +436,17 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
           </div>
         )}
       >
-        <div className="flex flex-col gap-3">
+        <div className={hasQuestionPhotos ? styles.photoAnswer : "flex flex-col gap-3"}>
           {isQna ? (
             <>
+              {hasQuestionPhotos && (
+                <QuestionPhotoReference
+                  photos={questionPhotos}
+                  refreshUrl={async (attachmentId) => (await fetchPostAttachmentDownload(post.id, attachmentId)).url}
+                />
+              )}
               <MobileRichEditor
+                minHeight={hasQuestionPhotos ? 0 : undefined}
                 value={replyText}
                 onChange={setReplyText}
                 placeholder="답변을 입력하세요…"

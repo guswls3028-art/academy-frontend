@@ -1,0 +1,91 @@
+.reference {
+  display: flex;
+  flex: 0 1 var(--question-photo-height, 45%);
+  min-height: 86px;
+  min-width: 0;
+  flex-direction: column;
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-divider);
+}
+
+.controls, .failure {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 0 6px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls > :nth-last-child(4) {
+  margin-left: auto;
+}
+
+.label {
+  padding-left: 6px;
+}
+
+.controls button, .failure button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: clamp(36px, 11vw, 44px);
+  min-height: 40px;
+  padding: 0 4px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.controls button:disabled {
+  opacity: 0.35;
+}
+
+.controls button:active:not(:disabled) {
+  background: var(--color-bg-surface-active);
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #20242a;
+}
+
+.frame {
+  position: relative;
+  width: var(--photo-width);
+  aspect-ratio: var(--photo-ratio);
+  margin-inline: auto;
+  overflow: clip;
+  color: white;
+}
+
+.frame img {
+  position: absolute;
+  width: var(--photo-source-width);
+  max-width: none;
+  height: auto;
+  max-height: none;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(var(--photo-angle));
+  user-select: none;
+}
+
+.failure {
+  justify-content: center;
+  color: white;
+}
+
+.failure button {
+  text-decoration: underline;
+}

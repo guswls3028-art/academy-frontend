@@ -175,3 +175,24 @@
 .footer > * {
   gap: var(--ds-space-2);
 }
+
+/* A tall editor should stay between the visible top edge and the keyboard. */
+.sheet.viewport {
+  --sheet-top: max(var(--visible-top, 0px), var(--tc-safe-top, 0px));
+  top: var(--sheet-top);
+  bottom: auto;
+  height: calc(var(--visible-height, 100dvh) + var(--visible-top, 0px) - var(--sheet-top));
+  max-height: none;
+}
+
+.viewport > .handleWrap { display: none; }
+.viewport > .header { padding: 4px var(--tc-space-3); }
+.viewport > .content { padding: 6px var(--tc-space-3); }
+.viewport > .footer { padding: 6px var(--tc-space-3) max(6px, var(--tc-safe-bottom, 0px)); }
+
+@media (min-width: 768px) {
+  .sheet.viewport {
+    top: calc(var(--visible-top, 0px) + var(--visible-height, 100dvh) / 2);
+    height: min(780px, calc(var(--visible-height, 100dvh) - 24px));
+  }
+}
