@@ -9,15 +9,16 @@ const ROLES = [
   { role: "parent", label: "학부모 페이지", destination: "/student" },
 ] as const;
 
-async function installScenario(page: Page, role: string) {
+async function installScenario(page: Page, role: string, qnaTotal?: () => unknown) {
   const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "tchul", user_id: 12 })).toString("base64url");
   const token = `e30.${payload}.sig`;
-  await page.addInitScript(({ token }) => {
+  await page.addInitScript(({ token, role }) => {
     localStorage.setItem("tenant_code", "tchul");
     sessionStorage.setItem("tenantCode", "tchul");
+    if (role === "visitor") return;
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", `${token}-refresh`);
-  }, { token });
+  }, { token, role });
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
     const headers = {
@@ -32,7 +33,7 @@ async function installScenario(page: Page, role: string) {
     if (path === "/core/program/") return json({ tenantCode: "tchul", display_name: BRAND, ui_config: {}, feature_flags: {}, is_active: true });
     if (path === "/core/me/") return json({ id: 12, username: "qa-layout", name: "검증 계정", is_staff: role === "admin", is_superuser: false, tenantRole: role, linkedStudents: null, must_change_password: false });
     if (path === "/core/landing/public/") return json({
-      has_landing: true, template_key: "premium_dark",
+      has_landing: true, template_key: "premium_dark", qna_total: qnaTotal?.(),
       config: { brand_name: BRAND, template_key: "premium_dark", tagline: "검증 학원", cta_text: "수강 문의", cta_link: "/login", contact: { inquiries: [] }, sections: [] },
     });
     if (path === "/core/landing/has-published/") return json({ has_published: true });
@@ -97,3 +98,66 @@ for (const { role, label, destination } of ROLES) for (const width of [1366, 390
     await info.attach(`landing-header-${role}-${width}.png`, { body: await page.screenshot(), contentType: "image/png" });
   });
 }
+for (const width of [1366, 390]) {
+  test(`누적 학생 질문은 홈페이지에서 질문게시판까지 동일하고 개인 목록과 구분된다 · ${width}px`, async ({ page }, info) => {
+    test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(BASE), "합성 route-mock 로컬 검증 전용");
+    await page.setViewportSize({ width, height: 900 });
+    let total: unknown = 12345;
+    await installScenario(page, "student", () => total);
+    await page.route("**/api/v1/community/posts/?**", async (route) => {
+      const query = new URL(route.request().url()).searchParams.get("q");
+      await route.fulfill({ json: query ? [] : [{ id: 18, title: "나의 질문", post_type: "qna" }] });
+    });
+    await page.goto(BASE + "/landing");
+    const metric = page.getByTestId("qna-total");
+    await expect(metric).toBeInViewport({ timeout: 45_000 });
+    await expect(metric).toContainText("누적 학생 질문 12,345건");
+    await page.screenshot({ path: info.outputPath("qna-home-" + width + ".png") });
+    await metric.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(BASE + "/landing/community/qna");
+    await expect(page.getByTestId("landing-community-row-18")).toBeVisible();
+    await expect(metric).toHaveText("누적 학생 질문 12,345건");
+    await page.getByTestId("landing-community-search").fill("결과 없음");
+    await expect(page.getByText("검색 결과가 없습니다.")).toBeVisible();
+    await expect(metric).toHaveText("누적 학생 질문 12,345건");
+    expect(await page.locator("html").evaluate((html) => html.scrollWidth - html.clientWidth)).toBeLessThanOrEqual(1);
+    await page.getByTestId("landing-community-list-tab-board").click();
+    await expect(metric).toHaveCount(0);
+    total = 12346;
+    await page.getByTestId("landing-community-list-tab-qna").click();
+    await expect(metric).toContainText("12,346건");
+    await page.reload();
+    await expect(metric).toContainText("12,346건");
+    await page.screenshot({ path: info.outputPath("qna-board-" + width + ".png") });
+    total = 0;
+    await page.reload();
+    await expect(metric).toHaveText("누적 학생 질문 0건");
+    total = -1;
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "질문게시판" })).toBeVisible();
+    await expect(metric).toHaveCount(0);
+  });
+}
+
+test("누적 학생 질문은 비로그인 방문자에게 글 조회 없이 표시되고 누락 시 0으로 바뀌지 않는다", async ({ page }) => {
+  test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(BASE), "합성 route-mock 로컬 검증 전용");
+  await page.setViewportSize({ width: 390, height: 844 });
+  let total: number | undefined = 101;
+  await installScenario(page, "visitor", () => total);
+  const privateRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes("/api/v1/community/")) privateRequests.push(path);
+  });
+  await page.goto(BASE + "/landing");
+  await page.getByTestId("qna-total").click();
+  await expect(page.getByTestId("landing-community-list-login-cta")).toBeVisible();
+  await expect(page.getByTestId("qna-total")).toHaveText("누적 학생 질문 101건");
+  await expect(page.getByText(/질문 내용과 답변은 비공개/)).toBeVisible();
+  total = undefined;
+  await page.reload();
+  await expect(page.getByTestId("landing-community-list-login-cta")).toBeVisible();
+  await expect(page.getByTestId("qna-total")).toHaveCount(0);
+  expect(privateRequests).toHaveLength(0);
+});

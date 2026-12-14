@@ -27,7 +27,8 @@ import {
   type BulkStatusValue,
   type ReplyPhotoBatch,
   type CommunityPostCreatePayload,
-  type CommunityScopeParams,
+  communityRowsFromResponse,
+  type PostEntity,
   type PostType,
   type PostUpdatePayload,
 } from "@/shared/api/contracts/community";
@@ -106,18 +107,46 @@ export function updatePost(postId: number, data: Partial<PostUpdatePayload>) {
   return updateCommunityPost(api, postId, data);
 }
 
+export type QuestionFilter = "all" | "pending" | "resolved";
+export const QUESTIONS_PER_PAGE = 100;
+
 export async function fetchCommunityQuestions(
-  params?: CommunityScopeParams | null,
+  page: number, filter: QuestionFilter, query: string, signal: AbortSignal,
 ) {
-  const { results } = await fetchAdminPosts({
-    postType: "qna",
-    lectureId: params?.scope === "lecture" ? (params.lectureId ?? undefined) : undefined,
-    pageSize: 500,
+  const { data } = await api.get<{
+    results: PostEntity[];
+    count: number;
+    qna_counts?: Record<QuestionFilter, number>;
+  }>("/community/admin/posts/", {
+    params: { post_type: "qna", page, page_size: QUESTIONS_PER_PAGE, qna_filter: filter, q: query || undefined },
+    signal,
   });
-  return results.map((post) => ({
+  if (!Array.isArray(data.results) || !Number.isSafeInteger(data.count) || data.count < 0) {
+    throw new Error("질문 목록을 확인할 수 없습니다.");
+  }
+  const results = communityRowsFromResponse(data).map((post) => ({
     ...postEntityToQuestion(post),
     is_answered: isCommunityPostAnswered(post),
   }));
+  const counts = data.qna_counts;
+  if (counts) {
+    if (![counts.all, counts.pending, counts.resolved].every((n) => Number.isSafeInteger(n) && n >= 0)
+      || counts.all !== counts.pending + counts.resolved) throw new Error("질문 통계를 확인할 수 없습니다.");
+    return { results, count: data.count, counts };
+  }
+
+  // Older APIs ignore qna_filter. Only derive status totals from a complete response.
+  const complete = !query && page === 1 && data.count === results.length;
+  const resolved = complete ? results.filter((question) => question.is_answered).length : null;
+  const legacyCounts = {
+    all: query ? null : data.count,
+    pending: resolved == null ? null : data.count - resolved,
+    resolved,
+  };
+  if (filter === "all") return { results, count: data.count, counts: legacyCounts };
+  if (data.count !== results.length || page !== 1) throw new Error("질문 상태를 확인할 수 없습니다.");
+  const matching = results.filter((question) => question.is_answered === (filter === "resolved"));
+  return { results: matching, count: matching.length, counts: legacyCounts };
 }
 
 export function fetchPostReplies(postId: number, strict = false) {

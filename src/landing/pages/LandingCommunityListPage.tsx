@@ -17,8 +17,8 @@ import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { Heart, LockKeyhole, PencilLine } from "lucide-react";
 import api, { type ApiRequestConfig, saveReturnPath } from "@/shared/api/axios";
 import useAuth from "@/auth/hooks/useAuth";
-import { fetchLandingPublic } from "../api";
-import type { LandingPublicResponse } from "../types";
+import { usePublicLanding } from "../hooks/usePublicLanding";
+import { formatPublicQnaTotal, showsPublicQnaTotal } from "../utils/publicQnaTotal";
 import { LandingNavBar, type NavBarTokens } from "../templates/shared";
 import LandingFooter, { FOOTER_TOKENS_DARK } from "../components/LandingFooter";
 import LandingRoleFab from "../components/LandingRoleFab";
@@ -84,7 +84,8 @@ export default function LandingCommunityListPage() {
   const active = (isValid ? boardType : "board");
   const canWrite = isAuthenticated && canWriteLandingCommunityBoard(active, role, !!u?.is_superuser);
 
-  const [landing, setLanding] = useState<LandingPublicResponse | null>(null);
+  const { state, retry } = usePublicLanding(active === "qna" && showsPublicQnaTotal());
+  const [attempt, setAttempt] = useState(0);
   const [posts, setPosts] = useState<CommunityPost[] | null>(null);
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -101,32 +102,48 @@ export default function LandingCommunityListPage() {
     return () => window.clearTimeout(id);
   }, [queryInput]);
 
-  useEffect(() => { fetchLandingPublic().then(setLanding).catch(() => setLanding(null)); }, []);
   useEffect(() => { setPage(1); }, [active, sort, query]);
 
   useEffect(() => {
     if (!isAuthenticated) { setPosts([]); setCount(0); return; }
+    const controller = new AbortController();
     setPosts(null);
     setError(false);
     const { url, params } = endpointFor(active);
     const fetchParams: Record<string, string | number> = { ...(params || {}), page, page_size: PAGE_SIZE };
     if (query) fetchParams.q = query;
     if (sort !== "latest") fetchParams.ordering = sort;
-    api.get(url, { params: fetchParams } as ApiRequestConfig)
+    api.get(url, { params: fetchParams, signal: controller.signal } as ApiRequestConfig)
       .then((r) => {
-        const data = r?.data;
-        const results: CommunityPost[] = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
-        const total = typeof data?.count === "number" ? data.count : results.length;
-        setPosts(results);
-        setCount(total);
+        if (controller.signal.aborted) return;
+        const data = r.data;
+        // The student endpoint returns the complete personal list. Staff receive a page.
+        if (Array.isArray(data)) {
+          setPosts(data.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
+          setCount(data.length);
+        } else if (Array.isArray(data?.results) && Number.isSafeInteger(data.count) && data.count >= 0) {
+          setPosts(data.results);
+          setCount(data.count);
+        } else {
+          setError(true);
+        }
       })
-      .catch(() => { setError(true); setPosts([]); setCount(0); });
-  }, [active, page, isAuthenticated, sort, query]);
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [active, page, isAuthenticated, sort, query, attempt, user?.id]);
 
   // 잘못된 board_type → 자유게시판으로 redirect
   if (boardType && !isValid) return <Navigate to="/landing/community/board" replace />;
 
-  if (!landing) {
+  if (state.status === "error") {
+    return (
+      <main style={{ padding: 48, textAlign: "center" }}>
+        <p role="alert">게시판을 불러오지 못했습니다.</p>
+        <button type="button" onClick={retry}>다시 불러오기</button>
+      </main>
+    );
+  }
+  if (state.status === "loading") {
     return (
       <div style={{ minHeight: "100vh", background: "#0A0E1A", display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ width: 36, height: 36, border: "3px solid rgba(255,255,255,0.15)", borderTopColor: "#D4A04C", borderRadius: "50%", animation: "spin 0.6s linear infinite" }} />
@@ -135,7 +152,9 @@ export default function LandingCommunityListPage() {
     );
   }
 
-  const cfg = landing.config!;
+  const cfg = state.data.config;
+  if (!state.data.has_landing || !cfg) return <Navigate to="/login" replace />;
+  const studentQuestions = active === "qna" ? formatPublicQnaTotal(state.data.qna_total) : null;
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const tabLabel = LANDING_COMMUNITY_BOARD_LABEL[active];
 
@@ -164,9 +183,16 @@ export default function LandingCommunityListPage() {
           <div style={{ fontSize: 12, fontWeight: 700, color: gold, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 10 }}>
             학원 커뮤니티
           </div>
-          <h1 style={{ fontSize: "clamp(24px, 3vw, 34px)", fontWeight: 800, margin: 0, letterSpacing: "-0.025em", lineHeight: 1.25 }}>
-            {tabLabel}
-          </h1>
+          <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "8px 18px" }}>
+            <h1 style={{ fontSize: "clamp(24px, 3vw, 34px)", fontWeight: 800, margin: 0, letterSpacing: "-0.025em", lineHeight: 1.25 }}>
+              {tabLabel}
+            </h1>
+            {studentQuestions !== null && (
+              <p data-testid="qna-total" style={{ margin: 0, color: textSecondary, fontSize: 14 }}>
+                누적 학생 질문 <strong style={{ color: gold, fontSize: 20, fontVariantNumeric: "tabular-nums" }}>{studentQuestions}건</strong>
+              </p>
+            )}
+          </div>
         </div>
       </section>
 
@@ -234,11 +260,16 @@ export default function LandingCommunityListPage() {
             </div>
           )}
           {!isAuthenticated ? (
-            <LoginGuard textPrimary={textPrimary} textSecondary={textSecondary} accent={gold} cardBg={cardBg} border={border} />
+            <LoginGuard questions={active === "qna"} textPrimary={textPrimary} textSecondary={textSecondary} accent={gold} cardBg={cardBg} border={border} />
           ) : error ? (
-            <EmptyBox textSecondary={textSecondary} cardBg={cardBg} border={border}>잠시 후 다시 시도해주세요.</EmptyBox>
+            <EmptyBox textSecondary={textSecondary} cardBg={cardBg} border={border}>
+              <p role="alert">게시글을 불러오지 못했습니다.</p>
+              <button type="button" onClick={() => setAttempt((value) => value + 1)}>다시 시도</button>
+            </EmptyBox>
           ) : posts === null ? (
             <SkeletonRows cardBg={cardBg} border={border} />
+          ) : posts.length === 0 && query ? (
+            <EmptyBox textSecondary={textSecondary} cardBg={cardBg} border={border}>검색 결과가 없습니다.</EmptyBox>
           ) : posts.length === 0 ? (
             <EmptyFirstPost
               boardLabel={tabLabel}
@@ -332,7 +363,7 @@ function Pagination({ page, totalPages, onChange, accent, textPrimary, textSecon
   const goto = (p: number) => {
     if (p < 1 || p > totalPages || p === page) return;
     onChange(p);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
 
   if (totalPages <= 1) return null;
@@ -371,7 +402,7 @@ function Pagination({ page, totalPages, onChange, accent, textPrimary, textSecon
   );
 }
 
-function LoginGuard({ textPrimary, textSecondary, accent, cardBg, border }: { textPrimary: string; textSecondary: string; accent: string; cardBg: string; border: string }) {
+function LoginGuard({ questions, textPrimary, textSecondary, accent, cardBg, border }: { questions: boolean; textPrimary: string; textSecondary: string; accent: string; cardBg: string; border: string }) {
   return (
     <div style={{ padding: "56px 24px", borderRadius: 14, background: cardBg, border: `1px solid ${border}`, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
       <LockKeyhole size={36} color={accent} strokeWidth={1.9} aria-hidden="true" />
@@ -379,8 +410,9 @@ function LoginGuard({ textPrimary, textSecondary, accent, cardBg, border }: { te
         커뮤니티는 학원 가족만 볼 수 있어요
       </p>
       <p style={{ fontSize: 14, color: textSecondary, margin: 0, lineHeight: 1.6, maxWidth: 460 }}>
-        학원 등록된 학생·학부모·강사 계정으로 로그인하시면
-        <br />게시글과 댓글, 좋아요까지 모두 확인하실 수 있습니다.
+        {questions ? "질문 내용과 답변은 비공개입니다. 로그인 후 본인이 열람할 수 있는 질문을 확인하세요." : (
+          <>학원 등록된 학생·학부모·강사 계정으로 로그인하시면<br />게시글과 댓글, 좋아요까지 모두 확인하실 수 있습니다.</>
+        )}
       </p>
       <Link
         to="/login"
@@ -412,10 +444,12 @@ function EmptyFirstPost({ boardLabel, canWrite, onWrite, textPrimary, textSecond
     }}>
       <PencilLine size={40} color={accent} strokeWidth={1.8} aria-hidden="true" />
       <p style={{ fontSize: 16, fontWeight: 700, color: textPrimary, margin: 0, letterSpacing: "-0.01em" }}>
-        아직 {boardLabel}에 등록된 글이 없습니다
+        {boardLabel === LANDING_COMMUNITY_BOARD_LABEL.qna ? "열람할 수 있는 질문이 아직 없습니다" : <>아직 {boardLabel}에 등록된 글이 없습니다</>}
       </p>
       <p style={{ fontSize: 13.5, color: textSecondary, margin: 0, lineHeight: 1.6, maxWidth: 420 }}>
-        {canWrite
+        {boardLabel === LANDING_COMMUNITY_BOARD_LABEL.qna
+          ? "질문과 답변은 권한이 있는 계정에서만 볼 수 있어요."
+          : canWrite
           ? `첫 글의 주인공이 되어 보세요. 학원 친구들이 함께 읽어요.`
           : `학원 가족이 새 글을 올리면 여기에서 가장 먼저 만나실 수 있습니다.`}
       </p>

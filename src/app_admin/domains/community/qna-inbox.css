@@ -602,6 +602,36 @@
   border: 1px solid var(--color-border-divider, #e5e7eb);
 }
 
+.qna-inbox__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border-divider);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qna-inbox__questions .qna-inbox__filter-btn {
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.qna-inbox__questions .qna-inbox__filter-badge {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qna-inbox__questions .qna-inbox__card-meta-dot + span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .qna-inbox__filter-btn {
   flex: 1;
   display: flex;

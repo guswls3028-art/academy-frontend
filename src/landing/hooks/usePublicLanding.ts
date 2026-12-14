@@ -7,7 +7,7 @@ type PublicLandingState =
   | { status: "error"; data: null }
   | { status: "ready"; data: LandingPublicResponse };
 
-export function usePublicLanding() {
+export function usePublicLanding(refresh = false) {
   const [state, setState] = useState<PublicLandingState>({
     status: "loading",
     data: null,
@@ -17,7 +17,7 @@ export function usePublicLanding() {
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading", data: null });
-    fetchLandingPublic()
+    fetchLandingPublic({ refresh })
       .then((data) => {
         if (!cancelled) setState({ status: "ready", data });
       })
@@ -25,6 +25,6 @@ export function usePublicLanding() {
         if (!cancelled) setState({ status: "error", data: null });
       });
     return () => { cancelled = true; };
-  }, [reloadKey]);
+  }, [reloadKey, refresh]);
   return { state, retry: () => setReloadKey((current) => current + 1) };
 }

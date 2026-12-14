@@ -330,6 +330,64 @@ test.describe("커뮤니티 QnA 작업대", () => {
     expect(state.uploadKeys).toHaveLength(0);
   });
 
+  test("누적 질문은 100건을 넘어도 정확하고 다음 페이지·검색·답변 상태를 구분한다", async ({ page }, info) => {
+    const counts = { all: 1234, pending: 101, resolved: 1133 };
+    const requests: string[] = [];
+    let invalid = false;
+    await page.route("**/api/v1/community/admin/posts/**", async (route) => {
+      if (invalid) return route.fulfill({ headers: CORS_HEADERS, json: { results: [] } });
+      const params = new URL(route.request().url()).searchParams;
+      const filter = params.get("qna_filter");
+      const current = Number(params.get("page"));
+      const q = params.get("q");
+      requests.push([params.get("page_size"), filter, current, q].join("/"));
+      const count = q ? 1 : counts[filter as keyof typeof counts];
+      const first = q ? 101 : (current - 1) * 100 + 1;
+      const results = Array.from({ length: Math.min(100, count - (current - 1) * 100) }, (_, i) => ({
+        id: i + first, title: (i + first) + "번째 질문", post_type: "qna", content: "학습 질문",
+        created_at: "2026-10-20T10:00:00Z", replies_count: filter === "resolved" ? 1 : 0, mappings: [],
+      }));
+      await route.fulfill({ headers: CORS_HEADERS, json: { count, results, qna_counts: counts } });
+    });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await gotoAndSettle(page, BASE + "/workspace/community/qna", { timeout: 60_000 });
+    const list = page.locator(".qna-inbox__list");
+    await expect(list).toBeVisible({ timeout: 60_000 });
+    const totals = list.locator(".qna-inbox__filter-badge");
+    await expect(totals).toHaveText(["1,234", "101", "1,133"]);
+    for (const width of [1366, 1100, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(list.getByRole("button", { name: "다음" })).toBeInViewport();
+      expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await list.screenshot({ path: info.outputPath("qna-inbox-" + width + ".png") });
+    }
+    await list.getByRole("button", { name: "다음" }).click();
+    await expect(list.getByText("101번째 질문", { exact: true })).toBeVisible();
+    await list.getByRole("button", { name: /답변 필요/ }).click();
+    await expect(list.getByText("1번째 질문", { exact: true })).toBeVisible();
+    await list.getByRole("button", { name: "다음" }).click();
+    await expect(list.locator(".qna-inbox__card")).toHaveCount(1);
+    await expect(list.getByRole("button", { name: "다음" })).toBeDisabled();
+    await list.getByRole("searchbox").fill("자연선택");
+    await expect(list.getByText("검색 1건")).toBeVisible();
+    await expect(totals).toHaveText(["1,234", "101", "1,133"]);
+    await list.getByRole("button", { name: /답변 완료/ }).click();
+    await expect(list.locator(".qna-inbox__card")).toContainText("답변 완료");
+    expect(requests).toEqual(expect.arrayContaining([
+      "100/all/2/", "100/pending/2/", "100/pending/1/자연선택", "100/resolved/1/자연선택",
+    ]));
+    invalid = true;
+    await list.getByRole("searchbox").fill("재시도");
+    await expect(list.getByText("질문 목록을 불러오지 못했습니다")).toBeVisible({ timeout: 30_000 });
+    await expect(totals).toHaveText(["—", "—", "—"]);
+    invalid = false;
+    await list.getByRole("button", { name: "다시 시도" }).click();
+    await expect(list.getByRole("searchbox")).toHaveValue("재시도");
+    await expect(list.getByText("검색 1건")).toBeVisible();
+    await page.reload();
+    await expect(totals).toHaveText(["1,234", "101", "1,133"], { timeout: 60_000 });
+  });
+
   test("부분 삭제는 재전송 없이 목록과 새로고침에 반영하고 정리 대기를 알린다", async ({ page }) => {
     let deleteRequests = 0;
     let deleted = false;

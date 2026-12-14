@@ -78,6 +78,7 @@ export function FaqAccordion({ items, color }: { items: FaqItem[]; color: string
 }
 
 export interface TemplateProps {
+  qnaTotal?: number;
   config: LandingConfig;
   isPreview?: boolean;
 }

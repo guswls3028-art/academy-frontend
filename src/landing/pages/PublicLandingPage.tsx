@@ -10,7 +10,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 import { usePublicLanding } from "../hooks/usePublicLanding";
-import { getTemplateComponent } from "../templates";
+import { getTemplateComponent, type TemplateProps } from "../templates";
+import { showsPublicQnaTotal } from "../utils/publicQnaTotal";
 import LandingRoleFab from "../components/LandingRoleFab";
 import useAuth from "@/auth/hooks/useAuth";
 import NoticePopup from "../components/NoticePopup";
@@ -21,7 +22,7 @@ import type { LandingConfig } from "../types";
 const LandingInlineEditorFab = lazy(() => import("../components/LandingInlineEditorFab"));
 
 export default function PublicLandingPage() {
-  const { state, retry } = usePublicLanding();
+  const { state, retry } = usePublicLanding(showsPublicQnaTotal());
 
   // hash → section scroll. /landing 외 페이지(reports 등)에서 nav 메뉴 누르면 /landing#features 로
   // 이동하므로, mount 후 sections 렌더 끝나면 해당 section을 찾아 스크롤. retry: 비동기 fetch 후
@@ -116,6 +117,7 @@ export default function PublicLandingPage() {
     <PublicLandingContent
       template={Template}
       initialConfig={baseConfig}
+      qnaTotal={state.data.qna_total}
       notice={baseConfig?.notice_popup}
     />
   );
@@ -191,8 +193,9 @@ function LandingConnectionError({ onRetry }: { onRetry: () => void }) {
 
 /** inline editor가 config을 partial merge로 update할 수 있게 state owner 분리.
  *  학원장 시점 우상단 톱니바퀴 → drawer 입력 시 즉시 Template re-render WYSIWYG. */
-function PublicLandingContent({ template: Template, initialConfig, notice }: {
-  template: React.ComponentType<{ config: LandingConfig }>;
+function PublicLandingContent({ template: Template, initialConfig, qnaTotal, notice }: {
+  template: React.ComponentType<TemplateProps>;
+  qnaTotal?: number;
   initialConfig: LandingConfig;
   notice: unknown;
 }) {
@@ -204,7 +207,7 @@ function PublicLandingContent({ template: Template, initialConfig, notice }: {
   };
   return (
     <>
-      <Template config={config} />
+      <Template config={config} qnaTotal={qnaTotal} />
       <NoticePopup notice={notice as never} />
       <LandingRoleFab />
       {canEdit && <Suspense fallback={null}><LandingInlineEditorFab config={config} onConfigPreview={onConfigPreview} /></Suspense>}

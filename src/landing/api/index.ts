@@ -23,10 +23,10 @@ export function clearLandingPublicCache(): void {
 }
 
 /** 공개 랜딩 데이터 조회 (인증 불필요) */
-export function fetchLandingPublic(): Promise<LandingPublicResponse> {
+export function fetchLandingPublic({ refresh = false } = {}): Promise<LandingPublicResponse> {
   const key = currentTenantCacheKey();
   const cached = publicLandingCache.get(key);
-  if (cached) return Promise.resolve(cached);
+  if (cached && !refresh) return Promise.resolve(cached);
   const inflight = publicLandingInflight.get(key);
   if (inflight) return inflight;
 
