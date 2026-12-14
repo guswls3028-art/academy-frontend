@@ -410,12 +410,12 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
     await loginThroughUi(page, primary.ps_number, primary.password);
     await gotoAndSettle(page, `${QA_BASE}/student/community`);
     await page.getByRole("button", { name: "질문하기", exact: true }).click();
-    await page.getByPlaceholder("질문 제목").fill(studentQuestionTitle);
-    await page.locator(".ProseMirror").fill("QA 학생이 화면에서 등록한 학습 질문입니다.");
     const { qna_counts: before } = await expectApi<{
       qna_counts: { all: number; pending: number; resolved: number };
     }>(request, "GET", "/community/admin/posts/?post_type=qna&qna_filter=all&page_size=1", adminAccess);
     expect(before.all).toBe(before.pending + before.resolved);
+    await page.getByPlaceholder("질문 제목").fill(studentQuestionTitle);
+    await page.locator(".ProseMirror").fill("QA 학생이 화면에서 등록한 학습 질문입니다.");
     const studentSubmitted = page.waitForResponse((response) => response.request().method() === "POST"
       && new URL(response.url()).pathname === "/api/v1/community/posts/");
     await page.getByRole("button", { name: "질문 보내기", exact: true }).click();
@@ -468,8 +468,9 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
       expect((await replied).status()).toBe(201);
       await adminPage.reload({ waitUntil: "domcontentloaded" });
       await expect(totals).toHaveText(displayCounts(before.pending, before.resolved + 1));
-      await adminPage.locator(".qna-inbox__list").getByRole("button", { name: /답변 완료/ }).click();
+      await adminPage.locator(".qna-inbox__filter-group").getByRole("button", { name: /답변 완료/ }).click();
       await adminPage.locator(".qna-inbox__search input").fill(studentQuestionTitle);
+      await expect(adminPage.locator(".qna-inbox__pagination")).toContainText("검색 1건");
       await expect(adminPage.locator(".qna-inbox__card")).toHaveCount(1);
       await expect(adminPage.locator(".qna-inbox__card")).toContainText(studentQuestionTitle);
       await expect(totals).toHaveText(displayCounts(before.pending, before.resolved + 1));
