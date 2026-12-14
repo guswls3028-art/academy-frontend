@@ -1,0 +1,62 @@
+/* Keep the question still while the teacher scrolls a long answer. */
+.photoAnswer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+
+.photoAnswer :global(.rich-editor) {
+  flex: 1 0 96px;
+  min-height: 0;
+}
+
+.photoAnswer :global(.rich-editor--readonly) {
+  flex-basis: 48px;
+  pointer-events: auto;
+}
+
+.photoAnswer :global(.rich-editor .rich-editor__toolbar) {
+  flex: none;
+  padding-block: 2px;
+}
+
+.photoAnswer :global(.rich-editor .rich-editor__toolbar-btn) {
+  width: var(--ds-touch-target);
+}
+
+.photoAnswer :global(.rich-editor__content) > div {
+  height: 100%;
+}
+
+.photoAnswer :global(.rich-editor .rich-editor__content .ProseMirror) {
+  min-height: 100%;
+  padding: 6px 10px;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.photoAnswer :global(.reply-photo-draft) {
+  flex: none;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.photoAnswer :global(.reply-photo-draft) li {
+  flex: 0 0 68px;
+  height: 48px;
+}
+
+.photoAnswer [role="alert"] {
+  flex: none;
+  max-height: 3em;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--tc-danger);
+  font-size: var(--ds-text-sm);
+  line-height: 1.5;
+}

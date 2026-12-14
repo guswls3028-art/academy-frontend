@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,6 +27,10 @@ import { feedback } from "@/shared/ui/feedback/feedback";
 import { useOperationalNotificationCounts } from "@/shared/hooks/useOperationalNotificationCounts";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import type { OperationalNotificationCountsResult } from "@/shared/api/contracts/notifications";
+import { useVisualViewport } from "@/shared/hooks/useVisualViewport";
+import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
+import { listenMediaQuery } from "@/shared/utils/mediaQueryListener";
+import QuestionPhotoReference from "@/shared/ui/media/QuestionPhotoReference";
 import PhotoPreview from "@/shared/ui/media/PhotoPreview";
 import { isHeicPhoto, isPhotoFile } from "@/shared/ui/media/photoType";
 import PostReadView from "../components/PostReadView";
@@ -236,6 +241,7 @@ export default function QnaInboxPage() {
           <CommunityEmptyState variant="no-selection" postType="qna" showKeyboardHint />
         ) : (
           <ThreadView
+            key={selectedId}
             postId={selectedId}
             questions={questions}
             onClose={() => setSelectedId(null)}
@@ -322,6 +328,12 @@ function ThreadView({
   const composerRef = useRef<HTMLDivElement>(null);
   const answeredOptimisticallyRef = useRef<number | null>(null);
   const [mobilePane, setMobilePane] = useState<"reference" | "answer">("reference");
+  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 760px)").matches);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [rotation, setRotation] = useState(0);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const writing = narrow && mobilePane === "answer";
+  useEffect(() => listenMediaQuery(window.matchMedia("(max-width: 760px)"), (event) => setNarrow(event.matches)), []);
   const {
     data: post,
     isLoading,
@@ -349,6 +361,10 @@ function ThreadView({
     },
   });
 
+  const dialogOpen = writing && Boolean(post) && !isError;
+  useVisualViewport(surfaceRef, dialogOpen);
+  useDialogSurface(dialogOpen, surfaceRef, () => setMobilePane("reference"));
+
   const { data: studentDetail } = useQuery({
     queryKey: communityAuthorContextQueryKey(post?.created_by),
     queryFn: () => fetchPostAuthorContext(post!.created_by!),
@@ -364,11 +380,6 @@ function ThreadView({
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, 15);
   }, [post?.id, post?.created_by, questions]);
-
-  useEffect(() => {
-    setMobilePane("reference");
-    answeredOptimisticallyRef.current = null;
-  }, [postId]);
 
   const markQuestionAnswered = useCallback(() => {
     if ((post?.replies_count ?? 0) > 0 || answeredOptimisticallyRef.current === postId) return;
@@ -461,15 +472,19 @@ function ThreadView({
     && Date.now() - new Date(post.created_at).getTime() < 5 * 60 * 1000;
 
   const focusComposer = () => {
-    setMobilePane("answer");
-    window.setTimeout(() => {
-      const editor = composerRef.current?.querySelector<HTMLElement>(".ProseMirror");
-      editor?.focus();
-    }, 120);
+    // Keep focus in the tap event so iOS may open the keyboard.
+    if (narrow) flushSync(() => setMobilePane("answer"));
+    composerRef.current?.querySelector<HTMLElement>(".ProseMirror")?.focus({ preventScroll: narrow });
   };
 
   return (
-    <>
+    <div
+      ref={surfaceRef}
+      className={writing ? "qna-inbox__mobile-answer" : "qna-inbox__detail"}
+      role={writing ? "dialog" : undefined}
+      aria-modal={writing || undefined}
+      aria-label={writing ? post.title : undefined}
+    >
       <header className="qna-inbox__thread-header">
         <div className="qna-inbox__thread-title-row">
           <div className="qna-inbox__thread-title-group">
@@ -612,7 +627,16 @@ function ThreadView({
             </div>
 
             {imageAttachments.length > 0 ? (
-              <QnaAttachmentViewer key={post.id} postId={post.id} attachments={imageAttachments} expanded={expanded} onToggleExpanded={onToggleExpanded} />
+              <QnaAttachmentViewer
+                postId={post.id}
+                attachments={imageAttachments}
+                expanded={expanded}
+                onToggleExpanded={narrow ? () => setMobilePane("answer") : onToggleExpanded}
+                activeId={activeId}
+                setActiveId={setActiveId}
+                rotation={rotation}
+                setRotation={setRotation}
+              />
             ) : attachmentCount === 0 ? (
               <div className="qna-inbox__attachment-empty">
                 첨부된 문제 사진이 없습니다. 위 질문 내용을 확인해 주세요.
@@ -656,18 +680,31 @@ function ThreadView({
               {(post.replies_count ?? 0) > 0 ? "답변 완료" : "답변 필요"}
             </span>
           </div>
+          {writing && imageAttachments.length > 0 && (
+            <QuestionPhotoReference
+              photos={imageAttachments}
+              selectedId={activeId}
+              initialRotation={rotation}
+              onSelect={(id) => { setActiveId(id); setRotation(0); }}
+              refreshUrl={async (id) => (await getAttachmentDownloadUrl(postId, id)).url}
+            />
+          )}
           <PostThreadView
             postId={postId}
             mode="answer"
             enableReplyPhotos
+            mobileAnswer={writing}
             allowReply={!post.created_by_deleted}
             invalidateKeys={[adminCommunityQueryKeys.questions, notificationQueryKeys.operationalCounts]}
             placeholder="학생에게 답변을 작성하세요…"
-            onReplyCreated={markQuestionAnswered}
+            onReplyCreated={() => {
+              markQuestionAnswered();
+              if (writing) composerRef.current?.querySelector<HTMLElement>(".ProseMirror")?.blur();
+            }}
           />
         </section>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -755,14 +792,20 @@ function QnaAttachmentViewer({
   attachments,
   expanded,
   onToggleExpanded,
+  activeId,
+  setActiveId,
+  rotation,
+  setRotation,
 }: {
   postId: number;
   attachments: PostAttachment[];
   expanded: boolean;
   onToggleExpanded: () => void;
+  activeId: number | null;
+  setActiveId: (id: number | null) => void;
+  rotation: number;
+  setRotation: React.Dispatch<React.SetStateAction<number>>;
 }) {
-  const [activeId, setActiveId] = useState<number | null>(null);
-  const [rotation, setRotation] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [failedIds, setFailedIds] = useState<number[]>([]);
   const [refreshedUrls, setRefreshedUrls] = useState<Record<number, string>>({});
@@ -779,7 +822,7 @@ function QnaAttachmentViewer({
     setZoom(1);
     setFailedIds([]);
     setRefreshedUrls({});
-  }, [postId, attachmentIds]);
+  }, [postId, attachmentIds, setActiveId, setRotation]);
 
   const markFailed = (id: number) => setFailedIds((current) => current.includes(id) ? current : [...current, id]);
   const recoverPreview = (attachment: PostAttachment, url: string) => {

@@ -538,29 +538,95 @@ test.describe("커뮤니티 QnA 작업대", () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
-  test("390px 자료/답변 전환에서 작성 내용을 보존하고 가로 넘침이 없다", async ({ page }) => {
+  test("390px 질문 사진을 보며 긴 답변을 쓰고 키보드 위에서 등록한다", async ({ page }) => {
+    qnaAttachmentsByPage.set(page, ["앞면.jpg", "뒷면.jpg"].map((original_name, index) => ({
+      id: 79 + index, original_name, content_type: "image/jpeg", size_bytes: 283400,
+      created_at: "2026-08-23T01:21:00Z", download_url: IMAGE_DATA_URL,
+    })));
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoAndSettle(page, `${BASE}/workspace/community/qna?id=${QUESTION_ID}`, { timeout: 60_000 });
-
-    await expect(page.locator(".qna-inbox__student-panel")).toBeVisible();
-
-    await expect(page.getByRole("tab", { name: /질문 자료/ })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("button", { name: "2번째 이미지 뒷면.jpg" }).click();
     await page.getByRole("button", { name: "문제 사진 크게 보며 답변하기" }).click();
-    await expect(page.locator(".qna-inbox--expanded")).toBeVisible();
-    const referenceOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(referenceOverflow).toBeLessThanOrEqual(1);
-    await page.getByRole("tab", { name: "답변 작성" }).click();
+    const reference = page.getByRole("region", { name: "질문 사진" });
+    const stage = reference.getByRole("group", { name: "사진 보기" });
     const editor = page.locator(".qna-inbox__answer-pane .ProseMirror");
+    const submit = page.getByRole("button", { name: "답변 등록", exact: true });
+    await expect(reference.getByRole("img", { name: "뒷면.jpg" })).toHaveJSProperty("naturalWidth", 900);
     await editor.fill("작성 중인 답변은 보존됩니다.");
-    await page.getByRole("button", { name: "화면 줄이기", exact: true }).click();
-    await expect(page.locator(".qna-inbox__student-panel")).toBeVisible();
-    await expect(editor).toContainText("작성 중인 답변은 보존됩니다.");
     await page.getByRole("tab", { name: /질문 자료/ }).click();
+    await expect(page.locator(".qna-inbox__student-panel")).toBeVisible();
     await page.getByRole("tab", { name: "답변 작성" }).click();
     await expect(editor).toContainText("작성 중인 답변은 보존됩니다.");
+    await expect(editor).toHaveCSS("font-size", "16px");
+    await page.getByRole("button", { name: "서식 더보기" }).click();
+    await expect(page.getByTitle("글자 색상")).toBeVisible();
+    await page.getByRole("button", { name: "서식 접기" }).click();
+    await expect(editor).toContainText("작성 중인 답변은 보존됩니다.");
+    await expect(reference.getByRole("img", { name: "뒷면.jpg" })).toBeInViewport();
+    await reference.getByRole("button", { name: "이전 사진" }).click();
+    await expect(reference.getByRole("img", { name: "앞면.jpg" })).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath("photo-answer-390.png") });
 
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(1);
+    await editor.focus();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 390 },
+        offsetTop: { configurable: true, value: 42 },
+      });
+      viewport.dispatchEvent(new Event("resize"));
+      viewport.dispatchEvent(new Event("scroll"));
+    });
+    await reference.getByRole("button", { name: "질문 사진 확대" }).click();
+    await expect(editor).toBeFocused();
+    await expect.poll(() => stage.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    await stage.evaluate((node) => { node.scrollTop = 300; });
+    const answer = "그림 (가)에서 개체 수가 달라지는 원인을 먼저 확인해 보세요. ".repeat(24);
+    await editor.fill(answer);
+    await editor.press("End");
+    await page.keyboard.insertText("마지막 줄입니다.");
+    await expect(editor).toContainText("마지막 줄입니다.");
+    await expect.poll(() => stage.evaluate((node) => node.scrollTop)).toBe(300);
+    await expect.poll(() => editor.evaluate((node) => {
+      const box = node.closest(".rich-editor__content")!;
+      return box.clientHeight >= 38 && box.scrollHeight > box.clientHeight;
+    })).toBe(true);
+    for (const part of [stage, page.locator(".qna-inbox__composer-editor .rich-editor__content"), submit]) {
+      await expect.poll(() => part.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const visible = window.visualViewport!;
+        return box.top >= visible.offsetTop - 1 && box.bottom <= visible.offsetTop + visible.height + 1
+          && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("dialog, [role=dialog]") != null;
+      })).toBe(true);
+    }
+    await expect(reference.getByRole("img")).toBeInViewport();
+    await expect.poll(() => editor.evaluate(() => {
+      const caret = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
+      const field = document.querySelector(".qna-inbox__composer-editor .rich-editor__content")!.getBoundingClientRect();
+      return !!caret && caret.top >= field.top - 1 && caret.bottom <= field.bottom + 1;
+    })).toBe(true);
+    await expect(submit).toBeEnabled();
+    await page.screenshot({ path: test.info().outputPath("photo-answer-keyboard.png") });
+    const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/replies/"));
+    await submit.click();
+    expect((await sent).postDataJSON().content).toContain("마지막 줄입니다.");
+    await expect(page.locator(".qna-inbox__answer-pane")).toContainText("광합성량 차이는 선택압 변화로 설명할 수 있습니다.");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
+
+  test("390px 글로만 질문한 경우에도 답변하기와 질문 복귀를 지원한다", async ({ page }) => {
+    qnaAttachmentsByPage.set(page, []);
+    await page.setViewportSize({ width: 390, height: 620 });
+    await gotoAndSettle(page, `${BASE}/workspace/community/qna?id=${QUESTION_ID}`);
+    await page.getByRole("button", { name: "답변하기", exact: true }).click();
+    await expect(page.getByRole("region", { name: "질문 사진" })).toHaveCount(0);
+    const editor = page.locator(".qna-inbox__answer-pane .ProseMirror");
+    await editor.fill("문제의 조건을 떠올려 볼까요?");
+    await expect(page.getByRole("button", { name: "답변 등록", exact: true })).toBeInViewport();
+    await editor.press("Escape");
+    await expect(page.getByRole("tab", { name: /질문 자료/ })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("button", { name: "답변하기", exact: true }).click();
+    await expect(editor).toContainText("문제의 조건을 떠올려 볼까요?");
   });
 
   test("QnA 이미지와 PDF를 모두 보여주고 권한 확인 다운로드·깨진 미리보기를 복구한다", async ({ page }) => {
