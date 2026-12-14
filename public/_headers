@@ -6,6 +6,9 @@
   Permissions-Policy: camera=(self), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 
+/version.json
+  Cache-Control: no-store
+
 /index.html
   Cache-Control: no-cache
 
