@@ -58,6 +58,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   let reviewedQuestionIndex: number | null = null;
   let pdfStarts = 0;
   let dropFirstRead = true;
+  let missingLink = true;
   let explanationRunMode: "done" | "failed" = "done";
 
   await page.route("**/api/v1/**", async (route) => {
@@ -488,7 +489,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
             verified_questions: 1,
             review_required_questions: 1,
           },
-          result: {
+          result: missingLink ? null : {
             download_url: "https://download.example/chemistry-solution.pdf",
             filename: "chemistry_정답해설_Beta.pdf",
             size_bytes: 2048,
@@ -666,6 +667,11 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   const retryPdf = page.getByRole("button", { name: "기존 해설 작업 다시 확인" });
   await expect(retryPdf).toBeVisible();
   dropFirstRead = false;
+  await retryPdf.click();
+  await expect(page.getByText("해설 파일 확인 필요", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "정답·해설 PDF 내려받기" })).toHaveCount(0);
+  await expect(explanationButton).toBeDisabled();
+  missingLink = false;
   await retryPdf.click();
   await expect(page.getByRole("button", { name: "정답·해설 PDF 내려받기" })).toBeVisible();
   await expect(page.getByText("완료 · 2문항 · 검수 표시 1개", { exact: true })).toBeVisible();

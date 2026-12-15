@@ -40,6 +40,7 @@ for (const width of [390, 1100, 1366]) {
       }
       return json({ count: 0, results: [] });
     });
+    if (width === 1366) await page.clock.install();
     await page.goto(`${BASE}/workspace/mobile/tools/problem-solver`, { waitUntil: "domcontentloaded" });
     const file = page.locator('input[type="file"]');
     const check = page.getByRole("checkbox", { name: /개인정보가 없는 사진/ });
@@ -55,6 +56,14 @@ for (const width of [390, 1100, 1366]) {
     await start.click();
     await expect.poll(() => reads).toBeGreaterThan(0);
     await expect(file).toBeDisabled();
+    if (width === 1366) {
+      await page.clock.fastForward(301_000);
+      const retry = page.getByRole("button", { name: "기존 풀이 다시 확인" });
+      await expect(retry).toBeVisible();
+      outcome = "done";
+      await retry.click();
+      await expect(page.getByText("합성 정답")).toBeVisible();
+    }
     outcome = width === 390 ? "offline" : "done";
     await page.reload({ waitUntil: "domcontentloaded" });
     if (width === 390) {

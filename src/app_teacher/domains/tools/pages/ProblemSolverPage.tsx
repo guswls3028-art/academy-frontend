@@ -23,6 +23,7 @@ import styles from "./ProblemSolverPage.module.css";
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const POLL_INTERVAL_MS = 1_400;
 const POLL_RETRY_INTERVAL_MS = 4_000;
+const POLL_WINDOW_MS = 5 * 60_000;
 const TERMINAL_STATUSES = new Set<ProblemSolverStatus>([
   "DONE",
   "FAILED",
@@ -85,6 +86,7 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
 
   useEffect(() => {
     if (!jobId || paused) return;
+    const deadline = Date.now() + POLL_WINDOW_MS;
     let failures = 0;
     let cancelled = false;
     let timerId: number | undefined;
@@ -97,14 +99,18 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
         failures = 0;
         setError("");
         setJobStatus(job.status);
-        if (job.status === "DONE" && job.result) {
+        if (job.status === "DONE" && job.result?.answer?.trim() && job.result.explanation?.trim()) {
           setResult(job.result);
-          setError("");
           return;
         }
         if (TERMINAL_STATUSES.has(job.status)) {
           scope.forget();
           setError(job.error || "풀이 초안을 만들지 못했습니다. 다시 시도해 주세요.");
+          return;
+        }
+        if (Date.now() >= deadline) {
+          setPaused(true);
+          setError("풀이가 아직 끝나지 않았습니다. 기존 작업을 다시 확인하거나 다른 문제를 시작할 수 있습니다.");
           return;
         }
         timerId = window.setTimeout(poll, POLL_INTERVAL_MS);

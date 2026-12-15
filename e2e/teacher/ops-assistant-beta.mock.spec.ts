@@ -37,7 +37,8 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
       analyzeBodies.push(route.request().postData() || "");
       analyzeCount += 1;
       const isNew = analyzeCount === 3;
-      return json({ proposal_token: `signed-preview-${analyzeCount}`, privacy: "원본 사진은 저장하지 않았습니다.", lecture_options: [{ id: 31, title: "해솔고1 과학반" }], rows: [{ row_id: "synthetic-row", name: "가온별", student_phone: isNew ? "" : "01033334444", parent_phone: "01011112222", initial_password_required: isNew, school: "해솔고", school_type: "HIGH", grade: "1", selected_lecture_id: 31, session_order: 1, remove_enrollment_id: null, actions: { register_student: true, enroll_lecture: true, open_video: true, send_account_notice: true, correct_enrollment: false }, student_match: { status: isNew ? "new" : "existing", id: isNew ? null : 81, basis: isNew ? ["no_existing_match"] : ["name", "parent_phone", "school"] }, profile_changes: isNew ? [] : ["student.phone", "student.ps_number", "user.phone"], attendance_target: "ONLINE", correction_options: [], issues: [], can_confirm: true }] });
+      const restore = analyzeCount === 2;
+      return json({ proposal_token: `signed-preview-${analyzeCount}`, privacy: "원본 사진은 저장하지 않았습니다.", lecture_options: [{ id: 31, title: "해솔고1 과학반" }], rows: [{ row_id: "synthetic-row", name: "가온별", student_phone: isNew ? "" : "01033334444", parent_phone: "01011112222", initial_password_required: isNew, school: "해솔고", school_type: "HIGH", grade: "1", selected_lecture_id: 31, session_order: 1, remove_enrollment_id: null, actions: { register_student: true, enroll_lecture: true, open_video: true, send_account_notice: true, correct_enrollment: false }, student_match: { status: isNew ? "new" : restore ? "restore" : "existing", id: isNew ? null : 81, basis: isNew ? ["no_existing_match"] : restore ? ["name", "phone"] : ["name", "parent_phone", "school"] }, profile_changes: isNew ? [] : ["student.phone", "student.ps_number", "user.phone"], attendance_target: "ONLINE", correction_options: [], issues: [], can_confirm: true }] });
     }
     if (path === "/teacher-app/ops-assistant/confirm/") { await confirmRequestGate; confirmBodies.push(route.request().postDataJSON() as Record<string, unknown>); receipt = { execution_id: executionId, idempotent_replay: false, provider_receipt_note: "공급사 접수와 카카오 열람은 다릅니다.", rows: [{ row_id: "synthetic-row", student_login_id: "AUTO-2026", account_creation: "created", profile_link: { state: "unchanged" }, enrollment: { correct_active_count: 1, wrong_active_removed: false }, attendance: { status: "ONLINE" }, video_access: [{ access_mode: "PROCTORED_CLASS", monitoring: true }], account_notice: { state: "provider_received", provider_evidence: { accepted_count: 2, expected_count: 2 } }, real_playback_canary: { state: "not_run", reason: "separate_safe_boundary_required" } }] };
       if (!replay) return json(receipt);
@@ -68,14 +69,16 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
   await page.locator('input[type="file"]').setInputFiles({ name: "student.png", mimeType: "image/png", buffer: Buffer.from("synthetic-image") });
   await page.getByPlaceholder(/숙명에 등록/).fill("신규 여부 먼저 확인하고 영상 열어줘");
   await page.getByRole("button", { name: "실행표 만들기" }).click();
-  await expect(page.getByText("기존 학생 · name + parent_phone + school")).toBeVisible();
-  await expect(page.getByText("ONLINE · 모니터링")).toBeVisible();
+  await expect(page.getByText("기존 학생 · 이름 · 학부모 전화 · 학교")).toBeVisible();
+  await expect(page.getByText("온라인 출석 · 모니터링")).toBeVisible();
   expect(analyzeBodies[0]).not.toContain("previous_proposal_token");
   await page.getByPlaceholder(/숙명에 등록/).fill("새 사진을 독립적으로 확인해줘");
   await expect(page.getByRole("button", { name: "1명 확정하고 실행" })).toHaveCount(0);
   await page.getByRole("button", { name: "실행표 만들기" }).click();
   await expect.poll(() => analyzeBodies.length).toBe(2);
   expect(analyzeBodies[1]).not.toContain("previous_proposal_token");
+  await expect(page.getByText("퇴원 학생 복구 예정 · 이름 · 전화번호")).toBeVisible();
+  await expect(page.getByText("신규 생성", { exact: true })).toHaveCount(0);
   await page.getByPlaceholder(/숙명에 등록/).fill("이 친구도 영상 열어줘");
   await page.getByRole("button", { name: "실행표 만들기" }).click();
   await expect.poll(() => analyzeBodies.length).toBe(3);
@@ -112,7 +115,7 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
   expect(confirmBodies).toHaveLength(1);
   expect(statusReads).toBeGreaterThanOrEqual(replay ? 4 : 1);
   await expect(page.getByText("신규 계정 생성")).toBeVisible();
-  await expect(page.getByText("ONLINE · PROCTORED_CLASS · monitoring=true")).toBeVisible();
+  await expect(page.getByText("온라인 출석 · 영상 수업 모니터링 적용")).toBeVisible();
   await expect(page.getByText("알림톡 공급사 접수 2/2")).toBeVisible();
   await expect(page.getByText("이번 실행에서 미검증")).toBeVisible();
   await page.setViewportSize({ width: 1100, height: 900 });

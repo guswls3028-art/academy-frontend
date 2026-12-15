@@ -513,6 +513,10 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
         }
         setExplanationRun(current);
         setBetaAccess(current.beta_access);
+        if (current.status === "DONE" && !current.result?.download_url) {
+          setTrackingError("해설 파일의 다운로드 링크를 받지 못했습니다. 기존 작업을 다시 확인해 주세요.");
+          return;
+        }
         if (current.status === "DONE" || current.status === "FAILED") {
           setTracking(null);
           if (notify && current.status === "DONE") {
@@ -943,18 +947,22 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
   };
 
   const handleExplanationDownload = async () => {
-    if (!explanationRun?.run_id) return;
+    if (!explanationRun?.run_id || submittingPdf || tracking) return;
+    setSubmittingPdf(true);
     try {
       const refreshed = await getProblemStudioExplanationRun(explanationRun.run_id);
       setExplanationRun(refreshed);
       setBetaAccess(refreshed.beta_access);
       if (refreshed.status !== "DONE" || !refreshed.result?.download_url) {
-        throw new Error("정답·해설 PDF 다운로드 링크를 새로 만들지 못했습니다.");
+        setTracking({ runId: explanationRun.run_id, legacy: false, notify: false });
+        return;
       }
       downloadPresignedUrl(refreshed.result.download_url, refreshed.result.filename);
-      feedback.success("정답·해설 PDF를 저장했습니다.");
+      feedback.success("정답·해설 PDF 다운로드를 시작했습니다.");
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "정답·해설 PDF를 내려받지 못했습니다.");
+    } finally {
+      setSubmittingPdf(false);
     }
   };
 
@@ -1247,7 +1255,9 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
 
   const explanationProgress = explanationRun?.progress;
   const explanationStatusText = explanationRun?.status === "DONE"
-    ? `완료 · ${explanationRun.result?.question_count || 0}문항 · 검수 표시 ${explanationRun.result?.review_required_count || 0}개`
+    ? explanationRun.result?.download_url
+      ? `완료 · ${explanationRun.result.question_count || 0}문항 · 검수 표시 ${explanationRun.result.review_required_count || 0}개`
+      : "해설 파일 확인 필요"
     : explanationRun?.status === "FAILED"
       ? `중단됨 · ${explanationRun.error_message || "재개할 수 있습니다."}`
       : explanationProgress
@@ -2167,6 +2177,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                     intent="secondary"
                     size="md"
                     leftIcon={<Download size={ICON_FOR_BUTTON.md} />}
+                    disabled={submittingPdf}
                     onClick={handleExplanationDownload}
                   >
                     정답·해설 PDF 내려받기
