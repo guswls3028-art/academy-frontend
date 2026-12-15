@@ -53,7 +53,7 @@ export async function downloadExamResultTemplate(
   examId: number,
   examTitle: string,
 ): Promise<void> {
-  return downloadExamWorkbook(
+  return downloadExamFile(
     `/results/admin/exams/${examId}/result-import/template/`,
     `${safeExamTitle(examTitle)}_문항별_채점결과.xlsx`,
   );
@@ -63,7 +63,7 @@ export async function downloadExamWrongNoteExport(
   examId: number,
   examTitle: string,
 ): Promise<void> {
-  return downloadExamWorkbook(
+  return downloadExamFile(
     `/results/admin/exams/${examId}/wrong-note-export/`,
     `${safeExamTitle(examTitle)}_학생별_오답.xlsx`,
   );
@@ -73,16 +73,40 @@ export async function downloadExamAnalysisExport(
   examId: number,
   examTitle: string,
 ): Promise<void> {
-  return downloadExamWorkbook(
+  return downloadExamFile(
     `/results/admin/exams/${examId}/analysis-export/`,
     `${safeExamTitle(examTitle)}_수업분석_리포트.xlsx`,
   );
 }
 
-async function downloadExamWorkbook(path: string, filename: string): Promise<void> {
+export type ExamAnalysisSheet = "summary" | "questions" | "trends" | "ranking" | "answers";
+
+export async function downloadExamAnalysisPdf(
+  examId: number,
+  examTitle: string,
+  sheets: ExamAnalysisSheet[],
+  signal: AbortSignal,
+): Promise<void> {
+  if (!sheets.length) throw new Error("인쇄할 항목을 하나 이상 선택하세요.");
+  return downloadExamFile(
+    `/results/admin/exams/${examId}/analysis-export/`,
+    `${safeExamTitle(examTitle)}_수업분석_묶음.pdf`,
+    { sheets, signal },
+  );
+}
+
+async function downloadExamFile(
+  path: string,
+  filename: string,
+  pdf?: { sheets: ExamAnalysisSheet[]; signal: AbortSignal },
+): Promise<void> {
   let response;
   try {
-    response = await api.get<Blob>(path, { responseType: "blob", timeout: 60_000 });
+    response = await api.get<Blob>(path, {
+      responseType: "blob",
+      timeout: 60_000,
+      ...(pdf && { signal: pdf.signal, params: { pdf_sheets: pdf.sheets.join(",") } }),
+    });
   } catch (error) {
     const data = (error as { response?: { data?: unknown } })?.response?.data;
     if (data instanceof Blob) {
@@ -96,6 +120,14 @@ async function downloadExamWorkbook(path: string, filename: string): Promise<voi
       if (detail) throw new Error(detail);
     }
     throw error;
+  }
+  if (pdf) {
+    // Older servers can return the default workbook for an unrecognized query.
+    if (response.data.type.split(";")[0] !== "application/pdf"
+      || await response.data.slice(0, 5).text() !== "%PDF-") {
+      throw new Error("인쇄용 PDF를 받지 못했습니다. 잠시 후 다시 시도하세요.");
+    }
+    if (pdf.signal.aborted) return;
   }
   downloadBlob(response.data, filename);
 }

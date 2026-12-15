@@ -866,28 +866,12 @@ export default function SessionScoresEntryPage({
     setIsDownloadingScoreExcel(true);
     try {
       if (!await saveScoresNow()) return;
-      let freshData: SessionScoresResponse;
-      try {
-        freshData = await fetchSessionScores(numericSessionId, schedule);
-      } catch {
-        feedback.error("최신 성적을 불러오지 못했습니다. 다시 다운로드해 주세요.");
-        return;
-      }
-      const selectedIds = new Set(selectedEnrollmentIds);
-      const selected = freshData.rows.filter(row => selectedIds.has(row.enrollment_id));
-      if (selected.length === 0 || selected.length !== selectedEnrollmentIds.length) {
-        feedback.info("학생의 수강 또는 배정이 변경되었습니다. 목록에서 대상을 다시 선택해 주세요.");
-        await refetch();
-        return;
-      }
       try {
         const { downloadScoreExcel } = await import("@admin/domains/scores/public/scoreExcelGenerator");
-        await downloadScoreExcel(freshData.meta, selected);
+        await downloadScoreExcel(numericSessionId, schedule, selectedEnrollmentIds, refetch);
       } catch {
         feedback.error("성적 파일을 만들지 못했습니다. 새로고침한 뒤 다시 다운로드해 주세요.");
-        return;
       }
-      feedback.success(`엑셀 다운로드됨 (${selected.length}명)`);
     } finally {
       setIsDownloadingScoreExcel(false);
     }

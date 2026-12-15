@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet, Printer } from "lucide-react";
 import { EXAM_ANALYSIS_ANCHOR } from "@/shared/lib/assessmentQueryParams";
 import api from "@/shared/api/axios";
 import type {
@@ -33,6 +33,7 @@ import { fetchExamLectureAssignments } from "../api/examLectureAssignments";
 import styles from "./ExamResultsViewerPanel.module.css";
 import ExamScoreTrends, { type ExamAnalysisInsights } from "./ExamScoreTrends";
 import SubjectiveGradingEntry from "./SubjectiveGradingEntry";
+import ExamAnalysisPrintDialog from "./ExamAnalysisPrintDialog";
 
 const SCORE_BANDS = ["0–20%", ">20–40%", ">40–60%", ">60–80%", ">80–100%"] as const;
 
@@ -105,6 +106,7 @@ function ExamResultsViewerContent({
   const analysisRef = useRef<HTMLElement>(null);
   const didFocusAnalysis = useRef(false);
   const [statisticsOpen, setStatisticsOpen] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
   const jumpTo = useCallback((element: HTMLElement | null) => {
     if (!element) return;
     element.focus({ preventScroll: true });
@@ -357,8 +359,28 @@ function ExamResultsViewerContent({
             >
               {assignments.length > 1 ? "전체 강의 틀린 문항" : "학생별 틀린 문항"} (엑셀)
             </Button>
+            <Button
+              intent="secondary"
+              size="sm"
+              leftIcon={<Printer size={ICON_FOR_BUTTON.sm} />}
+              aria-haspopup="dialog"
+              disabled={analysis?.scored_count === 0 && selectedLectureId == null}
+              title={analysis?.scored_count === 0 && selectedLectureId == null
+                ? "채점 결과가 저장되면 인쇄할 수 있습니다."
+                : "전체 강의의 분석 항목을 골라 PDF 한 파일로 내려받습니다."}
+              onClick={() => setPrintOpen(true)}
+            >
+              묶음 인쇄
+            </Button>
           </div>
         </header>
+        {printOpen && (
+          <ExamAnalysisPrintDialog
+            examId={examId}
+            examTitle={exam?.title ?? "시험"}
+            onClose={() => setPrintOpen(false)}
+          />
+        )}
 
         {analysisQ.isLoading ? (
           <EmptyState scope="panel" tone="loading" title="시험 성적 분석을 불러오는 중…" />

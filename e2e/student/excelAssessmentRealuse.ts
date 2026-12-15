@@ -1,4 +1,5 @@
 import type ExcelJS from "exceljs";
+import { PDFDocument } from "pdf-lib";
 import { File as NodeFile } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
@@ -179,6 +180,17 @@ export async function verifyExcelAssessment(
     priorities.eachRow(row => { if (row.getCell(2).value === 5) questionFiveRows.push(row); });
     expect(questionFiveRows).toHaveLength(1);
     expect(questionFiveRows[0].getCell(7).value).toBe(20);
+
+    await page.getByRole("button", { name: "묶음 인쇄", exact: true }).click();
+    const printDialog = page.getByRole("dialog", { name: "분석 리포트 묶음 인쇄" });
+    const printing = page.waitForEvent("download", { timeout: 60_000 });
+    await printDialog.getByRole("button", { name: "PDF 다운로드", exact: true }).click();
+    const bundle = await printing;
+    expect(bundle.suggestedFilename()).toMatch(/\.pdf$/);
+    const pdf = await PDFDocument.load(await readFile(await bundle.path()));
+    expect(pdf.getPages().map(p => [Math.round(p.getWidth()), Math.round(p.getHeight())]))
+      .toEqual([[842, 595], [595, 842], [842, 595]]);
+    await expect(printDialog).toBeHidden();
 
     await gotoAndSettle(page, `${QA_BASE}/workspace/lectures/${scope.lectureId}/sessions/${scope.sessionId}/scores`);
     await page.getByRole("checkbox", { name: `${scope.studentName} 선택`, exact: true }).check();

@@ -1,6 +1,6 @@
 import type { Row } from "exceljs";
-import type { ScoreBlock, SessionScoreMeta, SessionScoreRow } from "@/shared/api/contracts/sessionScores";
-import { createWorkbook, downloadWorkbook } from "@/shared/utils/excelWorkbook";
+import { fetchSessionScores, type ScoreBlock, type SessionScoresResponse } from "@/shared/api/contracts/sessionScores";
+import { feedback } from "@/shared/ui/feedback/feedback";
 
 const MAX_ASSESSMENTS_PER_PAGE = 7;
 
@@ -34,7 +34,28 @@ function styleRow(row: Row, lines: number) {
 }
 
 /** Export only individual assessments, in the order returned by the session. */
-export async function downloadScoreExcel(meta: SessionScoreMeta, rows: SessionScoreRow[]): Promise<void> {
+export async function downloadScoreExcel(
+  sessionId: number,
+  schedule: string | number | undefined,
+  selectedEnrollmentIds: readonly number[],
+  refreshRoster: () => Promise<unknown>,
+): Promise<void> {
+  let fresh: SessionScoresResponse;
+  try {
+    fresh = await fetchSessionScores(sessionId, schedule);
+  } catch {
+    feedback.error("최신 성적을 불러오지 못했습니다. 다시 다운로드해 주세요.");
+    return;
+  }
+  const selected = new Set(selectedEnrollmentIds);
+  const rows = fresh.rows.filter(row => selected.has(row.enrollment_id));
+  if (!rows.length || rows.length !== selected.size || rows.some(row => !selected.delete(row.enrollment_id))) {
+    feedback.info("학생의 수강 또는 배정이 변경되었습니다. 목록에서 대상을 다시 선택해 주세요.");
+    await refreshRoster();
+    return;
+  }
+  const { meta } = fresh;
+  const { createWorkbook, downloadWorkbook } = await import("@/shared/utils/excelWorkbook");
   const workbook = createWorkbook();
   const titles = [
     ...meta.exams.map(exam => `${exam.title ?? "시험"} (점수)`),
@@ -76,4 +97,5 @@ export async function downloadScoreExcel(meta: SessionScoreMeta, rows: SessionSc
     styleRow(sheet.addRow([name, ...scores]), lines);
   }
   await downloadWorkbook(workbook, `성적_${rows.length}명.xlsx`);
+  feedback.success(`엑셀 다운로드됨 (${rows.length}명)`);
 }

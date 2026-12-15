@@ -84,6 +84,25 @@ Excel 조회는 동일 작업의 요청 중첩을 막고 현재 tenant, 인증 �
   [시험 분석 정책](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/exam-grading.md)에
   따라 점수·답안을 조회하며, 실패하면 오류 안내를 확인하고 다시 시도한다.
 
+### 한 시험의 분석 항목을 PDF로 묶어 인쇄하기
+
+- 시험 결과 조회 권한이 있는 교직원은 **시험 성적 분석 → 묶음 인쇄**에서 같은 시험의 항목을
+  하나 이상 골라 A4 PDF 한 파일을 받는다. 화면에서 특정 강의를 고른 경우에도 **전체 강의**가
+  포함된다. 시험명과 범위를 선택 창에 표시하며 다른 시험의 결과를 합치지 않는다.
+- 기본 선택은 시험 요약, 문항 우선순위, 학생별 등수다. 성적 추이와 학생별 답안은 직접 선택한다.
+  전체 선택·해제가 가능하다. 선택이 비면 이유를 표시하고 **PDF 다운로드**를 비활성화한다.
+  PC와 390px 모두 체크박스와 키보드로 선택하며, 창을 닫거나 시험을 바꾸면 기본값으로 돌아간다.
+  선택은 저장하지 않으며 기존 점수, 답안과 엑셀 다운로드는 그대로 유지한다.
+- `GET /results/admin/exams/{examId}/analysis-export/`의 `pdf_sheets`에 선택한 값만
+  `summary,questions,trends,ranking,answers` 순서로 쉼표로 구분해 보낸다. 강의 필터는 보내지 않는다.
+  서버의 권한 확인과 PDF 생성을 거쳐 `application/pdf` 한 파일을 내려받는다. 매개변수가 없으면
+  기존 XLSX다. PDF 요청 중에는 선택 변경과 중복 제출을 막고 취소·닫기·시험 전환 시 요청을 중단한다.
+- 전체 강의에 확정 결과가 없으면 출력 조건을 안내한다. 요청에 실패하거나 PDF 대신 엑셀 등
+  다른 응답을 받으면 파일을 저장하지 않고 선택을 유지한다. 오류 안내를 확인하고 **다시 시도**를
+  누른다. 완료하면 내려받은 PDF를 열어 인쇄한다.
+- `e2e/admin/exam-wrong-note-export.mock.spec.ts`의 `@exam-analysis-print`에서 1366/390px의
+  키보드·선택·범위·화면 넘침, 단일·복수 항목, 요청 순서와 응답 오류 후 재시도를 확인한다.
+
 ## 전체 경로 인벤토리와 변경 범위
 
 아래는 소스 검색·호출 경로 확인 범위이며 실행/배포 검증 완료 선언이 아니다.
@@ -96,6 +115,7 @@ Excel 조회는 동일 작업의 요청 중첩을 막고 현재 tenant, 인증 �
 | 기존 차시 JSON 파서 | `parseSessionEnrollExcel` | 현재 호출자 없음; 공용 전화 정규화 사용, 진입점 추가 없음 |
 | 시험 채점 결과 가져오기·양식 | `ExamResultExcelImport`, `results/api/examResultExcel.ts` | 시험별 상태 격리·오류/재시도·중복 제출 수정 |
 | 시험 학생별 오답·수업 분석 Excel | `ExamResultsViewerPanel`, `results/api/examResultExcel.ts` | 서버 파일을 내려받는다. 분석 리포트의 시험 요약은 A4 가로 한 장, 문항 우선순위는 세로, 성적 추이·등수·답안은 가로다. 긴 표는 열 제목을, 넓은 답안은 학생 식별 열을 반복한다. |
+| 시험 분석 묶음 인쇄 | `ExamAnalysisPrintDialog`, `results/api/examResultExcel.ts` | 같은 시험의 선택 항목을 A4 PDF 한 파일로 내려받는다. |
 | 차시 성적 XLSX | `SessionScoresEntryPage`, `scores/utils/scoreExcelGenerator.ts` | 저장·최신 명단 확인 후 선택 학생별 성적을 A4 인쇄용으로 생성한다. |
 | 직원 명부 | `staff/excel/staffExcel.ts`, `staff/pages/HomePage` | 공용 Workbook 내보내기 확인; 변경 없음 |
 | 급여 월별 명세 Excel | `staff/api/payrollSnapshots.api.ts`, `PayrollHistoryTable` | 새 export job → 공용 jobExport 폴링 → 다운로드; 변경 없음. 3분/네트워크 실패 복구는 기존 경계 |
