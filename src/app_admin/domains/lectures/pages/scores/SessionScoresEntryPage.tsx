@@ -167,6 +167,7 @@ export default function SessionScoresEntryPage({
     program?.feature_flags?.score_summary_column_default === "exam_wrong" ? "exam_wrong" : "verdict";
   const [searchInput, setSearchInput] = useState("");
   const [selectedEnrollmentIds, setSelectedEnrollmentIds] = useState<number[]>([]);
+  const [isDownloadingScoreExcel, setIsDownloadingScoreExcel] = useState(false);
   const [isPreparingScoreAlimtalk, setIsPreparingScoreAlimtalk] = useState(false);
   const [scoreAlimtalkError, setScoreAlimtalkError] = useState<string | null>(null);
   const scoreAlimtalkRequestRef = useRef<symbol | null>(null);
@@ -860,6 +861,38 @@ export default function SessionScoresEntryPage({
       : includeVideoInScoreAlimtalk
         ? "선택한 출석·지각·영상 학생의 수업결과를 확인합니다."
         : "선택한 학생의 수업결과와 영상 학생 과제 안내를 확인합니다.";
+  const handleDownloadScoreExcel = async () => {
+    if (isDownloadingScoreExcel || recoveryBlocked || !selectedEnrollmentIds.length) return;
+    setIsDownloadingScoreExcel(true);
+    try {
+      if (!await saveScoresNow()) return;
+      let freshData: SessionScoresResponse;
+      try {
+        freshData = await fetchSessionScores(numericSessionId, schedule);
+      } catch {
+        feedback.error("최신 성적을 불러오지 못했습니다. 다시 다운로드해 주세요.");
+        return;
+      }
+      const selectedIds = new Set(selectedEnrollmentIds);
+      const selected = freshData.rows.filter(row => selectedIds.has(row.enrollment_id));
+      if (selected.length === 0 || selected.length !== selectedEnrollmentIds.length) {
+        feedback.info("학생의 수강 또는 배정이 변경되었습니다. 목록에서 대상을 다시 선택해 주세요.");
+        await refetch();
+        return;
+      }
+      try {
+        const { downloadScoreExcel } = await import("@admin/domains/scores/public/scoreExcelGenerator");
+        await downloadScoreExcel(freshData.meta, selected);
+      } catch {
+        feedback.error("성적 파일을 만들지 못했습니다. 새로고침한 뒤 다시 다운로드해 주세요.");
+        return;
+      }
+      feedback.success(`엑셀 다운로드됨 (${selected.length}명)`);
+    } finally {
+      setIsDownloadingScoreExcel(false);
+    }
+  };
+
   const handleOpenScoreAlimtalk = async () => {
     if (scoreAlimtalkDisabled || scoreAlimtalkRequestRef.current !== null) return;
     const request = Symbol();
@@ -1221,30 +1254,8 @@ export default function SessionScoresEntryPage({
             <Button
               intent="secondary"
               size="sm"
-              onClick={async () => {
-                if (!await saveScoresNow()) return;
-                let freshData;
-                try {
-                  freshData = await fetchSessionScores(numericSessionId, schedule);
-                } catch {
-                  feedback.error("최신 성적을 불러오지 못했습니다. 다시 다운로드해 주세요.");
-                  return;
-                }
-                const selected = freshData.rows.filter(row => selectedEnrollmentIds.includes(row.enrollment_id));
-                if (selected.length === 0 || selected.length !== selectedEnrollmentIds.length) {
-                  feedback.info("학생의 수강 또는 배정이 변경되었습니다. 목록에서 대상을 다시 선택해 주세요.");
-                  await refetch();
-                  return;
-                }
-                try {
-                  const { downloadScoreCsv } = await import("@admin/domains/scores/public/scoreCsvGenerator");
-                  downloadScoreCsv(freshData.meta, selected);
-                } catch {
-                  feedback.error("성적 파일을 만들지 못했습니다. 새로고침한 뒤 다시 다운로드해 주세요.");
-                  return;
-                }
-                feedback.success(`엑셀 다운로드됨 (${selected.length}명)`);
-              }}
+              onClick={handleDownloadScoreExcel}
+              loading={isDownloadingScoreExcel}
               disabled={selectedEnrollmentIds.length === 0 || recoveryBlocked}
               title={recoveryBlocked ? "이전 입력 복구 여부를 먼저 확인해 주세요." : undefined}
             >
