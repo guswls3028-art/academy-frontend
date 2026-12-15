@@ -26,7 +26,8 @@ export type SchoolReportRosterFilters = {
 const endpoint = "/results/school-reports/";
 export const schoolReportKeys = {
   all: ["school-reports"] as const,
-  outstanding: (userId: number) => ["school-reports", "outstanding", userId] as const,
+  outstanding: (userId: number) => [...schoolReportKeys.outstandingRoot, userId] as const,
+  outstandingRoot: ["school-reports", "outstanding"] as const,
   own: (period: SchoolReportPeriod) => ["school-reports", "me", period] as const,
   detail: (studentId: number, period: SchoolReportPeriod) => ["school-reports", studentId, period] as const,
   roster: (period: SchoolReportPeriod, filters: SchoolReportRosterFilters) =>

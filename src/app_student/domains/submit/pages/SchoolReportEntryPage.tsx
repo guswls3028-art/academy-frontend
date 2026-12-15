@@ -63,7 +63,7 @@ function SchoolReportEntry({ period, onPeriodChange }: {
     mutationFn: (subjects: SchoolReportSubject[]) => saveOwnSchoolReport(period, subjects),
     onSuccess: (result) => {
       qc.setQueryData(schoolReportKeys.own(period), result);
-      void qc.invalidateQueries({ queryKey: ["school-reports", "outstanding"] });
+      void qc.invalidateQueries({ queryKey: schoolReportKeys.outstandingRoot });
       setRows(null);
       setDirty(false);
       setError("");
