@@ -182,9 +182,10 @@
 
 .analysisHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
+  gap: 12px 24px;
   padding: 26px 28px 22px;
   border-bottom: 1px solid var(--border-divider);
 }
@@ -212,7 +213,7 @@
 
 .reportActions {
   display: flex;
-  flex-shrink: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -520,6 +521,7 @@
 
   .reportActions > * {
     width: 100%;
+    min-height: 44px;
   }
 
   .evidenceGrid {

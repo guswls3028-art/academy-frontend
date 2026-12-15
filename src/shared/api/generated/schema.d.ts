@@ -37392,7 +37392,10 @@ export interface operations {
     };
     results_admin_exams_analysis_export_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Comma-separated selection of summary, questions, trends, ranking, answers for one PDF. Omit for XLSX. */
+                pdf_sheets?: string;
+            };
             header?: never;
             path: {
                 exam_id: number;
@@ -37406,6 +37409,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/pdf": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };

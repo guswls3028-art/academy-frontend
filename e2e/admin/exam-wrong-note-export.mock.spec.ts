@@ -16,9 +16,11 @@ async function installApi(page: Page, options: {
   remediated?: boolean;
   confirmedFirstScore?: number;
   sharedExam?: boolean;
+  pdfResponse?: (route: Route, attempt: number) => Promise<void>;
 }) {
   let exportCalls = 0;
   let analysisExportCalls = 0;
+  const pdfRequests: Array<Record<string, string>> = [];
   const passScore = options.passScore ?? 60;
   const resultStatus = options.resultStatus ?? "DONE";
   await page.route("**/api/v1/**", async (route) => {
@@ -237,6 +239,12 @@ async function installApi(page: Page, options: {
       return;
     }
     if (path === "/results/admin/exams/77/analysis-export/") {
+      const params = new URL(request.url()).searchParams;
+      if (params.has("pdf_sheets")) {
+        pdfRequests.push({ method: request.method(), ...Object.fromEntries(params) });
+        if (options.pdfResponse) return options.pdfResponse(route, pdfRequests.length);
+        return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF" });
+      }
       analysisExportCalls += 1;
       await route.fulfill({
         status: 200,
@@ -248,6 +256,7 @@ async function installApi(page: Page, options: {
     await json(route, { detail: `Unhandled ${request.method()} ${path}` }, 404);
   });
   return {
+    pdfRequests,
     get exportCalls() { return exportCalls; },
     get analysisExportCalls() { return analysisExportCalls; },
   };
@@ -361,6 +370,7 @@ test("시험 성적 지표와 학생별 변화를 확인하고 분석 리포트�
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("7월 진단평가_수업분석_리포트.xlsx");
   expect(calls.analysisExportCalls).toBe(1);
+  expect(calls.pdfRequests).toEqual([]);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("heading", { name: "시험 성적 분석" }).scrollIntoViewIfNeeded();
@@ -382,6 +392,108 @@ test("시험 성적 지표와 학생별 변화를 확인하고 분석 리포트�
     path: mobileScreenshot,
     contentType: "image/png",
   });
+});
+
+for (const width of [1366, 390]) {
+  test(`@exam-analysis-print ${width}px 강의 필터와 별개로 원하는 항목만 PDF 한 파일로 받는다`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 390) await page.emulateMedia({ reducedMotion: "reduce" });
+    const calls = await installApi(page, { hasResults: true, sharedExam: true });
+    await gotoAndSettle(page, `${BASE}/e2e-exam-results-export-harness.html`, { timeout: 60_000 });
+    await page.getByRole("button", { name: /B학교 강의 1명 귀가 기준 70점/ }).click();
+    const report = page.getByRole("region", { name: "시험 성적 분석" });
+    const print = report.getByRole("button", { name: "묶음 인쇄", exact: true });
+    await expect(report.getByRole("button", { name: "전체 강의 분석 리포트 (엑셀)" })).toBeEnabled();
+    await expect(report.getByRole("button", { name: "전체 강의 틀린 문항 (엑셀)" })).toBeEnabled();
+    await print.scrollIntoViewIfNeeded();
+    await expect(print).toBeInViewport({ ratio: 1 });
+    await print.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "분석 리포트 묶음 인쇄", exact: true });
+    await expect(dialog.getByText("7월 진단평가", { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/화면의 강의 필터와 관계없이 전체 강의/)).toBeVisible();
+    const option = (name: string) => dialog.getByRole("checkbox", { name, exact: true });
+    for (const name of ["시험 요약", "문항 우선순위", "학생별 등수"]) await expect(option(name)).toBeChecked();
+    await expect(option("성적 추이")).not.toBeChecked();
+    await expect(option("학생별 답안")).not.toBeChecked();
+    const submit = dialog.getByRole("button", { name: "PDF 다운로드", exact: true });
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("status")).toHaveText("3개 선택");
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await dialog.getByRole("group", { name: "인쇄할 항목" }).evaluate(el =>
+      Array.from(el.children).every(row => row.scrollWidth <= row.clientWidth + 1 && row.clientHeight >= 44),
+    )).toBe(true);
+    const shot = testInfo.outputPath(`analysis-print-${width}.png`);
+    await page.screenshot({ path: shot, animations: "disabled" });
+    await testInfo.attach(`analysis-print-${width}`, { path: shot, contentType: "image/png" });
+
+    await dialog.getByRole("button", { name: "전체 선택", exact: true }).click();
+    await expect(option("학생별 답안")).toBeChecked();
+    await dialog.getByRole("button", { name: "전체 해제", exact: true }).click();
+    await expect(submit).toBeDisabled();
+    await expect(dialog.getByRole("status")).toHaveText("인쇄할 항목을 선택하세요.");
+    expect(calls.pdfRequests).toEqual([]);
+    await option("학생별 답안").press("Space");
+    await option("시험 요약").check();
+    await option("성적 추이").check();
+    const downloaded = page.waitForEvent("download");
+    await submit.click();
+    const file = await downloaded;
+    expect(await file.failure()).toBeNull();
+    expect(file.suggestedFilename()).toBe("7월 진단평가_수업분석_묶음.pdf");
+    expect(calls.pdfRequests).toEqual([{ method: "GET", pdf_sheets: "summary,trends,answers" }]);
+    expect(calls.analysisExportCalls).toBe(0);
+    await expect(dialog).toBeHidden();
+    await expect(print).toBeFocused();
+    await print.click();
+    await expect(option("학생별 답안")).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(print).toBeFocused();
+  });
+}
+
+test("@exam-analysis-print 실패하거나 엑셀을 받으면 선택을 유지하고 중복 없이 PDF만 다시 받는다", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const downloads: string[] = [];
+  page.on("download", download => downloads.push(download.suggestedFilename()));
+  const calls = await installApi(page, {
+    hasResults: true,
+    pdfResponse: async (route, attempt) => {
+      if (attempt === 1) return json(route, { detail: "분석 결과를 다시 확인해 주세요." }, 400);
+      if (attempt === 2) return route.fulfill({
+        contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", body: "PK mock",
+      });
+      await pending;
+      await route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF" });
+    },
+  });
+  await gotoAndSettle(page, `${BASE}/e2e-exam-results-export-harness.html`, { timeout: 60_000 });
+  await page.getByRole("button", { name: "묶음 인쇄", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "분석 리포트 묶음 인쇄" });
+  await dialog.getByRole("checkbox", { name: "시험 요약" }).uncheck();
+  await dialog.getByRole("checkbox", { name: "학생별 등수" }).uncheck();
+  await dialog.getByRole("button", { name: "PDF 다운로드" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("분석 결과를 다시 확인해 주세요.");
+  const retry = dialog.getByRole("button", { name: "다시 시도" });
+  await retry.click();
+  await expect(dialog.getByRole("alert")).toContainText("인쇄용 PDF를 받지 못했습니다.");
+  await expect(dialog.getByRole("status")).toHaveText("1개 선택");
+  await expect(dialog.getByRole("checkbox", { name: "문항 우선순위" })).toBeChecked();
+  expect(downloads).toEqual([]);
+  const downloaded = page.waitForEvent("download");
+  await retry.click();
+  try {
+    await expect(dialog.getByRole("button", { name: /PDF 준비 중/ })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox", { name: "시험 요약" })).toBeDisabled();
+    await expect.poll(() => calls.pdfRequests.length).toBe(3);
+  } finally {
+    release();
+  }
+  await downloaded;
+  await expect(dialog).toBeHidden();
+  expect(downloads).toEqual(["7월 진단평가_수업분석_묶음.pdf"]);
+  expect(calls.pdfRequests).toEqual(Array(3).fill({ method: "GET", pdf_sheets: "questions" }));
 });
 
 test("성적 분석에 실패해도 문항 통계와 다운로드를 계속 사용할 수 있다", async ({ page }) => {
@@ -426,6 +538,7 @@ test("저장된 채점 결과가 없으면 오답 엑셀 버튼과 이유를 함
   await expect(button).toBeDisabled();
   await expect(button).toHaveAttribute("title", "채점 결과가 저장되면 내려받을 수 있습니다.");
   await expect(page.getByRole("button", { name: "수업 분석 리포트 (엑셀)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "묶음 인쇄" })).toBeDisabled();
 });
 
 test("합격 기준 미설정 결과를 합격으로 오인하지 않는다", async ({ page }) => {

@@ -1,4 +1,5 @@
 import type ExcelJS from "exceljs";
+import { PDFDocument } from "pdf-lib";
 import { File as NodeFile } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
@@ -153,6 +154,15 @@ export async function verifyExcelAssessment(
     expect(wrongRows).toHaveLength(1);
     expect([3, 6, 7, 8, 9].map(column => wrongRows[0].getCell(column).value)).toEqual([scope.studentName, 80, 100, 1, "5"]);
     const analysis = await downloadWorkbook(page, "수업 분석 리포트 (엑셀)", testInfo, "real-exam-analysis");
+    for (const name of ["시험 요약", "문항 우선순위", "성적 추이", "학생별 등수", "학생별 답안"]) {
+      const setup = analysis.getWorksheet(name)?.pageSetup;
+      expect(setup).toMatchObject({
+        paperSize: 9,
+        orientation: name === "문항 우선순위" ? "portrait" : "landscape",
+        fitToPage: true, fitToWidth: 1, fitToHeight: name === "시험 요약" ? 1 : 0,
+      });
+      if (name !== "시험 요약") expect(setup?.printTitlesRow).toBe("5:5");
+    }
     const overview = analysis.getWorksheet("시험 요약")!;
     expect(overview).toBeDefined();
     expect(overview.getCell("A11").value).toBe("80점");
@@ -170,6 +180,32 @@ export async function verifyExcelAssessment(
     priorities.eachRow(row => { if (row.getCell(2).value === 5) questionFiveRows.push(row); });
     expect(questionFiveRows).toHaveLength(1);
     expect(questionFiveRows[0].getCell(7).value).toBe(20);
+
+    await page.getByRole("button", { name: "묶음 인쇄", exact: true }).click();
+    const printDialog = page.getByRole("dialog", { name: "분석 리포트 묶음 인쇄" });
+    const printing = page.waitForEvent("download", { timeout: 60_000 });
+    await printDialog.getByRole("button", { name: "PDF 다운로드", exact: true }).click();
+    const bundle = await printing;
+    expect(bundle.suggestedFilename()).toMatch(/\.pdf$/);
+    const pdf = await PDFDocument.load(await readFile(await bundle.path()));
+    expect(pdf.getPages().map(p => [Math.round(p.getWidth()), Math.round(p.getHeight())]))
+      .toEqual([[842, 595], [595, 842], [842, 595]]);
+    await expect(printDialog).toBeHidden();
+
+    await gotoAndSettle(page, `${QA_BASE}/workspace/lectures/${scope.lectureId}/sessions/${scope.sessionId}/scores`);
+    await page.getByRole("checkbox", { name: `${scope.studentName} 선택`, exact: true }).check();
+    const selected = await downloadWorkbook(page, "엑셀 다운로드", testInfo, "real-exam-session-scores");
+    const scores = selected.getWorksheet("성적")!;
+    expect(scores.rowCount).toBe(2);
+    expect(scores.getCell("A2").value).toBe(scope.studentName);
+    const labels = scores.getRow(1).values as ExcelJS.CellValue[];
+    const examColumn = labels.indexOf(`${title} (점수)`);
+    expect(examColumn).toBeGreaterThan(1);
+    expect(scores.getCell(2, examColumn).value).toBe(80);
+    expect(scores.pageSetup).toMatchObject({
+      paperSize: 9, orientation: scores.columnCount > 5 ? "landscape" : "portrait",
+      fitToPage: true, fitToHeight: 0, printTitlesRow: "1:1", printTitlesColumn: "A:A",
+    });
     boundary.assertClean();
     guards.assertZeroDefects();
   });

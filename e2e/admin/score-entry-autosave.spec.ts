@@ -6,10 +6,12 @@ import { installLocalAuthApiStubs, installTenantOneInitScript } from "../helpers
 import { realMessagingSkipReason } from "../helpers/safety";
 import { createScoreExitReceiver } from "../helpers/scoreExitReceiver";
 import { readFile, writeFile } from "node:fs/promises";
+import ExcelJS from "exceljs";
 
 type ScoreRouteOptions = {
   studentNames?: string[];
   examTitle?: string;
+  extraExamTitles?: string[];
   initialScores?: Array<number | null>;
   examMaxScore?: number;
   rowExamMaxScores?: number[];
@@ -225,6 +227,10 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
         return;
       }
       const subjectivePending = readState === "pending";
+      const extraExams = (options.extraExamTitles ?? []).map((title, index) => ({
+        exam_id: 9103 + index, title, pass_score: 60, max_score: 100,
+        objective_max_score: 100, subjective_max_score: 0, display_order: index + 3,
+      }));
       await route.fulfill({
         json: {
           meta: {
@@ -247,7 +253,7 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
               objective_max_score: 50,
               subjective_max_score: 0,
               display_order: 2,
-            }] : [])],
+            }] : []), ...extraExams],
             homeworks: includeHomework ? [{
               homework_id: 9151,
               title: "단원 복습",
@@ -312,7 +318,10 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
                 correction_status: "PENDING",
                 meta: {},
               },
-            }] : [])],
+            }] : []), ...extraExams.map((exam, column) => ({
+              ...exam, attempt_count: 1,
+              block: { score: 70 + column, max_score: 100, passed: true, clinic_required: false },
+            }))],
             homeworks: includeHomework && homeworkAssignedRows[index] ? [{
               homework_id: 9151,
               title: "단원 복습",
@@ -3106,8 +3115,29 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
   });
 });
 
+async function downloadSelectedScores(page: Page, count: number) {
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "엑셀 다운로드", exact: true }).click();
+  const download = await downloaded;
+  expect(await download.failure()).toBeNull();
+  expect(download.suggestedFilename()).toBe(`성적_${count}명.xlsx`);
+  const path = test.info().outputPath(download.suggestedFilename());
+  await download.saveAs(path);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(path);
+  return workbook.worksheets;
+}
+
+function checkScorePrintSetup(sheet: ExcelJS.Worksheet, orientation: "portrait" | "landscape", printArea: string, pagesWide = 1) {
+  expect(sheet.pageSetup).toMatchObject({
+    paperSize: 9, orientation, printArea, printTitlesRow: "1:1",
+    fitToPage: true, fitToWidth: pagesWide, fitToHeight: 0, horizontalCentered: true, printTitlesColumn: "A:A",
+    margins: { left: 0.35, right: 0.35, top: 0.45, bottom: 0.55 },
+  });
+}
+
 for (const width of [1366, 390]) {
-  test(`@score-csv ${width}px 최신 조회 실패·사라진 대상 복구 후 실제 CSV 상태를 구분한다`, async ({ page }, testInfo) => {
+  test(`@score-xlsx ${width}px 최신 조회 실패·사라진 대상 복구 후 A4 세로 엑셀에서 점수와 상태를 구분한다`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const readState: NonNullable<ScoreRouteOptions["scoreSheetReadSequence"]> = ["ready"];
     await openScores(page, {
@@ -3137,41 +3167,67 @@ for (const width of [1366, 390]) {
     for (let index = 1; index <= 6; index++) {
       await page.getByRole("checkbox", { name: `자동저장학생${index} 선택`, exact: true }).check();
     }
-    const downloaded = page.waitForEvent("download");
-    await exportButton.click();
-    const download = await downloaded;
-    const path = testInfo.outputPath("score-states.csv");
-    await download.saveAs(path);
-    const csv = await readFile(path, "utf8");
-    expect(csv.replace(/^\uFEFF/, "").split("\r\n")).toEqual([
-      '"이름","주간 확인 (점수)","단원 복습 (O/X)"',
-      '"자동저장학생1","채점 확인 중","O"',
-      '"자동저장학생2","0","X"',
-      '"자동저장학생3","미입력","미입력"',
-      '"자동저장학생4","70","미제출"',
-      '"자동저장학생5","80","미배정"',
-      '"자동저장학생6","60","O"',
+    const sheets = await downloadSelectedScores(page, 6);
+    expect(sheets).toHaveLength(1);
+    const [sheet] = sheets;
+    checkScorePrintSetup(sheet, "portrait", "A1:C7");
+    expect(sheet.getRows(1, 7)!.map(row => [1, 2, 3].map(col => row.getCell(col).value))).toEqual([
+      ["이름", "주간 확인 (점수)", "단원 복습 (O/X)"],
+      ["자동저장학생1", "채점 확인 중", "O"],
+      ["자동저장학생2", 0, "X"],
+      ["자동저장학생3", "미입력", "미입력"],
+      ["자동저장학생4", 70, "미제출"],
+      ["자동저장학생5", 80, "미배정"],
+      ["자동저장학생6", 60, "O"],
     ]);
     expect(downloads).toHaveLength(1);
-    expect(download.suggestedFilename()).toBe("성적_6명.csv");
   });
 }
 
-test("@score-csv 수식형 이름·평가명은 리터럴로 내보내고 CSV 특수문자와 숫자0을 보존한다", async ({ page }, testInfo) => {
+test("@score-xlsx 수식형 이름·평가명은 텍스트로, 실제 0점은 숫자로 저장한다", async ({ page }) => {
   const names = ["=1+1", "+1", "-1", "@name", "\t=1+1", '따옴표",쉼표\n줄바꿈'];
   await openScores(page, { initialScores: names.map(() => 0), studentNames: names, examTitle: "=1+1" });
   await page.getByRole("checkbox", { name: "전체 선택", exact: true }).check();
-  const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "엑셀 다운로드", exact: true }).click();
-  const download = await downloaded;
-  const path = testInfo.outputPath("literal-text.csv");
-  await download.saveAs(path);
-  const csv = await readFile(path, "utf8");
-  const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
-  expect(csv).toBe("\uFEFF" + [
-    ["이름", "'=1+1 (점수)"].map(quote).join(","),
-    ...names.map((name, index) => [index < 5 ? `'${name}` : name, "0"].map(quote).join(",")),
-  ].join("\r\n"));
+  const [sheet] = await downloadSelectedScores(page, names.length);
+  expect(sheet.getCell("B1").type).toBe(ExcelJS.ValueType.String);
+  expect(sheet.getCell("B1").value).toBe("=1+1 (점수)");
+  names.forEach((name, index) => {
+    const cell = sheet.getCell(index + 2, 1);
+    expect(cell.type).toBe(ExcelJS.ValueType.String);
+    expect(cell.value).toBe(name);
+    expect(sheet.getCell(index + 2, 2).value).toBe(0);
+  });
+});
+
+test("@score-xlsx 1100px 긴 명단과 넓은 성적표는 이름·열 제목을 반복하고 A4 가로로 나눈다", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  const extraExamTitles = Array.from({ length: 10 }, (_, i) => `고등 수학 심화 과정 주간 단원별 성취도 확인 평가 ${i + 1}`);
+  const scores = Array.from({ length: 41 }, (_, i) => 50 + i);
+  const readState: NonNullable<ScoreRouteOptions["scoreSheetReadSequence"]> = ["ready"];
+  await openScores(page, {
+    extraExamTitles, initialScores: scores, scoreSheetReadSequence: readState, includeHomework: true,
+    initialHomeworkScores: scores.map(() => 85.5), homeworkAssignedRows: scores.map(() => true),
+  });
+  await page.getByRole("checkbox", { name: "전체 선택", exact: true }).check();
+  await page.getByRole("checkbox", { name: "자동저장학생2 선택", exact: true }).uncheck();
+  readState[0] = "pending";
+  const sheets = await downloadSelectedScores(page, 40);
+  expect(sheets).toHaveLength(1);
+  const [sheet] = sheets;
+  const names = scores.map((_, i) => `자동저장학생${i + 1}`).filter(name => name !== "자동저장학생2");
+  const headers: ExcelJS.CellValue[] = [];
+  const firstScores: ExcelJS.CellValue[] = [];
+  checkScorePrintSetup(sheet, "landscape", "A1:M41", 2);
+  expect(sheet.getRows(2, 40)!.map(row => row.getCell(1).value)).toEqual(names);
+  expect(sheet.getRow(1).height).toBeGreaterThan(34);
+  expect(sheet.getCell("C1").alignment.wrapText).toBe(true);
+  for (let column = 2; column <= sheet.columnCount; column++) {
+    expect(sheet.getColumn(column).width).toBeGreaterThanOrEqual(17);
+    headers.push(sheet.getCell(1, column).value);
+    firstScores.push(sheet.getCell(2, column).value);
+  }
+  expect(headers).toEqual(["주간 확인", ...extraExamTitles, "단원 복습"].map(title => `${title} (점수)`));
+  expect(firstScores).toEqual(["서술형 입력 필요", ...extraExamTitles.map((_, i) => 70 + i), 85.5]);
 });
 
 for (const report of [

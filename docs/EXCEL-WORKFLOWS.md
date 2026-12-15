@@ -66,6 +66,43 @@ Excel 조회는 동일 작업의 요청 중첩을 막고 현재 tenant, 인증 �
 자동 저장 후 같은 데이터를 다시 읽어도 그 뒤의 엑셀 결과 갱신을 건너뛰지 않는다. 자동 저장에서 이미
 동기화한 데이터 객체만 구분하며, 새 결과는 채점표에 반영한다.
 
+## 차시 성적 엑셀과 시험 분석 리포트
+
+- **차시 → 성적**에서 학생을 선택한 교직원이 **엑셀 다운로드**를 누르면 진행 중인 편집을 저장하고
+  기존 조회 권한과 수업일 범위로 최신 성적을 다시 읽는다. 저장·조회 실패 시 다운로드를 중단하고
+  다시 시도할 수 있다. 선택한 수강생이 사라지면 명단을 갱신한 뒤 다시 선택하도록 안내한다.
+  파일을 만드는 동안 같은 버튼에 진행 상태를 표시하며, 생성 실패 시 새로고침 후 다시 받을 수 있다.
+- CSV에 저장할 수 없던 인쇄 설정을 포함하기 위해 브라우저에서 `성적_{인원}명.xlsx`를 만든다.
+  이전에 받은 CSV와 서버 데이터는 그대로 유지한다. 이름과 평가명은 수식처럼 시작해도 텍스트이며
+  0점은 숫자다. 미배정·미입력·미제출·서술형 입력 필요·채점 확인 중과 통과형 과제 O/X를 구분한다.
+  개별 평가만 포함하며 합산 점수나 학부모 코멘트는 추가하지 않는다.
+- PC와 390px에서 한 시트에 전체 평가가 담긴 같은 파일을 받는다. 평가가 4개 이하면 A4 세로,
+  5개 이상이면 가로로 가운데 정렬한다. 7개까지는 한 장 너비로 맞추고 8개부터는 7개당 한 장씩
+  인쇄 너비를 늘린다. 각 장에 이름 열과 평가 제목 행을 반복하며 명단 길이에 따라 아래로 이어진다.
+- **시험 성적 분석 → 수업 분석 리포트 (엑셀)** 또는 **전체 강의 분석 리포트 (엑셀)**는
+  화면의 강의 필터에 관계없이 서버가 만든 전체 강의 파일을 그대로 내려받는다.
+  [시험 분석 정책](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/exam-grading.md)에
+  따라 점수·답안을 조회하며, 실패하면 오류 안내를 확인하고 다시 시도한다.
+
+### 한 시험의 분석 항목을 PDF로 묶어 인쇄하기
+
+- 시험 결과 조회 권한이 있는 교직원은 **시험 성적 분석 → 묶음 인쇄**에서 같은 시험의 항목을
+  하나 이상 골라 A4 PDF 한 파일을 받는다. 화면에서 특정 강의를 고른 경우에도 **전체 강의**가
+  포함된다. 시험명과 범위를 선택 창에 표시하며 다른 시험의 결과를 합치지 않는다.
+- 기본 선택은 시험 요약, 문항 우선순위, 학생별 등수다. 성적 추이와 학생별 답안은 직접 선택한다.
+  전체 선택·해제가 가능하다. 선택이 비면 이유를 표시하고 **PDF 다운로드**를 비활성화한다.
+  PC와 390px 모두 체크박스와 키보드로 선택하며, 창을 닫거나 시험을 바꾸면 기본값으로 돌아간다.
+  선택은 저장하지 않으며 기존 점수, 답안과 엑셀 다운로드는 그대로 유지한다.
+- `GET /results/admin/exams/{examId}/analysis-export/`의 `pdf_sheets`에 선택한 값만
+  `summary,questions,trends,ranking,answers` 순서로 쉼표로 구분해 보낸다. 강의 필터는 보내지 않는다.
+  서버의 권한 확인과 PDF 생성을 거쳐 `application/pdf` 한 파일을 내려받는다. 매개변수가 없으면
+  기존 XLSX다. PDF 요청 중에는 선택 변경과 중복 제출을 막고 취소·닫기·시험 전환 시 요청을 중단한다.
+- 전체 강의에 확정 결과가 없으면 출력 조건을 안내한다. 요청에 실패하거나 PDF 대신 엑셀 등
+  다른 응답을 받으면 파일을 저장하지 않고 선택을 유지한다. 오류 안내를 확인하고 **다시 시도**를
+  누른다. 완료하면 내려받은 PDF를 열어 인쇄한다.
+- `e2e/admin/exam-wrong-note-export.mock.spec.ts`의 `@exam-analysis-print`에서 1366/390px의
+  키보드·선택·범위·화면 넘침, 단일·복수 항목, 요청 순서와 응답 오류 후 재시도를 확인한다.
+
 ## 전체 경로 인벤토리와 변경 범위
 
 아래는 소스 검색·호출 경로 확인 범위이며 실행/배포 검증 완료 선언이 아니다.
@@ -77,8 +114,9 @@ Excel 조회는 동일 작업의 요청 중첩을 막고 현재 tenant, 인증 �
 | 강의·차시 기존 학생 Excel 수강 | `LectureEnrollExcelModal`, `SessionEnrollModal`, `contracts/enrollments.ts` | 입력 오류·중단 복구·결과 저장 수정; API 대상/권한 유지 |
 | 기존 차시 JSON 파서 | `parseSessionEnrollExcel` | 현재 호출자 없음; 공용 전화 정규화 사용, 진입점 추가 없음 |
 | 시험 채점 결과 가져오기·양식 | `ExamResultExcelImport`, `results/api/examResultExcel.ts` | 시험별 상태 격리·오류/재시도·중복 제출 수정 |
-| 시험 학생별 오답·수업 분석 Excel | `ExamResultsViewerPanel`, `results/api/examResultExcel.ts` | 서버 Blob 다운로드, 오류 본문 처리 확인; 변경 없음 |
-| 차시 성적 CSV | `SessionScoresEntryPage`, `scores/utils/scoreCsvGenerator.ts` | 선택 데이터·미입력/미제출 구분과 수식 문자열 차단 확인; 변경 없음 |
+| 시험 학생별 오답·수업 분석 Excel | `ExamResultsViewerPanel`, `results/api/examResultExcel.ts` | 서버 파일을 내려받는다. 분석 리포트의 시험 요약은 A4 가로 한 장, 문항 우선순위는 세로, 성적 추이·등수·답안은 가로다. 긴 표는 열 제목을, 넓은 답안은 학생 식별 열을 반복한다. |
+| 시험 분석 묶음 인쇄 | `ExamAnalysisPrintDialog`, `results/api/examResultExcel.ts` | 같은 시험의 선택 항목을 A4 PDF 한 파일로 내려받는다. |
+| 차시 성적 XLSX | `SessionScoresEntryPage`, `scores/utils/scoreExcelGenerator.ts` | 저장·최신 명단 확인 후 선택 학생별 성적을 A4 인쇄용으로 생성한다. |
 | 직원 명부 | `staff/excel/staffExcel.ts`, `staff/pages/HomePage` | 공용 Workbook 내보내기 확인; 변경 없음 |
 | 급여 월별 명세 Excel | `staff/api/payrollSnapshots.api.ts`, `PayrollHistoryTable` | 새 export job → 공용 jobExport 폴링 → 다운로드; 변경 없음. 3분/네트워크 실패 복구는 기존 경계 |
 | 개인 경비 Excel | `profile/excel/expenseExcel.ts`, `excelUtils.ts`, `ExpenseHeader` | 값 타입을 보존하는 공용 Workbook 내보내기; 변경 없음 |
@@ -125,16 +163,20 @@ Excel 조회는 동일 작업의 요청 중첩을 막고 현재 tenant, 인증 �
     1366/390px reload/API 점수 80 → 학생 390px reload/오답 5번을 확인한다. 같은 저장 결과의 학생별
     오답/수업 분석 XLSX도 원본 다운로드를 보존하고 공용 검증 reader로 셀을 읽는다. 관리자 캡처는
     점수 행을 viewport에 넣고 확인한 뒤 저장한다. 분석 리포트의 오답 5번 배점도 생성 시 지정한
-    20점인지 확인한다. 이 배점 수정과 새 캡처·학생 downstream의 통과는 통합 런타임 검증 전까지 미확인이다.
+    20점인지 확인한다. 분석 시트별 A4 방향과 반복 행을 확인한 뒤 차시 성적으로 돌아가
+    같은 학생만 선택해 XLSX를 다시 내려받고, 이름과 해당 시험의 80점, 용지 설정을 확인한다.
     시험 ID는 생성 즉시 afterAll에 등록한다.
   - 실제 화면/워크북은 `real-excel-*`, `real-exam-*` 첨부로 남기고, `quality-gate.yml`의 제한된 PNG/XLSX
-    업로드 목록으로 `development-release-evidence`에 보존한다(정상 완료 시 PNG 10개, XLSX 3개).
+    업로드 목록으로 `development-release-evidence`에 보존한다(정상 완료 시 PNG 10개, XLSX 4개).
     임의 sleep·테스트 재시도·mock API를
     추가하지 않으며 기존 300초/660초 제한과 strict/tenant 경계를 유지한다. 실제 소요 시간은 런타임 확인 대상이다.
 - 내보내기 증거 범위: 기존 payroll real-use는 실제 급여 XLSX 값을 읽고, public-resource real-use는
   Excel 첨부의 원본 바이트를 비교한다. 출결 내보내기는 다른 소유자의 main fixture 검증을 유지한다.
-  학생/교사 명부, 직원 명부, 개인 경비, 초기 비밀번호 및 차시 CSV 전체를 위 시나리오가 검증한다고
+  학생/교사 명부, 직원 명부, 개인 경비, 초기 비밀번호 전체를 위 시나리오가 검증한다고
   주장하지 않는다. 해당 변경 없는 경로와 대형 파일 실기기 성능은 별도 acceptance 공백이다.
+- `e2e/admin/score-entry-autosave.spec.ts`의 `@score-xlsx`는 1366/390px에서 최신 조회 실패와
+  대상 변경 후 재선택, 점수·상태와 A4 세로 설정을 확인한다. 수식형 텍스트 보존과 1100px에서
+  긴 명단·여러 평가의 가로 인쇄 시 학생·점수·열 제목·인쇄 범위도 내려받은 파일로 검증한다.
 - `e2e/admin/excel-import-compatibility.spec.ts`: 관계표시/전각/소수·복수 거부, 실제 오류 행 번호,
   희소 행 불변, 시트 선택 표본 일치, 호환 OOXML, 위험 XML/과대 파일 거부와 합성 차트의 셀 보존을 검증한다.
   drawing을 제외하기 전 위험 선언/크기 검증, 정상·복구 로드 경로, 원본 불변도 회귀 대상이다.
