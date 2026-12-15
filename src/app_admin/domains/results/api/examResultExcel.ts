@@ -1,4 +1,5 @@
 import api from "@/shared/api/axios";
+import type { operations } from "@/shared/api/generated/schema";
 import { downloadBlob } from "@/shared/utils/safeDownload";
 
 export type ExamResultImportLecture = {
@@ -80,6 +81,7 @@ export async function downloadExamAnalysisExport(
 }
 
 export type ExamAnalysisSheet = "summary" | "questions" | "trends" | "ranking" | "answers";
+type AnalysisPrintQuery = operations["results_admin_exams_analysis_export_retrieve"]["parameters"]["query"];
 
 export async function downloadExamAnalysisPdf(
   examId: number,
@@ -105,7 +107,10 @@ async function downloadExamFile(
     response = await api.get<Blob>(path, {
       responseType: "blob",
       timeout: 60_000,
-      ...(pdf && { signal: pdf.signal, params: { pdf_sheets: pdf.sheets.join(",") } }),
+      ...(pdf && {
+        signal: pdf.signal,
+        params: { pdf_sheets: pdf.sheets.join(",") } satisfies AnalysisPrintQuery,
+      }),
     });
   } catch (error) {
     const data = (error as { response?: { data?: unknown } })?.response?.data;
