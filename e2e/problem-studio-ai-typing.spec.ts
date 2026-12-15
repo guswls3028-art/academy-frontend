@@ -56,6 +56,8 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   let voiceProfileVersion = 1;
   let reviewSaved = false;
   let reviewedQuestionIndex: number | null = null;
+  let pdfStarts = 0;
+  let dropFirstRead = true;
   let explanationRunMode: "done" | "failed" = "done";
 
   await page.route("**/api/v1/**", async (route) => {
@@ -339,6 +341,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
       return;
     }
     if (pathname.endsWith("/tools/problem-studio/explanation-runs/") && request.method() === "POST") {
+      pdfStarts++;
       await route.fulfill({
         status: 202,
         contentType: "application/json",
@@ -426,6 +429,10 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
       return;
     }
     if (pathname.endsWith("/tools/problem-studio/explanation-runs/33333333-3333-4333-8333-333333333333/")) {
+      if (dropFirstRead) {
+        await route.fulfill({ status: 503, json: {} });
+        return;
+      }
       if (explanationRunMode === "failed") {
         await route.fulfill({
           status: 200,
@@ -654,15 +661,27 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
     };
   }, "problem-studio:explanation-run:v1:hakwonplus:u12");
   await explanationButton.click();
+  await expect(page.getByText(/이 브라우저에 작업을 저장할 수 없습니다/)).toBeVisible();
+  await expect(explanationButton).toBeDisabled();
+  const retryPdf = page.getByRole("button", { name: "기존 해설 작업 다시 확인" });
+  await expect(retryPdf).toBeVisible();
+  dropFirstRead = false;
+  await retryPdf.click();
   await expect(page.getByRole("button", { name: "정답·해설 PDF 내려받기" })).toBeVisible();
   await expect(page.getByText("완료 · 2문항 · 검수 표시 1개", { exact: true })).toBeVisible();
   await expect(page.getByText("테넌트 무료 체험 2/3회 남음", { exact: true })).toBeVisible();
+  expect(pdfStarts).toBe(1);
   const transferButton = page.getByRole("button", { name: "편집용 문제지 HWPX 만들기" });
   await transferButton.click();
   await expect(page.getByRole("button", { name: "편집용 HWPX ZIP 내려받기" })).toBeVisible();
   await expect(page.getByRole("button", { name: "한글에서 열기", exact: true })).toBeVisible();
   await expect(page.getByText("편집본 준비 완료 · 전사 1쪽 · 원본 보존 1쪽", { exact: true })).toBeVisible();
   expect(automaticDownloads).toBe(0);
+  const pdfDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "정답·해설 PDF 내려받기" }).click();
+  const pdf = await pdfDownload;
+  expect(pdf.suggestedFilename()).toBe("chemistry_solution.pdf");
+  expect(await pdf.failure()).toBeNull();
 
   await page.getByText("Beta 재작성", { exact: true }).click();
   await expect(page.getByText("내 해설 문체", { exact: true }).first()).toBeVisible();

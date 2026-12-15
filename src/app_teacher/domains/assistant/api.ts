@@ -1,4 +1,4 @@
-import api from "@/shared/api/axios";
+import api, { type ApiRequestConfig } from "@/shared/api/axios";
 
 export type LectureOption = { id: number; title: string };
 export type OpsPreviewRow = {
@@ -16,16 +16,16 @@ export type OpsPreviewRow = {
 export type AnalyzeResult = { proposal_token: string; rows: OpsPreviewRow[]; lecture_options: LectureOption[]; privacy: string };
 export type ExecutionResult = { execution_id: string; status?: string; idempotent_replay: boolean; provider_receipt_note?: string; rows?: Array<{ row_id: string; student_login_id: string; account_creation: string; profile_link: { state: string }; enrollment: { correct_active_count: number; wrong_active_removed: boolean }; attendance: { status: string } | null; video_access: Array<{ access_mode: string; monitoring: boolean }>; account_notice: { state: string; provider_evidence?: { accepted_count: number; expected_count: number } }; real_playback_canary: { state: string; reason?: string } }> };
 
-export async function analyzeTeacherOps(images: File[], message: string, previous?: string) {
+export async function analyzeTeacherOps(images: File[], message: string, previous: string | undefined, config: ApiRequestConfig) {
   const form = new FormData();
   images.forEach((image) => form.append("images", image));
   form.append("message", message);
   if (previous) form.append("previous_proposal_token", previous);
-  return (await api.post<AnalyzeResult>("/teacher-app/ops-assistant/analyze/", form)).data;
+  return (await api.post<AnalyzeResult>("/teacher-app/ops-assistant/analyze/", form, config)).data;
 }
-export async function confirmTeacherOps(token: string, rows: OpsPreviewRow[]) {
-  return (await api.post<ExecutionResult>("/teacher-app/ops-assistant/confirm/", { proposal_token: token, rows: rows.map((row) => ({ row_id: row.row_id, enabled: true, name: row.name, student_phone: row.student_phone, parent_phone: row.parent_phone, initial_password: row.initial_password || "", initial_password_mode: row.initial_password_mode, parent_initial_password: row.parent_initial_password || "", parent_initial_password_mode: row.parent_initial_password_mode, school: row.school, school_type: row.school_type, grade: row.grade, selected_lecture_id: row.selected_lecture_id, session_order: row.session_order, remove_enrollment_id: row.remove_enrollment_id })) })).data;
+export async function confirmTeacherOps(token: string, rows: OpsPreviewRow[], config: ApiRequestConfig) {
+  return (await api.post<ExecutionResult>("/teacher-app/ops-assistant/confirm/", { proposal_token: token, rows: rows.map((row) => ({ row_id: row.row_id, enabled: true, name: row.name, student_phone: row.student_phone, parent_phone: row.parent_phone, initial_password: row.initial_password || "", initial_password_mode: row.initial_password_mode, parent_initial_password: row.parent_initial_password || "", parent_initial_password_mode: row.parent_initial_password_mode, school: row.school, school_type: row.school_type, grade: row.grade, selected_lecture_id: row.selected_lecture_id, session_order: row.session_order, remove_enrollment_id: row.remove_enrollment_id })) }, config)).data;
 }
-export async function fetchTeacherOpsExecution(id: string) {
-  return (await api.get<ExecutionResult>(`/teacher-app/ops-assistant/executions/${id}/`)).data;
+export async function fetchTeacherOpsExecution(id: string, config: ApiRequestConfig) {
+  return (await api.get<ExecutionResult>(`/teacher-app/ops-assistant/executions/${encodeURIComponent(id)}/`, config)).data;
 }

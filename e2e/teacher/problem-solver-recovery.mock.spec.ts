@@ -1,0 +1,85 @@
+import { expect, test } from "../fixtures/strictTest";
+import { installTenantOneInitScript } from "../helpers/localAuthApiStubs";
+
+const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
+const jwt = () => `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.sig`;
+
+test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)/.test(BASE), "local route mock only");
+test.use({ serviceWorkers: "block" });
+
+for (const width of [390, 1100, 1366]) {
+  test(`${width}px 풀이 사진별 확인과 새로고침·조회 실패 복구`, async ({ page }) => {
+    let posts = 0;
+    let reads = 0;
+    let outcome: "running" | "denied" | "offline" | "done" = "running";
+    const job = { job_id: "synthetic-solver-1", error: "" };
+    await page.setViewportSize({ width, height: 900 });
+    await installTenantOneInitScript(page);
+    await page.addInitScript((token) => {
+      localStorage.setItem("access", token);
+      localStorage.setItem("refresh", token);
+    }, jwt());
+    await page.route("**/api/v1/**", async (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
+      const json = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+      if (path === "/core/program/") return json({ tenantCode: "hakwonplus", display_name: "테스트 학원", is_active: true });
+      if (path === "/core/me/") return json({ id: 7, username: "teacher", is_staff: true, tenantRole: "teacher", must_change_password: false });
+      if (path === "/tools/problem-solver/jobs/" && route.request().method() === "POST") {
+        posts++;
+        return json({ ...job, status: "PENDING" }, 202);
+      }
+      if (path === `/tools/problem-solver/jobs/${job.job_id}/`) {
+        reads++;
+        if (outcome === "denied") return json({}, 404);
+        if (outcome === "offline") return json({}, 503);
+        if (outcome === "running") return json({ ...job, status: "RUNNING", result: null });
+        return json({ ...job, status: "DONE", result: {
+          answer: "합성 정답", explanation: "긴 한국어 문장입니다. ".repeat(30),
+          confidence: "high", answer_check: "원문 대조", review_status: "teacher_review_required",
+        } });
+      }
+      return json({ count: 0, results: [] });
+    });
+    await page.goto(`${BASE}/workspace/mobile/tools/problem-solver`, { waitUntil: "domcontentloaded" });
+    const file = page.locator('input[type="file"]');
+    const check = page.getByRole("checkbox", { name: /개인정보가 없는 사진/ });
+    const start = page.getByRole("button", { name: "풀이·해설 초안 만들기" });
+    const photo = { name: "one.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") };
+    await expect(file).toBeAttached({ timeout: 30_000 });
+    await file.setInputFiles(photo);
+    await check.check();
+    await file.setInputFiles({ ...photo, name: "two.png" });
+    await expect(check).not.toBeChecked();
+    await expect(start).toBeDisabled();
+    await check.check();
+    await start.click();
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await expect(file).toBeDisabled();
+    outcome = width === 390 ? "offline" : "done";
+    await page.reload({ waitUntil: "domcontentloaded" });
+    if (width === 390) {
+      const retry = page.getByRole("button", { name: "기존 풀이 다시 확인" });
+      await expect(retry).toBeVisible({ timeout: 30000 });
+      outcome = "done";
+      await retry.click();
+    }
+    await expect(page.getByText("합성 정답")).toBeVisible();
+    await expect(page.getByText("강사 검수 필요")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(/합성 정답|two.png/);
+    if (width === 1100) {
+      outcome = "denied";
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByText(/이 계정에서 풀이 결과/)).toBeVisible();
+      await expect(file).toBeEnabled();
+    } else {
+      await page.getByRole("button", { name: "새 문제 풀기" }).click();
+    }
+    const count = reads;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(file).toBeEnabled();
+    await expect(check).not.toBeChecked();
+    expect(reads).toBe(count);
+    expect(posts).toBe(1);
+  });
+}

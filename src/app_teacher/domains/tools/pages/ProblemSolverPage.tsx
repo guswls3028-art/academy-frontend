@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTeacherTaskScope, type TeacherTaskScope } from "@teacher/shared/hooks/useTeacherTaskScope";
 import { useNavigate } from "react-router";
 import { Badge, ICON } from "@/shared/ui/ds";
 import { cx } from "@/shared/utils/cx";
@@ -49,6 +50,11 @@ function errorMessage(error: unknown): string {
 }
 
 export default function ProblemSolverPage() {
+  const scope = useTeacherTaskScope("solver");
+  return scope ? <Solver key={scope.key} scope={scope} /> : <p role="status">로그인 정보를 확인하고 있습니다.</p>;
+}
+
+function Solver({ scope }: { scope: TeacherTaskScope }) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -56,8 +62,10 @@ export default function ProblemSolverPage() {
   const [subject, setSubject] = useState("");
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [jobId, setJobId] = useState("");
-  const [jobStatus, setJobStatus] = useState<ProblemSolverStatus | null>(null);
+  const [jobId, setJobId] = useState(scope.read);
+  const [paused, setPaused] = useState(false);
+  const [canRestore, setCanRestore] = useState(true);
+  const [jobStatus, setJobStatus] = useState<ProblemSolverStatus | null>(jobId ? "PENDING" : null);
   const [result, setResult] = useState<ProblemSolverResult | null>(null);
   const [error, setError] = useState("");
 
@@ -76,14 +84,18 @@ export default function ProblemSolverPage() {
   }, [imageFile]);
 
   useEffect(() => {
-    if (!jobId || !jobStatus || TERMINAL_STATUSES.has(jobStatus)) return;
+    if (!jobId || paused) return;
+    let failures = 0;
     let cancelled = false;
     let timerId: number | undefined;
 
     const poll = async () => {
       try {
-        const job = await fetchProblemSolverJob(jobId);
-        if (cancelled) return;
+        const job = await fetchProblemSolverJob(jobId, scope.config);
+        if (cancelled || !scope.current()) return;
+        if (job.job_id !== jobId) throw new Error("다른 작업의 응답입니다.");
+        failures = 0;
+        setError("");
         setJobStatus(job.status);
         if (job.status === "DONE" && job.result) {
           setResult(job.result);
@@ -91,12 +103,26 @@ export default function ProblemSolverPage() {
           return;
         }
         if (TERMINAL_STATUSES.has(job.status)) {
+          scope.forget();
           setError(job.error || "풀이 초안을 만들지 못했습니다. 다시 시도해 주세요.");
           return;
         }
         timerId = window.setTimeout(poll, POLL_INTERVAL_MS);
-      } catch {
-        if (cancelled) return;
+      } catch (failure) {
+        if (cancelled || !scope.current()) return;
+        const status = (failure as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403 || status === 404 || status === 410) {
+          scope.forget();
+          setJobId("");
+          setJobStatus(null);
+          setError("이 계정에서 풀이 결과를 찾을 수 없습니다. 로그인과 문제 사진을 확인해 주세요.");
+          return;
+        }
+        if (++failures >= 3) {
+          setPaused(true);
+          setError("결과 확인이 지연되고 있습니다. 다시 확인해도 사진은 재전송되지 않습니다.");
+          return;
+        }
         setError("결과 확인 연결이 불안정합니다. 기존 작업을 자동으로 다시 확인합니다.");
         timerId = window.setTimeout(poll, POLL_RETRY_INTERVAL_MS);
       }
@@ -107,9 +133,12 @@ export default function ProblemSolverPage() {
       cancelled = true;
       if (timerId !== undefined) window.clearTimeout(timerId);
     };
-  }, [jobId, jobStatus]);
+  }, [jobId, paused, scope]);
 
   const selectImage = (file: File | null) => {
+    scope.forget();
+    setPrivacyConfirmed(false);
+    setCanRestore(true);
     setError("");
     setResult(null);
     setJobId("");
@@ -141,7 +170,9 @@ export default function ProblemSolverPage() {
       formData.append("image", imageFile);
       formData.append("subject", subject);
       formData.append("privacy_confirmed", "true");
-      const job = await createProblemSolverJob(formData);
+      const job = await createProblemSolverJob(formData, scope.config);
+      if (!scope.current()) return;
+      setCanRestore(scope.remember(job.job_id));
       setJobId(job.job_id);
       setJobStatus(job.status);
     } catch (submitError) {
@@ -152,6 +183,9 @@ export default function ProblemSolverPage() {
   };
 
   const reset = () => {
+    scope.forget();
+    setPaused(false);
+    setCanRestore(true);
     setImageFile(null);
     setSubject("");
     setPrivacyConfirmed(false);
@@ -317,16 +351,26 @@ export default function ProblemSolverPage() {
         </section>
       )}
 
-      {isWorking && (
+      {isWorking && !paused && (
         <div className={styles.progressCard} role="status" aria-live="polite">
           <div className={styles.spinner} aria-hidden="true" />
           <div>
             <strong>문제를 읽고 풀이 초안을 만들고 있습니다.</strong>
-            <span>페이지를 벗어나지 않으면 완료되는 즉시 결과를 보여 드립니다.</span>
+            <span>{canRestore ? "접수 후 이 탭을 새로고침해도 기존 풀이를 이어서 확인합니다." : "새로고침하면 작업을 찾을 수 없습니다. 이 화면에서 기다려 주세요."}</span>
           </div>
         </div>
       )}
 
+      {paused && (
+        <div className={styles.setupCard}>
+          <button type="button" className={styles.submitButton} onClick={() => { setError(""); setPaused(false); }}>
+            기존 풀이 다시 확인
+          </button>
+          <button type="button" className={styles.resetButton} onClick={reset}>
+            결과 확인 종료하고 새 문제 풀기
+          </button>
+        </div>
+      )}
       {error && (
         <div className={styles.errorCard} role="alert">
           <AlertCircle size={ICON.sm} aria-hidden="true" />

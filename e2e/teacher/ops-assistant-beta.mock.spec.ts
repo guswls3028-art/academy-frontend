@@ -7,7 +7,12 @@ const jwt = () => `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()
 test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)/.test(BASE), "local route mock only");
 test.use({ serviceWorkers: "block" });
 
-test("선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 권한을 확정한다", async ({ page }) => {
+for (const replay of [false, true]) {
+test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 권한을 확정한다 · ${replay ? "접수 복구" : "즉시 완료"}`, async ({ page }) => {
+  let statusReads = 0;
+  let offline = replay;
+  let receipt: Record<string, unknown> | undefined;
+  const executionId = "00000000-0000-0000-0000-000000000001";
   const analyzeBodies: string[] = [];
   const confirmBodies: Array<Record<string, unknown>> = [];
   // A click can finish before the asynchronous confirm request reaches the mock.
@@ -34,8 +39,16 @@ test("선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
       const isNew = analyzeCount === 3;
       return json({ proposal_token: `signed-preview-${analyzeCount}`, privacy: "원본 사진은 저장하지 않았습니다.", lecture_options: [{ id: 31, title: "해솔고1 과학반" }], rows: [{ row_id: "synthetic-row", name: "가온별", student_phone: isNew ? "" : "01033334444", parent_phone: "01011112222", initial_password_required: isNew, school: "해솔고", school_type: "HIGH", grade: "1", selected_lecture_id: 31, session_order: 1, remove_enrollment_id: null, actions: { register_student: true, enroll_lecture: true, open_video: true, send_account_notice: true, correct_enrollment: false }, student_match: { status: isNew ? "new" : "existing", id: isNew ? null : 81, basis: isNew ? ["no_existing_match"] : ["name", "parent_phone", "school"] }, profile_changes: isNew ? [] : ["student.phone", "student.ps_number", "user.phone"], attendance_target: "ONLINE", correction_options: [], issues: [], can_confirm: true }] });
     }
-    if (path === "/teacher-app/ops-assistant/confirm/") { await confirmRequestGate; confirmBodies.push(route.request().postDataJSON() as Record<string, unknown>); return json({ execution_id: "00000000-0000-0000-0000-000000000001", idempotent_replay: false, provider_receipt_note: "공급사 접수와 카카오 열람은 다릅니다.", rows: [{ row_id: "synthetic-row", student_login_id: "AUTO-2026", account_creation: "created", profile_link: { state: "unchanged" }, enrollment: { correct_active_count: 1, wrong_active_removed: false }, attendance: { status: "ONLINE" }, video_access: [{ access_mode: "PROCTORED_CLASS", monitoring: true }], account_notice: { state: "provider_received", provider_evidence: { accepted_count: 2, expected_count: 2 } }, real_playback_canary: { state: "not_run", reason: "separate_safe_boundary_required" } }] }); }
-    if (path.includes("/teacher-app/ops-assistant/executions/")) return json({ status: "succeeded", rows: [] });
+    if (path === "/teacher-app/ops-assistant/confirm/") { await confirmRequestGate; confirmBodies.push(route.request().postDataJSON() as Record<string, unknown>); receipt = { execution_id: executionId, idempotent_replay: false, provider_receipt_note: "공급사 접수와 카카오 열람은 다릅니다.", rows: [{ row_id: "synthetic-row", student_login_id: "AUTO-2026", account_creation: "created", profile_link: { state: "unchanged" }, enrollment: { correct_active_count: 1, wrong_active_removed: false }, attendance: { status: "ONLINE" }, video_access: [{ access_mode: "PROCTORED_CLASS", monitoring: true }], account_notice: { state: "provider_received", provider_evidence: { accepted_count: 2, expected_count: 2 } }, real_playback_canary: { state: "not_run", reason: "separate_safe_boundary_required" } }] };
+      if (!replay) return json(receipt);
+      return route.fulfill({ status: 202, json: { execution_id: executionId, status: "processing", idempotent_replay: true } });
+    }
+    if (path === `/teacher-app/ops-assistant/executions/${executionId}/`) {
+      statusReads++;
+      if (replay && statusReads === 1) return json({ status: "processing", rows: [] });
+      if (offline) return route.fulfill({ status: 503, json: {} });
+      return json({ ...receipt, status: "succeeded" });
+    }
     return json({ count: 0, results: [] });
   });
   await page.goto(`${BASE}/workspace/mobile/assistant`, { waitUntil: "domcontentloaded", timeout: 30_000 });
@@ -59,6 +72,7 @@ test("선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
   await expect(page.getByText("ONLINE · 모니터링")).toBeVisible();
   expect(analyzeBodies[0]).not.toContain("previous_proposal_token");
   await page.getByPlaceholder(/숙명에 등록/).fill("새 사진을 독립적으로 확인해줘");
+  await expect(page.getByRole("button", { name: "1명 확정하고 실행" })).toHaveCount(0);
   await page.getByRole("button", { name: "실행표 만들기" }).click();
   await expect.poll(() => analyzeBodies.length).toBe(2);
   expect(analyzeBodies[1]).not.toContain("previous_proposal_token");
@@ -78,15 +92,32 @@ test("선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await confirmation.getByRole("button", { name: "확정하고 실행", exact: true }).click();
   await expect(page.getByRole("button", { name: "다시 잠그고 확인 중…" })).toBeDisabled();
+  await expect(page.getByPlaceholder(/숙명에 등록/)).toBeDisabled();
+  await expect(page.locator('input[type="file"]')).toBeDisabled();
   releaseConfirmRequest();
   await expect.poll(() => confirmBodies.length).toBe(1);
   expect((confirmBodies[0].rows as Array<Record<string, unknown>>)[0].initial_password).toBe("teacher-choice-0982");
   expect((confirmBodies[0].rows as Array<Record<string, unknown>>)[0].student_phone).toBe("");
+  if (replay) {
+    await expect(page.getByText("실행 결과 확인 중")).toBeVisible();
+    await expect(page.getByText("요청을 실행했습니다")).toHaveCount(0);
+    const retry = page.getByRole("button", { name: "기존 결과 다시 확인" });
+    await expect(retry).toBeVisible({ timeout: 15000 });
+    offline = false;
+    await retry.click();
+  }
   await expect(page.getByText("AUTO-2026", { exact: true })).toBeVisible();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByText("AUTO-2026", { exact: true })).toBeVisible({ timeout: 30000 });
+  expect(confirmBodies).toHaveLength(1);
+  expect(statusReads).toBeGreaterThanOrEqual(replay ? 4 : 1);
   await expect(page.getByText("신규 계정 생성")).toBeVisible();
   await expect(page.getByText("ONLINE · PROCTORED_CLASS · monitoring=true")).toBeVisible();
   await expect(page.getByText("알림톡 공급사 접수 2/2")).toBeVisible();
   await expect(page.getByText("이번 실행에서 미검증")).toBeVisible();
+  await page.setViewportSize({ width: 1100, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1366, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+}
