@@ -1,6 +1,9 @@
 /**
  * 성적표 제출 — 시험 정보 + 원본 증빙을 함께 제출하고 교직원 확인 상태를 조회한다.
  */
+import { useSearchParams } from "react-router";
+import { parseSchoolReportPeriod } from "@/shared/product/schoolReports/period";
+import { schoolReportKeys } from "@/shared/api/contracts/schoolReports";
 import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
@@ -99,6 +102,9 @@ function ScoreSubmissionFrame({ embedded, children }: { embedded: boolean; child
 }
 
 export default function SubmitScorePage({ embedded = false, defaults = {}, onSubmitted, onBusyChange }: { embedded?: boolean; defaults?: SurveyScoreDefaults; onSubmitted?: (file: InventoryFile) => void; onBusyChange?: (busy: boolean) => void } = {}) {
+  const [search] = useSearchParams();
+  const requested = !embedded && parseSchoolReportPeriod(Object.fromEntries(search));
+  if (requested) defaults = { ...requested, source: requested.source ?? "school_exam" };
   const qc = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nextItemId = useRef(2);
@@ -166,7 +172,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
       if (!ps) throw new Error("프로필을 불러오는 중입니다.");
       if (!selectedFile) throw new Error("성적표 원본을 선택해 주세요.");
       const selectedExam = { source, academic_year: academicYear, semester, exam_round: examRound, exam_name: examName, exam_month: examMonth };
-      if (Object.entries(defaults).some(([key, value]) => key === "subject" ? !scoreItems.some((item) => item.subject.trim() === value) : selectedExam[key as keyof typeof selectedExam] !== value)) {
+      if (embedded && Object.entries(defaults).some(([key, value]) => key === "subject" ? !scoreItems.some((item) => item.subject.trim() === value) : selectedExam[key as keyof typeof selectedExam] !== value)) {
         throw new Error("설문에서 요청한 시험 정보와 과목을 유지해 주세요. 다른 시험은 일반 성적표 제출에서 보낼 수 있습니다.");
       }
       if (source === "school_exam" && (examRound === "performance" || examRound === "other")) {
@@ -180,7 +186,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
         const scoreNumber = Number(item.score);
         const maxScoreNumber = Number(item.maxScore);
         const prefix = scoreItems.length > 1 ? `${index + 1}번째 과목: ` : "";
-        if (!Number.isFinite(scoreNumber) || scoreNumber < 0) throw new Error(`${prefix}받은 점수를 확인해 주세요.`);
+        if (!item.score.trim() || !Number.isFinite(scoreNumber) || scoreNumber < 0) throw new Error(`${prefix}받은 점수를 확인해 주세요.`);
         if (!Number.isFinite(maxScoreNumber) || maxScoreNumber <= 0) throw new Error(`${prefix}만점을 확인해 주세요.`);
         if (scoreNumber > maxScoreNumber) throw new Error(`${prefix}받은 점수는 만점보다 클 수 없습니다.`);
         if (item.gradeRank && !item.gradeScale) throw new Error(`${prefix}성적표에 적힌 등급 체계를 선택해 주세요.`);
@@ -223,6 +229,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
       clearSelectedFile();
       setScoreItems([newScoreItem(nextItemId.current++)]);
       void qc.invalidateQueries({ queryKey: inventoryQueryKey });
+      void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
       onSubmitted?.(file);
       studentToast.success(onSubmitted ? "성적표를 등록했습니다. 설문 응답을 마무리해 주세요." : "성적표를 선생님께 보냈습니다.");
     },
@@ -311,7 +318,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
                 ))}
               </div>
               <div className={styles.fieldGrid}>
-                <label><span>학년도</span><select className="stu-input" value={academicYear} onChange={(event) => setAcademicYear(Number(event.target.value))}>{[CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map((year) => <option key={year} value={year}>{year}년</option>)}</select></label>
+                <label><span>학년도</span><select className="stu-input" value={academicYear} onChange={(event) => setAcademicYear(Number(event.target.value))}>{Array.from(new Set([CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, defaults.academic_year ?? CURRENT_YEAR])).map((year) => <option key={year} value={year}>{year}년</option>)}</select></label>
                 {source === "school_exam" ? (
                   <>
                     <label><span>학기</span><select className="stu-input" value={semester} onChange={(event) => setSemester(Number(event.target.value) as 1 | 2)}><option value={1}>1학기</option><option value={2}>2학기</option></select></label>

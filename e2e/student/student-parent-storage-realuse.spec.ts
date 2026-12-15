@@ -1,6 +1,6 @@
 /** Student baseline and parent selected-child inventory/score writes in isolated qa-* development. */
 import { expect, test } from "../fixtures/strictTest";
-import type { Page } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
   api,
@@ -36,7 +36,7 @@ const parentFile = `qa-parent-inventory-${runStamp}.pdf`;
 const scoreFile = `qa-parent-score-${runStamp}.pdf`;
 const folderName = `QA 학부모 폴더 ${runStamp}`;
 
-async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, primary: QaFamily["students"][number]) {
+async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, primary: QaFamily["students"][number], testInfo: TestInfo) {
   const reportUrl = `${QA_BASE}/workspace/mobile/results?tab=school-report`;
   let teacherRequests = 0;
   teacherPage.on("request", (request) => {
@@ -44,7 +44,8 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
       teacherRequests += 1;
     }
   });
-  await gotoAndSettle(teacherPage, reportUrl, { timeout: 30_000 });
+  await gotoAndSettle(teacherPage, QA_BASE + "/workspace/mobile", { timeout: 30_000 });
+  await teacherPage.getByRole("button", { name: /성적 취합 요청/ }).click();
   const midterm = teacherPage.getByRole("button", { name: "2학기 중간", exact: true });
   await expect(midterm).toBeVisible({ timeout: 20_000 });
   await midterm.click();
@@ -64,6 +65,11 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   expect(teacherRequests).toBe(1);
   await assertNoHorizontalOverflow(teacherPage);
 
+  const notice = studentPage.getByRole("complementary", { name: "미제출 성적 안내" });
+  await gotoAndSettle(studentPage, QA_BASE + "/student/submit", { timeout: 30_000 });
+  await expect(notice).toContainText("2학기 중간");
+  await assertNoHorizontalOverflow(studentPage);
+  await studentPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-request-390.png") });
   await gotoAndSettle(studentPage, `${QA_BASE}/student/notifications`, { timeout: 30_000 });
   await studentPage.getByRole("link", { name: /2학기 중간 성적표 제출/ }).click();
   await expect(studentPage).toHaveURL(/\/student\/submit\/school-report\?academic_year=\d{4}&semester=2&exam_round=first/);
@@ -71,12 +77,14 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   await studentPage.getByRole("textbox", { name: "과목 1" }).fill("수학");
   await studentPage.getByRole("button", { name: "성적표 제출", exact: true }).click();
   await expect(studentPage.getByRole("alert")).toContainText("1번째 과목명과 점수");
+  await expect(notice).toBeVisible();
   await studentPage.getByRole("textbox", { name: "받은 점수 1" }).fill("0");
   await studentPage.getByRole("button", { name: "+ 과목 추가" }).click();
   await studentPage.getByRole("textbox", { name: "과목 2" }).fill("과학");
   await studentPage.getByRole("textbox", { name: "받은 점수 2" }).fill("92.5");
   await studentPage.getByRole("button", { name: "성적표 제출", exact: true }).click();
   await expect(studentPage.getByText("성적표를 제출했습니다.", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
   await assertNoHorizontalOverflow(studentPage);
   await reloadStudentApp(studentPage);
   await expect(studentPage.getByText("92.5", { exact: true })).toBeVisible();
@@ -94,6 +102,57 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   await expect(teacherPage).toHaveURL(/\/workspace\/mobile\/students\/\d+\?tab=school-report/);
   await expect(teacherPage.getByRole("region", { name: "학교 성적표", exact: true }).getByText("수학", { exact: true })).toBeVisible();
   expect(teacherRequests).toBe(1);
+  await teacherPage.getByRole("region", { name: "학교 성적표", exact: true }).scrollIntoViewIfNeeded();
+  await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-detail-390.png") });
+  await teacherPage.setViewportSize({ width: 1366, height: 900 });
+  await gotoAndSettle(teacherPage, QA_BASE + "/workspace/dashboard", { timeout: 30_000 });
+  await teacherPage.getByRole("button", { name: "성적 취합 요청" }).click();
+  await teacherPage.getByRole("button", { name: "모의고사", exact: true }).click();
+  await teacherPage.getByLabel("시행 월", { exact: true }).selectOption("10");
+  const search = teacherPage.getByRole("searchbox", { name: "학생 검색" });
+  await search.fill(primary.name);
+  await target.check();
+  await requestButton.click();
+  await confirm.getByRole("button", { name: "앱 알림 보내기" }).click();
+  await expect(teacherPage.getByText("요청함", { exact: true })).toBeVisible();
+  await teacherPage.getByRole("button", { name: "재알림 1명", exact: true }).click();
+  await target.check();
+  await teacherPage.getByRole("button", { name: "앱으로 다시 알림" }).click();
+  await teacherPage.getByRole("button", { name: "다시 알림 보내기" }).click();
+  await expect(teacherPage.getByText("1명에게 앱 알림을 보냈습니다.", { exact: true })).toBeVisible();
+  expect(teacherRequests).toBe(3);
+  await gotoAndSettle(studentPage, QA_BASE + "/student/submit", { timeout: 30_000 });
+  await expect(notice.getByRole("link")).toHaveCount(1);
+  await expect(notice).toContainText("10월 전국연합학력평가");
+  await notice.getByRole("link").click();
+  await studentPage.getByRole("link", { name: "모의고사 성적표 제출" }).click();
+  await expect(studentPage.getByTestId("score-exam-month")).toHaveValue("10");
+  await studentPage.getByLabel("받은 점수").fill("87.5");
+  await studentPage.locator('input[type="file"]').setInputFiles({
+    name: "qa-mock-report.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"),
+  });
+  await studentPage.getByRole("button", { name: "성적표 보내기" }).click();
+  await expect(studentPage.getByText("성적표를 보냈습니다.", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await reloadStudentApp(studentPage);
+  await expect(notice).toHaveCount(0);
+  await teacherPage.reload();
+  await search.fill(primary.name);
+  await expect(teacherPage.getByText("제출 · 1과목", { exact: true })).toBeVisible();
+  await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-collection-1366.png") });
+  await teacherPage.getByRole("button", { name: primary.name + " 성적표 보기", exact: true }).click();
+  const overlay = teacherPage.getByRole("dialog", { name: "학생 상세", exact: true });
+  await expect(overlay.getByRole("tab", { name: "학교 성적표" })).toHaveAttribute("aria-selected", "true");
+  await expect(overlay.getByText("87.5", { exact: true })).toBeVisible();
+  await expect(overlay.getByText("확인 대기", { exact: true })).toBeVisible();
+  for (const width of [1366, 1100]) {
+    await teacherPage.setViewportSize({ width, height: 900 });
+    await assertNoHorizontalOverflow(teacherPage);
+    await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-detail-" + width + ".png") });
+  }
+  await overlay.getByRole("button", { name: /취합 현황/ }).click();
+  await expect(search).toHaveValue(primary.name);
 }
 
 async function cleanup(request: Parameters<typeof api>[0]): Promise<void> {
@@ -154,7 +213,7 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
   test.beforeAll(() => assertQaStudentParentRuntime());
   test.afterAll(async ({ request }) => cleanup(request));
 
-  test("학생 성적 취합·학생 기준선 뒤 학부모 390px 저장·삭제·자녀격리·reload/relogin·desktop을 완료한다", async ({ page, request, browser: engine }) => {
+  test("학생 성적 취합·학생 기준선 뒤 학부모 390px 저장·삭제·자녀격리·reload/relogin·desktop을 완료한다", async ({ page, request, browser: engine }, testInfo) => {
     const boundary = await installQaStudentParentBoundary(page, request);
     const browser = attachStrictBrowserGuards(page);
     const admin = await loginAdmin(request);
@@ -173,7 +232,7 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
       const teacherPage = await teacherContext.newPage();
       const teacherBrowser = attachStrictBrowserGuards(teacherPage);
       await seedBrowserAuth(teacherPage, admin);
-      await verifySchoolReportFlow(page, teacherPage, primary);
+      await verifySchoolReportFlow(page, teacherPage, primary, testInfo);
       teacherBoundary.assertClean();
       teacherBrowser.assertZeroDefects();
     } finally {

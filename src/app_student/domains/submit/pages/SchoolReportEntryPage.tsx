@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useSearchParams } from "react-router";
+import { Link, Navigate } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
 import {
   fetchOwnSchoolReport, saveOwnSchoolReport, schoolReportKeys,
@@ -8,7 +8,8 @@ import {
 } from "@/shared/api/contracts/schoolReports";
 import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
 import SchoolReportPeriodPicker from "@/shared/product/schoolReports/SchoolReportPeriodPicker";
-import { currentSchoolReportPeriod, parseSchoolReportPeriod, schoolReportParams, schoolReportPeriodLabel } from "@/shared/product/schoolReports/period";
+import { useReportPeriod } from "@/shared/product/schoolReports/useReportPeriod";
+import { periodKey, schoolReportPeriodLabel } from "@/shared/product/schoolReports/period";
 import SchoolReportScoreList from "@/shared/product/schoolReports/SchoolReportScoreList";
 import { useConfirm } from "@/shared/ui/confirm";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -26,18 +27,17 @@ function emptyRow(id: number): DraftRow {
 
 export default function SchoolReportEntryPage() {
   const { user } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const period = parseSchoolReportPeriod(Object.fromEntries(searchParams)) ?? currentSchoolReportPeriod();
+  const [period, setPeriod] = useReportPeriod();
   if (user?.tenantRole === "parent") return <Navigate to="/student/submit" replace />;
   return (
     <StudentPageShell
       title="학교 성적표 제출"
-      actions={<Link className="stu-btn stu-btn--secondary" to="/student/submit/score">파일로 제출</Link>}
+      actions={!period.source && <Link className="stu-btn stu-btn--secondary" to={`/student/submit/score?${periodKey(period)}`}>파일로 제출</Link>}
     >
       <SchoolReportEntry
-        key={`${period.academic_year}-${period.semester}-${period.exam_round}`}
+        key={periodKey(period)}
         period={period}
-        onPeriodChange={(next) => setSearchParams(schoolReportParams(next), { replace: true })}
+        onPeriodChange={setPeriod}
       />
     </StudentPageShell>
   );
@@ -63,6 +63,7 @@ function SchoolReportEntry({ period, onPeriodChange }: {
     mutationFn: (subjects: SchoolReportSubject[]) => saveOwnSchoolReport(period, subjects),
     onSuccess: (result) => {
       qc.setQueryData(schoolReportKeys.own(period), result);
+      void qc.invalidateQueries({ queryKey: ["school-reports", "outstanding"] });
       setRows(null);
       setDirty(false);
       setError("");
@@ -72,11 +73,7 @@ function SchoolReportEntry({ period, onPeriodChange }: {
   });
 
   async function changePeriod(next: SchoolReportPeriod) {
-    if (
-      next.academic_year === period.academic_year &&
-      next.semester === period.semester &&
-      next.exam_round === period.exam_round
-    ) return;
+    if (periodKey(next) === periodKey(period)) return;
     if (dirty && !await confirm({
       title: "시험 구분을 바꿀까요?",
       message: "입력 중인 점수는 아직 제출되지 않았습니다.",
@@ -130,7 +127,7 @@ function SchoolReportEntry({ period, onPeriodChange }: {
 
   return (
     <div className={styles.page}>
-      <SchoolReportPeriodPicker period={period} disabled={save.isPending} onChange={(next) => void changePeriod(next)} />
+      <SchoolReportPeriodPicker available={report.data?.available_periods} period={period} disabled={save.isPending} onChange={(next) => void changePeriod(next)} />
       {report.isPending ? <p role="status" className={styles.muted}>성적표를 불러오는 중…</p>
         : report.isError ? (
           <EmptyState title="성적표를 불러오지 못했습니다" onRetry={() => void report.refetch()} />
@@ -218,9 +215,10 @@ function SchoolReportEntry({ period, onPeriodChange }: {
             ) : (
               <>
                 {report.data.scores.length > 0
-                  ? <SchoolReportScoreList scores={report.data.scores} />
-                  : <p className={styles.muted}>학교 시험 점수를 입력해 선생님께 제출할 수 있어요.</p>}
-                {!readOnly && (
+                  ? <SchoolReportScoreList report={report.data} />
+                  : <p className={styles.muted}>{period.source ? "성적표 원본과 영역별 점수를 함께 제출해 주세요." : "학교 시험 점수를 입력해 선생님께 제출할 수 있어요."}</p>}
+                {!readOnly && (period.source ?
+                  <Link className="stu-btn stu-btn--primary" to={`/student/submit/score?${periodKey(period)}`}>모의고사 성적표 제출</Link> :
                   <button type="button" className="stu-btn stu-btn--primary" onClick={startEditing}>
                     {report.data.direct_scores.length > 0 ? "입력한 점수 수정" : "점수 직접 입력"}
                   </button>

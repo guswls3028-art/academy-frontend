@@ -6,7 +6,7 @@ const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5187";
 test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(base), "Local synthetic API only");
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
-async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anonymous", alimtalkAvailable = false) {
+async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anonymous" | "admin", alimtalkAvailable = false) {
   await installTenantOneInitScript(page);
   const payload = Buffer.from(JSON.stringify({ exp: 4_000_000_000, user_id: 12, tenant_code: "hakwonplus" })).toString("base64url");
   if (role !== "anonymous") {
@@ -30,8 +30,10 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
     const reply = (data: unknown) => route.fulfill({ json: data });
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
     if (path === "/core/program/") return reply({ tenantCode: "hakwonplus", display_name: "검증 학원", is_active: true, feature_flags: {} });
-    if (path === "/core/me/") return reply({ id: 12, name: "검증 계정", username: "qa-score", is_staff: role === "teacher", tenantRole: role, must_change_password: false, first_login_guide_required: false });
+    if (path === "/core/me/") return reply({ id: 12, name: "검증 계정", username: "qa-score", is_staff: role === "teacher" || role === "admin", is_superuser: role === "admin", tenantRole: role, must_change_password: false, first_login_guide_required: false });
     if (path === "/core/subscription/") return reply({ plan: "all", subscription_status: "active", is_subscription_active: true, days_remaining: 30 });
+    if (path === "/results/school-reports/me/outstanding/") return reply({ results: state.scores.length ? [] : [{ academic_year: 2026, semester: 2, exam_round: "first" }] });
+    if (path === "/students/13/") return reply({ id: 13, name: "제출 학생", ps_number: "qa-s13", account_state: "ACTIVE", is_managed: true, tags: [], enrollments: [] });
     if (path === "/student/me/") return reply({ id: 12, name: "검증 학생", ps_number: "qa-score", first_login_guide_required: false });
     if (path === "/lectures/lectures/") return reply([{ id: 71, title: "검증 강의", is_active: true }]);
     if (path === "/messaging/manual-notification/preview/") {
@@ -54,7 +56,9 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
       const lecture = url.searchParams.get("lecture_id");
       if (lecture) state.selectedLectures.push(lecture);
       const requested_at = state.reminders.length ? "2026-11-13T08:00:00Z" : null;
-      return reply({ count: 2, next: null, previous: null, total_count: 2, missing_count: 1, submitted_count: 1, alimtalk_available: alimtalkAvailable, results: [
+      return reply({ filter_options: { lectures: [{ id: 71, title: "검증 강의" }], schools: ["검증고"], grades: [1], classes: [], tags: [] },
+        eligible_ids: requested_at ? [] : [12], remindable_ids: requested_at ? [12] : [], unavailable_count: 0,
+        count: 2, next: null, previous: null, total_count: 2, missing_count: 1, submitted_count: 1, alimtalk_available: alimtalkAvailable, results: [
         { student_id: 12, name: "미제출 학생", school: "검증고", grade: 1, status: "missing", can_request: !requested_at, can_request_alimtalk: alimtalkAvailable, requested_at, score_count: 0 },
         { student_id: 13, name: "제출 학생", school: "검증고", grade: 1, status: "submitted", can_request: false, can_request_alimtalk: false, requested_at: null, score_count: 1 },
       ] });
@@ -70,7 +74,7 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
         const data = request.postDataJSON();
         state.directSaves.push({ period: Object.fromEntries(url.searchParams), data });
         state.scores = data.subjects.map((subject: { subject: string; score: number; max_score: number }, index: number) => ({
-          ...subject, id: index + 1, grade_rank: null,
+          ...subject, id: index + 1, grade_rank: null, direct_entry: true,
         }));
       }
       const scores = url.searchParams.get("exam_round") === "first" ? state.scores : [];
@@ -195,4 +199,102 @@ test("로그아웃 상태에서 받은 성적표 링크는 로그인 후 복귀�
   await gotoAndSettle(page, `${base}${reportPath}`);
   await expect(page).toHaveURL(/\/login(?:\/|$)/);
   expect(await page.evaluate(() => sessionStorage.getItem("session_return_path"))).toBe(reportPath);
+});
+
+test("PC 대시보드에서 조건별 일괄 요청과 재알림을 구분하고 학생 상세에 선택한 회차를 유지한다", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await mockSchoolReports(page, "admin");
+  const posts: { student_ids: number[]; reminder_key?: string }[] = [];
+  const queries: URLSearchParams[] = [];
+  let failOnce = true;
+  await page.route("**/results/school-reports/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/requests/")) {
+      const body = route.request().postDataJSON();
+      posts.push(body);
+      if (body.reminder_key && failOnce) {
+        failOnce = false;
+        return route.fulfill({ status: 503, json: { detail: "잠시 후 다시 시도해 주세요." } });
+      }
+      return route.fulfill({ json: { requested: body.student_ids.length, skipped: 0 } });
+    }
+    if (url.pathname.endsWith("/13/")) {
+      const verified = { id: 1, subject: "수학", source: "national_mock", status: "verified", grade_rank: 1, score: 96, max_score: 100, standard_score: 136, percentile: 98 };
+      return route.fulfill({ json: { student_name: "제출 학생", status: "submitted", scores: [verified], direct_scores: [],
+        newer_scores: [{ ...verified, id: 2, verified_score_id: 1, score: 98, status: "pending" }] } });
+    }
+    queries.push(url.searchParams);
+    return route.fulfill({ json: {
+      count: 104, next: "next", previous: null, total_count: 104, submitted_count: 1, missing_count: 103,
+      eligible_ids: Array.from({ length: 102 }, (_, i) => i + 101), remindable_ids: [12], unavailable_count: 0,
+      filter_options: { lectures: [], grades: [1,2], schools: ["검증고", "다른고"], classes: ["3"], tags: [{ id: 4, name: "심화" }] },
+      results: [
+        { student_id: 13, name: "제출 학생", school: "검증고", grade: 1, status: "submitted", score_count: 1 },
+        { student_id: 101, name: "미제출 학생", school: "검증고", grade: 1, status: "missing", can_request: true },
+        { student_id: 12, name: "요청 학생", school: "검증고", grade: 1, status: "missing", requested_at: "2026-10-01T12:00:00Z" },
+      ],
+    } });
+  });
+  await gotoAndSettle(page, base + "/workspace/dashboard");
+  await page.getByRole("button", { name: "성적 취합 요청" }).click();
+  await page.getByLabel("학년도", { exact: true }).selectOption("2025");
+  await page.getByRole("button", { name: "모의고사", exact: true }).click();
+  await page.getByLabel("시행 월").selectOption("10");
+  await page.getByLabel("학교", { exact: true }).selectOption("검증고");
+  await page.getByLabel("학교", { exact: true }).selectOption("다른고");
+  await page.getByLabel("태그", { exact: true }).selectOption("4");
+  await page.getByRole("button", { name: /조건에 맞는 102명/ }).click();
+  await page.getByLabel("미제출 학생 선택").uncheck();
+  await page.screenshot({ path: testInfo.outputPath("roster.png") });
+  expect(queries.at(-1)?.getAll("school")).toEqual(["검증고", "다른고"]);
+  expect(queries.at(-1)?.get("tag_id")).toBe("4");
+  await page.getByRole("button", { name: "앱으로 제출 요청" }).click();
+  await page.getByRole("button", { name: "앱 알림 보내기" }).click();
+  await expect(page.getByText("101명에게 앱 알림을 보냈습니다.")).toBeVisible();
+  expect(posts.map(post => post.student_ids.length)).toEqual([100, 1]);
+  expect(posts.flatMap(post => post.student_ids)).not.toContain(101);
+  expect(posts[0]).toMatchObject({ source: "national_mock", academic_year: 2025, exam_month: 10 });
+  await page.getByRole("button", { name: "재알림 1명" }).click();
+  await page.getByLabel("요청 학생 선택").check();
+  await page.getByRole("button", { name: "앱으로 다시 알림" }).click();
+  await page.getByRole("button", { name: "다시 알림 보내기" }).click();
+  await page.getByRole("button", { name: "남은 대상 다시 시도" }).click();
+  await expect(page.getByText("1명에게 앱 알림을 보냈습니다.")).toBeVisible();
+  expect(posts[2].reminder_key).toBeTruthy();
+  expect(posts[3]).toEqual(posts[2]);
+  await page.getByRole("button", { name: "제출 학생 성적표 보기", exact: true }).click();
+  const detail = page.getByRole("dialog", { name: "학생 상세" });
+  await expect(detail.getByRole("tab", { name: "학교 성적표" })).toHaveAttribute("aria-selected", "true");
+  await expect(detail.getByText("96", { exact: true })).toBeVisible();
+  await expect(detail.getByText("98점", { exact: true })).toBeVisible();
+  await expect(detail.getByLabel("시행 월")).toHaveValue("10");
+  for (const width of [1366, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(detail.getByText("표준점수", { exact: true }).first()).toBeVisible();
+    await expect(detail.getByRole("tab", { name: "활동" })).toBeInViewport({ ratio: 0.98 });
+    await page.screenshot({ path: testInfo.outputPath("detail-" + width + ".png"), animations: "disabled" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await detail.getByRole("button", { name: /취합 현황/ }).click();
+  await expect(page.getByLabel("검증고 조건 삭제")).toBeVisible();
+});
+
+test("학생 상단 요청은 열람과 유효성 오류 뒤에 유지되고 저장 후 사라진다", async ({ page }, testInfo) => {
+  await mockSchoolReports(page, "student");
+  await gotoAndSettle(page, base + "/student/submit");
+  const notice = page.getByRole("complementary", { name: "미제출 성적 안내" });
+  await expect(notice).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("notice.png") });
+  await notice.getByRole("link").click();
+  await page.getByRole("button", { name: "점수 직접 입력" }).click();
+  await page.getByRole("button", { name: "성적표 제출", exact: true }).click();
+  await expect(notice).toBeVisible();
+  await page.getByLabel("과목 1", { exact: true }).fill("수학");
+  await page.getByLabel("받은 점수 1", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "성적표 제출", exact: true }).click();
+  await expect(page.getByText("성적표를 제출했습니다.", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("입력한 점수 수정")).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });

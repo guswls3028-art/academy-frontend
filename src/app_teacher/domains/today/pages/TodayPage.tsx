@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/today/pages/TodayPage.tsx
 // 오늘 홈 — 우선순위 업무 + 오늘 수업 + 빠른 처리
+import { ClipboardCheck } from "lucide-react";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import { mobileBoardRoot } from "@/core/router/workspaceRoutes";
@@ -289,6 +290,13 @@ export default function TodayPage() {
               detail={pendingFailures.includes("qna") || pendingIsError ? "확인 필요" : pendingQnaCount > 0 ? `${pendingQnaCount}건` : "QnA"}
               tone={pendingQnaCount > 0 ? "danger" : "primary"}
               onClick={() => navigate("/workspace/mobile/comms?tab=qna")}
+            />
+            <QuickAction
+              icon={<ClipboardCheck size={ICON.md} />}
+              label="성적 취합 요청"
+              detail="내신 · 모의고사"
+              tone="primary"
+              onClick={() => navigate("/workspace/mobile/results?tab=school-report")}
             />
             {canSend && (
               <>
