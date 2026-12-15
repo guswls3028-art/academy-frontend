@@ -13,7 +13,7 @@ export type OpsPreviewRow = {
   correction_options: Array<{ enrollment_id: number; lecture_title: string; impact: { can_remove: boolean; session_enrollments: number; removable_unset_attendances: number } }>;
   issues: Array<{ code: string; message: string; blocking: boolean }>; can_confirm: boolean;
 };
-export type AnalyzeResult = { proposal_token: string; rows: OpsPreviewRow[]; lecture_options: LectureOption[]; privacy: string };
+export type AnalyzeResult = { execution_id?: string; proposal_token: string; rows: OpsPreviewRow[]; lecture_options: LectureOption[]; privacy: string };
 export type ExecutionResult = { execution_id: string; status?: string; idempotent_replay: boolean; provider_receipt_note?: string; rows?: Array<{ row_id: string; student_login_id: string; account_creation: string; account_restored?: boolean; profile_link: { state: string }; enrollment: { correct_active_count: number; wrong_active_removed: boolean }; attendance: { status: string } | null; video_access: Array<{ access_mode: string; monitoring: boolean }>; account_notice: { state: string; provider_evidence?: { accepted_count: number; expected_count: number } }; real_playback_canary: { state: string; reason?: string } }> };
 
 export async function analyzeTeacherOps(images: File[], message: string, previous: string | undefined, config: ApiRequestConfig) {

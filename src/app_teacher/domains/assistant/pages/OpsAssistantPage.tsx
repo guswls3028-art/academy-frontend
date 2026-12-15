@@ -7,7 +7,16 @@ import { analyzeTeacherOps, confirmTeacherOps, fetchTeacherOpsExecution, type An
 import styles from "./OpsAssistantPage.module.css";
 import { useRegistrationPasswordConfirmation } from "@/shared/product/students/RegistrationPasswordConfirmation";
 
-const getError = (error: unknown) => String((error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "요청을 처리하지 못했습니다. 입력을 확인해 주세요.");
+const responseOf = (error: unknown) => (error as { response?: { status?: number; data?: Record<string, unknown> } })?.response;
+function getError(error: unknown) {
+  const data = responseOf(error)?.data;
+  for (const field of ["detail", "images", "image", "message", "proposal_token", "non_field_errors"]) {
+    const value = data?.[field];
+    const message = Array.isArray(value) ? value[0] : value;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return "요청을 처리하지 못했습니다. 입력을 확인해 주세요.";
+}
 const inheritsPreviousIntent = (message: string) => ["이친구도", "얘도", "이학생도", "같이"].some((phrase) => message.replace(/\s+/g, "").includes(phrase));
 
 const evidenceLabels: Record<string, string> = {
@@ -83,7 +92,13 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
         timer = window.setTimeout(poll, 3000);
       } catch (failure) {
         if (!active || !scope.current()) return;
-        const code = (failure as { response?: { status?: number } })?.response?.status;
+        const code = responseOf(failure)?.status;
+        if (code === 404 && pending) {
+          // A confirmation still committing is invisible to the receipt lookup.
+          if (++attempts < 4) timer = window.setTimeout(poll, 2000);
+          else setError("실행 내역이 아직 보이지 않습니다. 기존 결과를 다시 확인하거나 학생과 수강 내역을 확인해 주세요.");
+          return;
+        }
         if (code === 401 || code === 403 || code === 404) {
           scope.forget();
           setResult(null);
@@ -136,6 +151,14 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
     if (!analysis || busy || !rows.length || !rows.every(canSubmit)) return;
     setBusy(true);
     setError("");
+    let submittedId: string | undefined;
+    const track = (receipt: ExecutionResult) => {
+      setCanRestore(scope.remember(receipt.execution_id));
+      setResult(receipt.rows?.length ? receipt : { ...receipt, status: "processing" });
+      clearPreview();
+      setFiles([]);
+      setMessage("");
+    };
     try {
       const needsAccounts = rows.filter((row) => row.initial_password_required);
       let confirmedRows = rows;
@@ -144,14 +167,19 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
         if (!choice) return;
         confirmedRows = rows.map((row) => row.initial_password_required ? { ...row, initial_password: choice.initialPassword, initial_password_mode: choice.initialPasswordMode, parent_initial_password: choice.parentInitialPassword, parent_initial_password_mode: choice.parentInitialPasswordMode } : row);
       }
-      const receipt = await confirmTeacherOps(analysis.proposal_token, confirmedRows, scope.config);
       if (!scope.current()) return;
-      setCanRestore(scope.remember(receipt.execution_id));
-      setResult(receipt.rows?.length ? receipt : { ...receipt, status: "processing" });
-      clearPreview();
-      setFiles([]);
-      setMessage("");
+      submittedId = analysis.execution_id;
+      if (submittedId) setCanRestore(scope.remember(submittedId));
+      const receipt = await confirmTeacherOps(analysis.proposal_token, confirmedRows, scope.config);
+      if (scope.current()) track(receipt);
     } catch (e) {
+      if (!scope.current()) return;
+      const code = responseOf(e)?.status;
+      if (submittedId && (!code || code === 408 || code >= 500)) {
+        track({ execution_id: submittedId, status: "processing", idempotent_replay: true });
+        return;
+      }
+      if (submittedId) scope.forget();
       setError(getError(e));
     } finally {
       setBusy(false);
@@ -186,7 +214,7 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
     {result && !canRestore && <p role="status">이 탭의 저장 공간이 부족합니다. 결과가 나올 때까지 새로고침하지 마세요.</p>}
     {pending && <section className={styles.panel} role="status">
       <h2>실행 결과 확인 중</h2>
-      <p>이미 접수한 요청입니다. 학생 등록과 수강 처리가 끝나면 결과를 표시합니다.</p>
+      <p>접수 여부와 처리 결과를 확인하고 있습니다. 요청을 다시 보내지 않아도 됩니다.</p>
     </section>}
     {result && !pending && result.rows && (
       <section className={styles.panel}>
