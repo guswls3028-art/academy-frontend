@@ -134,7 +134,7 @@ test("1366px 선생님 PC 가이드에서 학생을 등록하고 목록을 다�
     page.waitForEvent("popup"),
     book.getByRole("link", { name: "등록 완료 화면 보기 (새 탭)" }).click(),
   ]);
-  await expect(example.locator("img")).toHaveJSProperty("naturalWidth", 1366);
+  await expect(example.locator("img")).toHaveJSProperty("naturalWidth", 2732);
   await example.close();
   await book.getByRole("button", { name: "다음 쪽 →" }).click();
   await expect(book.getByRole("link", { name: "강의 메뉴 열기 (새 탭)" })).toHaveAttribute("href", "/workspace/lectures");

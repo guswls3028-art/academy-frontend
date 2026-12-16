@@ -205,7 +205,7 @@ test("feature reader recovers invalid image and preserves guide search parameter
   expect(params.get("role")).toBe("teacher");
   expect(params.get("topic")).toBe("attendance");
   expect(params.get("q")).toBe("출결");
-  await reader.locator("summary").click();
+  await reader.getByText("현재 기능·도입 검수·맞춤 개발 범위를 글로 읽기", { exact: true }).click();
   await expect(reader.getByRole("heading", { name: "현재 제공하는 기능" })).toHaveCount(4);
   await expect(reader.getByRole("heading", { name: "도입 시 추가 검수" })).toHaveCount(4);
   await expect(reader.getByRole("heading", { name: "맞춤 개발 협의" })).toHaveCount(4);
@@ -374,6 +374,15 @@ test("visual guide keeps written instructions and recovers failed image and vide
   failImage = false;
   await viewer.getByRole("button", { name: "사진 다시 불러오기" }).click();
   await expect.poll(() => viewer.locator("figure img").evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
+  await page.route(`**${media.screens[1].src}`, (route) => route.fulfill({ status: 503, body: "Unavailable" }), { times: 1 });
+  await viewer.getByRole("button", { name: "다음 화면 →", exact: true }).click();
+  await expect(viewer.locator("figure img")).toHaveAttribute("src", /register-student-2.*\.jpg$/);
+  await viewer.getByRole("button", { name: /사진 크게 보기$/ }).click();
+  const dialog = page.getByRole("dialog", { name: /사진 확대$/ });
+  await expect(dialog.getByText(media.screens[1].description, { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "전체 사진 다시 불러오기" }).click();
+  await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 2732);
+  await page.keyboard.press("Escape");
   await viewer.locator("summary").click();
   await viewer.locator("video").evaluate((node: HTMLVideoElement) => { node.preload = "auto"; node.load(); });
   await expect(viewer.getByText(/영상을 불러오지 못했습니다/)).toBeVisible();
