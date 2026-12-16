@@ -204,7 +204,7 @@ export type OMRDefaults = {
 };
 
 export type OMRParams = {
-  essay_score_grid?: "auto";
+  essay_score_grid?: "auto" | "exam" | "paper";
   choice_question_numbers?: number[];
   essay_question_numbers?: number[];
   exam_title?: string;
@@ -222,7 +222,7 @@ export async function fetchOMRDefaults(examId: number): Promise<OMRDefaults> {
 }
 
 export async function downloadOMRPdf(examId: number, params: OMRParams, filename?: string): Promise<void> {
-  const { data } = await api.post(`/exams/${examId}/omr/pdf/`, params, { responseType: "blob" });
+  const { data } = await api.post(`/exams/${examId}/omr/pdf/`, params, { responseType: "blob", timeout: 5 * 60_000 });
   const { downloadBlob } = await import("@/shared/utils/safeDownload");
   downloadBlob(data as Blob, `${filename || params.exam_title || "OMR"}_OMR.pdf`);
 }
