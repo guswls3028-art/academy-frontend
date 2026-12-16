@@ -869,10 +869,23 @@ test.describe("학생 학습 도우미", () => {
           },
         },
       };
+      // App startup installs the shared offline worker separately. Even reading its
+      // push subscription would cross scopes, so record that as an unexpected action.
+      const root = {
+        scope: location.origin + "/",
+        active: { scriptURL: location.origin + "/sw.js", state: "activated" },
+        pushManager: {
+          getSubscription: async () => { events.push("root-read"); return null; },
+          subscribe: async () => { events.push("root-subscribe"); throw Error("Wrong worker"); },
+        },
+      };
+      let studentRegistered = Boolean(endpoint);
       Object.defineProperty(navigator, "serviceWorker", { value: {
-        getRegistration: async () => endpoint ? registration : { scope: location.origin + "/" },
+        getRegistration: async (scope: string) => studentRegistered && scope === "/student/" ? registration : root,
         register: async (script: string, options: RegistrationOptions) => {
+          if (script === "/sw.js" && options.scope === "/") return root;
           events.push(script + " " + options.scope);
+          studentRegistered = true;
           return registration;
         },
       } });
