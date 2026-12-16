@@ -4,7 +4,7 @@
     "topics": [
       "admin/attendance"
     ],
-    "sourceRevision": "5b2bd701f45c79e03e2ea094184bf178b21cd997",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 차시 출결 입력과 저장 확인",
     "synthetic": true,
@@ -13,15 +13,15 @@
       "height": 900
     },
     "frames": 4,
-    "durationSeconds": 24.16,
-    "folder": "admin-attendance-ebfc3959cd93"
+    "durationSeconds": 22.36,
+    "folder": "admin-attendance-c117285a2041"
   },
   {
     "id": "create-exam",
     "topics": [
       "admin/create-exam"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 시험 생성과 정답 등록",
     "synthetic": true,
@@ -30,15 +30,15 @@
       "height": 900
     },
     "frames": 6,
-    "durationSeconds": 35.96,
-    "folder": "create-exam-0c8d93f7042e"
+    "durationSeconds": 33.84,
+    "folder": "create-exam-575489060723"
   },
   {
     "id": "create-homework",
     "topics": [
       "admin/homework"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 과제 만들기",
     "synthetic": true,
@@ -47,15 +47,15 @@
       "height": 900
     },
     "frames": 4,
-    "durationSeconds": 31.12,
-    "folder": "create-homework-f034c57a9d0f"
+    "durationSeconds": 28,
+    "folder": "create-homework-e6ab07ebfb66"
   },
   {
     "id": "create-session",
     "topics": [
       "admin/create-lecture"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 강의에서 수업 차시 만들기",
     "synthetic": true,
@@ -64,15 +64,15 @@
       "height": 900
     },
     "frames": 5,
-    "durationSeconds": 32.72,
-    "folder": "create-session-e6096e16cee5"
+    "durationSeconds": 31.32,
+    "folder": "create-session-0fb2f50959cf"
   },
   {
     "id": "manual-grading",
     "topics": [
       "admin/grade-exam"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 시험 문항별 직접 채점",
     "synthetic": true,
@@ -81,15 +81,15 @@
       "height": 900
     },
     "frames": 5,
-    "durationSeconds": 31.36,
-    "folder": "manual-grading-091af37c4429"
+    "durationSeconds": 31.04,
+    "folder": "manual-grading-4efb787be63b"
   },
   {
     "id": "register-student",
     "topics": [
       "admin/register-student"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "a680633813b382ca7ea1ce0758b1317183436662",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 학생 한 명 등록하기",
     "synthetic": true,
@@ -98,15 +98,15 @@
       "height": 900
     },
     "frames": 5,
-    "durationSeconds": 29.48,
-    "folder": "register-student-32f65693ff08"
+    "durationSeconds": 31.24,
+    "folder": "register-student-95c3eb9cc16b"
   },
   {
     "id": "send-alimtalk",
     "topics": [
       "admin/send-message"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "a680633813b382ca7ea1ce0758b1317183436662",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 알림톡 대상부터 결과까지",
     "synthetic": true,
@@ -115,15 +115,15 @@
       "height": 900
     },
     "frames": 5,
-    "durationSeconds": 32,
-    "folder": "send-alimtalk-f5520aa79a47"
+    "durationSeconds": 34.16,
+    "folder": "send-alimtalk-bb8a0a8b0321"
   },
   {
     "id": "student-assignment",
     "topics": [
       "student/submit-assignment"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 학생 과제 사진 제출",
     "synthetic": true,
@@ -132,15 +132,15 @@
       "height": 844
     },
     "frames": 6,
-    "durationSeconds": 34.04,
-    "folder": "student-assignment-35a80ffe8c70"
+    "durationSeconds": 32.92,
+    "folder": "student-assignment-96d167404859"
   },
   {
     "id": "student-clinic",
     "topics": [
       "student/check-clinic"
     ],
-    "sourceRevision": "7d42bb531897b354be8ed76640815f0753cc210f",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 학생 클리닉 예약",
     "synthetic": true,
@@ -149,15 +149,15 @@
       "height": 844
     },
     "frames": 5,
-    "durationSeconds": 30.08,
-    "folder": "student-clinic-b18f153c6adf"
+    "durationSeconds": 29.48,
+    "folder": "student-clinic-6f4cf2a6561c"
   },
   {
     "id": "teacher-attendance",
     "topics": [
       "teacher/attendance"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 선생님 모바일 출결 입력",
     "synthetic": true,
@@ -166,15 +166,15 @@
       "height": 844
     },
     "frames": 4,
-    "durationSeconds": 23.56,
-    "folder": "teacher-attendance-146417c82f52"
+    "durationSeconds": 22.68,
+    "folder": "teacher-attendance-259b28ff7dde"
   },
   {
     "id": "upload-video",
     "topics": [
       "admin/upload-video"
     ],
-    "sourceRevision": "a3e6c543ae46e927168190d448c55cc7c97beb95",
+    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
     "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
     "test": "@guide-recording 영상 파일 올리고 순서 정하기",
     "synthetic": true,
@@ -183,24 +183,7 @@
       "height": 900
     },
     "frames": 5,
-    "durationSeconds": 33.92,
-    "folder": "upload-video-84172b6ffcba"
-  },
-  {
-    "id": "weekly-class-guide",
-    "topics": [
-      "admin/weekly-class-guide"
-    ],
-    "sourceRevision": "f8d3a37a3c0b505ba3269303c598bd035f6ac003",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
-    "test": "@guide-recording 조교의 주간 리포트 작성과 발송",
-    "synthetic": true,
-    "viewport": {
-      "width": 1366,
-      "height": 900
-    },
-    "frames": 4,
-    "durationSeconds": 30.08,
-    "folder": "weekly-class-guide-71e396abd1b1"
+    "durationSeconds": 33.32,
+    "folder": "upload-video-3b76d8c1c75a"
   }
 ]
