@@ -33,22 +33,31 @@ async function exercise(options = {}) {
   const guard = await installReleaseContextGuard(context, options.boundary ?? boundary);
   const apiHeaders = { origin: boundary.webOrigin, authorization: "Bearer qa-token",
     "x-tenant-code": boundary.tenantCode, ...options.apiHeaders };
-  const api = async (path, method, payload, status = 200) => {
+  const api = async (path, method, payload, status = 200, body = null) => {
     await handler({ request: () => ({
       url: () => boundary.apiOrigin + path, method: () => method, resourceType: () => "fetch",
       allHeaders: async () => apiHeaders, headerValue: async (name) => apiHeaders[name] ?? null,
-      postDataJSON: () => null, postDataBuffer: () => null,
+      postDataJSON: () => body, postDataBuffer: () => null,
     }), abort: async () => {}, continue: async () => assert.fail("unguarded API"),
     fetch: async () => ({ status: () => status,
       headers: () => ({ "content-type": "application/json", "access-control-allow-origin": boundary.webOrigin,
         "access-control-allow-credentials": "true" }), json: async () => payload }),
     fulfill: async () => {} });
   };
-  if (options.submit !== false) {
+  if (options.batch) {
+    const first = "22222222-2222-4222-8222-222222222222";
+    const second = "33333333-3333-4333-8333-333333333333";
+    const base = "/api/v1/tools/ppt/batches/";
+    if (options.submit !== false) await api(base, "POST", { id: jobId,
+      items: [{ id: first, filename: options.source ?? "qa-first.pdf" }, { id: second, filename: "qa-second.pdf" }] },
+      options.submitStatus ?? 202, { request_id: jobId, items: [{ token: first }, { token: second }] });
+    await api(base + (options.batchId ?? jobId) + "/items/" + (options.itemId ?? first) + "/download/", "GET",
+      { filename: options.filename ?? "qa-first.pptx", download_url: options.registerUrl }, options.apiStatus ?? 200);
+  } else if (options.submit !== false) {
     await api("/api/v1/tools/ppt/generate/", "POST", { job_id: options.submittedJobId ?? jobId },
       options.submitStatus ?? 201);
   }
-  if (options.statusRead !== false) {
+  if (!options.batch && options.statusRead !== false) {
     await api("/api/v1/jobs/" + (options.statusJobId ?? jobId) + (options.detail ? "/" : "/progress/"),
       "GET", { job_id: options.payloadJobId ?? jobId, job_type: options.jobType ?? "ppt_generation",
         status: options.jobStatus ?? "DONE", result: { download_url: options.registerUrl ?? signedUrl,
@@ -98,6 +107,21 @@ test("exact accepted PPT job response permits a real binary download with stripp
   assert.equal(recovery.fulfilled.length, 1);
   rejected(await exercise({ submit: false }));
   assert.throws(() => assertReleaseRequestSafe(boundary, signedUrl, "GET"), /escaped/);
+});
+
+test("PPT batch downloads require the exact accepted synthetic item and development signature", async () => {
+  const registerUrl = signedUrl.replace(filename, "qa-first.pptx");
+  const options = { batch: true, registerUrl, disposition: 'attachment; filename="qa-first.pptx"' };
+  const result = await exercise(options);
+  result.guard.assertClean();
+  assert.equal(result.fulfilled.length, 1);
+  for (const invalid of [
+    { submit: false }, { submitStatus: 400 }, { source: "other.pdf" }, { batchId: "other" },
+    { itemId: "33333333-3333-4333-8333-333333333333" }, { apiStatus: 404 }, { filename: "qa-second.pptx" },
+    { registerUrl: signedUrl }, { registerUrl: registerUrl.replace("352/", "353/") },
+    { apiHeaders: { "x-student-id": "1" } }, { apiHeaders: { authorization: "" } },
+    { apiHeaders: { "x-tenant-code": "qa-ymath-realuse-foreign" } }, { boundary: { ...boundary, mode: "readonly" } },
+  ]) rejected(await exercise({ ...options, ...invalid }));
 });
 
 test("PPT URL registration remains bound to accepted job, development tenant and exact signed object", async () => {

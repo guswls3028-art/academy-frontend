@@ -53,6 +53,7 @@ function OptionButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={selected}
       className={`${styles.optionButton} ${selected ? styles.optionButtonSelected : ""} ${className}`}
     >
       {children}
@@ -80,6 +81,7 @@ function ToggleRow({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={active}
       className={`${styles.toggleRow} ${active ? styles.toggleRowActive : ""}`}
     >
       <div className={`${styles.toggleIcon} ${active ? styles.toggleIconActive : ""}`}>
@@ -136,6 +138,7 @@ function SliderRow({
         )}
       </div>
       <input
+        aria-label={label}
         type="range"
         min={min}
         max={max}
