@@ -1,12 +1,12 @@
 {
   "name": "학원 학생",
   "short_name": "학원",
-  "description": "학생 전용 모바일 앱 — 수업, 과제, 성적 확인",
+  "description": "학생·학부모용 앱 — 수업, 과제, 성적 확인",
   "id": "/student",
   "start_url": "/student",
   "scope": "/student",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "theme_color": "#3b82f6",
   "background_color": "#f8fafc",
   "icons": [

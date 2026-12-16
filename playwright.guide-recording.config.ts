@@ -13,7 +13,7 @@ export default defineConfig({
   workers: 1, retries: 0, reporter: [["list"], ["json", { outputFile: "guide-media-output/results.json" }]],
   use: {
     baseURL: "http://127.0.0.1:5197", browserName: "chromium", locale: "ko-KR",
-    viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1,
+    viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2,
     colorScheme: "light", reducedMotion: "reduce", serviceWorkers: "block",
     launchOptions: { slowMo: 120 }, video: { mode: "on", size: { width: 1366, height: 900 } },
     trace: "off", screenshot: "off",

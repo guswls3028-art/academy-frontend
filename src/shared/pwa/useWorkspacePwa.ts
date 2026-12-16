@@ -1,9 +1,9 @@
 /**
- * useWorkspacePwa — 공통 업무 앱 Service Worker 등록 + 업데이트 감지
+ * useWorkspacePwa — 공통 업무 앱 Service Worker 등록과 iOS 설치 메타데이터
  *
  * - 기존 service worker 범위는 /workspace/mobile로 유지
  * - 새 SW 발견 시 자동 업데이트 (skipWaiting이 SW에서 처리)
- * - PC·모바일 공통 업무와 기존 간편 업무에 같은 설치 manifest 주입
+ * - PC·모바일 공통 업무와 기존 간편 업무에 같은 아이콘과 이름 적용
  */
 import { useEffect } from "react";
 import {
@@ -12,7 +12,6 @@ import {
 } from "@/shared/pwa/tenantPwaMeta";
 import { WORKSPACE_PATHS } from "@/core/router/workspaceRoutes";
 
-const TEACHER_MANIFEST_HREF = "/teacher-manifest.json";
 const DEFAULT_TEACHER_APP_TITLE = "학원플러스 모바일 업무";
 const DEFAULT_TEACHER_APP_ICON = "/teacher-icons/icon-192.svg";
 const TEACHER_THEME_COLOR = "#3b82f6";
@@ -28,13 +27,7 @@ type TeacherInstallMeta = {
 
 export function useWorkspacePwa() {
   useEffect(() => {
-    const serviceWorker = navigator.serviceWorker;
-    if (!serviceWorker?.register) return;
-
     const installMeta = getTeacherInstallMeta();
-
-    // manifest 동적 주입
-    injectManifestLink();
 
     // theme-color 메타 태그 주입
     injectThemeColor();
@@ -50,35 +43,11 @@ export function useWorkspacePwa() {
       });
     });
 
-    // SW 등록
-    serviceWorker
-      .register("/teacher-sw.js", { scope: WORKSPACE_PATHS.mobile })
-      .then((registration) => {
-        if (!registration) return;
-        // 업데이트 발견 시
-        registration.addEventListener("updatefound", () => {
-          const newWorker = registration.installing;
-          if (!newWorker) return;
-
-          newWorker.addEventListener("statechange", () => {
-            if (
-              newWorker.state === "activated" &&
-              serviceWorker.controller
-            ) {
-              // 새 SW 활성화됨 — VersionChecker가 이미 reload 처리하므로
-              // 여기서는 추가 reload 하지 않음.
-            }
-          });
-        });
-      })
-      .catch((err) => {
-        console.warn("[TeacherSW] 등록 실패:", err);
-      });
+    // Keep the scoped registration for existing teacher push subscriptions.
+    void registerMobileWorker();
 
     return () => {
       active = false;
-      // cleanup: manifest link 제거 (다른 앱으로 이동 시)
-      removeManifestLink();
       removeThemeColor();
       removeAppleMeta();
     };
@@ -92,39 +61,6 @@ function getTeacherInstallMeta(): TeacherInstallMeta {
     title: `${tenant.title} 모바일 업무`,
     iconHref: tenant.iconHref,
   };
-}
-
-function injectManifestLink() {
-  let link = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
-  if (!link) {
-    link = document.createElement("link");
-    link.rel = "manifest";
-    link.setAttribute(DATA_TEACHER_CREATED, "true");
-    document.head.appendChild(link);
-  } else if (!link.hasAttribute(DATA_PREVIOUS_HREF)) {
-    link.setAttribute(DATA_PREVIOUS_HREF, link.getAttribute("href") || "");
-  }
-
-  link.href = TEACHER_MANIFEST_HREF;
-  link.setAttribute(DATA_TEACHER, "true");
-}
-
-function removeManifestLink() {
-  const link = document.querySelector('link[rel="manifest"][data-teacher]');
-  if (!link) return;
-  if (link.getAttribute(DATA_TEACHER_CREATED) === "true") {
-    link.remove();
-    return;
-  }
-
-  const previousHref = link.getAttribute(DATA_PREVIOUS_HREF);
-  if (previousHref != null) {
-    if (previousHref) link.setAttribute("href", previousHref);
-    else link.removeAttribute("href");
-  }
-  link.removeAttribute(DATA_TEACHER);
-  link.removeAttribute(DATA_TEACHER_CREATED);
-  link.removeAttribute(DATA_PREVIOUS_HREF);
 }
 
 function injectThemeColor() {
@@ -219,4 +155,17 @@ function restoreManagedLink(selector: string) {
   link.removeAttribute(DATA_TEACHER);
   link.removeAttribute(DATA_TEACHER_CREATED);
   link.removeAttribute(DATA_PREVIOUS_HREF);
+}
+
+async function registerMobileWorker() {
+  try {
+    const serviceWorker = navigator.serviceWorker;
+    if (!serviceWorker?.register) return;
+    await serviceWorker.register("/teacher-sw.js", {
+      scope: WORKSPACE_PATHS.mobile,
+      updateViaCache: "none",
+    });
+  } catch {
+    // A blocked worker must not suppress role branding or browser installation.
+  }
 }

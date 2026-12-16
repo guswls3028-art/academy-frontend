@@ -427,7 +427,7 @@ async function pwaMetaForHost(host: string): Promise<TenantPwaMeta> {
 
 async function buildAppManifest(
   host: string,
-  audience: "teacher" | "student",
+  audience: "teacher" | "student" | "public",
 ): Promise<AppWebManifest> {
   const meta = await pwaMetaForHost(host);
   const icon = normalizeImagePath(meta.icon);
@@ -435,21 +435,22 @@ async function buildAppManifest(
   const iconType = iconContentType(icon);
   const icon512Type = iconContentType(icon512);
   const isTeacher = audience === "teacher";
-  const audienceLabel = isTeacher ? "모바일 업무" : "학생";
-  const startUrl = isTeacher ? WORKSPACE_PATHS.full : "/student";
+  const isPublic = audience === "public";
+  const startUrl = isTeacher ? WORKSPACE_PATHS.full : isPublic ? "/" : "/student";
+  const suffix = isTeacher ? " 모바일 업무" : isPublic ? "" : " 학생";
 
   return {
-    name: `${meta.title} ${audienceLabel}`,
+    name: meta.title + suffix,
     short_name: meta.title,
     description: isTeacher
       ? `${meta.title} 교직원용 모바일 업무 앱 - 출석, 성적, 학생 관리`
-      : `${meta.title} 학생 전용 모바일 앱 - 수업, 과제, 성적 확인`,
-    // 기존 설치 앱과 동일한 identity를 유지하면서 시작 경로만 canonical URL로 옮긴다.
-    id: isTeacher ? WORKSPACE_PATHS.legacyMobile : startUrl,
+      : isPublic ? `${meta.title} 학원 소식과 로그인` : `${meta.title} 학생·학부모용 앱 - 수업, 과제, 성적 확인`,
+    // Keep installed identities. A public launch uses the normal tenant/auth redirect.
+    id: isTeacher ? WORKSPACE_PATHS.legacyMobile : isPublic ? "/landing" : startUrl,
     start_url: startUrl,
     scope: startUrl,
     display: "standalone",
-    orientation: "portrait",
+    orientation: "any",
     theme_color: meta.themeColor ?? "#3b82f6",
     background_color: meta.backgroundColor ?? "#f8fafc",
     icons: [
@@ -787,8 +788,8 @@ const handleRequestGet: PagesFunction<Env> = async (context) => {
     });
   }
 
-  if (pathname === "/teacher-manifest.json" || pathname === "/student-manifest.json") {
-    const audience = pathname.startsWith("/teacher") ? "teacher" : "student";
+  if (pathname === "/teacher-manifest.json" || pathname === "/student-manifest.json" || pathname === "/manifest.json") {
+    const audience = pathname === "/manifest.json" ? "public" : pathname.startsWith("/teacher") ? "teacher" : "student";
     return new Response(JSON.stringify(await buildAppManifest(host, audience), null, 2), {
       status: 200,
       headers: {

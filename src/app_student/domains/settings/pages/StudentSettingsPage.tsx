@@ -1,6 +1,7 @@
 /**
  * 설정 — 내 정보 링크 + 화면 모드(라이트/다크/시스템) 전환
  */
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { Link } from "react-router";
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
 import { IconUser } from "@student/shared/ui/icons/Icons";
@@ -55,6 +56,8 @@ export default function StudentSettingsPage() {
           <IconUser className="student-settings-link__icon" />
           <span>내 정보</span>
         </Link>
+
+        <InstallAppButton className="student-settings-link" showStatus />
 
         {/* 화면 모드 */}
         <div className="student-settings-card">

@@ -1,7 +1,7 @@
 // PATH: src/app_teacher/domains/tools/pages/StopwatchPage.tsx
 // 모바일 스톱워치 — 내장 타이머 + 안전한 PWA 설치 안내
 import { useEffect, useRef, useState } from "react";
-import { useA2HS } from "@/shared/pwa/useA2HS";
+import { showInstallGuide, useA2HS } from "@/shared/pwa/useA2HS";
 import { cx } from "@/shared/utils/cx";
 import { useNavigate } from "react-router";
 import { SectionTitle, BackButton } from "@teacher/shared/ui/Card";
@@ -72,7 +72,7 @@ export default function StopwatchPage() {
   };
 
   const handleInstall = async () => {
-    if (!canInstall) return;
+    if (!canInstall) return showInstallGuide();
 
     setInstalling(true);
     try {
@@ -161,20 +161,14 @@ export default function StopwatchPage() {
         <div className={styles.pcDescription}>
           이 화면이 공식 타이머입니다. Windows에서는 브라우저 앱으로 설치해 시작 메뉴와 작업 표시줄에서 바로 열 수 있습니다.
         </div>
-        {canInstall || isInstalled ? (
-          <button
-            type="button"
-            onClick={() => void handleInstall()}
-            className={styles.downloadButton}
-            disabled={installing || isInstalled}
-          >
-            {isInstalled ? "앱으로 실행 중" : installing ? "설치 확인 중..." : "이 기기에 앱으로 설치"}
-          </button>
-        ) : (
-          <p className={styles.securityNote}>
-            Edge·Chrome 메뉴에서 <b>앱 → 이 사이트를 앱으로 설치</b>를 선택하세요.
-          </p>
-        )}
+        <button
+          type="button"
+          onClick={() => void handleInstall()}
+          className={styles.downloadButton}
+          disabled={installing || isInstalled}
+        >
+          {isInstalled ? "앱으로 실행 중" : installing ? "설치 확인 중..." : "이 기기에 앱으로 설치"}
+        </button>
         <p className={styles.securityNote}>
           Smart App Control을 끄거나 기존 English_Timer 실행 파일을 열 필요가 없습니다.
         </p>

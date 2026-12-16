@@ -11,6 +11,7 @@ export async function guideRecording(page: Page, info: TestInfo, options: {
     throw new Error("Guide recordings require the explicit local synthetic capture configuration.");
   }
   const started = Date.now();
+  const deviceScaleFactor = await page.evaluate(() => window.devicePixelRatio);
   const origin = new URL(process.env.E2E_BASE_URL!).origin;
   // Existing scenario route stubs take precedence; unmatched requests cannot reach a real service.
   await page.context().route("**/*", async (route) => {
@@ -40,6 +41,20 @@ export async function guideRecording(page: Page, info: TestInfo, options: {
       await target.waitFor({ state: "visible", timeout: 20_000 });
       await target.evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
       await page.evaluate(() => document.fonts.ready);
+      // A toast may be visible while its container is still sliding in. Measure
+      // the settled control so the outline and the captured pixels agree.
+      await target.evaluate(async element => {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        const transitions: Promise<unknown>[] = [];
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          for (const animation of node.getAnimations()) {
+            if (animation.playState === "running" && Number(animation.effect?.getComputedTiming().endTime) <= 1000) {
+              transitions.push(animation.finished);
+            }
+          }
+        }
+        await Promise.allSettled(transitions);
+      });
       const bounds = await target.boundingBox();
       if (!bounds) throw new Error(`Missing visible recording target: ${title}`);
       await page.evaluate((box) => {
@@ -73,7 +88,7 @@ export async function guideRecording(page: Page, info: TestInfo, options: {
       await video.saveAs(videoPath);
       await writeFile(resolve(directory, "recording.json"), JSON.stringify({
         ...options, sourceRevision: process.env.GITHUB_SHA ?? "local", test: info.title,
-        viewport, synthetic: true, video: videoPath, screens, finishedAt,
+        viewport, deviceScaleFactor, synthetic: true, video: videoPath, screens, finishedAt,
       }, null, 2));
     },
   };

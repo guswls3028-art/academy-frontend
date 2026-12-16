@@ -6,6 +6,17 @@
     <link rel="icon" href="/vite.svg" type="image/svg+xml" />
     <link rel="canonical" href="https://hakwonplus.com/promo" />
     <link rel="manifest" href="/manifest.json" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <script>
+      // Select before installability checks, then reuse the same mapping for SPA navigation.
+      window.__academyManifest = function (path) {
+        if (location.hostname === "dev.hakwonplus.com" || /^\/dev(\/|$)/.test(path)) return "/dev-manifest.json";
+        if (/^\/(workspace|admin|teacher)(\/|$)/.test(path)) return "/teacher-manifest.json";
+        if (/^\/student(\/|$)/.test(path)) return "/student-manifest.json";
+        return "/manifest.json";
+      };
+      document.querySelector('link[rel="manifest"]').setAttribute("href", window.__academyManifest(location.pathname));
+    </script>
     <meta name="theme-color" content="#293ab0" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -233,13 +244,6 @@
           setMeta('meta[property="og:url"]', pageUrl);
         }
         if (cfg.tc) setMeta('meta[name="theme-color"]', cfg.tc);
-        var manifest = document.querySelector('link[rel="manifest"]');
-        if (manifest) {
-          if (host === "dev.hakwonplus.com") manifest.setAttribute("href", "/dev-manifest.json");
-          else if (location.pathname.indexOf("/teacher") === 0) manifest.setAttribute("href", "/teacher-manifest.json");
-          else if (location.pathname.indexOf("/student") === 0) manifest.setAttribute("href", "/student-manifest.json");
-          else if (location.pathname.indexOf("/dev") === 0) manifest.setAttribute("href", "/dev-manifest.json");
-        }
         if (host === "dev.hakwonplus.com") {
           setMeta('meta[name="apple-mobile-web-app-title"]', "학원플러스 콘솔");
           var robots = document.querySelector('meta[name="robots"]');
@@ -256,6 +260,9 @@
           if (link) { link.setAttribute("href", cfg.f); link.setAttribute("type", "image/png"); }
         }
         /* iOS 홈 화면 아이콘 */
+        if (host !== "dev.hakwonplus.com") {
+          setMeta('meta[name="apple-mobile-web-app-title"]', (cfg.s && cfg.s.name) || cfg.t.split(" | ")[0]);
+        }
         if (cfg.a) {
           var apple = document.querySelector('link[rel="apple-touch-icon"]');
           if (!apple) {
@@ -409,14 +416,5 @@
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      // service worker 등록(#61) — 학원 도메인 PWA 셸 캐시.
-      // 실패해도 무시(개발 환경 또는 file://에서 정상).
-      if ("serviceWorker" in navigator) {
-        window.addEventListener("load", function () {
-          navigator.serviceWorker.register("/sw.js").catch(function () {});
-        });
-      }
-    </script>
   </body>
 </html>

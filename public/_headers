@@ -21,6 +21,9 @@
 /feature-guides/*
   Cache-Control: public, max-age=31536000, immutable
 
+/pwa-navigation.js
+  Cache-Control: no-cache
+
 /teacher-sw.js
   Cache-Control: no-cache
   Service-Worker-Allowed: /

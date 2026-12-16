@@ -28,6 +28,7 @@ import {
 } from "@/shared/constants/origins";
 import { CommandPalette } from "@dev/shared/components/CommandPalette";
 import { useCommandPaletteHotkey } from "@dev/shared/components/useCommandPaletteHotkey";
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { useDevPwa } from "@dev/shared/hooks/useDevPwa";
 import useAuth from "@/auth/hooks/useAuth";
 import { canViewAgentSessions } from "@dev/domains/agentSessions/access";
@@ -154,6 +155,7 @@ export default function DevLayout() {
         </nav>
 
         <div className={s.sidebarFooter}>
+          <InstallAppButton className={s.utilityLink} onSelect={() => setMobileMenuOpen(false)} />
           <a href={operationsConsoleHref} className={s.utilityLink}>
             <ExternalLink size={16} strokeWidth={1.8} />
             운영 콘솔 열기
@@ -218,6 +220,7 @@ export default function DevLayout() {
               </Link>
             ))}
             <div className={s.mobileUtilityLinks}>
+              <InstallAppButton className={s.mobileMenuItem} onSelect={() => setMobileMenuOpen(false)} />
               <a href={operationsConsoleHref} className={s.mobileMenuItem}>
                 <ExternalLink className={s.navIcon} />
                 <span><strong>운영 콘솔</strong><small>업무 화면으로 이동</small></span>

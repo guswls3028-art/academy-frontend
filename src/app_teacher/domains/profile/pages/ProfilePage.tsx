@@ -4,9 +4,9 @@ import { useNavigate } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
 import { ICON } from "@/shared/ui/ds";
 import { cx } from "@/shared/utils/cx";
-import { useA2HS } from "@teacher/shared/hooks/useA2HS";
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { usePushSubscription } from "@teacher/shared/hooks/usePushSubscription";
-import { Check, ChevronLeft, Download } from "@teacher/shared/ui/Icons";
+import { ChevronLeft } from "@teacher/shared/ui/Icons";
 
 import styles from "./ProfilePage.module.css";
 
@@ -20,7 +20,6 @@ const ROLE_LABELS: Record<string, string> = {
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { canInstall, isInstalled, promptInstall } = useA2HS();
   const push = usePushSubscription();
   const name = user?.name || "사용자";
   const roleLabel = ROLE_LABELS[user?.tenantRole || ""] || "직원";
@@ -68,35 +67,7 @@ export default function ProfilePage() {
         )}
       </div>
 
-      {/* PWA 설치 카드 */}
-      {canInstall && (
-        <button
-          type="button"
-          onClick={promptInstall}
-          className={styles.installButton}
-        >
-          <div className={styles.installIcon}>
-            <Download size={ICON.md} />
-          </div>
-          <div className={styles.installBody}>
-            <div className={styles.installTitle}>
-              홈 화면에 추가
-            </div>
-            <div className={styles.installDesc}>
-              앱처럼 빠르게 접근할 수 있습니다
-            </div>
-          </div>
-        </button>
-      )}
-
-      {isInstalled && (
-        <div className={styles.installedBanner}>
-          <Check size={ICON.sm} className={styles.installedIcon} />
-          <span className={styles.installedText}>
-            앱이 설치되어 있습니다
-          </span>
-        </div>
-      )}
+      <InstallAppButton showStatus />
 
       {/* 푸시 알림 설정 */}
       {push.supported && (

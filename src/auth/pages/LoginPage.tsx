@@ -1,3 +1,4 @@
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import PublicBrandLink from "@/shared/ui/PublicBrandLink";
 // 통합 로그인 페이지 — 테넌트별 테마는 data-tenant + themes/*.css 로 적용
 import { useState, useEffect, useRef } from "react";
@@ -335,6 +336,7 @@ export default function LoginPage() {
             <span className={styles.legalSep} aria-hidden="true">|</span>
           </>
         )}
+        <InstallAppButton className={styles.installLink} compact />
         <Link to="/terms" className={styles.legalLink}>이용약관</Link>
         <span className={styles.legalSep}>|</span>
         <Link to="/privacy" className={styles.legalLink}>개인정보처리방침</Link>

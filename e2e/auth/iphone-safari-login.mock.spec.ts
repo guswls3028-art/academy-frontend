@@ -1156,3 +1156,71 @@ test("login rate limiting stays visible until an explicit retry", async ({ page 
   expect(attempts).toBe(2);
   await expect.poll(() => readAuthSession(page)).toMatchObject({ access: state.access, refresh: state.refresh });
 });
+
+test("앱 설치 취소와 연결 복구가 입력을 보존하고 학생 앱으로 설치 대상이 바뀐다", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubLoginFlow(page, "student");
+  await openLogin(page);
+  const manifest = page.locator('link[rel="manifest"]');
+  await expect(manifest).toHaveAttribute("href", "/manifest.json");
+  const install = page.getByRole("button", { name: "앱 설치", exact: true });
+  await page.getByTestId("login-username").fill("student.id-20");
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(page.getByText(/연결이 끊겼어요/)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText(/연결이 끊겼어요/)).toHaveCount(0);
+  await expect(page.getByTestId("login-username")).toHaveValue("student.id-20");
+
+  async function offer(outcome: "dismissed" | "accepted" | "error") {
+    await page.evaluate((choice) => {
+      const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+        prompt: async () => {
+          document.body.dataset.calls = String(Number(document.body.dataset.calls ?? 0) + 1);
+          if (choice === "error") throw new Error("blocked");
+        },
+        userChoice: Promise.resolve({ outcome: choice }),
+      });
+      window.dispatchEvent(event);
+    }, outcome);
+  }
+
+  await offer("dismissed");
+  await install.click();
+  await expect(page.locator("body")).toHaveAttribute("data-calls", "1");
+  await install.click();
+  const dialog = page.getByRole("dialog", { name: "앱 설치 방법" });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-calls", "1");
+  if (/iPhone/.test(await page.evaluate(() => navigator.userAgent))) await expect(dialog).toContainText("홈 화면에 추가");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await dialog.evaluate(async (el) => { await Promise.all(el.getAnimations().map((animation) => animation.finished)); });
+  await expect(dialog).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: testInfo.outputPath("install-guide-390.png") });
+  await dialog.getByRole("button", { name: "확인" }).click();
+  await offer("error");
+  await install.click();
+  await expect(dialog.getByRole("alert")).toContainText("설치 창을 열지 못했어요");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await offer("accepted");
+  await page.getByTestId("login-password").fill("Case-Sensitive-Pw");
+  await page.getByTestId("login-submit").click();
+  await expect(manifest).toHaveAttribute("href", "/student-manifest.json", { timeout: 30_000 });
+  const profile = page.getByRole("button", { name: "프로필 메뉴" });
+  await profile.click({ timeout: 30_000 });
+  await install.click();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-calls", "2");
+  await dialog.getByRole("button", { name: "닫기" }).click();
+
+  // Capture while the menu is unmounted, consume once and share the resulting state.
+  await offer("accepted");
+  await profile.click();
+  await install.click();
+  await expect(page.locator("body")).toHaveAttribute("data-calls", "3");
+  await profile.click();
+  await expect(install).toHaveCount(0);
+  await page.reload();
+  await expect(manifest).toHaveAttribute("href", "/student-manifest.json");
+  await expect(profile).toBeVisible({ timeout: 30_000 });
+});

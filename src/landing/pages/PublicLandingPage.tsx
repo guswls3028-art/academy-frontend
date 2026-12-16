@@ -7,6 +7,7 @@
 // 랜딩 도메인 inline style 면제 (페이지 spinner + floating fab은 템플릿과 분리된 격리 컴포넌트).
 /* eslint-disable no-restricted-syntax */
 
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 import { usePublicLanding } from "../hooks/usePublicLanding";
@@ -40,31 +41,15 @@ export default function PublicLandingPage() {
     setTimeout(tryScroll, 100);
   }, [state]);
 
-  // 동적 PWA manifest (#55) — tenant별 brand_name/theme/icon 반영.
-  // 정적 /manifest.json은 fallback, 학원 도메인에서는 backend dynamic으로 swap.
+  // The same-origin manifest is owned by Pages. Restore the theme on SPA exit.
+  const primary = state.data?.config?.primary_color;
   useEffect(() => {
-    if (!state.data?.has_landing) return;
-    const apiBase = (import.meta.env.VITE_API_BASE_URL as string) || "";
-    const dyn = `${apiBase}/api/v1/core/landing/manifest.json`;
-    let link = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
-    if (!link) {
-      link = document.createElement("link");
-      link.rel = "manifest";
-      document.head.appendChild(link);
-    }
-    link.href = dyn;
-    // theme-color도 학원 primary로 swap
-    const primary = state.data.config?.primary_color;
-    if (primary) {
-      let tc = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
-      if (!tc) {
-        tc = document.createElement("meta");
-        tc.name = "theme-color";
-        document.head.appendChild(tc);
-      }
-      tc.content = primary;
-    }
-  }, [state.data]);
+    const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!primary || !theme) return;
+    const previous = theme.content;
+    theme.content = primary;
+    return () => { theme.content = previous; };
+  }, [primary]);
 
   // Document title + OG meta — SEO 강화
   useEffect(() => {
@@ -209,6 +194,9 @@ function PublicLandingContent({ template: Template, initialConfig, qnaTotal, not
   return (
     <>
       <Template config={config} qnaTotal={qnaTotal} />
+      <div className="flex justify-center py-4">
+        <InstallAppButton />
+      </div>
       <NoticePopup notice={notice as never} />
       <LandingRoleFab />
       {canEdit && <Suspense fallback={null}><LandingInlineEditorFab config={config} onConfigPreview={onConfigPreview} /></Suspense>}
