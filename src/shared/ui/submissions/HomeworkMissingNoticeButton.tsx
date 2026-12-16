@@ -3,6 +3,7 @@ import useAuth from "@/auth/hooks/useAuth";
 import { canSendManualAlimtalk } from "@/shared/messaging/messagePermissions";
 import { Button } from "@/shared/ui/ds";
 import NotificationPreviewModal from "@/shared/ui/notifications/NotificationPreviewModal";
+import StudentPushSchedule from "./StudentPushSchedule";
 
 export default function HomeworkMissingNoticeButton({ homeworkId }: { homeworkId: number }) {
   const { user } = useAuth();
@@ -14,6 +15,7 @@ export default function HomeworkMissingNoticeButton({ homeworkId }: { homeworkId
       <Button type="button" intent="ghost" size="sm" onClick={() => setOpen(true)}>
         미제출 알림 발송
       </Button>
+      <StudentPushSchedule target={{ kind: "homework", id: homeworkId }} />
       {open && (
         <NotificationPreviewModal
           open

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { classifyAssets, staticAssetRoutes } from "../asset-access.mjs";
 
 function asset(entry, dependencies = [], lazy = []) {
@@ -66,13 +67,15 @@ test("Pages skips Functions only for this build's literal public files and fixed
   assert.deepEqual(result.routes.include, ["/*"]);
   const files = ["/assets/entry.js", "/assets/legacy.js", "/assets/public.css"];
   assert.deepEqual(result.routes.exclude, [
-    "/omr-sheet", "/omr-sheet.html", "/version.json", "/sw.js", "/teacher-sw.js", ...files,
+    "/omr-sheet", "/omr-sheet.html", "/version.json", "/sw.js", "/teacher-sw.js", "/student-sw.js", ...files,
   ]);
   assert.ok(result.headers.startsWith(headers.trimEnd()));
   for (const file of files) {
     assert.ok(result.headers.includes(file + "\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n"));
   }
   assert.match(headers, /\/version\.json\s+Cache-Control: no-store/);
+  assert.match(headers, /^\/student-sw\.js\s+Cache-Control: no-cache\s+Service-Worker-Allowed: \/student\/$/m);
+  assert.match(readFileSync("public/_redirects", "utf8"), /^\/student-sw\.js\s+\/student-sw\.js\s+200$/m);
   assert.match(headers, /\/assets\/\*\s+Cache-Control: private, no-store/);
   assert.throws(() => staticAssetRoutes(nodes, roots, policy, { ...base, exclude: ["/assets/*"] }, headers), /baseline/);
   assert.throws(() => staticAssetRoutes(nodes, roots, {}, base, headers), /Missing public/);
@@ -96,4 +99,39 @@ test("both Pages budgets prioritize HTML and eager files before common public de
     const { routes } = staticAssetRoutes(nodes, ["assets/app.js"], policy, { include: ["/*"], exclude }, headers);
     assert.deepEqual(routes.exclude.slice(exclude.length), ["/assets/app.js", "/assets/start.css", "/assets/shared.js"]);
   }
+});
+
+test("student reminders ignore payloads and open the student assistant without navigating an active tab", async () => {
+  const handlers = new Map();
+  const origin = "https://academy.example";
+  const notices = [];
+  const opened = [];
+  const self = {
+    location: { origin },
+    addEventListener: (type, handler) => handlers.set(type, handler),
+    registration: { showNotification: async (title, options) => notices.push({ title, ...options }) },
+    clients: { openWindow: async url => opened.push(url) },
+  };
+  const scope = {
+    self, URL, Response,
+    importScripts: path => {
+      assert.equal(path, "/pwa-navigation.js");
+      runInNewContext(readFileSync("public" + path, "utf8"), scope);
+    },
+  };
+  runInNewContext(readFileSync("public/student-sw.js", "utf8"), scope);
+  assert.equal(handlers.has("fetch"), true);
+  const payload = { title: "private", body: "private", url: "https://elsewhere.example/" };
+  const tasks = [];
+  const waitUntil = promise => tasks.push(promise);
+  let closed = false;
+  handlers.get("push")({ data: { json: () => payload }, waitUntil });
+  handlers.get("notificationclick")({ notification: { data: payload, close: () => { closed = true; } }, waitUntil });
+  await Promise.all(tasks);
+  assert.equal(tasks.length, 2);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].title, /학습/);
+  assert.doesNotMatch(JSON.stringify(notices), /private|elsewhere/);
+  assert.ok(closed);
+  assert.deepEqual(opened, [origin + "/student/dashboard?assistant=pending"]);
 });

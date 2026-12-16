@@ -1148,6 +1148,16 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
       const profile = page.getByRole("button", { name: "프로필 메뉴", exact: true });
       await expect(profile).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`student-home-${width}.png`), animations: "disabled" });
+      await page.getByRole("button", { name: "학습 도우미에게 물어보기" }).click();
+      const helper = page.getByRole("dialog", { name: "학습 도우미" });
+      await helper.getByRole("button", { name: "제출할 거 있어?" }).click();
+      const task = helper.getByRole("link").filter({ hasText: homeworkTitle });
+      await expect(task).toHaveAttribute("href",
+        `/student/submit/assignment?sessionId=${created.sessionId}&homeworkId=${created.homeworkId}`);
+      await expect(helper.getByRole("link").filter({ hasText: otherTitle })).toBeVisible();
+      await expect(helper.getByRole("alert")).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath(`student-assistant-${width}.png`), animations: "disabled" });
+      await helper.getByRole("button", { name: "닫기" }).click();
       await help.click();
       const guide = page.getByRole("dialog", { name: "학생 사용 가이드", exact: true });
       await guide.getByRole("button", { name: "풀이 사진 제출하기" }).click();
@@ -1460,6 +1470,12 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
       await expect(remainingHomework).toBeVisible();
       await expect(remainingHomework).toContainText(otherTitle);
       await expect(remainingHomework).not.toContainText(homeworkTitle);
+      await page.getByRole("button", { name: "학습 도우미에게 물어보기" }).click();
+      const helper = page.getByRole("dialog", { name: "학습 도우미" });
+      await helper.getByRole("button", { name: "제출할 거 있어?" }).click();
+      await expect(helper.getByRole("link").filter({ hasText: otherTitle })).toBeVisible();
+      await expect(helper).not.toContainText(homeworkTitle);
+      await helper.getByRole("button", { name: "닫기" }).click();
       await assertNoHorizontalOverflow(page);
       // Keep the assistant detail open: discovery must not depend on navigation
       // or manual reload after the student's successful submission.

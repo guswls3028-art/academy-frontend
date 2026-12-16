@@ -1,3 +1,4 @@
+import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
 import fs from "node:fs";
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
@@ -447,3 +448,11 @@ for (const [role, userId] of [["owner", 1], ["admin", 2]] as const) {
     expect(apiRequests.filter(({ method }) => method !== "GET")).toEqual([]);
   });
 }
+
+test("학생 앱 알림 예약은 간편 업무의 다중 차시 시험에서도 하나만 관리한다", async ({ page }) => {
+  const requests = await installWorkspaceMocks(page, { role: "teacher", examSessionIds: [11, 12] });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoAndSettle(page, BASE + "/workspace/mobile/exams/50");
+  await verifyStudentPushSchedule(page, "exam/50/", "다중 차시 시험", /모든 차시의 응시 대상/);
+  expect(requests.filter(({ method }) => method !== "GET")).toEqual([]);
+});

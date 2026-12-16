@@ -147,6 +147,100 @@ for (const teacher of [false, true]) {
   }
 }
 
+for (const width of [1366, 1100, 390]) {
+  test("학생 앱 알림 예약은 한국 시각과 최신 상태를 확인한 뒤 저장·변경·취소한다 " + width, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const mobile = width === 390;
+    const state = await setup(page, mobile ? "teacher" : "owner");
+    const path = mobile ? "/workspace/mobile/homeworks/71?from=submissions" : "/workspace/results/submissions?homework=71";
+    let stored = { id: null as number | null, state: "none", send_at: null as string | null, accepted: 0, failed: 0 };
+    const writes: { expected_id: number | null; expected_state: string; send_at: string | null }[] = [];
+    let reads = 0;
+    await page.route("**/api/v1/teacher-app/push/homework/71/", route => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (request.method() === "GET") {
+        reads++;
+        if (reads === 1) return route.fulfill({ status: 400, json: { detail: "예약 조회 실패" } });
+        return route.fulfill({ json: stored });
+      }
+      expect(request.method()).toBe("PUT");
+      const body = request.postDataJSON();
+      writes.push(body);
+      expect(body.expected_id).toBe(stored.id);
+      expect(body.expected_state).toBe(stored.state);
+      if (writes.length === 2) {
+        stored = { ...stored, id: 102, send_at: new Date(Date.parse(stored.send_at!) + 60_000).toISOString() };
+        return route.fulfill({ status: 409, json: { detail: "다른 교직원이 변경했습니다." } });
+      }
+      stored = body.send_at
+        ? { ...stored, id: 100 + writes.length, state: "scheduled", send_at: body.send_at }
+        : { ...stored, state: "cancelled", send_at: null };
+      return route.fulfill({ json: stored });
+    });
+    await gotoAndSettle(page, BASE + path);
+    const launch = page.getByRole("button", { name: "학생 앱 알림 예약", exact: true });
+    await expect(launch).toBeVisible();
+    await expect(page.getByRole("button", { name: "미제출 알림 발송", exact: true })).toBeVisible();
+    expect(reads).toBe(0);
+    await launch.click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "학생 앱 알림 예약" });
+    const refresh = dialog.getByRole("button", { name: "최신 상태 확인" });
+    const input = dialog.getByLabel("발송 일시 (한국 시간)");
+    const save = dialog.getByRole("button", { name: "예약 저장" });
+    const replace = dialog.getByRole("button", { name: "예약 변경" });
+    await expect(dialog.getByRole("alert")).toContainText("예약 조회 실패");
+    await expect(save).toHaveCount(0);
+    await refresh.click();
+    await expect(dialog).toContainText("예약 없음");
+    await expect(input).toHaveValue("");
+    await input.fill("2020-01-01T00:30");
+    await save.click();
+    await expect(dialog.getByRole("alert")).toContainText("현재보다 늦은");
+    expect(writes).toEqual([]);
+    const year = new Date().getUTCFullYear() + 1;
+    const first = year + "-03-02T00:30";
+    const next = year + "-03-02T18:20";
+    await input.fill(first);
+    await save.click();
+    await expect(dialog).toContainText("예약을 저장했습니다.");
+    expect(writes).toEqual([{ expected_id: null, expected_state: "none", send_at: year + "-03-01T15:30:00.000Z" }]);
+    expect(reads).toBe(3);
+
+    await page.reload();
+    await launch.click();
+    await expect(input).toHaveValue(first);
+    await input.fill(next);
+    await replace.click();
+    await expect(dialog.getByRole("alert")).toContainText("예약 상태가 바뀌었습니다");
+    await expect(replace).toBeDisabled();
+    await refresh.click();
+    await expect(dialog).toContainText("03-02 00:31");
+    await expect(input).toHaveValue(next);
+    await replace.click();
+    await expect(dialog).toContainText("예약을 저장했습니다.");
+    expect(writes.slice(1)).toEqual([101, 102].map(expected_id => ({ expected_id, expected_state: "scheduled", send_at: year + "-03-02T09:20:00.000Z" })));
+    await expect(dialog).toContainText("03-02 18:20");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expect(dialog.getByRole("button", { name: "예약 취소" })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath("homework-push-" + width + ".png"), animations: "disabled" });
+    await dialog.getByRole("button", { name: "예약 취소" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "취소 확정" }).click();
+    await expect(dialog).toContainText("예약 취소됨");
+    await expect(input).toHaveValue("");
+    expect(writes[3]).toEqual({ expected_id: 103, expected_state: "scheduled", send_at: null });
+    stored = { ...stored, id: 104, state: "running", send_at: writes[2].send_at };
+    await refresh.click();
+    await expect(dialog).toContainText("발송 처리 중");
+    await expect(input).toHaveCount(0);
+    stored = { ...stored, state: "finished", accepted: 3, failed: 1 };
+    await refresh.click();
+    await expect(dialog).toContainText("푸시 서비스 접수 3대 · 실패 1대");
+    await expect(dialog).toContainText("실제 수신이나 열람");
+    expect(state.mutations).toEqual([]);
+  });
+}
+
 for (const role of ["owner", "teacher", "staff"] as const) {
   const mobile = role !== "owner";
   test(`제출함에서 다른 강의의 과제를 찾아 검토 화면으로 바로 연다 ${role}`, async ({ page }) => {

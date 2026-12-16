@@ -1,3 +1,4 @@
+import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
 import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "../fixtures/strictTest";
@@ -74,6 +75,34 @@ async function installApi(page: Page, authenticated = true) {
 test.describe("설문 작성·응답·취합", () => {
   test.skip(!/^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(BASE), "Local route-mock contract only");
   test.use({ serviceWorkers: "block" });
+  for (const width of [1366, 390]) {
+    test("학생 앱 알림 예약은 응답을 받고 있는 설문에만 제공한다 " + width, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await installApi(page);
+      await gotoAndSettle(page, BASE + "/workspace/students/surveys/91");
+      const launch = page.getByRole("button", { name: "학생 앱 알림 예약" });
+      const publish = page.getByRole("button", { name: "응답 시작", exact: true });
+      await expect(publish).toBeVisible();
+      await expect(launch).toHaveCount(0);
+      await publish.click();
+      await verifyStudentPushSchedule(page, "survey/91/", "보강 시간 조사", /아직 응답하지 않았고 응답할 수 있는 학생/);
+      await page.getByRole("button", { name: "응답 마감", exact: true }).click();
+      await expect(page.getByRole("button", { name: "다시 응답 받기" })).toBeVisible();
+      await expect(launch).toHaveCount(0);
+    });
+  }
+
+  for (const role of ["student", "parent"] as const) {
+    test("학생 앱 알림 예약은 응답자 화면에 노출하지 않는다 " + role, async ({ page }) => {
+      const state = await installApi(page);
+      state.role = role;
+      Object.assign(state.survey, { status: "open", published_at: now });
+      await gotoAndSettle(page, BASE + "/student/surveys/91");
+      await expect(page.getByRole("heading", { name: "보강 시간 조사", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "학생 앱 알림 예약" })).toHaveCount(0);
+    });
+  }
+
   test("공유 설문 링크는 로그인 후 같은 설문으로 돌아온다", async ({ page }) => {
     const state = await installApi(page, false);
     state.role = "student";

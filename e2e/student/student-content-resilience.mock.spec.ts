@@ -703,6 +703,308 @@ test.describe("알림·공지 이어보기", () => {
   }
 });
 
+test.describe("학생 학습 도우미", () => {
+  test.skip(!IS_LOCAL_BASE, "Local route-mock contract spec.");
+  test.use({ serviceWorkers: "block" });
+
+  const trigger = (page: Page) => page.getByRole("button", { name: "학습 도우미에게 물어보기" });
+  const surveys = (url: URL) => url.pathname === "/api/v1/surveys/student/";
+  const outstanding = (url: URL) => url.pathname === "/api/v1/results/school-reports/me/outstanding/";
+  const empty = "지금 제출하거나 응시할 항목이 없어요.";
+
+  async function openAssistant(page: Page) {
+    await page.goto(BASE + "/student/dashboard", { waitUntil: "domcontentloaded" });
+    await trigger(page).click();
+    const dialog = page.getByRole("dialog", { name: "학습 도우미" });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  for (const width of [1366, 1100, 390]) {
+    test("제출할 항목만 골라 정확한 차시로 이동한다 " + width, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 844 });
+      await installStudentApi(page);
+      const title = "다항식의 나눗셈과 나머지정리 심화 연습 " + "단원별서술형오답풀이".repeat(4);
+      const row = {
+        enrollment_id: 301, session_id: 24, session_title: "정규 수업", lecture_title: "수학",
+        score: null, max_score: 100, passed: false, achievement: "NOT_SUBMITTED",
+        submission_state: "needs_submission", submission_media_locked: false,
+        lecture_active: true, learning_todo_eligible: true,
+      };
+      await page.route(matchesGradesApi, (route) => route.fulfill({ json: {
+        ...emptyGrades(), homeworks: [
+          { ...row, homework_id: 601, title: escapedHtml(title) },
+          { ...row, homework_id: 602, title: "검토 중 과제", submission_state: "awaiting_review" },
+          { ...row, homework_id: 603, title: "교사 확인 과제", teacher_resolved: true },
+          { ...row, homework_id: 604, title: "종강 과제", lecture_active: false },
+          { ...row, homework_id: 605, title: "결석 과제", learning_todo_eligible: false },
+        ],
+      } }));
+      await page.route((url) => url.pathname === "/api/v1/student/exams/", (route) => route.fulfill({ json: { items: [
+        { id: 701, title: "열린 진단평가", open_at: null, close_at: null, has_result: false, submission_pending: false },
+        { id: 702, title: "채점 중 시험", submission_pending: true },
+        { id: 703, title: "채점 완료 시험", has_result: true },
+        { id: 704, title: "시작 전 시험", open_at: new Date(Date.now() + 86_400_000).toISOString() },
+        { id: 705, title: "마감 시험", close_at: new Date(Date.now() - 60_000).toISOString() },
+      ] } }));
+      await page.route(outstanding, (route) => route.fulfill({ json: {
+        results: [{ academic_year: 2026, semester: 2, exam_round: "second" }],
+      } }));
+      const survey = { kind: "general", status: "open", opens_at: null, closes_at: null };
+      const answered = Array.from({ length: 30 }, (_, i) => ({
+        ...survey, id: i + 1, title: "응답한 설문", answered: true, can_respond: true,
+      }));
+      await page.route(surveys, (route) => {
+        const offset = Number(new URL(route.request().url()).searchParams.get("offset"));
+        const results = offset === 0 ? answered : [
+          { ...survey, id: 31, title: "마감 설문", answered: false, can_respond: false },
+          { ...survey, id: 32, title: "시험 범위 조사", answered: false, can_respond: true },
+        ];
+        return route.fulfill({ json: { count: 32, results } });
+      });
+      const dialog = await openAssistant(page);
+      await dialog.getByRole("button", { name: "제출할 거 있어?" }).click();
+      const assignment = dialog.getByRole("link", { name: /다항식의 나눗셈/ });
+      await expect(assignment).toHaveAttribute("href", "/student/submit/assignment?sessionId=24&homeworkId=601");
+      await expect(dialog.getByRole("link", { name: /열린 진단평가/ })).toHaveAttribute("href", "/student/exams/701");
+      await expect(dialog.getByRole("link", { name: /2학기 기말/ })).toHaveAttribute("href",
+        "/student/submit/school-report?academic_year=2026&semester=2&exam_round=second");
+      await expect(dialog.getByRole("link", { name: /시험 범위 조사/ })).toHaveAttribute("href", "/student/surveys/32");
+      await expect(dialog).not.toContainText(/검토 중 과제|교사 확인 과제|종강 과제|결석 과제|채점 중 시험|채점 완료 시험|시작 전 시험|마감 시험|응답한 설문|마감 설문/);
+      await assignment.scrollIntoViewIfNeeded();
+      await expect(assignment).toBeInViewport();
+      expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await assertNoRenderedHtmlLeak(page);
+      await page.screenshot({ path: testInfo.outputPath("assistant-" + width + ".png"), animations: "disabled" });
+      await assignment.click();
+      await expect(page).toHaveURL(/\/student\/submit\/assignment\?sessionId=24&homeworkId=601$/);
+      await expect(page.locator('[class*="submitSummary"]')).toContainText(title);
+      await expect(dialog).toBeHidden();
+    });
+  }
+
+  test("직접 쓴 질문과 추천 질문으로 영상·숙제·성적을 찾는다", async ({ page }) => {
+    await installStudentApi(page);
+    const dialog = await openAssistant(page);
+    const input = dialog.getByLabel("질문 입력");
+    await input.fill("동영상은 어디서 볼 수 있어요?");
+    await input.press("Enter");
+    await expect(dialog.getByRole("link", { name: "영상 보기" })).toHaveAttribute("href", "/student/video");
+    await input.fill("숙제는 어디에 제출해요?");
+    await dialog.getByRole("button", { name: "보내기" }).click();
+    await expect(dialog.getByRole("link", { name: "과제 제출" })).toHaveAttribute("href", "/student/submit/assignment");
+    await dialog.getByRole("button", { name: "성적 어디서 봐?" }).click();
+    await expect(dialog.getByRole("link", { name: "시험 성적" })).toHaveAttribute("href", "/student/grades");
+    const homework = dialog.getByRole("link", { name: "과제 현황" });
+    await expect(homework).toHaveAttribute("href", "/student/grades?view=homework");
+    await homework.click();
+    await expect(page).toHaveURL(/\/student\/grades\?view=homework$/);
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: /^과제 현황/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("안 낸 숙제와 알림 설정을 구분한다", async ({ page }) => {
+    await installStudentApi(page);
+    const dialog = await openAssistant(page);
+    const input = dialog.getByLabel("질문 입력");
+    await input.fill("나 숙제 뭐 안 냈어?");
+    await input.press("Enter");
+    await expect(dialog).toContainText(empty);
+    await input.fill("숙제 미제출 알림 어떻게 켜?");
+    await input.press("Enter");
+    await expect(dialog).toContainText("이 기기에서 알림을 켜거나 끌 수 있어요");
+    await expect(dialog.getByRole("button", { name: "미제출 알림" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("설문 조회 실패를 빈 결과와 구분하고 다시 확인한다", async ({ page }) => {
+    await installStudentApi(page);
+    let failure = true;
+    await page.route(surveys, (route) => failure
+      ? route.fulfill({ status: 503, json: { detail: "temporary survey failure" } })
+      : route.fulfill({ json: { count: 0, results: [] } }));
+    const dialog = await openAssistant(page);
+    await dialog.getByRole("button", { name: "제출할 거 있어?" }).click();
+    const retry = dialog.getByRole("button", { name: "다시 확인" });
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    await expect(dialog).not.toContainText(empty);
+    failure = false;
+    await retry.click();
+    await expect(dialog).toContainText(empty);
+    await expect(retry).toBeHidden();
+    await dialog.getByRole("button", { name: "닫기" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger(page)).toBeFocused();
+  });
+
+  async function installPush(page: Page, mode: "fresh" | "stale" | "deny" | "unsupported") {
+    await installStudentApi(page);
+    await page.addInitScript((mode) => {
+      const events: string[] = [];
+      Object.defineProperty(window, "studentPushEvents", { value: events });
+      class Permission {
+        static permission: NotificationPermission = mode === "stale" ? "granted" : "default";
+        static async requestPermission() {
+          events.push("permission");
+          return this.permission = mode === "deny" ? "denied" : "granted";
+        }
+      }
+      Object.defineProperty(window, "Notification", { value: Permission });
+      Object.defineProperty(window, "PushManager", { value: mode === "unsupported" ? undefined : class {} });
+      let endpoint = mode === "stale" ? "https://push.example/previous" : "";
+      const subscription = () => ({
+        endpoint,
+        getKey: (name: string) => new Uint8Array(name === "auth" ? [3, 4] : [1, 2]).buffer,
+        unsubscribe: async () => { events.push("disconnect"); endpoint = ""; return true; },
+      });
+      const registration = {
+        scope: location.origin + "/student/",
+        active: { scriptURL: location.origin + "/student-sw.js", state: "activated" },
+        pushManager: {
+          getSubscription: async () => endpoint ? subscription() : null,
+          subscribe: async (options: PushSubscriptionOptionsInit) => {
+            if (!options.userVisibleOnly || !options.applicationServerKey || endpoint) throw Error("Invalid push request");
+            events.push("connect");
+            endpoint = "https://push.example/current";
+            return subscription();
+          },
+        },
+      };
+      // App startup installs the shared offline worker separately. Even reading its
+      // push subscription would cross scopes, so record that as an unexpected action.
+      const root = {
+        scope: location.origin + "/",
+        active: { scriptURL: location.origin + "/sw.js", state: "activated" },
+        pushManager: {
+          getSubscription: async () => { events.push("root-read"); return null; },
+          subscribe: async () => { events.push("root-subscribe"); throw Error("Wrong worker"); },
+        },
+      };
+      let studentRegistered = Boolean(endpoint);
+      Object.defineProperty(navigator, "serviceWorker", { value: {
+        getRegistration: async (scope: string) => studentRegistered && scope === "/student/" ? registration : root,
+        register: async (script: string, options: RegistrationOptions) => {
+          if (script === "/sw.js" && options.scope === "/") return root;
+          events.push(script + " " + options.scope);
+          studentRegistered = true;
+          return registration;
+        },
+      } });
+    }, mode);
+    const calls: string[] = [];
+    let subscribed = false;
+    await page.route("**/api/v1/student/push/**", (route) => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      const action = new URL(request.url()).pathname.split("/").filter(Boolean).pop()!;
+      calls.push(action);
+      if (action === "vapid-key") return route.fulfill({ json: { public_key: "BA" + "A".repeat(85) } });
+      const payload = request.postDataJSON();
+      if (payload.endpoint === "https://push.example/previous") {
+        expect(action).toBe("status");
+        return route.fulfill({ json: { subscribed: false } });
+      }
+      expect(payload.endpoint).toBe("https://push.example/current");
+      if (action === "subscribe") {
+        expect(payload).toEqual({ endpoint: "https://push.example/current", p256dh_key: "AQI=", auth_key: "AwQ=" });
+        subscribed = true;
+      } else if (action === "unsubscribe") subscribed = false;
+      return route.fulfill({ json: { subscribed } });
+    });
+    return { calls, events: () => page.evaluate(() => Reflect.get(window, "studentPushEvents")) };
+  }
+
+  test("이 기기에서 직접 켜고 끈 알림만 등록하고 상태 확인은 구독을 바꾸지 않는다", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { calls, events } = await installPush(page, "fresh");
+    const dialog = await openAssistant(page);
+    const settings = dialog.getByRole("button", { name: "미제출 알림" });
+    await settings.click();
+    await expect(dialog).toContainText("과제·시험·성적표·설문 중 남은 일이 있으면");
+    await expect(dialog).toContainText("이 기기에서 꺼져 있어요.");
+    expect(await events()).toEqual([]);
+    expect(calls).toEqual([]);
+    await dialog.getByRole("button", { name: "알림 켜기" }).click();
+    await expect(dialog).toContainText("이 기기에서 켜져 있어요.");
+    await settings.click();
+    await settings.click();
+    await expect(dialog.getByRole("button", { name: "알림 끄기" })).toBeEnabled();
+    expect(calls).toEqual(["vapid-key", "subscribe", "status"]);
+    await dialog.getByRole("button", { name: "알림 끄기" }).click();
+    await expect(dialog).toContainText("이 기기에서 꺼져 있어요.");
+    expect(calls).toEqual(["vapid-key", "subscribe", "status", "unsubscribe"]);
+    expect(await events()).toEqual(["permission", "/student-sw.js /student/", "connect", "disconnect"]);
+    await assertNoRenderedHtmlLeak(page);
+  });
+
+  test("다른 계정의 기기 연결은 동의한 뒤에만 새 구독으로 교체한다", async ({ page }) => {
+    const { calls, events } = await installPush(page, "stale");
+    const dialog = await openAssistant(page);
+    await dialog.getByRole("button", { name: "미제출 알림" }).click();
+    await expect(dialog).toContainText("이전 학습 알림 연결을 교체");
+    expect(calls).toEqual(["status"]);
+    expect(await events()).toEqual([]);
+    await dialog.getByRole("button", { name: "알림 켜기" }).click();
+    await expect(dialog).toContainText("이 기기에서 켜져 있어요.");
+    expect(calls).toEqual(["status", "vapid-key", "subscribe"]);
+    expect(await events()).toEqual(["/student-sw.js /student/", "disconnect", "connect"]);
+  });
+
+  for (const mode of ["deny", "unsupported"] as const) {
+    test("알림을 사용할 수 없을 때 구독하지 않고 이유를 안내한다 " + mode, async ({ page }) => {
+      const { calls, events } = await installPush(page, mode);
+      const dialog = await openAssistant(page);
+      await dialog.getByRole("button", { name: "미제출 알림" }).click();
+      if (mode === "deny") await dialog.getByRole("button", { name: "알림 켜기" }).click();
+      await expect(dialog).toContainText(mode === "deny" ? /알림이 차단됐어요/ : /알림을 지원하지 않아요|홈 화면에 추가/);
+      expect(calls).toEqual([]);
+      expect(await events()).toEqual(mode === "deny" ? ["permission"] : []);
+      await expect(dialog.getByRole("button", { name: "알림 켜기" })).toHaveCount(0);
+    });
+  }
+
+  test("서버가 해지를 확인해야 기기의 알림 연결을 해제한다", async ({ page }) => {
+    const { events } = await installPush(page, "fresh");
+    const dialog = await openAssistant(page);
+    await dialog.getByRole("button", { name: "미제출 알림" }).click();
+    await dialog.getByRole("button", { name: "알림 켜기" }).click();
+    await page.route("**/api/v1/student/push/unsubscribe/", (route) =>
+      route.fulfill({ json: { subscribed: true } }), { times: 1 });
+    const disconnect = dialog.getByRole("button", { name: "알림 끄기" });
+    await disconnect.click();
+    await expect(dialog).toContainText("알림 설정을 변경하지 못했어요");
+    expect(await events()).not.toContain("disconnect");
+    await dialog.getByRole("button", { name: "다시 확인" }).click();
+    await disconnect.click();
+    await expect(dialog).toContainText("이 기기에서 꺼져 있어요.");
+    expect(await events()).toContain("disconnect");
+  });
+
+  test("알림에서 열면 미제출 목록을 확인하고 닫은 뒤 새로고침해도 다시 열리지 않는다", async ({ page }) => {
+    await installStudentApi(page);
+    await page.goto(BASE + "/student/dashboard?assistant=pending", { waitUntil: "domcontentloaded" });
+    const dialog = page.getByRole("dialog", { name: "학습 도우미" });
+    await expect(dialog).toContainText(empty);
+    await dialog.getByRole("button", { name: "닫기" }).click();
+    await expect(page).toHaveURL(/\/student\/dashboard$/);
+    await page.reload();
+    await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("학부모 홈에서 학생 전용 질문이나 개인 제출 요청을 열지 않는다", async ({ page }) => {
+    await installStudentApi(page, { parentDashboard: true });
+    const requests: string[] = [];
+    await page.route((url) => surveys(url) || outstanding(url), (route) => {
+      requests.push(route.request().url());
+      return route.fulfill({ json: { count: 0, results: [] } });
+    });
+    await page.goto(BASE + "/student/dashboard", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("region", { name: "우리 아이 요약" })).toBeVisible();
+    await expect(trigger(page)).toHaveCount(0);
+    expect(requests).toEqual([]);
+  });
+});
+
 test.describe("학생·학부모 콘텐츠 안정성", () => {
   test.skip(!IS_LOCAL_BASE, "Local route-mock contract spec.");
 
