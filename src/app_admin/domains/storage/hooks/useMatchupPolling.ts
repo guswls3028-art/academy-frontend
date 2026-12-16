@@ -49,8 +49,7 @@ export function useMatchupPolling(documents: MatchupDocument[], refreshKey = 0):
       const updatedAt = updatedAtMs(d);
       return updatedAt === null || now - updatedAt <= STALE_PROCESSING_MS;
     })
-    .sort((a, b) => (updatedAtMs(b) ?? 0) - (updatedAtMs(a) ?? 0))
-    .slice(0, MAX_PROGRESS_POLLS);
+    .sort((a, b) => (updatedAtMs(b) ?? 0) - (updatedAtMs(a) ?? 0));
   const processingKey = processingDocs
     .map((d) => `${d.id}:${d.ai_job_id}`)
     .join(",");
@@ -70,9 +69,16 @@ export function useMatchupPolling(documents: MatchupDocument[], refreshKey = 0):
       && getTenantCodeForApiRequest() === tenantScope
       && readAuthTokenEnvelopeSafely()?.generation === generation;
 
+    // A slow or unavailable first batch must not starve older documents.
+    let cursor = 0;
     const poll = async () => {
       if (!isCurrent()) return;
-      const polledDocs = processingDocs.filter((doc) => !unavailableJobs.has(doc.ai_job_id));
+      const polledDocs: MatchupDocument[] = [];
+      for (let scanned = 0; scanned < processingDocs.length && polledDocs.length < MAX_PROGRESS_POLLS; scanned++) {
+        const doc = processingDocs[cursor];
+        cursor = (cursor + 1) % processingDocs.length;
+        if (!unavailableJobs.has(doc.ai_job_id)) polledDocs.push(doc);
+      }
       if (polledDocs.length === 0) return;
       const results = await Promise.allSettled(
         polledDocs.map((doc) =>

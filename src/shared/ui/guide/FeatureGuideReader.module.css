@@ -31,7 +31,18 @@
 .toolbar > button { flex-shrink: 0; }
 .figure { margin: 16px 0 10px; }
 .figure img { display: block; width: 100%; height: auto; background: #f5f8fa; border-radius: 8px; }
-.figure figcaption { margin-top: 10px; font-size: 13px; color: var(--reader-muted); }
+.figure figcaption { margin-top: 14px; display: grid; gap: 4px; font-size: 15px; color: var(--reader-text); word-break: keep-all; }
+.figure figcaption > strong { font-size: 17px; }
+.figure figcaption > span + span { color: var(--reader-muted); }
+.pageText summary { cursor: pointer; padding: 10px 0; font-weight: 650; color: var(--reader-accent); }
+.pageText dl { margin: 0 0 8px; }
+.pageText dl div { padding: 10px 0; border-top: 1px solid var(--reader-border); }
+.pageText dt { font-weight: 700; }
+.pageText dd { margin: 2px 0 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .figure img { animation: appear 140ms ease-out; }
+  @keyframes appear { from { opacity: .65; transform: translateY(3px); } }
+}
 .controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .controls span { font-variant-numeric: tabular-nums; font-size: 13px; }
 .textGuide { margin-top: 24px; border-top: 1px solid var(--reader-border); padding-top: 12px; }

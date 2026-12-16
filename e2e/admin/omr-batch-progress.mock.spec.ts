@@ -565,7 +565,92 @@ async function emittedOmrTaskAfterSessionSwitch(page: Page): Promise<boolean> {
   });
 }
 
+async function installTeacherOmr(page: Page, defaults: () => { essay_score_marks: boolean; print_by_default: boolean }) {
+  await page.route("**/api/v1/core/me/", route => safeJson(route, {
+    id: 12, username: "teacher", name: "선생님", tenantRole: "teacher",
+    is_staff: true, is_superuser: false, must_change_password: false,
+  }));
+  await page.route(`**/api/v1/exams/${EXAM_ID}/`, route => safeJson(route, { id: EXAM_ID, title: "주간 시험", session_ids: [SESSION_ID] }));
+  await page.route(`**/api/v1/exams/${EXAM_ID}/omr/defaults/`, route => safeJson(route, {
+    exam_title: "주간 시험", mc_count: 30, essay_count: 2, n_choices: 5,
+    auto_apply_supported: true, choice_question_numbers: Array.from({ length: 30 }, (_, i) => i + 1),
+    essay_question_numbers: [31, 32], ...defaults(),
+  }));
+  await page.route(`**/api/v1/exams/${EXAM_ID}/enrollments/**`, route => safeJson(route, { items: [] }));
+  await page.route(`**/api/v1/results/admin/exams/${EXAM_ID}/results/**`, route => safeJson(route, []));
+}
+
 test.describe("OMR durable batch progress", () => {
+  test("@omr-results 390px 교사 채점란 임시 출력 뒤 저장을 재시도하고 응답 유실을 복구한다", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installDashboardApi(page, { empty: true });
+    let enabled = false;
+    let available = true;
+    let readFailed = false;
+    const patches: boolean[] = [];
+    await installTeacherOmr(page, () => ({ essay_score_marks: enabled && available, print_by_default: enabled }));
+    await page.route(`**/api/v1/exams/${EXAM_ID}/omr/essay-score-marks/`, route => {
+      if (route.request().method() === "PATCH") {
+        const payload = route.request().postDataJSON() as { enabled: boolean };
+        patches.push(payload.enabled);
+        if (patches.length === 1) return safeJson(route, { detail: "다시 시도해 주세요." }, 400);
+        enabled = payload.enabled;
+        readFailed = patches.length === 3;
+        return safeJson(route, { detail: "저장 응답을 확인할 수 없습니다." }, 503);
+      }
+      if (readFailed) return safeJson(route, { detail: "다시 불러오세요." }, 400);
+      return safeJson(route, { enabled, available, printed: enabled && available, reason: "", essay_count: 2,
+        max_score: 36, beta: true, auto_apply_supported: true });
+    });
+    await page.route(`**/api/v1/exams/${EXAM_ID}/omr/pdf/`, route => route.fulfill({
+      status: 200, contentType: "application/pdf", body: "%PDF-1.6",
+    }));
+    await page.goto(`${BASE}/workspace/mobile/exams/${EXAM_ID}/omr`);
+    const expand = page.getByText("답안지 문항 수와 인쇄 설정", { exact: true });
+    const option = page.getByRole("radiogroup", { name: "서술형 교사 채점란" });
+    const yes = option.getByRole("radio", { name: "사용", exact: true });
+    const no = option.getByRole("radio", { name: "사용 안 함" });
+    const pdf = page.getByRole("button", { name: "OMR PDF 다운로드" });
+    const download = async () => {
+      const request = page.waitForRequest(req => req.url().endsWith("/omr/pdf/"));
+      const file = page.waitForEvent("download");
+      await pdf.click();
+      expect((await file).suggestedFilename()).toMatch(/\.pdf$/);
+      return (await request).postDataJSON();
+    };
+    await expand.click();
+    await yes.click();
+    await page.getByRole("button", { name: "이번 답안지에만 인쇄" }).click();
+    expect(await download()).toMatchObject({ essay_score_grid: "paper", essay_question_numbers: [31, 32] });
+    await no.click();
+    await yes.click();
+    await expect(yes).toBeChecked();
+    await expect(page.getByText(/스캔 후 자동으로 합산·확정합니다/)).toBeVisible();
+    expect(patches).toEqual([true, true]);
+    await page.getByLabel("서술형 문항 수").fill("1");
+    await expect(option).toBeHidden();
+    await page.getByRole("button", { name: "시험 문항 수로 되돌리기" }).click();
+    await expect(yes).toBeChecked();
+    expect(await page.locator("body").evaluate(body => body.scrollWidth <= body.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("teacher-score-marks-390.png") });
+    await expand.click();
+    expect(await download()).toMatchObject({ essay_score_grid: "exam", essay_question_numbers: [31, 32] });
+    await expand.click();
+    await no.click();
+    await expect(page.getByText(/저장 결과를 확인하지 못했습니다/)).toBeVisible({ timeout: 15_000 });
+    await expect(pdf).toBeDisabled();
+    readFailed = false;
+    await page.getByRole("button", { name: "다시 불러오기", exact: true }).click();
+    await expect(no).toBeChecked();
+    expect(await download()).not.toHaveProperty("essay_score_grid");
+    expect(patches).toEqual([true, true, false]);
+    enabled = true;
+    available = false;
+    await page.reload();
+    await expect(page.getByText(/수기용 점수 칸을 인쇄합니다/)).toBeVisible();
+    expect(await download()).toMatchObject({ essay_score_grid: "auto" });
+  });
+
   for (const [width, mobile] of [[1366, false], [390, false], [390, true]] as const) {
     test(`@omr-results ${width}px ${mobile ? "교사" : "관리자"} 업로드한 자리에서 빠진 점수만 복구한다`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
@@ -575,17 +660,7 @@ test.describe("OMR durable batch progress", () => {
       let attempts = 0;
       const size = mobile ? "teacher-390" : String(width);
       if (mobile) {
-        await page.route("**/api/v1/core/me/", route => safeJson(route, {
-          id: 12, username: "teacher", name: "선생님", tenantRole: "teacher",
-          is_staff: true, is_superuser: false, must_change_password: false,
-        }));
-        await page.route(`**/api/v1/exams/${EXAM_ID}/`, route => safeJson(route, { id: EXAM_ID, title: "주간 시험", session_ids: [SESSION_ID] }));
-        await page.route(`**/api/v1/exams/${EXAM_ID}/omr/defaults/`, route => safeJson(route, {
-          exam_title: "주간 시험", mc_count: 30, essay_count: 2, n_choices: 5,
-          auto_apply_supported: true, essay_score_marks: true, print_by_default: true,
-        }));
-        await page.route(`**/api/v1/exams/${EXAM_ID}/enrollments/**`, route => safeJson(route, { items: [] }));
-        await page.route(`**/api/v1/results/admin/exams/${EXAM_ID}/results/**`, route => safeJson(route, []));
+        await installTeacherOmr(page, () => ({ essay_score_marks: true, print_by_default: true }));
       }
       const summary = () => ({
         ...admissionSummary("received", 5), terminal: true, overall_status: "needs_identification",

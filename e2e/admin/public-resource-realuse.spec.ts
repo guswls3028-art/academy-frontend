@@ -77,8 +77,8 @@ test.describe.serial("[real-use] 공개 보고서 본문 읽기", () => {
           // The publisher fixture has tenantRole=teacher, unlike QA_ADMIN_USER.
           // Prove guide access with the real account and the exact release bundle.
           for (const guide of [
-            { width: 1366, path: "/workspace/guide", title: "출결 입력과 수업 마감", photoWidth: 1366 },
-            { width: 390, path: "/workspace/mobile/guide", title: "모바일 출결 입력", photoWidth: 390 },
+            { width: 1366, path: "/workspace/guide", title: "출결 입력과 수업 마감", photoWidth: 2732, detailWidth: 1040 },
+            { width: 390, path: "/workspace/mobile/guide", title: "모바일 출결 입력", photoWidth: 780, detailWidth: 780 },
           ]) {
             await page.setViewportSize({ width: guide.width, height: 900 });
             if (guide.width === 390) {
@@ -111,12 +111,15 @@ test.describe.serial("[real-use] 공개 보고서 본문 읽기", () => {
             const photo = media.locator("figure img");
             const choices = media.getByRole("group", { name: "따라할 화면 선택" }).getByRole("button");
             await expect(choices).toHaveCount(4);
-            for (const choice of await choices.all()) {
+            for (const [step, choice] of (await choices.all()).entries()) {
               await choice.click();
               await expect(choice).toHaveAttribute("aria-pressed", "true");
               await photo.scrollIntoViewIfNeeded();
-              await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBe(guide.photoWidth);
+              const expectedWidth = step === 1 ? guide.detailWidth : guide.photoWidth;
+              await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBe(expectedWidth);
             }
+            await choices.nth(1).click();
+            await expect(photo).toHaveAttribute("src", /attendance-2.*\.jpg$/);
             await media.getByRole("button", { name: /사진 크게 보기$/ }).click();
             const dialog = page.getByRole("dialog", { name: /사진 확대$/ });
             await expect(dialog).toBeVisible();

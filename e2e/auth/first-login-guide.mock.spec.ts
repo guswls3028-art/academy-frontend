@@ -625,6 +625,15 @@ test.describe("업무별 AtoZ 가이드", () => {
       await testInfo.attach(`handbook-${role}-${width}`, {
         body: await handbook.screenshot({ path: testInfo.outputPath("handbook.png") }), contentType: "image/png",
       });
+      const search = page.getByRole("searchbox", { name: "어떤 작업이 필요한가요?" });
+      await handbook.getByRole("button", { name: "업무 검색", exact: true }).click();
+      await expect(search).toBeFocused();
+      await expect(search).toBeInViewport();
+      if (width === 390) {
+        const caption = await figure.locator("figcaption").boundingBox();
+        const image = await figure.locator("img").boundingBox();
+        expect(caption!.y + caption!.height).toBeLessThanOrEqual(image!.y);
+      }
       await handbook.getByRole("button", { name: "다음 쪽 →" }).click();
       await expect(handbook.getByRole("heading", { name: "첫 강의 만들기" })).toBeFocused();
       await handbook.getByRole("button", { name: "학생앱 가이드", exact: true }).click();
@@ -683,6 +692,10 @@ test.describe("업무별 AtoZ 가이드", () => {
         if (task.title === "첫 차시와 출석부 준비하기") await expect(book.locator("video")).toHaveCount(0);
       }
       await expect(book.locator("summary").filter({ hasText: "첫 출결 전체 과정" })).toBeVisible();
+      if (role === "admin") {
+        for (let i = 5; i < 9; i++) await book.getByRole("button", { name: "다음 쪽 →" }).click();
+        await expect(book.getByRole("link", { name: "메시지 메뉴 열기 (새 탭)" })).toHaveAttribute("href", "/workspace/message/log");
+      }
       await verifyParentHandbookShortcut(book);
       await expect(book.getByRole("combobox", { name: "업무별 목차" })).toHaveValue("student-view");
       expect(new URL(page.url()).searchParams.get("sheet")).toBe("16");

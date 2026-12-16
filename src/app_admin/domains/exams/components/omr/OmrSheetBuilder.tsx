@@ -249,7 +249,7 @@ export default function OmrSheetBuilder({
   };
 
   const downloadButton = (
-    <Button type="button" intent="primary" size="md" className="w-full" leftIcon={<Download size={16} />} onClick={handleDownload} disabled={pdfLoading || marks.saving || examNumbering?.saving || totalCount < 1}>
+    <Button type="button" intent="primary" size="md" className="w-full" leftIcon={<Download size={16} />} onClick={handleDownload} disabled={pdfLoading || marks.printBlocked || examNumbering?.saving || totalCount < 1}>
       {pdfLoading ? "다운로드 중..." : "OMR PDF 다운로드"}
     </Button>
   );
@@ -416,7 +416,7 @@ export default function OmrSheetBuilder({
               <span className={styles.areaStatus}>{essayCount > 0 ? "포함" : "없음"}</span>
             )}
           </div>
-          {essayCount > 0 && <OmrEssayScoreMarksOption marks={marks} />}
+          {essayCount > 0 && <OmrEssayScoreMarksOption marks={marks} disabled={pdfLoading} />}
         </div>
 
         <div className={styles.selectionSummary} aria-live="polite">
