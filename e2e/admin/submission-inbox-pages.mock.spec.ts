@@ -154,7 +154,7 @@ for (const width of [1366, 1100, 390]) {
     const state = await setup(page, mobile ? "teacher" : "owner");
     const path = mobile ? "/workspace/mobile/homeworks/71?from=submissions" : "/workspace/results/submissions?homework=71";
     let stored = { id: null as number | null, state: "none", send_at: null as string | null, accepted: 0, failed: 0 };
-    const writes: { expected_id: number | null; send_at: string | null }[] = [];
+    const writes: { expected_id: number | null; expected_state: string; send_at: string | null }[] = [];
     let reads = 0;
     await page.route("**/api/v1/teacher-app/push/homework/71/", route => {
       const request = route.request();
@@ -168,6 +168,7 @@ for (const width of [1366, 1100, 390]) {
       const body = request.postDataJSON();
       writes.push(body);
       expect(body.expected_id).toBe(stored.id);
+      expect(body.expected_state).toBe(stored.state);
       if (writes.length === 2) {
         stored = { ...stored, id: 102, send_at: new Date(Date.parse(stored.send_at!) + 60_000).toISOString() };
         return route.fulfill({ status: 409, json: { detail: "다른 교직원이 변경했습니다." } });
@@ -203,7 +204,7 @@ for (const width of [1366, 1100, 390]) {
     await input.fill(first);
     await save.click();
     await expect(dialog).toContainText("예약을 저장했습니다.");
-    expect(writes).toEqual([{ expected_id: null, send_at: year + "-03-01T15:30:00.000Z" }]);
+    expect(writes).toEqual([{ expected_id: null, expected_state: "none", send_at: year + "-03-01T15:30:00.000Z" }]);
     expect(reads).toBe(3);
 
     await page.reload();
@@ -218,7 +219,7 @@ for (const width of [1366, 1100, 390]) {
     await expect(input).toHaveValue(next);
     await replace.click();
     await expect(dialog).toContainText("예약을 저장했습니다.");
-    expect(writes.slice(1)).toEqual([101, 102].map(expected_id => ({ expected_id, send_at: year + "-03-02T09:20:00.000Z" })));
+    expect(writes.slice(1)).toEqual([101, 102].map(expected_id => ({ expected_id, expected_state: "scheduled", send_at: year + "-03-02T09:20:00.000Z" })));
     await expect(dialog).toContainText("03-02 18:20");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await expect(dialog.getByRole("button", { name: "예약 취소" })).toBeInViewport();
@@ -227,7 +228,7 @@ for (const width of [1366, 1100, 390]) {
     await page.getByRole("alertdialog").getByRole("button", { name: "취소 확정" }).click();
     await expect(dialog).toContainText("예약 취소됨");
     await expect(input).toHaveValue("");
-    expect(writes[3]).toEqual({ expected_id: 103, send_at: null });
+    expect(writes[3]).toEqual({ expected_id: 103, expected_state: "scheduled", send_at: null });
     stored = { ...stored, id: 104, state: "running", send_at: writes[2].send_at };
     await refresh.click();
     await expect(dialog).toContainText("발송 처리 중");

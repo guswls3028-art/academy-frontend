@@ -50,7 +50,7 @@ export function PendingWork({ study }: { study: StudyTasks }) {
     refetchOnMount: "always", retry: 1,
   });
   const surveys = useQuery({
-    queryKey: [...surveyQueryKeys.studentRoot(studentId), "unanswered"],
+    queryKey: surveyQueryKeys.unanswered(studentId),
     enabled: !!studentId && !profile.isError,
     queryFn: ({ signal }) => openSurveys(studentId!, signal),
     refetchOnMount: "always", retry: 1,

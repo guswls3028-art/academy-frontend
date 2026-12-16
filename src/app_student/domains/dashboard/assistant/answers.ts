@@ -25,6 +25,10 @@ export function replyTo(question: string): Reply {
   if (/친구|다른학생|다른사람|대신|제출해줘|풀어줘|정답알려/.test(q)) {
     return answer("내 계정의 할 일과 메뉴 위치를 안내해요. 제출이나 응시는 해당 화면에서 직접 해 주세요.", ["제출 메뉴", "/student/submit"], guide);
   }
+  if (/알림|푸시/.test(q) && (homework || /미제출|설정|켜|끄|꺼|구독|받/.test(q))) {
+    return answer("이 창 위쪽 ‘미제출 알림’을 열면 이 기기에서 알림을 켜거나 끌 수 있어요. 과제를 아직 내지 않았다면 선생님이 정한 시각에 알려드려요.");
+  }
+  if (homework && /안냈|못냈|안낸|못낸|제출안했|제출못했|내지않|내지못/.test(q)) return "pending";
   if (homework && /제출했|제출됐|냈|낸파일|낸거|채점|검사|확인대기|결과|현황|점수|성적/.test(q)) {
     return answer("과제를 열어 ‘이미 제출한 파일’을 확인해요. 선생님의 검사 결과는 과제 현황에서 볼 수 있어요.", assignment, homeworkStatus);
   }
@@ -35,8 +39,8 @@ export function replyTo(question: string): Reply {
     return answer("학교 성적은 시험을 골라 직접 입력할 수 있어요. 성적표 사진이나 PDF는 파일 제출을 이용해요.",
       ["학교 성적 입력", studentSchoolReportPath], ["성적표 파일 제출", "/student/submit/score"]);
   }
-  if (!/어디|어떻|방법/.test(q) && (/할일|할거|할게|할것|해야할|뭐해야|뭘해야|미제출|미응시|미응답|안낸|안냈|뭐내|뭘내|뭐부터|제출할|낼거|낼게|낼것|남았|남은|제출해야|내야할/.test(q)
-    || (homework && /뭐|있어|있나|있니|있을|알려|몇개|뭔/.test(q)))) return "pending";
+  if (!/어디|어떻|방법/.test(q) && (/할일|할거|할게|할것|해야할|뭐해야|뭘해야|미제출|미응시|미응답|안낸|안냈|뭐내|뭘내|뭐부터|제출할|낼거|낼게|낼것|남았|남은|제출해야|내야할|안한숙제|안한과제|할숙제|할과제|숙제있|과제있/.test(q)
+    || (homework && /뭐|있어|있나|있니|있을|알려|몇개|뭔|있음|있냐|있지/.test(q)))) return "pending";
   if ((homework && (!/영상|인강/.test(q) || upload)) || /사진제출|동영상제출|영상제출|사진올리/.test(q)) {
     return answer("과제 제출에서 강의와 차시를 확인하고 과제를 골라요. 풀이 사진이나 동영상을 추가한 뒤 아래 제출 버튼까지 눌러 주세요.", assignment);
   }

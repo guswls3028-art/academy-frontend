@@ -7,6 +7,7 @@ export const surveyQueryKeys = {
   statistics: (id: number) => ["surveys", "stats", id] as const,
   history: (studentId: number, offset: number) => ["surveys", "student-history", studentId, offset] as const,
   studentRoot: (studentId?: number) => ["student-surveys", studentId] as const,
+  unanswered: (studentId?: number) => ["student-surveys", studentId, "unanswered"] as const,
   studentList: (studentId: number | undefined, offset: number) => ["student-surveys", studentId, offset] as const,
   studentDetail: (studentId: number | undefined, id: number) => ["student-survey", studentId, id] as const,
 };

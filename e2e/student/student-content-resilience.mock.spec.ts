@@ -803,6 +803,19 @@ test.describe("학생 학습 도우미", () => {
     await expect(page.getByRole("button", { name: /^과제 현황/ })).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("안 낸 숙제와 알림 설정을 구분한다", async ({ page }) => {
+    await installStudentApi(page);
+    const dialog = await openAssistant(page);
+    const input = dialog.getByLabel("질문 입력");
+    await input.fill("나 숙제 뭐 안 냈어?");
+    await input.press("Enter");
+    await expect(dialog).toContainText(empty);
+    await input.fill("숙제 미제출 알림 어떻게 켜?");
+    await input.press("Enter");
+    await expect(dialog).toContainText("이 기기에서 알림을 켜거나 끌 수 있어요");
+    await expect(dialog.getByRole("button", { name: "미제출 알림" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("설문 조회 실패를 빈 결과와 구분하고 다시 확인한다", async ({ page }) => {
     await installStudentApi(page);
     let failure = true;

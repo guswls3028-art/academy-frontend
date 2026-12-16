@@ -95,7 +95,7 @@ export default function HomeworkPushSchedule({ homeworkId }: { homeworkId: numbe
       if (write && current) {
         const result = await api.put<Schedule>(path, {
           send_at: action === "cancel" ? null : new Date(when).toISOString(),
-          expected_id: current.id,
+          expected_id: current.id, expected_state: current.state,
         }, config);
         saved = checked(result.data);
       }
