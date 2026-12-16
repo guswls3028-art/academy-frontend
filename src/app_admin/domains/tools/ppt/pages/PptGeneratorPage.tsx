@@ -2,9 +2,10 @@
 // PPT 생성기 메인 페이지 — 이미지/PDF 모드 선택 -> 설정 -> 생성/다운로드 (async worker)
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useSearchParams } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { ChevronLeft, ChevronRight, Download, Settings } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Files, Settings } from "lucide-react";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
 import { ICON_FOR_BUTTON } from "@/shared/ui/ds";
@@ -20,6 +21,8 @@ import {
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import useAuth from "@/auth/hooks/useAuth";
 import ImageUploadArea from "../components/ImageUploadArea";
+import PdfBatchPanel from "../components/PdfBatchPanel";
+import { triggerPptDownload } from "../pptDownload";
 import PdfUploadArea from "../components/PdfUploadArea";
 import ManualPdfCropper from "../components/ManualPdfCropper";
 import SortableImageGrid, { type ImageItem } from "../components/SortableImageGrid";
@@ -46,16 +49,6 @@ function recoveryIssueMessage(issue: PptRecoveryIssue): string {
   if (issue === "invalid") return "저장된 작업 기록을 확인할 수 없습니다. 원본 파일을 다시 선택해 주세요.";
   if (issue === "storage_unavailable") return "이 브라우저의 작업 기록을 읽을 수 없습니다. 원본 파일을 다시 선택해 주세요.";
   return "";
-}
-
-function triggerPptDownload(data: PptGenerateResponse) {
-  const a = document.createElement("a");
-  a.href = data.download_url;
-  a.download = data.filename;
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => a.remove(), 100);
 }
 
 let _idSeq = 0;
@@ -106,7 +99,9 @@ export default function PptGeneratorPage() {
   const { user, isLoading: authLoading } = useAuth();
   const tenantScope = getTenantCodeForApiRequest() ?? "";
   const userId = user?.id == null ? "" : String(user.id);
-  const [mode, setMode] = usePptDraftState("mode");
+  const [params, setParams] = useSearchParams();
+  const [singleMode, setMode] = usePptDraftState("mode");
+  const mode = params.get("ppt") === "batch" ? "batch" : singleMode;
   const [images, setImages] = usePptDraftState("images");
   const [pdfFile, setPdfFile] = usePptDraftState("pdfFile");
   const [pdfWorkflow, setPdfWorkflow] = usePptDraftState("pdfWorkflow");
@@ -229,10 +224,16 @@ export default function PptGeneratorPage() {
   }
 
   // 모드 전환
-  const handleModeChange = useCallback((newMode: InputMode) => {
-    setMode(newMode);
+  const handleModeChange = (newMode: InputMode | "batch") => {
+    if (newMode !== "batch") setMode(newMode);
+    if (mode === "batch" || newMode === "batch") {
+      const updated = new URLSearchParams(params);
+      if (newMode === "batch") updated.set("ppt", "batch");
+      else updated.delete("ppt");
+      setParams(updated, { replace: true });
+    }
     setLatestReadabilityWarning("");
-  }, [setMode]);
+  };
 
   const handlePdfSelect = useCallback((file: File | null) => {
     setPdfFile(file);
@@ -516,43 +517,53 @@ export default function PptGeneratorPage() {
     }
   };
 
+  const modeTabs = (
+    <div className={styles.modeTabs}>
+      <ModeTab
+        active={mode === "image"}
+        onClick={() => handleModeChange("image")}
+        disabled={isGenerating}
+        icon={
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </svg>
+        }
+        label="이미지"
+      />
+      <ModeTab
+        active={mode === "pdf"}
+        onClick={() => handleModeChange("pdf")}
+        disabled={isGenerating}
+        icon={
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+        }
+        label="PDF"
+      />
+      <ModeTab
+        active={mode === "batch"}
+        onClick={() => handleModeChange("batch")}
+        disabled={isGenerating}
+        icon={<Files size={ICON_FOR_BUTTON.sm} aria-hidden />}
+        label="PDF 일괄"
+      />
+    </div>
+  );
+
+  if (mode === "batch") return <PdfBatchPanel modeTabs={modeTabs} />;
+
   return (
     <div className={styles.page}>
-      {/* 좌측: 모드 토글 + 업로드 영역 */}
       <div className={styles.mainColumn}>
-        {/* 모드 토글 */}
-        <div className={styles.modeTabs}>
-          <ModeTab
-            active={mode === "image"}
-            onClick={() => handleModeChange("image")}
-            disabled={isGenerating}
-            icon={
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <polyline points="21 15 16 10 5 21" />
-              </svg>
-            }
-            label="이미지"
-          />
-          <ModeTab
-            active={mode === "pdf"}
-            onClick={() => handleModeChange("pdf")}
-            disabled={isGenerating}
-            icon={
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
-            }
-            label="PDF"
-          />
-        </div>
-
+        {modeTabs}
         {/* 이미지 모드 */}
         {mode === "image" && (
           <>
@@ -791,6 +802,7 @@ function ModeTab({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={active}
       className={styles.modeTab}
       data-active={active ? "true" : "false"}
     >

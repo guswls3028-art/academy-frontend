@@ -3,6 +3,7 @@ import { createAuthSessionBoundConfig } from "@/shared/api/axios";
 import { readAuthTokenEnvelopeSafely } from "@/shared/auth/tokenSession";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import type { PptSettings } from "./api/ppt.api";
+import type { BatchFile } from "./api/pptBatch.api";
 import type { ImageItem } from "./components/SortableImageGrid";
 import type { PdfCropRegion } from "./manualPdfCrop";
 
@@ -13,6 +14,9 @@ interface PptDraft {
   mode: InputMode;
   images: ImageItem[];
   pdfFile: File | null;
+  batchFiles: BatchFile[];
+  batchRequest: { id: string; settings: PptSettings } | null;
+  batchError: string;
   pdfWorkflow: "auto" | "manual";
   manualRegions: PdfCropRegion[];
   settings: PptSettings;
@@ -26,12 +30,15 @@ interface PptDraft {
 
 function emptyDraft(): PptDraft {
   return {
+    batchFiles: [], batchRequest: null, batchError: "",
     mode: "image", images: [], pdfFile: null, pdfWorkflow: "auto", manualRegions: [],
     settings: { aspect_ratio: "16:9", background: "black", fit_mode: "contain", invert: true,
       grayscale: true, auto_enhance: false, brightness: 1.0, contrast: 1.0 },
     sortMode: "nameAsc", previewIndex: 0, progressPct: null, progressLabel: "", generating: false, recoveryNonce: 0,
   };
 }
+
+let nextSession = 0;
 
 export function createSession(tenant: string | null, generation: string | null, userId: string | null) {
   let draft = emptyDraft();
@@ -50,6 +57,7 @@ export function createSession(tenant: string | null, generation: string | null, 
     listeners.forEach((listener) => listener());
   };
   return {
+    key: ++nextSession,
     snapshot: () => draft,
     subscribe(listener: () => void) {
       listeners.add(listener);

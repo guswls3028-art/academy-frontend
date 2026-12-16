@@ -132,8 +132,10 @@ export function isExactDevelopmentConversionAsset(boundary: ReleaseBoundary, raw
   return hasExactHostSignature(target, 900);
 }
 
+type BatchFixtureName = "qa-first.pptx" | "qa-second.pptx";
+
 function isExactDevelopmentPptDownload(
-  boundary: ReleaseBoundary, rawUrl: string, filename: string,
+  boundary: ReleaseBoundary, rawUrl: string, filename: string, batchFixture?: BatchFixtureName,
 ): boolean {
   if (boundary.mode !== "development" || !Number.isSafeInteger(boundary.omrR2TenantId)
     || Number(boundary.omrR2TenantId) < 1) return false;
@@ -142,7 +144,7 @@ function isExactDevelopmentPptDownload(
     || rawUrl !== target.origin + target.pathname + target.search) return false;
   const match = new RegExp("^/academy-development-artifacts/tenants/" + boundary.omrR2TenantId
     + "/tools/ppt/([a-f0-9]{12})\\.pptx$").exec(target.pathname);
-  if (!match || filename !== "presentation_" + match[1] + ".pptx"
+  if (!match || filename !== (batchFixture ?? "presentation_" + match[1] + ".pptx")
     || target.searchParams.getAll("response-content-type").length !== 1
     || target.searchParams.get("response-content-type") !== PPTX_CONTENT_TYPE
     || target.searchParams.getAll("response-content-disposition").length !== 1
@@ -1283,6 +1285,8 @@ export async function installReleaseContextGuard(
   let omrOriginalPng: { path: string; size: number; sha256: string } | undefined;
   const resourceReaderUrls = new Map<string, string>();
   const acceptedPptJobs = new Set<string>();
+  const pptUploadTokens: string[] = [];
+  const acceptedPptBatchPaths = new Map<string, BatchFixtureName>();
   const acceptedPayrollJobs = new Map<string, string>();
   const acceptedAttendanceJobs = new Map<string, number>();
   const acceptedWrongNoteBatches = new Map<string, string>();
@@ -1966,6 +1970,37 @@ export async function installReleaseContextGuard(
         if (boundary.mode === "development" && !pptTarget.search
           && /^Bearer \S+$/.test(headers.authorization ?? "") && headers["x-tenant-code"] === boundary.tenantCode
           && !headers["x-student-id"] && response.headers()["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json") {
+          // Bind the two synthetic PDFs to the exact batch and items accepted in this context.
+          if (request.method() === "POST" && response.status() === 201 && pptUploadTokens.length < 2
+            && pptTarget.pathname === "/api/v1/tools/ppt/batches/uploads/") {
+            const uploaded = await response.json();
+            if (typeof uploaded?.token === "string" && UUID.test(uploaded.token) && !pptUploadTokens.includes(uploaded.token)) {
+              pptUploadTokens.push(uploaded.token);
+            }
+          }
+          if (request.method() === "POST" && response.status() === 201 && pptUploadTokens.length === 2
+            && pptTarget.pathname === "/api/v1/tools/ppt/batches/" && acceptedPptBatchPaths.size === 0
+            && isRecord(data) && typeof data.request_id === "string" && UUID.test(data.request_id)
+            && Array.isArray(data.items) && data.items.length === 2
+            && data.items.every((item, i) => isRecord(item) && item.token === pptUploadTokens[i])) {
+            const batch = await response.json();
+            if (UUID.test(batch?.id) && Array.isArray(batch.items) && batch.items.length === 2
+              && batch.items[0]?.filename === "qa-first.pdf" && batch.items[1]?.filename === "qa-second.pdf"
+              && batch.items[0].id === pptUploadTokens[0] && batch.items[1].id === pptUploadTokens[1]) {
+              const path = "/api/v1/tools/ppt/batches/" + batch.id + "/items/";
+              acceptedPptBatchPaths.set(path + batch.items[0].id + "/download/", "qa-first.pptx");
+              acceptedPptBatchPaths.set(path + batch.items[1].id + "/download/", "qa-second.pptx");
+            }
+          }
+          const fixture = acceptedPptBatchPaths.get(pptTarget.pathname);
+          if (request.method() === "GET" && response.status() === 200 && fixture) {
+            const result = await response.json();
+            if (result?.filename === fixture && typeof result.download_url === "string" && URL.canParse(result.download_url)
+              && isExactDevelopmentPptDownload(boundary, result.download_url, result.filename, fixture)) {
+              documentDownloadUrls.set(pptTarget.pathname, { url: result.download_url, filename: fixture,
+                contentType: PPTX_CONTENT_TYPE, contentDisposition: 'attachment; filename="' + fixture + '"' });
+            }
+          }
           if (request.method() === "POST" && response.status() === 202
             && pptTarget.pathname === "/api/v1/results/wrong-notes/batches/"
             && isRecord(data) && Array.isArray(data.students) && data.students.length === 2
