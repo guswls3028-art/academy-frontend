@@ -4,6 +4,7 @@
  * 인라인 style baseline 면제 (학생앱 헤더는 tenant theme token이 inline style로 동적 주입됨).
  */
 /* eslint-disable no-restricted-syntax */
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -207,6 +208,7 @@ export default function StudentTopBar({ tenantCode, onMenuClick }: Props) {
       >
         문제 신고
       </button>
+      <InstallAppButton className="stu-topbar__profileDropdownItem" onSelect={() => setProfileOpen(false)} />
       <div className="stu-topbar__profileDropdownDivider" />
       <button
         type="button"

@@ -7,7 +7,7 @@ import { useTheme } from "@/shared/contexts/ThemeContext";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
-import { useA2HS } from "@teacher/shared/hooks/useA2HS";
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { usePushSubscription } from "@teacher/shared/hooks/usePushSubscription";
 import { teacherSharedQueryKeys } from "@teacher/shared/api/queryKeys";
 import {
@@ -56,7 +56,6 @@ export default function TeacherSettingsPage() {
   const navigate = useNavigate();
   const { user, refreshMe } = useAuth();
   const { theme: currentTheme } = useTheme();
-  const { canInstall, isInstalled, promptInstall } = useA2HS();
   const push = usePushSubscription();
 
   /* Profile editing */
@@ -229,30 +228,7 @@ export default function TeacherSettingsPage() {
 
       {/* ── App section ── */}
       <Section title="앱" icon={<Smartphone size={ICON.sm} />}>
-        {canInstall && (
-          <button onClick={promptInstall}
-            className="flex items-center gap-3 w-full text-left cursor-pointer rounded-lg"
-            style={{ padding: "10px 12px", background: "var(--tc-primary-bg)", border: "1px solid var(--tc-primary)", borderRadius: "var(--tc-radius)" }}>
-            <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
-              style={{ background: "var(--tc-primary)", color: "var(--tc-primary-contrast)" }}>
-              <Smartphone size={ICON.sm} />
-            </div>
-            <div className="flex-1">
-              <div className="text-[13px] font-semibold" style={{ color: "var(--tc-primary)" }}>홈 화면에 추가</div>
-              <div className="text-[11px]" style={{ color: "var(--tc-text-muted)" }}>앱처럼 빠르게 접근</div>
-            </div>
-          </button>
-        )}
-        {isInstalled && (
-          <div className="flex items-center gap-2"
-            style={{ padding: "8px 12px", background: "var(--tc-success-bg)", borderRadius: "var(--tc-radius)", border: "1px solid var(--tc-success)" }}>
-            <Check size={ICON.xs} style={{ color: "var(--tc-success)" }} />
-            <span className="text-[12px] font-medium" style={{ color: "var(--tc-success)" }}>앱이 설치되어 있습니다</span>
-          </div>
-        )}
-        {!canInstall && !isInstalled && (
-          <div className="text-[13px]" style={{ color: "var(--tc-text-muted)" }}>PWA 설치가 지원되지 않는 브라우저입니다</div>
-        )}
+        <InstallAppButton showStatus />
       </Section>
 
       {/* ── Organization section (owner only) ── */}

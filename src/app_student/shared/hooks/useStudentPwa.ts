@@ -5,7 +5,6 @@ import {
   resolveTenantPwaBrand,
 } from "@/shared/pwa/tenantPwaMeta";
 
-const MANIFEST_HREF = "/student-manifest.json";
 const MANAGED = "data-student-pwa";
 const CREATED = "data-student-pwa-created";
 const PREVIOUS = "data-student-pwa-previous";
@@ -13,7 +12,6 @@ const PREVIOUS = "data-student-pwa-previous";
 export function useStudentPwa() {
   useEffect(() => {
     const brand = getTenantPwaBrand();
-    const manifest = upsertLink("manifest", MANIFEST_HREF);
     const appleIcon = upsertLink("apple-touch-icon", brand.iconHref);
     const capable = upsertMeta("apple-mobile-web-app-capable", "yes");
     const statusBar = upsertMeta("apple-mobile-web-app-status-bar-style", "default");
@@ -27,7 +25,7 @@ export function useStudentPwa() {
 
     return () => {
       active = false;
-      [manifest, appleIcon, capable, statusBar, title].forEach(restoreManagedElement);
+      [appleIcon, capable, statusBar, title].forEach(restoreManagedElement);
     };
   }, []);
 }

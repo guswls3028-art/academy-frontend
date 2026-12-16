@@ -1,6 +1,7 @@
 // PATH: src/shared/ui/layout/Header.tsx
 //
 // 헤더 레이아웃은 design-system/patterns/header.css의 app-header 패턴을 SSOT로 사용.
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -305,6 +306,7 @@ export default function Header({ onOpenQuickNavigation, sidebarCollapsed, onTogg
         <SettingsIcon size={ICON.sm} aria-hidden />
         <span>학원/시스템 설정</span>
       </button>
+      <InstallAppButton role="menuitem" className="app-header__profileDropdownItem" onSelect={() => setProfileDropdownOpen(false)} />
       <button type="button" role="menuitem" className="app-header__profileDropdownItem" onClick={() => userMenu.onClick({ key: "landing" })}>
         <GlobeIcon size={ICON.sm} aria-hidden />
         <span>우리 학원 홈페이지</span>

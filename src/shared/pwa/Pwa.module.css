@@ -1,0 +1,87 @@
+.install, .installed, .done, .close {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.install, .installed {
+  color: var(--tc-primary, var(--stu-primary, #2954bb));
+  background: var(--tc-primary-bg, var(--stu-surface, #eef3ff));
+}
+.installed { cursor: default; }
+.close { min-width: 44px; padding: 0; color: inherit; background: transparent; }
+.done { width: 100%; color: #fff; background: #254fb4; }
+.install:hover, .close:hover, .done:hover { filter: brightness(.94); }
+.install:focus-visible, .close:focus-visible, .done:focus-visible {
+  outline: 3px solid #5288eb;
+  outline-offset: 2px;
+}
+
+.guide {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(408px, calc(100vw - 32px));
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 20px 24px 24px;
+  color: #182841;
+  background: #fff;
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 16px 64px rgb(14 31 62 / 18%);
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.guide::backdrop { background: rgb(10 22 44 / 48%); }
+.heading { display: flex; align-items: center; gap: 10px; color: #254fb4; }
+.heading h2 { margin: 0; flex: 1; font-size: 19px; font-weight: 700; color: #182841; }
+.heading .close { color: #506079; margin-right: -10px; }
+.guide ol { margin: 16px 0; padding-left: 22px; font-size: 15px; list-style: decimal; }
+.guide li { padding-left: 4px; margin-top: 8px; }
+.guide li::marker { color: #254fb4; font-weight: 700; }
+.guide p { font-size: 13px; color: #506079; margin: 12px 0 20px; }
+.guide [role="alert"] { color: #a03116; }
+
+.offline {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  inset-inline: 0;
+  margin: auto;
+  z-index: 1250;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 4px 4px 4px 16px;
+  border-radius: 12px;
+  color: #fff;
+  background: #192943;
+  box-shadow: 0 4px 16px rgb(10 22 44 / 18%);
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.offline > svg { flex-shrink: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .guide[open], .offline { animation: appear 160ms ease-out; }
+  .install, .done { transition: transform 140ms ease; }
+  .install:active, .done:active { transform: scale(.98); }
+}
+@keyframes appear {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

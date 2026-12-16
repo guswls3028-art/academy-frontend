@@ -1,3 +1,4 @@
+import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import PublicBrandLink from "@/shared/ui/PublicBrandLink";
 // PATH: src/app_promo/layout/PromoLayout.tsx
 import { Link, Outlet, useLocation } from "react-router";
@@ -317,6 +318,7 @@ function Footer() {
           <PhoneInquiryLink className={styles.footerPhone}>
             전화 상담 {CONSULT_PHONE_DISPLAY}
           </PhoneInquiryLink>
+          <div><InstallAppButton /></div>
         </div>
 
         <nav aria-label="주요 기능">
