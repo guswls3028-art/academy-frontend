@@ -1,735 +1,1267 @@
 {
-  "updatedAt": "2026.10.25",
+  "updatedAt": "2026.12.16",
   "summary": {
     "title": "핵심 요약",
     "pages": [
       {
         "title": "핵심 기능 한눈에 보기",
-        "src": "/feature-guides/20261025/summary-01-1000-6c6cc9e26661.webp",
-        "largeSrc": "/feature-guides/20261025/summary-01-2200-385e1df38fde.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/summary-01-1000-673b9c19bc38.webp",
+        "largeSrc": "/feature-guides/20261216/summary-01-2200-7a74bb1e4b15.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 52836,
-          "large": 136744,
-          "fallbackSmall": 83933,
-          "fallbackLarge": 257878
+          "small": 58430,
+          "large": 158876,
+          "fallbackSmall": 113963,
+          "fallbackLarge": 360902
         },
-        "fallbackSrc": "/feature-guides/20261025/summary-01-1000-3e7dacaa944a.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/summary-01-2200-a7ffde4efd79.jpg"
+        "fallbackSrc": "/feature-guides/20261216/summary-01-1000-a13a6423b898.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/summary-01-2200-33a0eb59a00c.jpg",
+        "guide": "알림톡 발송부터 수업 영상, 학생 명부 등록, 문항별 채점까지",
+        "note": "한 기능씩 읽고 자세한 사용 순서는 상세 설명서에서 확인하세요."
       },
       {
         "title": "알림톡",
-        "src": "/feature-guides/20261025/summary-02-1000-7213334c51bc.webp",
-        "largeSrc": "/feature-guides/20261025/summary-02-2200-7dd6b3d3632a.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/summary-02-1000-3fde04ee2615.webp",
+        "largeSrc": "/feature-guides/20261216/summary-02-2200-85dc9e45576a.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 51152,
-          "large": 134088,
-          "fallbackSmall": 82648,
-          "fallbackLarge": 236827
+          "small": 61224,
+          "large": 171154,
+          "fallbackSmall": 109158,
+          "fallbackLarge": 354616
         },
-        "fallbackSrc": "/feature-guides/20261025/summary-02-1000-0a22fafb63d2.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/summary-02-2200-22563980deb0.jpg"
+        "fallbackSrc": "/feature-guides/20261216/summary-02-1000-0c48cebaaf85.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/summary-02-2200-6bb2e3dc86a6.jpg",
+        "guide": "대상 선택 → 안내문 편집 → 학생별 미리보기 → 최종 확인 → 발송 내역",
+        "note": "승인된 공용 채널·양식 사용. SMS/LMS 대체 발송은 제공하지 않습니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "학생·학부모 수신 대상 선택과 성적 정보 자동 반영 · 안내문 저장·재사용, 즉시·예약 발송, 처리 내역 확인"
+          ],
+          [
+            "도입 전 확인",
+            "공용 승인 채널·양식, 학원 연락처와 치환 내용 확인 · 실수신·예약 시각·실패 처리까지 도입 환경에서 검수"
+          ],
+          [
+            "맞춤 개발 협의",
+            "학원 말투·안내문 구성·발송 시나리오와 승인 권한 · 신규 자동 발송 항목은 승인 양식과 개발 범위 별도 합의"
+          ]
+        ]
       },
       {
         "title": "수업 영상",
-        "src": "/feature-guides/20261025/summary-03-1000-95afcb523e40.webp",
-        "largeSrc": "/feature-guides/20261025/summary-03-2200-b4700c772a4e.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/summary-03-1000-4d970715b8f9.webp",
+        "largeSrc": "/feature-guides/20261216/summary-03-2200-6cab71cd63d1.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 47066,
-          "large": 130236,
-          "fallbackSmall": 77966,
-          "fallbackLarge": 231905
+          "small": 63448,
+          "large": 178050,
+          "fallbackSmall": 114906,
+          "fallbackLarge": 365654
         },
-        "fallbackSrc": "/feature-guides/20261025/summary-03-1000-7753d30afa9b.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/summary-03-2200-d05b154d8f9c.jpg"
+        "fallbackSrc": "/feature-guides/20261216/summary-03-1000-d42a4ac661ba.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/summary-03-2200-ae45cb2b00bf.jpg",
+        "guide": "수업 선택 → 파일·링크 선택 → 제목·순서 → 시청 정책 → 처리·재생 확인",
+        "note": "파일 영상은 처리 완료 후 재생합니다. YouTube는 별도 재생 경로입니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "파일·YouTube 등록, 여러 파일의 제목·재생 순서 설정 · 워터마크·배속·건너뛰기·접근 권한, 이어보기·진도 기록"
+          ],
+          [
+            "도입 전 확인",
+            "학원의 실제 원본으로 업로드·처리 완료·기기별 재생 검수 · 동시 시청·이어보기·권한 회수·실패 후 복구 확인"
+          ],
+          [
+            "맞춤 개발 협의",
+            "강의 분류·화면 브랜딩·복습 기간·시청 정책 · 영상 용량·보관 기간·동시 시청 규모와 운영 기준 합의"
+          ]
+        ]
       },
       {
         "title": "엑셀 업로드",
-        "src": "/feature-guides/20261025/summary-04-1000-171d8e5ee06d.webp",
-        "largeSrc": "/feature-guides/20261025/summary-04-2200-1911b5bdffe2.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/summary-04-1000-ed9b1b580303.webp",
+        "largeSrc": "/feature-guides/20261216/summary-04-2200-06839a4e34dc.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 50514,
-          "large": 140982,
-          "fallbackSmall": 81776,
-          "fallbackLarge": 248820
+          "small": 68274,
+          "large": 189640,
+          "fallbackSmall": 120448,
+          "fallbackLarge": 391211
         },
-        "fallbackSrc": "/feature-guides/20261025/summary-04-1000-77fa4bbe9e0c.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/summary-04-2200-64149c7d2786.jpg"
+        "fallbackSrc": "/feature-guides/20261216/summary-04-1000-19865578a287.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/summary-04-2200-74abbcf2ab4b.jpg",
+        "guide": "양식·파일 선택 → 정상·오류 검토 → 인원·비밀번호 확인 → 등록 → 결과 확인",
+        "note": "지원 양식 기준입니다. 명부 등록은 강의 수강 등록과 별개이며 기존 계정 비밀번호는 유지합니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "학생 명부 일괄 등록, 정상·오류 행과 중복 처리 결과 구분 · 학생·학부모 초기 비밀번호 선택, 채점표 가져오기·결과 출력"
+          ],
+          [
+            "도입 전 확인",
+            "실제 명부의 열·시트·동명이인·공용 연락처·기존 계정 대조 · 대량 건수·오류 재처리와 최종 등록 인원·저장값 확인"
+          ],
+          [
+            "맞춤 개발 협의",
+            "학원 명부·채점표의 열 이름과 값·기호 매핑 · 신규 양식·맞춤 컬럼·이관 범위와 오류 처리 기준 합의"
+          ]
+        ]
       },
       {
         "title": "정오표·문항별 채점",
-        "src": "/feature-guides/20261025/summary-05-1000-e643f7af2a8a.webp",
-        "largeSrc": "/feature-guides/20261025/summary-05-2200-244c3a5c82f1.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/summary-05-1000-12e9aa0df86a.webp",
+        "largeSrc": "/feature-guides/20261216/summary-05-2200-8c362be4f63d.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 55834,
-          "large": 155734,
-          "fallbackSmall": 90730,
-          "fallbackLarge": 272931
+          "small": 71484,
+          "large": 200502,
+          "fallbackSmall": 124817,
+          "fallbackLarge": 410330
         },
-        "fallbackSrc": "/feature-guides/20261025/summary-05-1000-f18a29d63502.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/summary-05-2200-952f9647f18c.jpg"
+        "fallbackSrc": "/feature-guides/20261216/summary-05-1000-b6a3e632665d.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/summary-05-2200-33f2f6b82ec8.jpg",
+        "guide": "시험·배점 확인 → O/X/복습 지정 입력 → 자동 저장 → 성적·오답 확인",
+        "note": "정오 입력은 학생 행의 빈칸을 모두 채우면 자동 저장합니다. 점수형은 확인·확정 절차를 따릅니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "O/X/복습 지정, 키보드 이동·붙여넣기·실행 취소 · 정오 자동 저장, 배점·부분점수·결시 구분, 성적·오답 연계"
+          ],
+          [
+            "도입 전 확인",
+            "학원 기호·배점·결시·부분점수와 대량 붙여넣기 검수 · 재조회 점수·오답 포함·학생 공개·정정 이력 대조"
+          ],
+          [
+            "맞춤 개발 협의",
+            "채점 기호·서술형 배점·표시 순서·출력 양식 · 성적 합산·공개 시점·정정 권한과 이력 기준 합의"
+          ]
+        ]
       }
     ],
-    "pdf": "/feature-guides/20261025/summary-cd6570f8d11a.pdf"
+    "pdf": "/feature-guides/20261216/summary-bf2a501a2d46.pdf"
   },
   "detail": {
     "title": "상세 설명",
     "pages": [
       {
         "title": "표지",
-        "src": "/feature-guides/20261025/detail-01-1000-4f07f7530cc6.webp",
-        "largeSrc": "/feature-guides/20261025/detail-01-2200-1e95626914f5.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-01-1000-319a4112c378.webp",
+        "largeSrc": "/feature-guides/20261216/detail-01-2200-7440ac56eaf7.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 46974,
-          "large": 128590,
-          "fallbackSmall": 80291,
-          "fallbackLarge": 250147
+          "small": 59042,
+          "large": 161996,
+          "fallbackSmall": 113822,
+          "fallbackLarge": 365481
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-01-1000-ed76d7f9038b.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-01-2200-45a5ba3c6f8c.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-01-1000-1ab5fceb206a.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-01-2200-e5c2c29e7a76.jpg",
+        "guide": "알림톡 발송부터 수업 영상, 학생 명부 등록, 문항별 채점까지",
+        "note": "3쪽에서 업무를 찾으세요. 4~27쪽은 화면을 따라 하고, 28쪽부터는 기능별로 확인할 수 있습니다."
       },
       {
         "title": "자료 안내",
-        "src": "/feature-guides/20261025/detail-02-1000-763bbe6e0fd4.webp",
-        "largeSrc": "/feature-guides/20261025/detail-02-2200-e0361677fe5e.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-02-1000-598e7fc413c0.webp",
+        "largeSrc": "/feature-guides/20261216/detail-02-2200-416e32d01923.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 58978,
-          "large": 147392,
-          "fallbackSmall": 96243,
-          "fallbackLarge": 271245
+          "small": 77186,
+          "large": 202102,
+          "fallbackSmall": 124490,
+          "fallbackLarge": 390059
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-02-1000-e87bac56a5b6.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-02-2200-dedead74aa78.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-02-1000-105b2a3221bb.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-02-2200-37f5a4342e60.jpg",
+        "guide": "학생 명단과 수업을 준비한 뒤 필요한 기능부터 읽으세요.",
+        "note": "모든 화면은 예시 데이터로 촬영했습니다. 실제 발송과 영상 처리 시간을 보장하는 자료가 아닙니다.",
+        "rows": [
+          [
+            "그림 따라 하기",
+            "예시 화면에서 누를 버튼과 입력할 항목을 찾으세요. 실제 메뉴는 역할과 학원 설정에 따라 달라집니다."
+          ],
+          [
+            "결과 확인",
+            "요청 뒤 목록을 다시 열어 저장한 값을 확인하세요. 알림톡 접수와 전달, 파일 전송과 영상 재생은 각각 확인합니다."
+          ],
+          [
+            "막혔을 때",
+            "처리 중인 작업은 작업박스에서 확인하세요. 응답이 늦을 때는 결과를 먼저 조회하고 미처리 건만 다시 시도하세요."
+          ],
+          [
+            "도입 전 검수",
+            "41~43쪽에서 추가 협의 항목과 검수 기준을 확인하세요. Beta 기능에는 사용 범위와 주의사항이 표시됩니다."
+          ]
+        ]
       },
       {
         "title": "기능 목차",
-        "src": "/feature-guides/20261025/detail-03-1000-cda1675dde01.webp",
-        "largeSrc": "/feature-guides/20261025/detail-03-2200-2170eda88c97.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-03-1000-5ca755168164.webp",
+        "largeSrc": "/feature-guides/20261216/detail-03-2200-6d70c0de0d2b.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 41234,
-          "large": 108728,
-          "fallbackSmall": 76599,
-          "fallbackLarge": 220645
+          "small": 56262,
+          "large": 147922,
+          "fallbackSmall": 93921,
+          "fallbackLarge": 294705
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-03-1000-153e67caff61.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-03-2200-feb333689f61.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-03-1000-81d4fa68c646.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-03-2200-4213e2feca62.jpg",
+        "guide": "자주 쓰는 네 가지 업무부터 시작하세요.",
+        "note": "28~34쪽은 수업 운영, 35~40쪽은 수업 도구와 소통, 41~43쪽은 맞춤 개발과 도입 검수입니다.",
+        "rows": [
+          [
+            "4~9쪽  알림톡",
+            "대상 학생 선택, 안내문 작성과 미리보기, 마지막 확인"
+          ],
+          [
+            "10~15쪽  영상",
+            "파일 선택, 재생 순서와 시청 정책, 전송 결과 확인"
+          ],
+          [
+            "16~22쪽  엑셀",
+            "명단 작성, 입력 오류 찾기, 계정 설정, 등록 결과 확인"
+          ],
+          [
+            "23~27쪽  문항별 채점",
+            "시험과 배점 확인, 정오 입력, 저장된 성적 확인"
+          ]
+        ]
       },
       {
         "title": "알림톡",
-        "src": "/feature-guides/20261025/detail-04-1000-31c559cfe3f4.webp",
-        "largeSrc": "/feature-guides/20261025/detail-04-2200-041d3cd9a5cd.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-04-1000-a0f92e5dd217.webp",
+        "largeSrc": "/feature-guides/20261216/detail-04-2200-d286575e1011.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 33744,
-          "large": 88376,
-          "fallbackSmall": 59794,
-          "fallbackLarge": 175352
+          "small": 62570,
+          "large": 171490,
+          "fallbackSmall": 109135,
+          "fallbackLarge": 355159
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-04-1000-8de7919d095f.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-04-2200-e6cb336aeec1.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-04-1000-2eafaa5b3102.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-04-2200-bd0f8191fb15.jpg",
+        "guide": "대상 선택 → 안내문 편집 → 학생별 미리보기 → 최종 확인 → 발송 내역",
+        "note": "승인된 공용 채널·양식 사용. SMS/LMS 대체 발송은 제공하지 않습니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "학생·학부모 수신 대상 선택과 성적 정보 자동 반영 · 안내문 저장·재사용, 즉시·예약 발송, 처리 내역 확인"
+          ],
+          [
+            "도입 전 확인",
+            "공용 승인 채널·양식, 학원 연락처와 치환 내용 확인 · 실수신·예약 시각·실패 처리까지 도입 환경에서 검수"
+          ],
+          [
+            "맞춤 개발 협의",
+            "학원 말투·안내문 구성·발송 시나리오와 승인 권한 · 신규 자동 발송 항목은 승인 양식과 개발 범위 별도 합의"
+          ]
+        ]
       },
       {
         "title": "알림톡 01 - 대상 학생을 선택합니다",
-        "src": "/feature-guides/20261025/detail-05-1000-cb922cd7d90c.webp",
-        "largeSrc": "/feature-guides/20261025/detail-05-2200-b988f9dac572.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-05-1000-d2c20b61fa99.webp",
+        "largeSrc": "/feature-guides/20261216/detail-05-2200-a3f948f517f9.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 29866,
-          "large": 81664,
-          "fallbackSmall": 58256,
-          "fallbackLarge": 176115
+          "small": 46472,
+          "large": 122764,
+          "fallbackSmall": 88945,
+          "fallbackLarge": 281375
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-05-1000-020303aed390.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-05-2200-e4c464921512.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-05-1000-c166a5b8a3fb.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-05-2200-e083eff54ccd.jpg",
+        "guide": "차시 성적에서 학생을 체크하고 ‘수업결과 알림톡 발송’을 누르세요.",
+        "note": "같은 이름의 학생이 있는지 확인하세요. 선택한 학생 수와 실제 발송 건수는 다를 수 있습니다."
       },
       {
         "title": "알림톡 02 - 수업에 맞는 안내문을 고릅니다",
-        "src": "/feature-guides/20261025/detail-06-1000-26ee250f5958.webp",
-        "largeSrc": "/feature-guides/20261025/detail-06-2200-7b8aede40c3f.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-06-1000-55c48bfab04b.webp",
+        "largeSrc": "/feature-guides/20261216/detail-06-2200-ad561fa2ab4b.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 39660,
-          "large": 94440,
-          "fallbackSmall": 73563,
-          "fallbackLarge": 200299
+          "small": 64400,
+          "large": 169438,
+          "fallbackSmall": 119969,
+          "fallbackLarge": 373985
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-06-1000-2863868248ef.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-06-2200-f116a3cd3e9f.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-06-1000-8a612df1144b.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-06-2200-8d49a713b275.jpg",
+        "guide": "수신자와 불러온 문구를 확인하세요. 필요하면 저장한 문구로 바꾸세요.",
+        "note": "‘학부모’와 ‘학생’을 함께 선택하면 한 학생에게 두 건이 접수될 수 있습니다."
       },
       {
         "title": "알림톡 03 - 안내문과 자동 정보를 편집합니다",
-        "src": "/feature-guides/20261025/detail-07-1000-63cf1e26cc84.webp",
-        "largeSrc": "/feature-guides/20261025/detail-07-2200-29b1a0942059.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-07-1000-61036b3fb20d.webp",
+        "largeSrc": "/feature-guides/20261216/detail-07-2200-a38d22242706.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 48938,
-          "large": 130256,
-          "fallbackSmall": 78923,
-          "fallbackLarge": 233653
+          "small": 59946,
+          "large": 157760,
+          "fallbackSmall": 109592,
+          "fallbackLarge": 342970
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-07-1000-ac58a9fff185.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-07-2200-95790b6f5c80.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-07-1000-3f05cf65bfd7.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-07-2200-dcb23017d8cb.jpg",
+        "guide": "안내문을 적고 ‘시험·과제 결과 넣기’를 누르세요.",
+        "note": "학생 이름과 점수는 자동으로 바뀝니다. 다른 학생의 실제 이름이나 점수를 공통 안내문에 넣지 마세요."
       },
       {
         "title": "알림톡 04 - 학생별 성적 미리보기를 읽습니다",
-        "src": "/feature-guides/20261025/detail-08-1000-a5e69f1e4b0b.webp",
-        "largeSrc": "/feature-guides/20261025/detail-08-2200-85c612041d78.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-08-1000-751a89478263.webp",
+        "largeSrc": "/feature-guides/20261216/detail-08-2200-d9c540ab9495.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 27526,
-          "large": 69120,
-          "fallbackSmall": 51820,
-          "fallbackLarge": 144629
+          "small": 44602,
+          "large": 113200,
+          "fallbackSmall": 84303,
+          "fallbackLarge": 258918
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-08-1000-92dc3941c9cb.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-08-2200-c967fa24f862.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-08-1000-95c7e85348f4.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-08-2200-037e3ec8007e.jpg",
+        "guide": "‘보낼 내용 확인’을 누르고 학생별 미리보기를 읽어 보세요.",
+        "note": "예시학생2는 시험 80점, 과제 20점입니다. 학생별로 점수와 통과 여부를 원본과 대조하세요."
       },
       {
         "title": "알림톡 05 - 받는 사람과 발송 시점을 확정합니다",
-        "src": "/feature-guides/20261025/detail-09-1000-c8a5c960e01c.webp",
-        "largeSrc": "/feature-guides/20261025/detail-09-2200-6b2165011992.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-09-1000-74d11500a8b6.webp",
+        "largeSrc": "/feature-guides/20261216/detail-09-2200-239420e28ee5.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 34334,
-          "large": 94084,
-          "fallbackSmall": 63816,
-          "fallbackLarge": 187984
+          "small": 48304,
+          "large": 121074,
+          "fallbackSmall": 88289,
+          "fallbackLarge": 272308
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-09-1000-5952d812cc9d.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-09-2200-3b8db66481c5.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-09-1000-1fbcf29e471c.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-09-2200-e6dd475c3a7d.jpg",
+        "guide": "받는 사람과 시각, 적용 문구를 모두 확인한 뒤 한 번만 발송하세요.",
+        "note": "예시는 학부모와 학생에게 한 건씩 즉시 발송하는 설정입니다. 접수 후 최종 상태는 발송 내역에서 확인하세요."
       },
       {
         "title": "수업 영상",
-        "src": "/feature-guides/20261025/detail-10-1000-0e5c81426903.webp",
-        "largeSrc": "/feature-guides/20261025/detail-10-2200-83bef7269beb.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-10-1000-0627aec5ecfb.webp",
+        "largeSrc": "/feature-guides/20261216/detail-10-2200-2ef0475ec3f5.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 34104,
-          "large": 90118,
-          "fallbackSmall": 59987,
-          "fallbackLarge": 176532
+          "small": 64726,
+          "large": 178118,
+          "fallbackSmall": 114891,
+          "fallbackLarge": 366052
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-10-1000-42633a7be23d.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-10-2200-c5bf5facd042.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-10-1000-bf6612934830.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-10-2200-7b68c1ffadf9.jpg",
+        "guide": "수업 선택 → 파일·링크 선택 → 제목·순서 → 시청 정책 → 처리·재생 확인",
+        "note": "파일 영상은 처리 완료 후 재생합니다. YouTube는 별도 재생 경로입니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "파일·YouTube 등록, 여러 파일의 제목·재생 순서 설정 · 워터마크·배속·건너뛰기·접근 권한, 이어보기·진도 기록"
+          ],
+          [
+            "도입 전 확인",
+            "학원의 실제 원본으로 업로드·처리 완료·기기별 재생 검수 · 동시 시청·이어보기·권한 회수·실패 후 복구 확인"
+          ],
+          [
+            "맞춤 개발 협의",
+            "강의 분류·화면 브랜딩·복습 기간·시청 정책 · 영상 용량·보관 기간·동시 시청 규모와 운영 기준 합의"
+          ]
+        ]
       },
       {
         "title": "수업 영상 01 - 영상을 연결할 수업을 엽니다",
-        "src": "/feature-guides/20261025/detail-11-1000-f8222d52884a.webp",
-        "largeSrc": "/feature-guides/20261025/detail-11-2200-92d987e8d8fe.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-11-1000-937f2f6de26c.webp",
+        "largeSrc": "/feature-guides/20261216/detail-11-2200-e70b27edb26d.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 24252,
-          "large": 66586,
-          "fallbackSmall": 46001,
-          "fallbackLarge": 135469
+          "small": 47294,
+          "large": 125844,
+          "fallbackSmall": 95029,
+          "fallbackLarge": 297458
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-11-1000-98d6d7fadceb.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-11-2200-4d0c7c981156.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-11-1000-e407ffbe1f3b.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-11-2200-51ac1da035e8.jpg",
+        "guide": "영상 메뉴에서 반과 차시를 고르고 ‘추가’를 누르세요.",
+        "note": "왼쪽 목록에서 선택한 수업을 확인하세요. 영상이 이미 있다면 먼저 제목과 차시를 비교하세요."
       },
       {
         "title": "수업 영상 02 - 파일 또는 YouTube 링크를 선택합니다",
-        "src": "/feature-guides/20261025/detail-12-1000-f822ac07295d.webp",
-        "largeSrc": "/feature-guides/20261025/detail-12-2200-9aa67ae4403a.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-12-1000-ba7c092e48fd.webp",
+        "largeSrc": "/feature-guides/20261216/detail-12-2200-4e924019739b.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 36128,
-          "large": 90900,
-          "fallbackSmall": 68580,
-          "fallbackLarge": 193428
+          "small": 60608,
+          "large": 168302,
+          "fallbackSmall": 116181,
+          "fallbackLarge": 360461
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-12-1000-48807e8db183.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-12-2200-9e6d1529a5db.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-12-1000-3cedb0044442.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-12-2200-d4b823c361d7.jpg",
+        "guide": "‘파일 업로드’에서 원본을 선택하거나 ‘YouTube 링크’로 전환하세요.",
+        "note": "여러 파일은 한 번에 선택할 수 있습니다. 링크는 학생 계정에서도 열리는지 확인하세요."
       },
       {
         "title": "수업 영상 03 - 제목과 재생 순서를 정합니다",
-        "src": "/feature-guides/20261025/detail-13-1000-271617ca5e47.webp",
-        "largeSrc": "/feature-guides/20261025/detail-13-2200-b6a1f43f9157.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-13-1000-ae8d48fdf5ef.webp",
+        "largeSrc": "/feature-guides/20261216/detail-13-2200-abefe4e2459a.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 26770,
-          "large": 70366,
-          "fallbackSmall": 51543,
-          "fallbackLarge": 147224
+          "small": 53082,
+          "large": 141942,
+          "fallbackSmall": 104525,
+          "fallbackLarge": 325970
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-13-1000-3b453fec2e40.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-13-2200-1dd6d65222f5.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-13-1000-4def71ccfc5b.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-13-2200-9eb8bfe661e9.jpg",
+        "guide": "학생이 볼 제목을 입력하고 화살표로 재생 순서를 바꾸세요.",
+        "note": "예시에서는 문제풀이 영상을 위로 옮겼습니다. 파일 이름과 학생에게 보이는 제목을 모두 확인하세요."
       },
       {
         "title": "수업 영상 04 - 시청 정책을 설정합니다",
-        "src": "/feature-guides/20261025/detail-14-1000-8418b5d7334d.webp",
-        "largeSrc": "/feature-guides/20261025/detail-14-2200-dc857bc37379.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-14-1000-10105903c515.webp",
+        "largeSrc": "/feature-guides/20261216/detail-14-2200-9266a482031e.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 28438,
-          "large": 73142,
-          "fallbackSmall": 49234,
-          "fallbackLarge": 139158
+          "small": 64454,
+          "large": 170928,
+          "fallbackSmall": 121479,
+          "fallbackLarge": 375735
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-14-1000-e0cf8ff7bc92.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-14-2200-37f922c6ab72.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-14-1000-1a28d28faa60.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-14-2200-db6350fc78fd.jpg",
+        "guide": "워터마크와 건너뛰기, 배속을 확인한 다음 업로드하세요.",
+        "note": "복습 시간을 제한한다면 각 파일의 설정도 확인하세요. 제한을 적용할 영상과 학생의 접근 권한을 구분하세요."
       },
       {
         "title": "수업 영상 05 - 업로드를 요청하고 진행을 확인합니다",
-        "src": "/feature-guides/20261025/detail-15-1000-3df291877570.webp",
-        "largeSrc": "/feature-guides/20261025/detail-15-2200-2de06bc42ba2.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-15-1000-ac5708e5072a.webp",
+        "largeSrc": "/feature-guides/20261216/detail-15-2200-7abe40653b8e.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 35110,
-          "large": 88142,
-          "fallbackSmall": 62097,
-          "fallbackLarge": 175710
+          "small": 48806,
+          "large": 125862,
+          "fallbackSmall": 90564,
+          "fallbackLarge": 281267
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-15-1000-d9c17afeba33.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-15-2200-7f0d3ac282cc.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-15-1000-51bf64606f50.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-15-2200-6b32d2b7caaa.jpg",
+        "guide": "전송이 끝날 때까지 브라우저 탭을 유지하고 작업박스에서 처리 상태를 확인하세요.",
+        "note": "예시 목록에서 두 영상을 다시 확인했습니다. 처리 완료 후 실제 학생 권한과 재생을 확인하세요."
       },
       {
         "title": "엑셀 업로드·내보내기",
-        "src": "/feature-guides/20261025/detail-16-1000-b082c23c8698.webp",
-        "largeSrc": "/feature-guides/20261025/detail-16-2200-bf0f3c4dfa42.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-16-1000-846a8fef7a13.webp",
+        "largeSrc": "/feature-guides/20261216/detail-16-2200-963592dd854d.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 36608,
-          "large": 94930,
-          "fallbackSmall": 63900,
-          "fallbackLarge": 186740
+          "small": 71336,
+          "large": 192890,
+          "fallbackSmall": 123590,
+          "fallbackLarge": 398617
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-16-1000-f409739bc37f.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-16-2200-7cfd6406da5e.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-16-1000-c06f9670a8d5.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-16-2200-37562e98a293.jpg",
+        "guide": "양식·파일 선택 → 정상·오류 검토 → 인원·비밀번호 확인 → 등록 → 결과 확인",
+        "note": "지원 양식 기준입니다. 명부 등록은 강의 수강 등록과 별개이며 기존 계정 비밀번호는 유지합니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "학생 명부 일괄 등록, 정상·오류 행과 중복 처리 결과 구분 · 학생·학부모 초기 비밀번호 선택, 채점표 가져오기·결과 출력"
+          ],
+          [
+            "도입 전 확인",
+            "실제 명부의 열·시트·동명이인·공용 연락처·기존 계정 대조 · 대량 건수·오류 재처리와 최종 등록 인원·저장값 확인"
+          ],
+          [
+            "맞춤 개발 협의",
+            "학원 명부·채점표의 열 이름과 값·기호 매핑 · 신규 양식·맞춤 컬럼·이관 범위와 오류 처리 기준 합의"
+          ]
+        ]
       },
       {
         "title": "엑셀 업로드·내보내기 01 - 학생 등록 방식을 선택합니다",
-        "src": "/feature-guides/20261025/detail-17-1000-df3acfae7fc5.webp",
-        "largeSrc": "/feature-guides/20261025/detail-17-2200-d44baa008b23.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-17-1000-343af37eb2c2.webp",
+        "largeSrc": "/feature-guides/20261216/detail-17-2200-b70f6f97e10c.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 25288,
-          "large": 63346,
-          "fallbackSmall": 53780,
-          "fallbackLarge": 151617
+          "small": 45850,
+          "large": 113656,
+          "fallbackSmall": 88631,
+          "fallbackLarge": 268945
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-17-1000-15f6657a463c.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-17-2200-96040ca73942.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-17-1000-f4b43bd554ed.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-17-2200-01c2fb6dfc68.jpg",
+        "guide": "학생 목록에서 ‘학생 추가’를 누르고 ‘엑셀 업로드’를 고르세요.",
+        "note": "학생 명부에 먼저 등록합니다. 수강할 강의와 수업 날짜는 이후에 별도로 배정하세요."
       },
       {
         "title": "엑셀 업로드·내보내기 02 - 양식을 받고 파일을 선택합니다",
-        "src": "/feature-guides/20261025/detail-18-1000-0666a7d6b8e9.webp",
-        "largeSrc": "/feature-guides/20261025/detail-18-2200-6817b921c181.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-18-1000-a99519d87207.webp",
+        "largeSrc": "/feature-guides/20261216/detail-18-2200-f3e578d9f91c.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 33926,
-          "large": 82370,
-          "fallbackSmall": 61558,
-          "fallbackLarge": 168404
+          "small": 56726,
+          "large": 139492,
+          "fallbackSmall": 103326,
+          "fallbackLarge": 321003
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-18-1000-001c0403f9bc.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-18-2200-0fbd3fbc4b0b.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-18-1000-4a813d0f5946.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-18-2200-4d7c9d91408b.jpg",
+        "guide": "‘엑셀 양식 다운로드’로 파일을 받아 이름과 학부모 전화번호를 채우세요.",
+        "note": "전화번호 열을 확인하고 저장한 파일을 올리세요. 파일을 잘못 골랐다면 다시 선택할 수 있습니다."
       },
       {
         "title": "엑셀 업로드·내보내기 03 - 정상 행과 입력 오류를 구분합니다",
-        "src": "/feature-guides/20261025/detail-19-1000-ce800dc343d4.webp",
-        "largeSrc": "/feature-guides/20261025/detail-19-2200-dc6a30855e2e.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-19-1000-671621966ea1.webp",
+        "largeSrc": "/feature-guides/20261216/detail-19-2200-1e1e36742133.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 48206,
-          "large": 109736,
-          "fallbackSmall": 75891,
-          "fallbackLarge": 207919
+          "small": 64008,
+          "large": 164990,
+          "fallbackSmall": 111726,
+          "fallbackLarge": 345452
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-19-1000-060716326603.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-19-2200-643e4c3a80e9.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-19-1000-c9918b1aab68.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-19-2200-4c6c574caecc.jpg",
+        "guide": "검토 결과에서 원본 행 번호와 확인이 필요한 이유를 확인하세요.",
+        "note": "예시에서는 5행의 학부모 전화번호가 짧습니다. 파일을 고쳐 다시 올리거나 정상 3명부터 등록하세요."
       },
       {
         "title": "엑셀 업로드·내보내기 04 - 등록 인원과 제외 행을 재확인합니다",
-        "src": "/feature-guides/20261025/detail-20-1000-ca0d4eeafab1.webp",
-        "largeSrc": "/feature-guides/20261025/detail-20-2200-34fa245197fe.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-20-1000-3846eaa45045.webp",
+        "largeSrc": "/feature-guides/20261216/detail-20-2200-3c77eb552f62.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 36086,
-          "large": 92026,
-          "fallbackSmall": 62381,
-          "fallbackLarge": 175228
+          "small": 56906,
+          "large": 145520,
+          "fallbackSmall": 103102,
+          "fallbackLarge": 312464
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-20-1000-911736be1c04.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-20-2200-69b9fc9285a8.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-20-1000-73477562394a.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-20-2200-cb7d60a0153c.jpg",
+        "guide": "최종 확인에서 파일 이름과 요청할 인원을 대조하세요.",
+        "note": "전체 4명 중 3명만 등록을 요청합니다. 제외한 1명은 원본에서 고친 뒤 따로 등록하세요."
       },
       {
         "title": "엑셀 업로드·내보내기 05 - 초기 비밀번호 방식을 선택합니다",
-        "src": "/feature-guides/20261025/detail-21-1000-50746dee8039.webp",
-        "largeSrc": "/feature-guides/20261025/detail-21-2200-39cbf71dd7d2.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-21-1000-46e6ac9418b0.webp",
+        "largeSrc": "/feature-guides/20261216/detail-21-2200-4d909227bfb9.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 40406,
-          "large": 96902,
-          "fallbackSmall": 70619,
-          "fallbackLarge": 191638
+          "small": 56258,
+          "large": 150038,
+          "fallbackSmall": 97824,
+          "fallbackLarge": 316032
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-21-1000-c0852fb7385b.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-21-2200-d693ab539e26.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-21-1000-501fee6b0cc8.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-21-2200-3aee7edeeb1e.jpg",
+        "guide": "학생과 학부모의 초기 비밀번호 방식을 각각 고른 뒤 등록을 요청하세요.",
+        "note": "예시는 두 계정 모두 랜덤 번호입니다. 이미 등록된 계정의 비밀번호는 유지됩니다."
       },
       {
         "title": "엑셀 업로드·내보내기 06 - 처리 결과와 최종 명부를 확인합니다",
-        "src": "/feature-guides/20261025/detail-22-1000-659dc94db79d.webp",
-        "largeSrc": "/feature-guides/20261025/detail-22-2200-f02fd2c37345.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-22-1000-175e3c96a94e.webp",
+        "largeSrc": "/feature-guides/20261216/detail-22-2200-6be5c2a3ad0b.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 36188,
-          "large": 104006,
-          "fallbackSmall": 69803,
-          "fallbackLarge": 206500
+          "small": 60472,
+          "large": 160944,
+          "fallbackSmall": 114087,
+          "fallbackLarge": 354287
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-22-1000-4322d1019826.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-22-2200-de306b2facbe.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-22-1000-8e5e5ed4108e.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-22-2200-57216b1f6e0d.jpg",
+        "guide": "학생 등록 결과에서 신규 등록, 이미 등록, 확인 필요를 구분하세요.",
+        "note": "신규 1명과 기존 1명은 명부에서 찾으세요. 나머지 1명은 전화번호 충돌을 확인한 뒤 해당 행만 재처리하세요."
       },
       {
         "title": "정오표·문항별 채점",
-        "src": "/feature-guides/20261025/detail-23-1000-bffc5a25f875.webp",
-        "largeSrc": "/feature-guides/20261025/detail-23-2200-c6dd4c20b07d.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-23-1000-73887c314ae2.webp",
+        "largeSrc": "/feature-guides/20261216/detail-23-2200-44f8d5503802.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 35810,
-          "large": 92592,
-          "fallbackSmall": 62432,
-          "fallbackLarge": 182369
+          "small": 71546,
+          "large": 200766,
+          "fallbackSmall": 124822,
+          "fallbackLarge": 410803
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-23-1000-49fabd176b0f.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-23-2200-244e949f3a38.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-23-1000-35c38b10bd83.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-23-2200-98401e13b463.jpg",
+        "guide": "시험·배점 확인 → O/X/복습 지정 입력 → 자동 저장 → 성적·오답 확인",
+        "note": "정오 입력은 학생 행의 빈칸을 모두 채우면 자동 저장합니다. 점수형은 확인·확정 절차를 따릅니다.",
+        "rows": [
+          [
+            "현재 제공",
+            "O/X/복습 지정, 키보드 이동·붙여넣기·실행 취소 · 정오 자동 저장, 배점·부분점수·결시 구분, 성적·오답 연계"
+          ],
+          [
+            "도입 전 확인",
+            "학원 기호·배점·결시·부분점수와 대량 붙여넣기 검수 · 재조회 점수·오답 포함·학생 공개·정정 이력 대조"
+          ],
+          [
+            "맞춤 개발 협의",
+            "채점 기호·서술형 배점·표시 순서·출력 양식 · 성적 합산·공개 시점·정정 권한과 이력 기준 합의"
+          ]
+        ]
       },
       {
         "title": "정오표·문항별 채점 01 - 시험과 문항 구성을 확인합니다",
-        "src": "/feature-guides/20261025/detail-24-1000-732c9b9a2f39.webp",
-        "largeSrc": "/feature-guides/20261025/detail-24-2200-06d493ece1c0.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-24-1000-1334f4733f92.webp",
+        "largeSrc": "/feature-guides/20261216/detail-24-2200-ff70e0456dc5.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 43556,
-          "large": 126102,
-          "fallbackSmall": 80975,
-          "fallbackLarge": 247490
+          "small": 59598,
+          "large": 163426,
+          "fallbackSmall": 113221,
+          "fallbackLarge": 365244
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-24-1000-6e263b601122.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-24-2200-98ab872c68bf.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-24-1000-6268ab9f68f6.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-24-2200-c426c64d2d0e.jpg",
+        "guide": "차시의 시험에서 ‘채점·결과’ → ‘채점·학생별 결과’를 여세요.",
+        "note": "예시의 두 문항은 각각 40점과 60점입니다. 실제 시험지와 문항 수, 순서, 배점 합계를 대조하세요."
       },
       {
         "title": "정오표·문항별 채점 02 - O·X·복습 지정으로 빠르게 입력합니다",
-        "src": "/feature-guides/20261025/detail-25-1000-10bf2a64fa62.webp",
-        "largeSrc": "/feature-guides/20261025/detail-25-2200-0fc2a9180f76.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-25-1000-dc65b2c8f4ee.webp",
+        "largeSrc": "/feature-guides/20261216/detail-25-2200-34a94be0c0d9.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 45810,
-          "large": 129124,
-          "fallbackSmall": 82811,
-          "fallbackLarge": 244824
+          "small": 63538,
+          "large": 171594,
+          "fallbackSmall": 113765,
+          "fallbackLarge": 367085
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-25-1000-a6caff10f65b.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-25-2200-d20ede60f8d8.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-25-1000-ba12eee937e7.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-25-2200-890e4d6f5ac9.jpg",
+        "guide": "정답은 O, 오답은 X로 입력하세요. 다시 풀 문항은 오답노트에 지정할 수 있습니다.",
+        "note": "한 칸을 비워 둔 예시입니다. ‘미저장’이 보이면 아직 입력하지 않은 문항부터 확인하세요."
       },
       {
         "title": "정오표·문항별 채점 03 - 한 학생의 빈칸을 채워 자동 저장합니다",
-        "src": "/feature-guides/20261025/detail-26-1000-59dc16e08b1c.webp",
-        "largeSrc": "/feature-guides/20261025/detail-26-2200-18a257fa246a.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-26-1000-efd78d7ca317.webp",
+        "largeSrc": "/feature-guides/20261216/detail-26-2200-a08a2ca360f8.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 45684,
-          "large": 126178,
-          "fallbackSmall": 81579,
-          "fallbackLarge": 240524
+          "small": 62122,
+          "large": 175550,
+          "fallbackSmall": 115141,
+          "fallbackLarge": 377595
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-26-1000-e71c91194553.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-26-2200-bd559cb2a12c.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-26-1000-a98c08b16b84.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-26-2200-60bb746ce2e7.jpg",
+        "guide": "한 학생의 정오를 끝까지 입력하고 ‘저장됨’을 확인하세요.",
+        "note": "정오 방식은 빈칸 없이 한 행을 채우면 자동 저장됩니다. 점수 방식은 입력 내용을 확인하고 확정하세요."
       },
       {
         "title": "정오표·문항별 채점 04 - 성적표에 반영된 결과를 확인합니다",
-        "src": "/feature-guides/20261025/detail-27-1000-f36790450130.webp",
-        "largeSrc": "/feature-guides/20261025/detail-27-2200-c8d35c7b3a8c.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-27-1000-eda7e7a33d61.webp",
+        "largeSrc": "/feature-guides/20261216/detail-27-2200-0b1fe99727ed.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 33218,
-          "large": 90218,
-          "fallbackSmall": 62814,
-          "fallbackLarge": 189889
+          "small": 58266,
+          "large": 162834,
+          "fallbackSmall": 107978,
+          "fallbackLarge": 351481
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-27-1000-5774d7a8c872.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-27-2200-9f4161667c91.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-27-1000-41daa0f870df.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-27-2200-0148f3fbdf72.jpg",
+        "guide": "채점한 시험을 다시 열어 문항별 결과를 보고, 차시 성적에서 총점을 대조하세요.",
+        "note": "별도 성적표 예시는 80/100점입니다. 학생 앱에서 보이지 않으면 서술형 채점과 성적 공개 설정을 확인하세요."
       },
       {
         "title": "성적표·수업 분석",
-        "src": "/feature-guides/20261025/detail-28-1000-8b1e637fae56.webp",
-        "largeSrc": "/feature-guides/20261025/detail-28-2200-b9e82f17b720.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-28-1000-da6ecff8a4b2.webp",
+        "largeSrc": "/feature-guides/20261216/detail-28-2200-a2cf0eb8a946.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 41356,
-          "large": 118418,
-          "fallbackSmall": 72252,
-          "fallbackLarge": 221692
+          "small": 73362,
+          "large": 199216,
+          "fallbackSmall": 128076,
+          "fallbackLarge": 409189
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-28-1000-e76b15f886ff.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-28-2200-64a7917d13da.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-28-1000-af49bc204bd9.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-28-2200-1b71170a6131.jpg",
+        "guide": "한 학생의 변화와 반 전체의 결과를 함께 살펴보세요.",
+        "note": "여러 강의에서 함께 본 시험의 분석 엑셀에는 화면 필터와 관계없이 전체 강의가 포함됩니다.",
+        "rows": [
+          [
+            "차시별 합산",
+            "성적에서 합산할 시험과 점수형 과제를 고르고 총점과 만점을 대조하세요."
+          ],
+          [
+            "성적 변화",
+            "학생별 최근 점수와 평균·최고 점수, 직전 평가 대비 변화를 확인하세요."
+          ],
+          [
+            "수업 분석",
+            "‘채점·결과’에서 문항별 정답률을 보고 분석 리포트 엑셀로 학생별 답안을 대조하세요."
+          ],
+          [
+            "학부모 코멘트",
+            "시험명이나 과제명에서 ‘학부모 코멘트’를 여세요. 저장한 글은 학부모에게만 보입니다."
+          ]
+        ]
       },
       {
         "title": "학생별 오답노트",
-        "src": "/feature-guides/20261025/detail-29-1000-6ba0c6b33745.webp",
-        "largeSrc": "/feature-guides/20261025/detail-29-2200-c623eb5f6bfb.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-29-1000-27ecdd8b8771.webp",
+        "largeSrc": "/feature-guides/20261216/detail-29-2200-bde4f07be7c2.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 36272,
-          "large": 95636,
-          "fallbackSmall": 62126,
-          "fallbackLarge": 180843
+          "small": 74522,
+          "large": 203554,
+          "fallbackSmall": 127294,
+          "fallbackLarge": 414464
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-29-1000-edf7c5ea6275.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-29-2200-24006de47646.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-29-1000-e44d723975ad.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-29-2200-d70fd8ae765b.jpg",
+        "guide": "틀린 문제와 다시 풀 문제를 학생별로 모아 보세요.",
+        "note": "문항이 빠졌다면 채점 결과와 워크북 원본을 확인하세요. 100문항이 넘으면 자료를 나눠 만드세요.",
+        "rows": [
+          [
+            "문항 선택",
+            "채점 결과에서 오답과 선생님이 복습으로 지정한 문항을 확인하세요."
+          ],
+          [
+            "자료 구성",
+            "필요한 시험과 워크북을 고르고 ‘한 권 미리보기’에서 학생별 문항 번호를 확인하세요."
+          ],
+          [
+            "문서 만들기",
+            "PDF나 한글(HWPX)을 고르고 ‘통합 오답노트 만들기’를 누르세요."
+          ],
+          [
+            "엑셀로 확인",
+            "시험의 ‘채점·결과’에서 틀린 문항 엑셀을 받아 학생별 오답과 복습 지정을 대조하세요."
+          ]
+        ]
       },
       {
         "title": "시험 운영·OMR",
-        "src": "/feature-guides/20261025/detail-30-1000-f24e07254d42.webp",
-        "largeSrc": "/feature-guides/20261025/detail-30-2200-97ad87523736.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-30-1000-151930114389.webp",
+        "largeSrc": "/feature-guides/20261216/detail-30-2200-b628e448d627.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 42598,
-          "large": 125482,
-          "fallbackSmall": 72242,
-          "fallbackLarge": 238185
+          "small": 82030,
+          "large": 228918,
+          "fallbackSmall": 134808,
+          "fallbackLarge": 444538
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-30-1000-09936b866c4f.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-30-2200-23ddd48f73bc.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-30-1000-7605d3051ffd.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-30-2200-5411f5bc1482.jpg",
+        "guide": "답안지 인쇄부터 스캔 검토와 점수 확인까지 이어집니다.",
+        "note": "학생을 확정하기 전에 원본의 이름·식별번호를 대조하세요. 인식이 불분명한 답도 함께 확인하세요.",
+        "rows": [
+          [
+            "시험 준비",
+            "시험을 새로 만들거나 기존 양식을 불러오세요. OMR과 직접 채점을 함께 쓸 수도 있습니다."
+          ],
+          [
+            "답안지 인쇄",
+            "객관식 문항 수와 서술형 번호·답안 공간을 확인한 뒤 미리보기와 PDF를 대조하세요."
+          ],
+          [
+            "일괄 접수",
+            "한 번에 최대 100장, 파일당 10MB까지 올릴 수 있습니다. PDF는 한 쪽씩 준비하세요."
+          ],
+          [
+            "채점 확인",
+            "‘답안 제출 확인’에서 실패한 파일과 식별할 답안을 찾으세요. 서술형은 선생님이 직접 채점합니다."
+          ]
+        ]
       },
       {
         "title": "숙제·과제 관리",
-        "src": "/feature-guides/20261025/detail-31-1000-027f3b2b0315.webp",
-        "largeSrc": "/feature-guides/20261025/detail-31-2200-bb69fca2f091.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-31-1000-a7b384e221f0.webp",
+        "largeSrc": "/feature-guides/20261216/detail-31-2200-e292ba7082fb.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 34976,
-          "large": 101884,
-          "fallbackSmall": 62732,
-          "fallbackLarge": 198638
+          "small": 76278,
+          "large": 206296,
+          "fallbackSmall": 132978,
+          "fallbackLarge": 424794
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-31-1000-9c0b98083a49.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-31-2200-ba4f0d21cd7b.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-31-1000-080dd3232c2f.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-31-2200-a97d03fbbaa6.jpg",
+        "guide": "파일 제출, 선생님 확인, 평가 결과를 따로 확인하세요.",
+        "note": "직접 확인을 마치면 학생은 파일을 바꿀 수 없습니다. 다시 받아야 한다면 ‘확인 완료 취소’를 누르세요.",
+        "rows": [
+          [
+            "과제 설정",
+            "차시에서 ‘과제 추가’를 눌러 제목과 기한을 정하고 제출 대상 명단을 확인하세요."
+          ],
+          [
+            "파일 제출",
+            "학생은 과제와 차시를 고른 뒤 사진이나 영상을 제출합니다. 일부만 실패하면 그 파일만 다시 올리면 됩니다."
+          ],
+          [
+            "제출물 검토",
+            "‘과제 제출 확인’에서 ‘제출 현황 보기’를 열고 첨부파일을 모두 확인한 뒤 검수를 마치세요."
+          ],
+          [
+            "결과 기록",
+            "점수형은 점수와 통과 기준을 확인하세요. 통과형은 O/X로 기록하며 점수 합계에서 빠집니다."
+          ]
+        ]
       },
       {
         "title": "클리닉·재시험 관리",
-        "src": "/feature-guides/20261025/detail-32-1000-775cafcc3d8b.webp",
-        "largeSrc": "/feature-guides/20261025/detail-32-2200-f065e70bfdbc.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-32-1000-441b7f6f688a.webp",
+        "largeSrc": "/feature-guides/20261216/detail-32-2200-4c8923f95948.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 44502,
-          "large": 126532,
-          "fallbackSmall": 77716,
-          "fallbackLarge": 231104
+          "small": 77998,
+          "large": 217510,
+          "fallbackSmall": 130874,
+          "fallbackLarge": 428784
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-32-1000-4eabcca6f656.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-32-2200-e72bd419db26.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-32-1000-8795b81cbe2c.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-32-2200-300c45300808.jpg",
+        "guide": "보충이 필요한 학생의 예약부터 재평가까지 확인하세요.",
+        "note": "클리닉 출석과 미통과 해소는 별개입니다. 원시험 점수와 보충 결과를 따로 확인하세요.",
+        "rows": [
+          [
+            "대상 찾기",
+            "‘운영·미통과’에서 학생별로 남은 시험과 과제를 찾고 미통과 사유를 읽으세요."
+          ],
+          [
+            "예약 확인",
+            "날짜·시간·정원을 정하고 신청과 확정을 구분하세요. 예약 명단에서 학생과 시간을 대조하세요."
+          ],
+          [
+            "등원과 하원",
+            "‘예약·출석’에서 등원과 하원을 기록하세요. 학생은 패스카드에서 현재 상태를 확인할 수 있습니다."
+          ],
+          [
+            "재시험과 보충",
+            "재시험 결과나 과제 완료를 기록하세요. 면제 사유나 다음 차수로 넘길 항목도 확인하세요."
+          ]
+        ]
       },
       {
         "title": "강의·차시·출결",
-        "src": "/feature-guides/20261025/detail-33-1000-454c704b0ae6.webp",
-        "largeSrc": "/feature-guides/20261025/detail-33-2200-42398012f719.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-33-1000-772b188d01fa.webp",
+        "largeSrc": "/feature-guides/20261216/detail-33-2200-18edbf414b14.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 43806,
-          "large": 123058,
-          "fallbackSmall": 71700,
-          "fallbackLarge": 220025
+          "small": 71568,
+          "large": 199304,
+          "fallbackSmall": 120547,
+          "fallbackLarge": 394388
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-33-1000-1333fa1e7134.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-33-2200-9e1690b0b9a5.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-33-1000-0c5fb5a6a608.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-33-2200-98fa222e44d6.jpg",
+        "guide": "강의 명단과 수업 날짜별 출석부를 차례로 준비하세요.",
+        "note": "일괄 처리 범위를 잘못 골랐다면 ‘최근 일괄 출결 작업’에서 남은 시간 안에 ‘되돌리기’를 누르세요.",
+        "rows": [
+          [
+            "수강생 등록",
+            "강의에 학생을 추가하고 실제 수업 날짜의 차시 출석부에도 이름이 있는지 확인하세요."
+          ],
+          [
+            "수업 추가",
+            "정규 수업과 보강을 구분해 날짜와 시간을 정하세요. 같은 날 수업은 차시 이름도 대조하세요."
+          ],
+          [
+            "출결 입력",
+            "차시별로 현장·영상·지각·결석을 기록하세요. 강의 출결표에서 여러 차시를 비교할 수 있습니다."
+          ],
+          [
+            "메모 남기기",
+            "해당 반에서만 볼 내용은 ‘강의 메모’에, 다른 강의와 공유할 내용은 ‘학생 공통 메모’에 적으세요."
+          ]
+        ]
       },
       {
         "title": "학생·학부모 관리",
-        "src": "/feature-guides/20261025/detail-34-1000-467d49107661.webp",
-        "largeSrc": "/feature-guides/20261025/detail-34-2200-7b661c80af23.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-34-1000-2b45130978f8.webp",
+        "largeSrc": "/feature-guides/20261216/detail-34-2200-75bca3bb9fc2.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 34090,
-          "large": 94002,
-          "fallbackSmall": 58550,
-          "fallbackLarge": 174741
+          "small": 77350,
+          "large": 208120,
+          "fallbackSmall": 125626,
+          "fallbackLarge": 403779
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-34-1000-c5bfb5e54a3f.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-34-2200-6dcf905f6b5c.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-34-1000-cbfdc27d356b.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-34-2200-b3bab86e440d.jpg",
+        "guide": "학생 기록을 한곳에서 보고 자녀별로 구분해 안내하세요.",
+        "note": "‘학교 성적표 직접 입력’은 학생 계정에서만 보입니다. 학부모 화면에서는 ‘성적표 파일 제출’을 확인하세요.",
+        "rows": [
+          [
+            "명부 정리",
+            "이름과 연락처로 먼저 검색하세요. 학교·학년·태그 외에 필요한 정보는 맞춤 컬럼에 넣으세요."
+          ],
+          [
+            "학생 상세",
+            "학생 이름을 눌러 수강·시험·학교 성적표·과제·질문·활동 기록을 확인하세요."
+          ],
+          [
+            "자녀 선택",
+            "학부모는 연결된 자녀를 선택해 성적과 출결을 봅니다. 수납을 이용하는 학원은 청구 내역도 확인하세요."
+          ],
+          [
+            "자녀별 활동",
+            "과제 제출·클리닉 예약·질문·상담을 진행할 때는 먼저 화면 상단의 자녀 이름을 확인하세요."
+          ]
+        ]
       },
       {
         "title": "매치업·적중 보고서",
-        "src": "/feature-guides/20261025/detail-35-1000-19db1625573e.webp",
-        "largeSrc": "/feature-guides/20261025/detail-35-2200-e31e5560c257.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-35-1000-118515b88db2.webp",
+        "largeSrc": "/feature-guides/20261216/detail-35-2200-54b463e7733c.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 38072,
-          "large": 107340,
-          "fallbackSmall": 58863,
-          "fallbackLarge": 184699
+          "small": 75602,
+          "large": 205052,
+          "fallbackSmall": 126948,
+          "fallbackLarge": 409205
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-35-1000-fc79d1013940.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-35-2200-9793e1b158ba.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-35-1000-97b4824bab11.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-35-2200-00c0a05a1826.jpg",
+        "guide": "Beta · 유사 문항 후보를 선생님이 직접 검토합니다.",
+        "note": "95%는 예시 문항의 유사도입니다. 공유 링크를 만들기 전에 학생 정보와 외부 공개가 어려운 자료를 빼세요.",
+        "rows": [
+          [
+            "자료 등록",
+            "매치업에서 학교 시험지와 수업에 사용한 참고자료를 구분해 등록하세요."
+          ],
+          [
+            "영역 확인",
+            "자동으로 나눈 문항을 원본과 대조하세요. 빠진 문항은 ‘직접 자르기’로 추가하세요."
+          ],
+          [
+            "후보 비교",
+            "시험 문항과 유사 후보를 나란히 보세요. 출처와 풀이 근거를 확인해 보고서에 담을 문항을 고르세요."
+          ],
+          [
+            "보고서 공유",
+            "적중 보고서 PDF를 검토하세요. 공유 링크를 만들거나 권한이 있으면 홈페이지 자료실에 게시할 수 있습니다."
+          ]
+        ]
       },
       {
         "title": "시험지 한글 변환",
-        "src": "/feature-guides/20261025/detail-36-1000-333b9c5655a7.webp",
-        "largeSrc": "/feature-guides/20261025/detail-36-2200-2ae399928ee2.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-36-1000-4e60cdd7743c.webp",
+        "largeSrc": "/feature-guides/20261216/detail-36-2200-1d6c813387c4.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 35532,
-          "large": 103274,
-          "fallbackSmall": 58391,
-          "fallbackLarge": 182250
+          "small": 80544,
+          "large": 223606,
+          "fallbackSmall": 134021,
+          "fallbackLarge": 437923
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-36-1000-8a5943139cd9.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-36-2200-00ae25b4c2e2.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-36-1000-bf5a5eed48f9.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-36-2200-ff1a98c5a7cd.jpg",
+        "guide": "원본과 나란히 검수한 시험지를 HWPX로 받으세요.",
+        "note": "외부 AI 처리 안내를 읽고 동의한 뒤 시작하세요. ‘2차 검수’를 켜면 모든 문항을 대조해야 합니다.",
+        "rows": [
+          [
+            "원본 준비",
+            "개인정보를 가린 PDF나 이미지를 올리세요. 정답과 해설은 시험지와 같은 PDF 뒤쪽에 넣으세요."
+          ],
+          [
+            "변환 설정",
+            "여러 PDF를 올릴 때는 서로 다른 시험지인지 같은 시험지의 여러 사본인지 선택하세요."
+          ],
+          [
+            "문항 검수",
+            "‘확인할 문항’에서 원본과 수식·보기·그림을 대조하세요. 다시 그린 그림도 직접 확인하세요."
+          ],
+          [
+            "한글 문서 받기",
+            "수정 후 ‘한글 문서 다시작성’을 누르세요. 원고본·배열본·평가원 A3 중에서 골라 내려받으세요."
+          ]
+        ]
       },
       {
         "title": "PPT·수업 준비 도구",
-        "src": "/feature-guides/20261025/detail-37-1000-dab2881a2279.webp",
-        "largeSrc": "/feature-guides/20261025/detail-37-2200-227d8d9a763f.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-37-1000-11e86cd1ca19.webp",
+        "largeSrc": "/feature-guides/20261216/detail-37-2200-93b0aaaf5259.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 35706,
-          "large": 98702,
-          "fallbackSmall": 58477,
-          "fallbackLarge": 178596
+          "small": 71890,
+          "large": 192710,
+          "fallbackSmall": 122930,
+          "fallbackLarge": 392912
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-37-1000-757d252145f5.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-37-2200-93093f2ecd82.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-37-1000-95fc600b761b.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-37-2200-3cf01a78d7da.jpg",
+        "guide": "문제 이미지와 PDF를 수업 순서대로 배치하세요.",
+        "note": "슬라이드에 넣은 문제는 이미지로 남습니다. 수업 전 실제 화면에서 글자 크기와 수식이 잘 보이는지 살펴보세요.",
+        "rows": [
+          [
+            "슬라이드 구성",
+            "‘PPT 생성’에서 이미지 순서를 정하고 화면 비율과 배경을 교실 프로젝터에 맞추세요."
+          ],
+          [
+            "PDF 자르기",
+            "자동으로 나눈 문항이 잘렸거나 빠졌다면 같은 PDF에서 ‘직접 자르기’로 영역을 다시 고르세요."
+          ],
+          [
+            "파일 받기",
+            "‘PPT 생성 및 다운로드’를 누르세요. ‘이전 PPT 작업’에 남은 완료 파일은 다시 받을 수 있습니다."
+          ],
+          [
+            "수업 준비",
+            "‘OMR 생성’에서 답안지 PDF를 미리 보고 출력하세요. ‘타이머’에서는 수업 시간을 잴 수 있습니다."
+          ]
+        ]
       },
       {
         "title": "문제 리뷰 리포트",
-        "src": "/feature-guides/20261025/detail-38-1000-bc48f57091c8.webp",
-        "largeSrc": "/feature-guides/20261025/detail-38-2200-1fe26c7a4b5e.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-38-1000-aca04490cee6.webp",
+        "largeSrc": "/feature-guides/20261216/detail-38-2200-a68fb40f8b22.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 42992,
-          "large": 118284,
-          "fallbackSmall": 71632,
-          "fallbackLarge": 220366
+          "small": 79620,
+          "large": 215406,
+          "fallbackSmall": 133770,
+          "fallbackLarge": 432854
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-38-1000-30a6b11fc2c2.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-38-2200-ab4417524028.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-38-1000-c758d4f35228.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-38-2200-3280cc11f401.jpg",
+        "guide": "AI가 만든 초안을 검수해 수업 설명 자료로 만드세요.",
+        "note": "확정 후 문항을 고치면 미검수 상태로 돌아갑니다. 바뀐 문항을 대조하고 다시 확정하세요.",
+        "rows": [
+          [
+            "목적 선택",
+            "‘내 문제 검수’ 또는 ‘학교 시험 분석·홍보’를 선택하고 분석할 시험지를 올리세요."
+          ],
+          [
+            "원문 대조",
+            "‘미검수’ 문항을 열어 원문과 정답을 대조하세요. 배점·난이도·풀이 근거와 함정을 바로잡으세요."
+          ],
+          [
+            "최종 검수",
+            "모든 문항을 대조하고 남은 검수 항목을 확인한 뒤 ‘최종 검수 확정’을 누르세요."
+          ],
+          [
+            "파일 받기",
+            "확정한 검수본을 PDF와 PPTX로 받으세요. ‘이전 산출물’에서 파일명과 검수 버전을 확인할 수 있습니다."
+          ]
+        ]
       },
       {
         "title": "질문·상담·자료 공유",
-        "src": "/feature-guides/20261025/detail-39-1000-05581ff6f063.webp",
-        "largeSrc": "/feature-guides/20261025/detail-39-2200-2f8039918f40.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-39-1000-6d9390d633bf.webp",
+        "largeSrc": "/feature-guides/20261216/detail-39-2200-1f6f0d4a67d7.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 28052,
-          "large": 78492,
-          "fallbackSmall": 48013,
-          "fallbackLarge": 148176
+          "small": 80754,
+          "large": 220412,
+          "fallbackSmall": 134356,
+          "fallbackLarge": 432603
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-39-1000-4ea41d78dc8f.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-39-2200-7be4e5b7c645.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-39-1000-defe67f8164f.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-39-2200-459dd18fd420.jpg",
+        "guide": "학생의 질문을 읽고 필요한 자료를 해당 반에 전하세요.",
+        "note": "글은 등록됐는데 파일만 빠졌다면 작성 화면에서 ‘첨부 다시 시도’를 누르세요. 같은 글을 또 올리지 마세요.",
+        "rows": [
+          [
+            "사진 질문 답변",
+            "커뮤니티의 QnA에서 ‘답변 대기’ 질문을 여세요. 사진을 확대해 확인하고 답변을 등록하세요."
+          ],
+          [
+            "상담 기록",
+            "학생·학부모의 상담 신청과 홈페이지 상담 문의를 구분해 담당자가 처리할 내용과 메모를 남기세요."
+          ],
+          [
+            "자료 정리",
+            "자료 저장소에서 선생님이 보관할 파일과 학생별 자료를 구분해 폴더에 정리하세요."
+          ],
+          [
+            "공지와 자료 공유",
+            "공지나 자료실 글을 쓸 때 강의·차시를 먼저 고르세요. 등록한 글을 다시 열어 첨부파일을 확인하세요."
+          ]
+        ]
       },
       {
         "title": "학생 업무 도우미",
-        "src": "/feature-guides/20261025/detail-40-1000-b2d8d2692e5e.webp",
-        "largeSrc": "/feature-guides/20261025/detail-40-2200-a036041100e0.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-40-1000-df9d7a6d8694.webp",
+        "largeSrc": "/feature-guides/20261216/detail-40-2200-0109f8d0c0a8.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 33796,
-          "large": 90754,
-          "fallbackSmall": 56133,
-          "fallbackLarge": 165810
+          "small": 86436,
+          "large": 240460,
+          "fallbackSmall": 140766,
+          "fallbackLarge": 458372
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-40-1000-041cc3ecbd6e.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-40-2200-549e270c374a.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-40-1000-693d32025c65.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-40-2200-d5b630b442f7.jpg",
+        "guide": "Beta · 선생님 모바일에서 실행표를 검토한 뒤 확정하세요.",
+        "note": "검토 중 학생 정보가 바뀌면 전체 요청이 보류됩니다. 최신 정보로 실행표를 다시 만들고 검토하세요.",
+        "rows": [
+          [
+            "사진과 요청",
+            "사진을 최대 5장 선택하고 학생 등록·수강·영상 수업 등 요청사항을 적어 ‘실행표 만들기’를 누르세요."
+          ],
+          [
+            "학생 확인",
+            "기존 학생과 신규 후보를 구분하세요. 학생 이름과 학교, 학생·학부모 전화번호를 원본과 대조하세요."
+          ],
+          [
+            "실행 전 확인",
+            "강의·차시와 변경 범위를 검토하고 ‘확정하고 실행’을 누르세요. 필요한 경우 초기 비밀번호 방식을 고르세요."
+          ],
+          [
+            "결과 확인",
+            "계정과 수강 결과를 확인하세요. 초기 안내를 요청했다면 알림톡 접수와 실제 전달 결과를 따로 확인하세요."
+          ]
+        ]
       },
       {
         "title": "맞춤 개발 협의 범위 - 핵심 업무",
-        "src": "/feature-guides/20261025/detail-41-1000-1928919d870c.webp",
-        "largeSrc": "/feature-guides/20261025/detail-41-2200-d710b0e37da0.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-41-1000-0ef0de04f6d8.webp",
+        "largeSrc": "/feature-guides/20261216/detail-41-2200-b11218d92525.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 53672,
-          "large": 140820,
-          "fallbackSmall": 83445,
-          "fallbackLarge": 258484
+          "small": 75788,
+          "large": 195772,
+          "fallbackSmall": 123060,
+          "fallbackLarge": 382238
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-41-1000-f9e2f89200e3.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-41-2200-3822cea24c60.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-41-1000-cd955f750e40.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-41-2200-4b3f60f45c6e.jpg",
+        "guide": "학원에서 쓰는 양식으로 적용 범위와 검수 방법을 정하세요.",
+        "note": "맞춤 개발은 협의 단계입니다. 현재 지원하는 항목과 추가로 개발할 항목을 구분해 기록하세요.",
+        "rows": [
+          [
+            "알림톡",
+            "승인된 양식과 수신 대상·시점을 정하세요. 점수가 다른 학생 두 명의 안내문을 비교하세요."
+          ],
+          [
+            "수업 영상",
+            "공개 기간과 복습 정책, 화면 구성을 정하세요. 목표 화질과 예상 동시 시청 인원은 따로 검증하세요."
+          ],
+          [
+            "엑셀 양식",
+            "명부와 채점표의 시트·열·기호를 맞춰 보세요. 새로 지원할 양식의 범위도 합의하세요."
+          ],
+          [
+            "문항별 채점",
+            "정오 기호·서술형 배점·출력 순서와 기존 성적을 보존하고 정정을 기록하는 방법을 정하세요."
+          ]
+        ]
       },
       {
         "title": "맞춤 개발 협의 범위 - 연결 기능",
-        "src": "/feature-guides/20261025/detail-42-1000-dcafc6261630.webp",
-        "largeSrc": "/feature-guides/20261025/detail-42-2200-13479f022bc5.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-42-1000-e45d8fce4585.webp",
+        "largeSrc": "/feature-guides/20261216/detail-42-2200-022fb78cec02.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 50104,
-          "large": 130430,
-          "fallbackSmall": 81650,
-          "fallbackLarge": 240141
+          "small": 77392,
+          "large": 199040,
+          "fallbackSmall": 124996,
+          "fallbackLarge": 389405
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-42-1000-d04fbc369105.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-42-2200-e513d74cfb41.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-42-1000-6cc045dd349f.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-42-2200-e8f493b11d53.jpg",
+        "guide": "업무가 이어지는 지점마다 확인할 결과를 정하세요.",
+        "note": "매치업과 학생 업무 도우미는 Beta입니다. 적용 범위와 선생님이 검토·확정할 항목을 먼저 합의하세요.",
+        "rows": [
+          [
+            "평가와 보충",
+            "합산·성적 공개·학부모 코멘트 범위를 정하고 OMR·서술형 결과를 오답노트와 대조하세요."
+          ],
+          [
+            "과제와 출결",
+            "제출·검사·통과 기준을 정하세요. 클리닉 정원과 예약, 등하원과 보강 처리 기준도 구분하세요."
+          ],
+          [
+            "학생과 학부모",
+            "학생을 구별하는 정보와 형제자매 연결 기준, 직원 권한, 질문·자료의 공개 범위를 정하세요."
+          ],
+          [
+            "수업 자료 제작",
+            "원본과 한글 문서·리뷰 리포트의 수식·도형·정답을 대조하고 PPT 배치와 파일 복구 범위를 정하세요."
+          ]
+        ]
       },
       {
         "title": "도입 검수 기준",
-        "src": "/feature-guides/20261025/detail-43-1000-e5a0603db0bd.webp",
-        "largeSrc": "/feature-guides/20261025/detail-43-2200-3d7607e83ea1.webp",
-        "width": 1400,
-        "height": 1050,
+        "src": "/feature-guides/20261216/detail-43-1000-83d9a8ba2f59.webp",
+        "largeSrc": "/feature-guides/20261216/detail-43-2200-990dd1d2fc3c.webp",
+        "width": 1000,
+        "height": 750,
         "bytes": {
-          "small": 40730,
-          "large": 109786,
-          "fallbackSmall": 72277,
-          "fallbackLarge": 208890
+          "small": 73798,
+          "large": 200398,
+          "fallbackSmall": 120971,
+          "fallbackLarge": 385349
         },
-        "fallbackSrc": "/feature-guides/20261025/detail-43-1000-34a82ab2ddab.jpg",
-        "fallbackLargeSrc": "/feature-guides/20261025/detail-43-2200-4396a2a8dea9.jpg"
+        "fallbackSrc": "/feature-guides/20261216/detail-43-1000-e43456bd415b.jpg",
+        "fallbackLargeSrc": "/feature-guides/20261216/detail-43-2200-94117d173d03.jpg",
+        "guide": "역할별로 저장한 결과와 실패했을 때의 복구 방법을 확인하세요.",
+        "note": "권한과 학원별 정보 분리, 동시 사용량도 점검하세요. Beta 기능은 별도로 정한 검수 기준을 적용하세요.",
+        "rows": [
+          [
+            "알림톡",
+            "승인 양식·수신 번호·발송 시각을 점검하세요. 테스트 수신자가 받은 내용과 발송 내역을 대조하세요."
+          ],
+          [
+            "영상",
+            "업로드와 처리 완료 후 학생 계정에서 재생과 이어보기를 확인하세요. 권한 회수와 실패 후 재시도도 점검하세요."
+          ],
+          [
+            "엑셀",
+            "정상·중복·오류 행이 섞인 명부로 초기 비밀번호 방식을 확인하세요. 작업 완료 후 명부 인원을 대조하세요."
+          ],
+          [
+            "정오표",
+            "O/X·복습 지정·배점·결시를 입력하세요. 붙여넣기와 정정 후 성적과 오답노트를 다시 열어 확인하세요."
+          ]
+        ]
       }
     ],
-    "pdf": "/feature-guides/20261025/detail-ac1813f7b597.pdf"
+    "pdf": "/feature-guides/20261216/detail-80ae65612f1a.pdf"
   }
 }
