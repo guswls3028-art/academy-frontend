@@ -31,6 +31,7 @@ import type { StudentSession } from "@student/domains/sessions/api/sessions.api"
 import { useWrongCompletionDisplay } from "@/shared/scoring/assessmentStatusDisplay";
 import { learningDate, useLearningClock } from "@student/shared/hooks/useLearningClock";
 import styles from "./DashboardPage.module.css";
+import { StudentAssistant } from "../assistant/StudentAssistant";
 import todayStyles from "./StudentToday.module.css";
 
 /* ============================================================================
@@ -458,6 +459,29 @@ export default function DashboardPage() {
         <div><h1>오늘</h1><time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
           timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
         }).format(now)}</time></div>
+        {user?.tenantRole === "student" && !getStudentSupportSessionInfo() && (
+          <StudentAssistant key={user.id} study={{
+            userId: user.id,
+            homework: gradesQ.isError ? [] : failedHomeworks.map(row => {
+              const href = homeworkSubmissionHref(row);
+              return {
+                title: row.title,
+                detail: [href ? "과제 제출" : "과제 현황", row.lecture_title, row.session_title].filter(Boolean).join(" · "),
+                to: href ?? "/student/grades?view=homework",
+              };
+            }),
+            exams: gradesQ.isError || examsQ.isError ? [] : upcomingExams
+              .filter(({ exam }) => !exam.open_at || Date.parse(exam.open_at) <= now)
+              .map(({ exam }) => ({ title: exam.title, detail: "응시 가능", to: "/student/exams/" + exam.id })),
+            loading: gradesQ.isFetching || examsQ.isFetching,
+            paused: gradesQ.isPaused || examsQ.isPaused,
+            failures: gradesQ.isError ? ["과제", "시험"] : examsQ.isError ? ["시험"] : [],
+            refresh: () => {
+              void refetchGrades({ cancelRefetch: false });
+              void refetchExams({ cancelRefetch: false });
+            },
+          }} />
+        )}
         <QrScanLink compact />
       </div>
       {partialFailureBanner}

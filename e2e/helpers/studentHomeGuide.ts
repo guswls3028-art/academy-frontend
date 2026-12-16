@@ -5,6 +5,20 @@ export async function verifyStudentHomeGuide(page: Page, testInfo: TestInfo, wid
   await expect(page.getByRole("link", { name: "전체 메뉴 보기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "프로필 메뉴", exact: true })).toBeVisible();
 
+  const ask = page.getByRole("button", { name: "학습 도우미에게 물어보기" });
+  await ask.click();
+  const assistant = page.getByRole("dialog", { name: "학습 도우미" });
+  await assistant.getByLabel("질문 입력").fill("영상 어디서 봐?");
+  await assistant.getByRole("button", { name: "보내기" }).click();
+  await expect(assistant.getByRole("link", { name: "영상 보기" })).toHaveAttribute("href", "/student/video");
+  await assistant.getByRole("button", { name: "숙제 어디서 해?" }).click();
+  await expect(assistant.getByRole("link", { name: "과제 제출" })).toHaveAttribute("href", "/student/submit/assignment");
+  await assistant.getByRole("button", { name: "성적 어디서 봐?" }).click();
+  await expect(assistant.getByRole("link", { name: "시험 성적" })).toHaveAttribute("href", "/student/grades");
+  await expect(assistant.getByRole("button", { name: "미제출 알림" })).toBeVisible();
+  await assistant.getByRole("button", { name: "닫기" }).click();
+  await expect(ask).toBeFocused();
+
   const help = page.getByRole("button", { name: "학생 사용 가이드", exact: true });
   await help.click();
   const guide = page.getByRole("dialog", { name: "학생 사용 가이드", exact: true });

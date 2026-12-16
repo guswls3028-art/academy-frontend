@@ -25,6 +25,10 @@
   Cache-Control: no-cache
   Service-Worker-Allowed: /
 
+/student-sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /student/
+
 /sw.js
   Cache-Control: no-cache
   Service-Worker-Allowed: /
