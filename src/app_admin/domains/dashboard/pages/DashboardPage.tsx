@@ -154,6 +154,7 @@ export default function DashboardPage() {
                 </div>
                 <p>대기 중인 업무를 누르면 바로 해당 화면으로 이동합니다.</p>
               </div>
+              <Button intent="secondary" size="sm" onClick={() => navigate("/workspace/students/surveys/collection")}>성적 취합 요청</Button>
             </header>
 
             <div className={styles.taskGrid}>

@@ -9652,6 +9652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/school-reports/me/outstanding/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["school_report_student_outstanding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/school-reports/requests/": {
         parameters: {
             query?: never;
@@ -19965,14 +19981,18 @@ export interface components {
         };
         SchoolReportDetailResponse: {
             academic_year: number;
+            available_periods: components["schemas"]["SchoolReportTerm"][];
             direct_scores: components["schemas"]["SchoolReportScoreResponse"][];
-            exam_round: components["schemas"]["ExamRoundEnum"];
+            exam_month?: number;
+            exam_round?: components["schemas"]["ExamRoundEnum"];
             grade: number | null;
+            newer_scores: components["schemas"]["SchoolReportNewerScore"][];
             /** Format: date-time */
             requested_at: string | null;
             school: string;
             scores: components["schemas"]["SchoolReportScoreResponse"][];
-            semester: number;
+            semester?: number;
+            source?: components["schemas"]["SchoolReportScoreResponseSourceEnum"];
             status: components["schemas"]["SchoolReportSubmissionStatus"];
             student_id: number;
             student_name: string;
@@ -19982,10 +20002,71 @@ export interface components {
         SchoolReportEntryRequest: {
             subjects: components["schemas"]["SchoolReportSubjectRequest"][];
         };
+        SchoolReportFilters: {
+            classes: string[];
+            grades: number[];
+            lectures: components["schemas"]["SchoolReportLecture"][];
+            schools: string[];
+            tags: components["schemas"]["SchoolReportTag"][];
+        };
+        SchoolReportLecture: {
+            id: number;
+            title: string;
+        };
+        SchoolReportNewerScore: {
+            academic_year: number;
+            achievement_level: (components["schemas"]["AchievementLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            cohort_size: number | null;
+            /** Format: date-time */
+            created_at: string;
+            direct_entry: boolean;
+            evidence_file_id: number | null;
+            evidence_r2_key: string;
+            /** Format: date */
+            exam_date: string | null;
+            exam_month: number | null;
+            exam_name: string | null;
+            exam_round: (components["schemas"]["ExamRoundEnum"] | components["schemas"]["NullEnum"]) | null;
+            grade_rank: number | null;
+            grade_scale: (components["schemas"]["GradeScaleEnum"] | components["schemas"]["NullEnum"]) | null;
+            id: number;
+            label: string;
+            /** Format: double */
+            max_score: number;
+            /** Format: double */
+            percentile: number | null;
+            review_note: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            /** Format: double */
+            score: number;
+            /** Format: double */
+            score_pct: number | null;
+            semester: number | null;
+            source: components["schemas"]["SchoolReportScoreResponseSourceEnum"];
+            source_group: components["schemas"]["SourceGroupEnum"];
+            /** Format: double */
+            standard_deviation: number | null;
+            /** Format: double */
+            standard_score: number | null;
+            status: components["schemas"]["SchoolReportScoreResponseStatusEnum"];
+            student_id: number;
+            subject: string;
+            /** Format: double */
+            subject_average: number | null;
+            verified_score_id: number;
+        };
+        SchoolReportOutstanding: {
+            results: components["schemas"]["SchoolReportTerm"][];
+        };
         SchoolReportRequestRequest: {
             academic_year: number;
-            exam_round: components["schemas"]["ExamRoundEnum"];
-            semester: number;
+            exam_month?: number;
+            exam_round?: components["schemas"]["ExamRoundEnum"];
+            /** Format: uuid */
+            reminder_key?: string;
+            semester?: number;
+            source?: components["schemas"]["SchoolReportScoreResponseSourceEnum"];
             student_ids: number[];
         };
         SchoolReportRequestResponse: {
@@ -19994,17 +20075,23 @@ export interface components {
         };
         SchoolReportRosterResponse: {
             alimtalk_available: boolean;
+            already_requested_count: number;
             count: number;
+            eligible_ids: number[];
+            filter_options: components["schemas"]["SchoolReportFilters"];
             missing_count: number;
             /** Format: uri */
             next: string | null;
             /** Format: uri */
             previous: string | null;
+            remindable_ids: number[];
             results: components["schemas"]["SchoolReportRosterStudent"][];
             submitted_count: number;
             total_count: number;
+            unavailable_count: number;
         };
         SchoolReportRosterStudent: {
+            can_remind: boolean;
             can_request: boolean;
             can_request_alimtalk: boolean;
             grade: number | null;
@@ -20012,6 +20099,7 @@ export interface components {
             /** Format: date-time */
             requested_at: string | null;
             school: string;
+            school_class: string;
             score_count: number;
             status: components["schemas"]["SchoolReportSubmissionStatus"];
             student_id: number;
@@ -20031,7 +20119,7 @@ export interface components {
             exam_date: string | null;
             exam_month: number | null;
             exam_name: string | null;
-            exam_round: components["schemas"]["ExamRoundEnum"];
+            exam_round: (components["schemas"]["ExamRoundEnum"] | components["schemas"]["NullEnum"]) | null;
             grade_rank: number | null;
             grade_scale: (components["schemas"]["GradeScaleEnum"] | components["schemas"]["NullEnum"]) | null;
             id: number;
@@ -20047,7 +20135,7 @@ export interface components {
             score: number;
             /** Format: double */
             score_pct: number | null;
-            semester: number;
+            semester: number | null;
             source: components["schemas"]["SchoolReportScoreResponseSourceEnum"];
             source_group: components["schemas"]["SourceGroupEnum"];
             /** Format: double */
@@ -20062,9 +20150,11 @@ export interface components {
         };
         /**
          * @description * `school_exam` - school_exam
+         *     * `national_mock` - national_mock
+         *     * `kice_mock` - kice_mock
          * @enum {string}
          */
-        SchoolReportScoreResponseSourceEnum: "school_exam";
+        SchoolReportScoreResponseSourceEnum: "school_exam" | "national_mock" | "kice_mock";
         /**
          * @description * `pending` - pending
          *     * `verified` - verified
@@ -20090,6 +20180,17 @@ export interface components {
          * @enum {string}
          */
         SchoolReportSubmissionStatus: "submitted" | "missing";
+        SchoolReportTag: {
+            id: number;
+            name: string;
+        };
+        SchoolReportTerm: {
+            academic_year: number;
+            exam_month?: number;
+            exam_round?: components["schemas"]["ExamRoundEnum"];
+            semester?: number;
+            source?: components["schemas"]["SchoolReportScoreResponseSourceEnum"];
+        };
         /**
          * @description * `ELEMENTARY` - 초등
          *     * `MIDDLE` - 중등
@@ -20813,9 +20914,10 @@ export interface components {
         SourceD60Enum: "auto" | "manual" | "student_request";
         /**
          * @description * `school` - school
+         *     * `mock` - mock
          * @enum {string}
          */
-        SourceGroupEnum: "school";
+        SourceGroupEnum: "school" | "mock";
         SourceSelectionRequest: {
             id: number;
             numbers: number[];
@@ -38813,23 +38915,34 @@ export interface operations {
         parameters: {
             query: {
                 academic_year: number;
+                exam_month?: number;
                 /**
                  * @description * `first` - first
                  *     * `second` - second
                  */
-                exam_round: "first" | "second";
-                lecture_id?: number;
+                exam_round?: "first" | "second";
+                grade?: number[];
+                lecture_id?: number[];
                 /** @description Page number. Defaults to 1. */
                 page?: number;
                 /** @description Students per page. Defaults to 50. */
                 page_size?: number;
+                school?: string[];
+                school_class?: string[];
                 search?: string;
-                semester: number;
+                semester?: number;
+                /**
+                 * @description * `school_exam` - school_exam
+                 *     * `national_mock` - national_mock
+                 *     * `kice_mock` - kice_mock
+                 */
+                source?: "school_exam" | "national_mock" | "kice_mock";
                 /**
                  * @description * `submitted` - submitted
                  *     * `missing` - missing
                  */
                 status?: "submitted" | "missing";
+                tag_id?: number[];
             };
             header?: never;
             path?: never;
@@ -38851,12 +38964,19 @@ export interface operations {
         parameters: {
             query: {
                 academic_year: number;
+                exam_month?: number;
                 /**
                  * @description * `first` - first
                  *     * `second` - second
                  */
-                exam_round: "first" | "second";
-                semester: number;
+                exam_round?: "first" | "second";
+                semester?: number;
+                /**
+                 * @description * `school_exam` - school_exam
+                 *     * `national_mock` - national_mock
+                 *     * `kice_mock` - kice_mock
+                 */
+                source?: "school_exam" | "national_mock" | "kice_mock";
             };
             header?: never;
             path: {
@@ -38880,12 +39000,19 @@ export interface operations {
         parameters: {
             query: {
                 academic_year: number;
+                exam_month?: number;
                 /**
                  * @description * `first` - first
                  *     * `second` - second
                  */
-                exam_round: "first" | "second";
-                semester: number;
+                exam_round?: "first" | "second";
+                semester?: number;
+                /**
+                 * @description * `school_exam` - school_exam
+                 *     * `national_mock` - national_mock
+                 *     * `kice_mock` - kice_mock
+                 */
+                source?: "school_exam" | "national_mock" | "kice_mock";
             };
             header?: never;
             path?: never;
@@ -38907,12 +39034,19 @@ export interface operations {
         parameters: {
             query: {
                 academic_year: number;
+                exam_month?: number;
                 /**
                  * @description * `first` - first
                  *     * `second` - second
                  */
-                exam_round: "first" | "second";
-                semester: number;
+                exam_round?: "first" | "second";
+                semester?: number;
+                /**
+                 * @description * `school_exam` - school_exam
+                 *     * `national_mock` - national_mock
+                 *     * `kice_mock` - kice_mock
+                 */
+                source?: "school_exam" | "national_mock" | "kice_mock";
             };
             header?: never;
             path?: never;
@@ -38932,6 +39066,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchoolReportDetailResponse"];
+                };
+            };
+        };
+    };
+    school_report_student_outstanding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolReportOutstanding"];
                 };
             };
         };

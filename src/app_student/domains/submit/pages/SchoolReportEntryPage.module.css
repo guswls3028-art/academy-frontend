@@ -122,3 +122,15 @@
     grid-column: 1 / -1;
   }
 }
+
+.panel :global(.stu-btn) {
+  padding-inline: 14px;
+}
+.panel :global(.stu-btn--primary) {
+  min-height: 44px;
+}
+.fieldset legend {
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+}

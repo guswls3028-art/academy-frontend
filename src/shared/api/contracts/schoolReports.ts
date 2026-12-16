@@ -1,27 +1,44 @@
 import api from "@/shared/api/axios";
-import type { components, paths } from "@/shared/api/generated/schema";
+import type { components } from "@/shared/api/generated/schema";
 
 type SchoolReportSchemas = components["schemas"];
-type SchoolReportRequest = SchoolReportSchemas["SchoolReportRequestRequest"];
-type SchoolReportRosterQuery = paths["/api/v1/results/school-reports/"]["get"]["parameters"]["query"];
-type SchoolReportDetail = SchoolReportSchemas["SchoolReportDetailResponse"];
-type SchoolReportRoster = SchoolReportSchemas["SchoolReportRosterResponse"];
-type SchoolReportRequestResult = SchoolReportSchemas["SchoolReportRequestResponse"];
-
-export type SchoolReportPeriod = Pick<SchoolReportRequest, "academic_year" | "exam_round"> & { semester: 1 | 2 };
+export type SchoolReportPeriod = { academic_year: number } & (
+  | { semester: 1 | 2; exam_round: "first" | "second"; source?: never; exam_month?: never }
+  | { source: "national_mock" | "kice_mock"; exam_month: number; semester?: never; exam_round?: never }
+);
 export type SchoolReportStatus = SchoolReportSchemas["SchoolReportSubmissionStatus"];
 export type SchoolReportSubject = Pick<SchoolReportSchemas["SchoolReportSubjectRequest"], "subject" | "score" | "max_score">;
 export type SchoolReportScore = SchoolReportSchemas["SchoolReportScoreResponse"];
-export type SchoolReportRosterFilters = Pick<SchoolReportRosterQuery, "status" | "lecture_id"> & { search: string; page: number };
+export type SchoolReportDetail = SchoolReportSchemas["SchoolReportDetailResponse"];
+export type SchoolReportRoster = SchoolReportSchemas["SchoolReportRosterResponse"];
+type SchoolReportRequestResult = SchoolReportSchemas["SchoolReportRequestResponse"];
+export type SchoolReportRosterFilters = {
+  status?: SchoolReportStatus;
+  search: string;
+  page: number;
+  lecture_id?: number[];
+  school?: string[];
+  grade?: number[];
+  school_class?: string[];
+  tag_id?: number[];
+};
 
 const endpoint = "/results/school-reports/";
 export const schoolReportKeys = {
   all: ["school-reports"] as const,
+  outstanding: (userId: number) => [...schoolReportKeys.outstandingRoot, userId] as const,
+  outstandingRoot: ["school-reports", "outstanding"] as const,
   own: (period: SchoolReportPeriod) => ["school-reports", "me", period] as const,
   detail: (studentId: number, period: SchoolReportPeriod) => ["school-reports", studentId, period] as const,
   roster: (period: SchoolReportPeriod, filters: SchoolReportRosterFilters) =>
     ["school-reports", "roster", period, filters] as const,
 };
+
+export async function fetchOutstandingReports(signal?: AbortSignal) {
+  const { data } = await api.get<{ results: SchoolReportPeriod[] }>(endpoint + "me/outstanding/", { signal });
+  if (!Array.isArray(data.results)) throw new Error("요청 목록을 불러오지 못했습니다.");
+  return data.results;
+}
 
 export async function fetchOwnSchoolReport(period: SchoolReportPeriod, signal?: AbortSignal) {
   const { data } = await api.get<SchoolReportDetail>(endpoint + "me/", { params: period, signal });
@@ -40,13 +57,13 @@ export async function fetchSchoolReport(studentId: number, period: SchoolReportP
 }
 
 export async function fetchSchoolReportRoster(period: SchoolReportPeriod, filters: SchoolReportRosterFilters, signal?: AbortSignal) {
-  const { data } = await api.get<SchoolReportRoster>(endpoint, { params: { ...period, ...filters }, signal });
+  const { data } = await api.get<SchoolReportRoster>(endpoint, { params: { ...period, ...filters }, paramsSerializer: { indexes: null }, signal });
   return data;
 }
 
-export async function requestSchoolReports(period: SchoolReportPeriod, studentIds: number[]) {
+export async function requestSchoolReports(period: SchoolReportPeriod, studentIds: number[], reminderKey?: string) {
   const { data } = await api.post<SchoolReportRequestResult>(
-    endpoint + "requests/", { ...period, student_ids: studentIds } satisfies SchoolReportRequest,
+    endpoint + "requests/", { ...period, student_ids: studentIds, ...(reminderKey ? { reminder_key: reminderKey } : {}) },
   );
   return data;
 }
