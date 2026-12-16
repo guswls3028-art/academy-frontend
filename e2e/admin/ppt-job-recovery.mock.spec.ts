@@ -108,16 +108,13 @@ test("없는 PPT 작업은 새로고침 후 결과를 숨긴다", async ({ page 
 });
 
 test("다른 사용자 작업 기록은 조회하지 않고 지운다", async ({ page }) => {
-  await installLocalAuthApiStubs(page);
-  await installTenantOneInitScript(page);
-  await page.addInitScript(({ token, key }) => {
-    localStorage.setItem("access", token);
-    localStorage.setItem("refresh", `${token}-refresh`);
+  await preparePptPage(page);
+  await page.addInitScript((key) => {
     localStorage.setItem(key, JSON.stringify([{
       jobId: "other-users-ppt", tenantScope: "hakwonplus", userId: "999",
       label: "PPT 생성 (PDF)", createdAt: Date.now(),
     }]));
-  }, { token: jwt(), key: storageKey });
+  }, storageKey);
   let jobGets = 0;
   await page.route("**/api/v1/jobs/other-users-ppt/**", async (route) => {
     jobGets += 1;
@@ -130,16 +127,13 @@ test("다른 사용자 작업 기록은 조회하지 않고 지운다", async ({
 });
 
 test("만료된 PPT 작업 기록은 조회하지 않고 안내한다", async ({ page }) => {
-  await installLocalAuthApiStubs(page);
-  await installTenantOneInitScript(page);
-  await page.addInitScript(({ token, key }) => {
-    localStorage.setItem("access", token);
-    localStorage.setItem("refresh", `${token}-refresh`);
+  await preparePptPage(page);
+  await page.addInitScript((key) => {
     localStorage.setItem(key, JSON.stringify([{
       jobId: "stale-ppt-job", tenantScope: "hakwonplus", userId: "12",
       label: "PPT 생성 (PDF)", createdAt: Date.now() - 25 * 60 * 60 * 1000,
     }]));
-  }, { token: jwt(), key: storageKey });
+  }, storageKey);
   let jobGets = 0;
   await page.route("**/api/v1/jobs/stale-ppt-job/**", async (route) => {
     jobGets += 1;
