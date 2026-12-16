@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page, Response } from "@playwright/test";
-import { expect } from "../fixtures/strictTest";
+import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeInitialAccountPromptsIfVisible } from "./firstLoginGuide";
 import { attachStrictBrowserGuards } from "./strictBrowser";
 import { gotoAndSettle } from "./wait";
@@ -183,6 +184,24 @@ export async function verifyWithdrawnSubmission(
   await expectApi(request, "PATCH", `/lectures/attendance/${exact[0].id}/`, admin.access,
     { status: "SECESSION", confirm_secession: true, secession_scope: "lecture" });
   const teacher = await loginApi(request, "ymath-qa-resource-publisher", QA_ADMIN_PASSWORD);
+  await test.step("교사용 도구의 조회 권한과 없는 작업에 대한 응답", async () => {
+    // Reuse the two isolated roles. No job submission, AI calls, or notification sends.
+    const me = await expectApi<{ tenantRole: string }>(request, "GET", "/core/me/", teacher.access);
+    expect(me.tenantRole).toBe("teacher");
+    const absent = randomUUID();
+    for (const path of [
+      `/teacher-app/ops-assistant/executions/${absent}/`,
+      `/tools/problem-solver/jobs/${absent}/`,
+      `/tools/problem-studio/explanation-runs/${absent}/`,
+    ]) {
+      await expectApi(request, "GET", path, teacher.access, undefined, [404]);
+      await expectApi(request, "GET", path, student.access, undefined, [403]);
+    }
+    for (const path of ["/tools/problem-studio/beta-access/", "/matchup/documents/"]) {
+      await expectApi(request, "GET", path, teacher.access, undefined, [200]);
+      await expectApi(request, "GET", path, student.access, undefined, [403]);
+    }
+  });
   const pending = await expectApi<{ results: Array<{ id: number }> }>(request, "GET",
     "/submissions/submissions/pending/?filter=done&page=1&page_size=50&session_choices=1", teacher.access);
   expect(pending.results.find(row => row.id === sid)).toMatchObject({

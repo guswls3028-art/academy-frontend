@@ -337,9 +337,20 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
       adminAccess,
     );
     expect(protectedDelete.status).toBe(409);
-    await expect(page.getByText("확인 대기")).toBeVisible();
+    // The student's mock report is already pending. It must not satisfy the
+    // parent's assertion while the new inventory response is still in flight.
+    const recent = page.getByRole("region", { name: "최근 제출", exact: true });
+    const expectPendingReports = async () => {
+      for (const points of [87.5, 91]) {
+        const report = recent.getByRole("article").filter({
+          has: page.getByText(`수학 · ${points}/100점`, { exact: true }),
+        });
+        await expect(report.getByText("확인 대기", { exact: true })).toBeVisible();
+      }
+    };
+    await expectPendingReports();
     await reloadStudentApp(page);
-    await expect(page.getByText("확인 대기")).toBeVisible();
+    await expectPendingReports();
 
     await selectParentStudentThroughUi(page, sibling);
     await gotoAndSettle(page, `${QA_BASE}/student/inventory`, { timeout: 30_000 });
