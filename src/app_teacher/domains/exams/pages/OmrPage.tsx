@@ -18,6 +18,7 @@ import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLecture
 import { teacherExamsQueryKeys } from "../queryKeys";
 import styles from "./OmrPage.module.css";
 import { AdminOmrBatchUploadBox, OmrGradeSheetDialog } from "@admin/domains/submissions/public/omrUpload";
+import { OmrEssayScoreMarksOption, useOmrEssayScoreMarks } from "@admin/domains/exams/public/omrEssayScoreMarks";
 
 const Review = lazy(() => import("@admin/domains/results/public/OmrReviewWorkspace"));
 
@@ -59,6 +60,7 @@ export default function OmrPage() {
   const [essayCount, setEssayCount] = useState(0);
   const [includeOptionalEssayArea, setIncludeOptionalEssayArea] = useState(true);
   const [nChoices, setNChoices] = useState(5);
+  const [printOptions, setPrintOptions] = useState<"initial" | "open" | "closed">("initial");
   const [uploadTarget, setUploadTarget] = useState<number | null>(null);
   const [gradeTarget, setGradeTarget] = useState<number>();
   const [reviewTarget, setReviewTarget] = useState<number>();
@@ -82,8 +84,16 @@ export default function OmrPage() {
     queryKey: teacherExamsQueryKeys.omrDefaults(eid),
     queryFn: () => fetchOMRDefaults(eid),
     enabled: validExamId,
+    staleTime: 0,
   });
   const defaults = defaultsQ.data;
+  const matchesExam = defaults !== undefined && mcCount === defaults.mc_count && essayCount === defaults.essay_count;
+  // 처음에는 기본값만 사용한다. 설정을 펼친 뒤에는 닫아도 같은 저장 결과로 인쇄한다.
+  const loadMarks = printOptions !== "initial" && defaults?.print_by_default !== undefined && defaults.essay_count > 0;
+  const marks = useOmrEssayScoreMarks(eid, loadMarks, teacherToast);
+  const showMarks = loadMarks && matchesExam;
+  const scoreGrid = showMarks ? marks.requestGrid
+    : essayCount > 0 && defaults?.print_by_default !== undefined ? "auto" : undefined;
 
   const resultsQ = useQuery({
     queryKey: teacherExamsQueryKeys.examResults(eid),
@@ -188,8 +198,8 @@ export default function OmrPage() {
 
   const downloadMut = useMutation({
     mutationFn: () => downloadOMRPdf(eid, {
-      ...(essayCount > 0 && defaults?.print_by_default !== undefined ? { essay_score_grid: "auto" } : {}),
-      ...(defaults && mcCount === defaults.mc_count && essayCount === defaults.essay_count ? {
+      ...(scoreGrid ? { essay_score_grid: scoreGrid } : {}),
+      ...(defaults && matchesExam ? {
         choice_question_numbers: defaults.choice_question_numbers,
         essay_question_numbers: defaults.essay_question_numbers,
       } : {}),
@@ -264,19 +274,19 @@ export default function OmrPage() {
       </Card>
       {/* OMR 설정 */}
       <Card>
-        <details>
+        <details onToggle={event => setPrintOptions(event.currentTarget.open ? "open" : "closed")}>
         <summary className={`${styles.title} text-sm font-bold mb-2 cursor-pointer`}>답안지 문항 수와 인쇄 설정</summary>
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
             <Fld label="객관식 문항 수" value={mcCount} onChange={setMcCount} min={0} max={MAX_MC_COUNT} />
-            <Fld label="단답형 문항 수" value={essayCount} onChange={setEssayCount} min={0} max={MAX_ESSAY_COUNT} />
+            <Fld label="서술형 문항 수" value={essayCount} onChange={setEssayCount} min={0} max={MAX_ESSAY_COUNT} />
           </div>
           <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] bg-[var(--color-bg-surface-soft)] px-3 py-2.5">
             <div className="min-w-0 flex-1">
-              <div className={`${styles.title} text-[12px] font-bold`}>단답형 작성 공간</div>
+              <div className={`${styles.title} text-[12px] font-bold`}>서술형 작성 공간</div>
               <div className={`${styles.mutedText} mt-0.5 text-[11px] leading-relaxed [word-break:keep-all]`}>
                 {essayCount > 0
-                  ? "실제 단답형 문항이 있어 항상 표시됩니다."
+                  ? "서술형 문항이 있어 항상 표시됩니다."
                   : mcCount > MAX_MC_WITH_OPTIONAL_ESSAY_AREA
                     ? `객관식 ${MAX_MC_WITH_OPTIONAL_ESSAY_AREA + 1}문항부터는 자동으로 숨겨집니다.`
                     : mcCount > 0
@@ -285,7 +295,7 @@ export default function OmrPage() {
               </div>
             </div>
             <Switch
-              aria-label="단답형 작성 공간 표시"
+              aria-label="서술형 작성 공간 표시"
               checked={essayCount > 0 || (
                 essayCount === 0
                 && mcCount > 0
@@ -301,23 +311,36 @@ export default function OmrPage() {
             />
           </div>
           <Fld label="객관식 선택지 수" value={nChoices} onChange={setNChoices} min={5} max={5} />
+          {showMarks && printOptions === "open" && <OmrEssayScoreMarksOption marks={marks} disabled={downloadMut.isPending} />}
+          {defaults && !matchesExam && (
+            <button type="button" className={styles.scanButton} onClick={() => {
+              setMcCount(defaults.mc_count);
+              setEssayCount(defaults.essay_count);
+            }}>시험 문항 수로 되돌리기</button>
+          )}
         </div>
         </details>
 
-        {essayCount > 0 && defaults?.auto_apply_supported && (
-          <p role="status" className="mt-3 text-sm">
+        {defaults && !matchesExam && (
+          <p role="status" className="mt-3 text-sm">스캔용 답안지를 인쇄하려면 문항 수를 시험과 같게 맞추세요.</p>
+        )}
+        {matchesExam && essayCount > 0 && defaults?.auto_apply_supported && !(showMarks && printOptions === "open") && (
+          <p role={showMarks && marks.readError ? "alert" : "status"} className="mt-3 text-sm">
             <Badge tone="info" size="xs">교사 채점란 Beta</Badge>{" "}
-            {mcCount !== defaults.mc_count || essayCount !== defaults.essay_count
-              ? "스캔하려면 문항 수를 시험과 같게 맞추세요."
+            {showMarks
+              ? marks.help
               : defaults.essay_score_marks
                 ? "선생님이 문항마다 점수를 칠하면 스캔 후 자동으로 합산·확정합니다. 0점도 칠하세요. 9점 이상은 숫자를 더합니다(15점 = 7+8)."
-                : "교사 채점란이 없는 답안지는 스캔 후 채점 결과에서 서술형 점수를 입력하세요."}
+                : defaults.print_by_default
+                  ? "수기용 점수 칸을 인쇄합니다. 스캔 전에 점수란을 확인하고 채점 결과에서 빠진 점수를 입력하세요."
+                  : "교사 채점란 없이 인쇄합니다. 스캔 후 채점 결과에서 서술형 점수를 입력하세요."}
           </p>
         )}
+        {mcCount + essayCount === 0 && <p role="alert" className="mt-3 text-sm">문항 수를 1개 이상 입력하세요.</p>}
         <button
           type="button"
           onClick={() => downloadMut.mutate()}
-          disabled={downloadMut.isPending}
+          disabled={downloadMut.isPending || marks.printBlocked || mcCount + essayCount === 0}
           className={`${styles.primaryActionButton} flex items-center justify-center gap-2 w-full text-sm font-bold cursor-pointer mt-3`}
         >
           <Download size={ICON.xs} /> {downloadMut.isPending ? "생성 중…" : "OMR PDF 다운로드"}

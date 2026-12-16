@@ -504,6 +504,27 @@ async function verifyUnattendedOmr(
     { role: "teacher", username: "ymath-qa-resource-publisher", password: ADMIN_PASS });
   await expect(page.getByText(/스캔 후 자동으로 합산·확정합니다/)).toBeVisible();
   await expect(page.getByText(/업로드 전에 점수를 확인하세요/)).toBeVisible();
+  if (mode === "missing") {
+    const options = page.getByText("답안지 문항 수와 인쇄 설정", { exact: true });
+    const marks = page.getByRole("radiogroup", { name: "서술형 교사 채점란" });
+    const setMarks = async (enabled: boolean) => {
+      const response = page.waitForResponse(result => matchesApiResponse(result, "PATCH", `/exams/${id}/omr/essay-score-marks/`));
+      const radio = marks.getByRole("radio", { name: enabled ? "사용" : "사용 안 함", exact: true });
+      await radio.click();
+      expect((await response).status()).toBe(200);
+      await expect(radio).toBeChecked();
+      const current = await expectApi(request, "GET", `/exams/${id}/omr/essay-score-marks/`, admin);
+      expect(current).toMatchObject({ enabled, available: true, printed: enabled });
+    };
+    await options.click();
+    await setMarks(false);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByText(/교사 채점란 없이 인쇄합니다/)).toBeVisible();
+    await options.click();
+    await setMarks(true);
+    await options.click();
+    await expect(page.getByText(/스캔 후 자동으로 합산·확정합니다/)).toBeVisible();
+  }
   const preview = await request.post(`${API}/api/v1/exams/${id}/omr/preview/`, {
     headers: { ...headers(admin), Accept: "text/html" }, data: { ...omrPrintOptions, exam_title: title },
   });

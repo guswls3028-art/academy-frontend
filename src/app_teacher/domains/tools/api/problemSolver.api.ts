@@ -1,4 +1,4 @@
-import api from "@/shared/api/axios";
+import api, { type ApiRequestConfig } from "@/shared/api/axios";
 
 export type ProblemSolverStatus =
   | "PENDING"
@@ -27,17 +27,19 @@ export type ProblemSolverJob = {
   result: ProblemSolverResult | null;
 };
 
-export async function createProblemSolverJob(formData: FormData) {
+export async function createProblemSolverJob(formData: FormData, config: ApiRequestConfig) {
   const { data } = await api.post<{ job_id: string; status: "PENDING" }>(
     "/tools/problem-solver/jobs/",
     formData,
+    config,
   );
   return data;
 }
 
-export async function fetchProblemSolverJob(jobId: string) {
+export async function fetchProblemSolverJob(jobId: string, config: ApiRequestConfig) {
   const { data } = await api.get<ProblemSolverJob>(
     `/tools/problem-solver/jobs/${encodeURIComponent(jobId)}/`,
+    config,
   );
   return data;
 }

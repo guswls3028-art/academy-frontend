@@ -1519,7 +1519,7 @@ test("성적 탭에서 시험 생성 후 답안 저장과 OMR 답안지 다운�
   expect(await page.locator("body").evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
 });
 
-for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1100, height: 720 }, { width: 390, height: 844 }]) {
   test(`${viewport.width}px OMR 답안지에서 서술형 교사 채점란(Beta)을 켜고 미리보기를 다시 그린다`, async ({ page }, testInfo) => {
     const state: MockState = {
       supplementTitle: "토요일 심화 클리닉",
