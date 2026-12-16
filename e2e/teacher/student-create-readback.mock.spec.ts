@@ -17,7 +17,7 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
     await installTeacherStudentPage(page, (payload) => { created = payload; });
     await page.goto(`${BASE}/workspace/students`);
     const add = page.locator("[data-guide=students-add-btn]");
-    await recording.screen("학생 등록 열기", "학생 메뉴에서 학생 등록을 누릅니다.", add);
+    await recording.screen("학생 등록 열기", "학생 메뉴에서 ‘학생 추가’를 누르고 ‘1명만 등록’을 선택합니다.", add);
     await add.click();
     await page.getByRole("button", { name: "1명만 등록", exact: true }).click();
     const form = page.getByRole("dialog", { name: "학생 등록", exact: true });
@@ -29,7 +29,7 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
     const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
     await confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByRole("radio", { name: "랜덤 번호", exact: true }).check();
     await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "랜덤 번호", exact: true }).check();
-    await recording.screen("계정과 최종 정보 확인", "학생·학부모의 초기 비밀번호 방식을 각각 선택하고 확인하고 등록을 누릅니다.", confirmation);
+    await recording.screen("계정과 최종 정보 확인", "학생·학부모의 초기 비밀번호 방식을 각각 선택한 뒤 ‘확인하고 등록’을 누릅니다.", confirmation);
     await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
     await expect.poll(() => created).not.toBeNull();
     await recording.screen("등록 결과 확인", "발급된 로그인 ID와 등록 완료 안내를 확인합니다. 수업 참여는 강의에서 별도로 등록합니다.", page.getByText(/로그인 ID: QA-STUDENT-101/));

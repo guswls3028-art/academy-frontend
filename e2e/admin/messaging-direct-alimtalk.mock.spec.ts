@@ -25,7 +25,8 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
     await recording.screen("발송 전 마지막 확인", "받는 사람과 최종 문구·요청 건수를 확인한 뒤 발송합니다.", confirmation);
     await confirmation.getByRole("button", { name: "발송하기", exact: true }).click();
     const result = page.getByRole("button", { name: "이번 발송 결과 보기", exact: true });
-    await recording.screen("접수 뒤 결과로 이동", "접수는 수신 성공과 다릅니다. 이번 발송 결과 보기를 눌러 대상별 상태를 확인합니다.", result);
+    await expect(result).toBeInViewport({ ratio: 1 });
+    await recording.screen("접수 뒤 결과로 이동", "접수 알림에서 ‘이번 발송 결과 보기’를 눌러 처리 상태를 확인합니다.", result);
     await result.click();
     const summary = page.getByRole("region", { name: "이번 발송 접수 요약" });
     await recording.screen("발송 처리 상태 확인", "처리 중이면 잠시 후 새로고침해 확인합니다. 접수와 실제 수신을 구분하고 실패한 대상의 사유를 확인합니다.", summary);
