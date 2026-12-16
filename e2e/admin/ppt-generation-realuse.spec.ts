@@ -119,7 +119,14 @@ test("7쪽 혼합 PDF의 문항·원본 보존과 직접 자르기·다운로드
   // Verify the generated file; both persistent completion controls are checked after reload below.
   await expectPptx(await automaticDownload, AUTOMATIC_SLIDES);
 
-  await page.getByRole("button", { name: "직접 자르기" }).click();
+  // The workbox opens on submission. A long staff name shifts it over the crop control.
+  const closeWorkbox = page.getByRole("button", { name: "작업박스 닫기", exact: true });
+  if (await closeWorkbox.isVisible()) await closeWorkbox.click();
+  await expect(closeWorkbox).toBeHidden();
+  const split = page.getByRole("group", { name: "PDF 분할 방법" });
+  const manualMode = split.getByRole("button", { name: "직접 자르기", exact: true });
+  await manualMode.click();
+  await expect(manualMode).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("1 / 7쪽")).toBeVisible();
   const layer = page.getByTestId("ppt-pdf-selection-layer");
   const box = await layer.boundingBox();
@@ -177,9 +184,11 @@ test("PDF 두 개를 접수하고 다시 열어 개별 PPT와 ZIP을 받는다",
   page.on("response", (res) => {
     if (res.request().method() === "POST" && new URL(res.url()).pathname === batchPath + "uploads/") uploads.push(res);
   });
-  const accepted = page.waitForResponse((res) => res.request().method() === "POST" && new URL(res.url()).pathname === batchPath);
-  await page.getByRole("button", { name: "PPT 2개 만들기" }).click();
-  const submission = await accepted;
+  const [submission] = await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST" && new URL(res.url()).pathname === batchPath,
+      { timeout: 60_000 }),
+    page.getByRole("button", { name: "PPT 2개 만들기" }).click(),
+  ]);
   expect(submission.status()).toBe(201);
   const batch = await submission.json();
   batchIds.push(batch.id);
@@ -194,14 +203,19 @@ test("PDF 두 개를 접수하고 다시 열어 개별 PPT와 ZIP을 받는다",
   const history = page.getByRole("region", { name: "일괄 작업 내역" });
   await expect(history.getByText("1. qa-first.pdf")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  const completed = page.waitForResponse(async (res) => {
-    if (res.request().method() !== "GET" || new URL(res.url()).pathname !== batchPath || !res.ok()) return false;
-    const { batches } = await res.json();
-    return batches.some((entry: { id: string; items: Array<{ status: string }> }) =>
-      entry.id === batch.id && entry.items.length === 2 && entry.items.every((item) => item.status === "DONE"));
-  }, { timeout: 780_000 });
   await page.reload({ waitUntil: "domcontentloaded" });
-  const saved = (await (await completed).json()).batches.find((entry: { id: string }) => entry.id === batch.id);
+  // Observe the new page, never the request that was in flight when it closed.
+  const summary = history.locator("summary").filter({ hasText: /처리 2\/2|실패 [1-9]|취소 [1-9]/ });
+  await expect(summary.or(history.getByRole("alert")).first()).toBeVisible({ timeout: 780_000 });
+  await expect(summary).toContainText("완료 2/2개");
+  const [completed] = await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "GET" && new URL(res.url()).pathname === batchPath,
+      { timeout: 60_000 }),
+    history.getByRole("button", { name: "새로고침", exact: true }).click(),
+  ]);
+  expect(completed.status()).toBe(200);
+  const saved = (await completed.json()).batches.find((entry: { id: string }) => entry.id === batch.id);
+  expect(saved.items.map((item: { status: string }) => item.status)).toEqual(["DONE", "DONE"]);
   expect(saved.items.map((item: { id: string }) => item.id)).toEqual(batch.items.map((item: { id: string }) => item.id));
   expect(new Set(saved.items.map((item: { job_id: string }) => item.job_id)).size).toBe(2);
   for (const item of saved.items) {
@@ -212,9 +226,10 @@ test("PDF 두 개를 접수하고 다시 열어 개별 PPT와 ZIP을 받는다",
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   const hashes = [];
   for (const [i, name] of names.entries()) {
-    const started = page.waitForEvent("download");
-    await history.getByRole("listitem").filter({ hasText: name + ".pdf" }).getByRole("button", { name: "PPT 다운로드" }).click();
-    const download = await started;
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 60_000 }),
+      history.getByRole("listitem").filter({ hasText: name + ".pdf" }).getByRole("button", { name: "PPT 다운로드" }).click(),
+    ]);
     expect(download.suggestedFilename()).toBe(name + ".pptx");
     await expectPptx(download, AUTOMATIC_SLIDES);
     const data = await readFile((await download.path())!);
@@ -223,9 +238,11 @@ test("PDF 두 개를 접수하고 다시 열어 개별 PPT와 ZIP을 받는다",
     const size = xml.match(/<p:sldSz\b[^>]*cx="(\d+)"[^>]*cy="(\d+)"/);
     expect(Number(size?.[1]) / Number(size?.[2])).toBeCloseTo(i === 0 ? 16 / 9 : 4 / 3, 2);
   }
-  const started = page.waitForEvent("download");
-  await history.getByRole("button", { name: "완료본 ZIP (2개)" }).click();
-  const archive = await JSZip.loadAsync(await readFile((await (await started).path())!));
+  const [zipDownload] = await Promise.all([
+    page.waitForEvent("download", { timeout: 60_000 }),
+    history.getByRole("button", { name: "완료본 ZIP (2개)" }).click(),
+  ]);
+  const archive = await JSZip.loadAsync(await readFile((await zipDownload.path())!));
   expect(Object.keys(archive.files)).toEqual(["01_qa-first.pptx", "02_qa-second.pptx"]);
   for (const [i, entry] of Object.values(archive.files).entries()) {
     expect(createHash("sha256").update(await entry.async("nodebuffer")).digest("hex")).toBe(hashes[i]);
