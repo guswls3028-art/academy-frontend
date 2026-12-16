@@ -71,7 +71,7 @@ for (const directory of await readdir(root, { withFileTypes: true })) {
     manifest[topic] = media;
   }
   provenance.push({ id: recording.id, topics: recording.topics, sourceRevision: recording.sourceRevision, packagerSha256, test: recording.test, synthetic: true,
-    viewport: recording.viewport, frames: recording.screens.length, durationSeconds: duration, folder: assetFolder });
+    viewport: recording.viewport, deviceScaleFactor: recording.deviceScaleFactor ?? 1, frames: recording.screens.length, durationSeconds: duration, folder: assetFolder });
 }
 if (provenance.length === 0) throw new Error("No completed guide recording");
 await writeFile(join(root, "package", "guide-media.json"), `${JSON.stringify(manifest, null, 2)}\n`);

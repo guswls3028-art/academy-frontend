@@ -11,6 +11,7 @@ export async function guideRecording(page: Page, info: TestInfo, options: {
     throw new Error("Guide recordings require the explicit local synthetic capture configuration.");
   }
   const started = Date.now();
+  const deviceScaleFactor = await page.evaluate(() => window.devicePixelRatio);
   const origin = new URL(process.env.E2E_BASE_URL!).origin;
   // Existing scenario route stubs take precedence; unmatched requests cannot reach a real service.
   await page.context().route("**/*", async (route) => {
@@ -87,7 +88,7 @@ export async function guideRecording(page: Page, info: TestInfo, options: {
       await video.saveAs(videoPath);
       await writeFile(resolve(directory, "recording.json"), JSON.stringify({
         ...options, sourceRevision: process.env.GITHUB_SHA ?? "local", test: info.title,
-        viewport, synthetic: true, video: videoPath, screens, finishedAt,
+        viewport, deviceScaleFactor, synthetic: true, video: videoPath, screens, finishedAt,
       }, null, 2));
     },
   };
