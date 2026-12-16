@@ -39,6 +39,18 @@
 
 .draft:empty { display: none; }
 
+.submit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.submit button { order: 0; min-width: 160px; }
+
+.history:focus { outline-offset: 3px; }
+
+
 .history { grid-column: 1; }
 
 .layout p { margin: 0; }
@@ -60,8 +72,18 @@
   display: block;
   width: 100%;
   height: 6px;
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-border-divider);
   accent-color: var(--color-primary);
 }
+
+.card progress::-webkit-progress-bar { background: var(--color-border-divider); }
+.card progress::-webkit-progress-value { background: var(--color-primary); }
+.card progress::-moz-progress-bar { background: var(--color-primary); }
+.card .header + .header { padding-top: 0; }
 
 .header,
 .row,
@@ -96,6 +118,7 @@
 @media (width <= 650px) {
   .layout { gap: 12px; }
   .card { padding: 0 12px; }
+  .submit { grid-template-columns: minmax(0, 1fr); }
   .row { flex-direction: column; align-items: stretch; }
   .actions { justify-content: flex-start; }
   .actions button, .header button { min-height: 44px; min-width: 44px; }

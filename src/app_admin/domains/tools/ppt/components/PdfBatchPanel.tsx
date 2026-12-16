@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
-import { type BatchFile, uploadBatchFile, submitBatch } from "../api/pptBatch.api";
+import { type BatchFile, uploadBatchFile, submitBatch, listBatches } from "../api/pptBatch.api";
 import type { PptSettings } from "../api/ppt.api";
 import { usePptDraftState, usePptSession } from "../usePptSession";
 import { pptBytesText } from "../pptFileSize";
@@ -30,6 +30,18 @@ export default function PdfBatchPanel({ modeTabs }: { modeTabs: ReactNode }) {
   const session = usePptSession();
   const client = useQueryClient();
   const mobile = useIsMobile();
+  const historyRef = useRef<HTMLElement>(null);
+  const queryKey = ["ppt-batches", session.key];
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => listBatches(session.requestConfig(), signal),
+    enabled: session.isCurrent(),
+    gcTime: 0,
+    retry: false,
+    refetchInterval: ({ state }) => state.status !== "error"
+      && state.data?.some((b) => b.items.some((item) => item.status === "WAITING" || item.status === "RUNNING")) ? 3000 : false,
+  });
+
   const [rows, setRows] = usePptDraftState("batchFiles");
   const [request, setRequest] = usePptDraftState("batchRequest");
   const [error, setError] = usePptDraftState("batchError");
@@ -96,11 +108,15 @@ export default function PdfBatchPanel({ modeTabs }: { modeTabs: ReactNode }) {
       feedback.success("일괄 작업을 접수했습니다. 창을 닫아도 계속 진행됩니다.");
       setRows([]);
       setRequest(null);
-      const queryKey = ["ppt-batches", session.key];
       await client.cancelQueries({ queryKey });
       if (!session.isCurrent()) return;
       client.setQueryData<typeof batch[]>(queryKey, (old) => [batch, ...(old ?? []).filter((b) => b.id !== batch.id)]);
       void client.invalidateQueries({ queryKey });
+      requestAnimationFrame(() => {
+        if (!session.isCurrent()) return;
+        historyRef.current?.focus({ preventScroll: true });
+        historyRef.current?.scrollIntoView({ block: "start" });
+      });
     } catch (err) {
       if (!session.isCurrent()) return;
       const status = isAxiosError(err) ? err.response?.status : undefined;
@@ -128,13 +144,23 @@ export default function PdfBatchPanel({ modeTabs }: { modeTabs: ReactNode }) {
     <div className={styles.layout}>
       <div className={styles.picker}>
         {modeTabs}
-        <PdfUploadArea onBatchAdd={add} disabled={locked} />
+        <PdfUploadArea onBatchAdd={add} compact={rows.length > 0 || !!query.data?.length} disabled={locked} />
       </div>
       <details className={page.settingsCard} open={!mobile}>
         <summary className={styles.common}>공통 슬라이드 설정</summary>
         <SlideSettingsPanel settings={common} onChange={setCommon} disabled={locked} />
       </details>
       <div className={styles.draft}>
+        {error && <p role="alert">{error}</p>}
+        {rows.length > 0 && (
+          <div className={styles.submit}>
+            <div role="status">{rows.length < 2 ? "PDF를 한 개 이상 더 추가해 주세요." : "접수가 끝날 때까지 이 화면을 열어 두세요."}</div>
+            <button type="button" className={page.generateButton} disabled={pending || rows.length < 2}
+              onClick={() => void submit()}>
+              {pending ? progress : request ? "접수 다시 확인" : `PPT ${rows.length}개 만들기`}
+            </button>
+          </div>
+        )}
         {rows.length > 0 && (
           <section className={styles.card} aria-label="변환 순서">
             <div className={styles.header}>
@@ -186,18 +212,8 @@ export default function PdfBatchPanel({ modeTabs }: { modeTabs: ReactNode }) {
             </ol>
           </section>
         )}
-        {error && <p role="alert">{error}</p>}
-        {rows.length > 0 && (
-          <>
-            <div role="status">{rows.length < 2 ? "PDF를 한 개 이상 더 추가해 주세요." : "접수가 끝날 때까지 이 화면을 열어 두세요."}</div>
-            <button type="button" className={page.generateButton} disabled={pending || rows.length < 2}
-              onClick={() => void submit()}>
-              {pending ? progress : request ? "접수 다시 확인" : `PPT ${rows.length}개 만들기`}
-            </button>
-          </>
-        )}
       </div>
-      <PdfBatchHistory />
+      <PdfBatchHistory query={query} historyRef={historyRef} />
     </div>
   );
 }

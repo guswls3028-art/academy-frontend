@@ -8,7 +8,7 @@ import styles from "./PdfUploadArea.module.css";
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
 
-type PdfUploadAreaProps = { disabled?: boolean } & (
+type PdfUploadAreaProps = { disabled?: boolean; compact?: boolean } & (
   | { file: File | null; onFileSelect: (file: File | null) => void; onBatchAdd?: never }
   | { file?: never; onFileSelect?: never; onBatchAdd: (files: File[]) => void }
 );
@@ -17,7 +17,7 @@ function isPdfFile(file: File): boolean {
   return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 }
 
-export default function PdfUploadArea({ file, onFileSelect, disabled, onBatchAdd }: PdfUploadAreaProps) {
+export default function PdfUploadArea({ file, onFileSelect, disabled, onBatchAdd, compact }: PdfUploadAreaProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragover, setDragover] = useState(false);
 
@@ -112,7 +112,7 @@ export default function PdfUploadArea({ file, onFileSelect, disabled, onBatchAdd
   return (
     <div
       aria-disabled={disabled ? true : undefined}
-      className={`${styles.dropzone} ${dragover ? styles.dropzoneActive : ""} ${disabled ? styles.disabled : ""}`}
+      className={`${styles.dropzone} ${compact ? styles.compact : ""} ${dragover ? styles.dropzoneActive : ""} ${disabled ? styles.disabled : ""}`}
       role="button"
       tabIndex={0}
       onClick={() => !disabled && inputRef.current?.click()}
@@ -152,8 +152,12 @@ export default function PdfUploadArea({ file, onFileSelect, disabled, onBatchAdd
         {onBatchAdd ? "PDF 여러 개 추가" : "PDF 파일 업로드"}
       </div>
       <div className={styles.description}>
-        {onBatchAdd ? "파일 순서대로 문항을 자동 분리해 PDF마다 PPT 하나를 만듭니다." : "드래그하거나 클릭하여 PDF를 선택하세요"}
-        <br />
+        {!compact && (
+          <>
+            {onBatchAdd ? "파일 순서대로 문항을 자동 분리해 PDF마다 PPT 하나를 만듭니다." : "드래그하거나 클릭하여 PDF를 선택하세요"}
+            <br />
+          </>
+        )}
         <span className={styles.hint}>
           {onBatchAdd ? "2~30개 · 파일당 최대 100MB · 총 1GB" : "PDF 파일 1개 · 최대 100MB"}
         </span>

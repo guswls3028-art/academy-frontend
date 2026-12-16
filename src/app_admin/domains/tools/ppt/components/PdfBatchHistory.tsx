@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type Ref } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Badge, Button } from "@/shared/ui/ds";
 import {
-  downloadBatchItem, downloadBatchZip, listBatches, updateBatchItem, type PptBatch, type PptBatchItem,
+  downloadBatchItem, downloadBatchZip, updateBatchItem, type PptBatch, type PptBatchItem,
 } from "../api/pptBatch.api";
 import { triggerPptDownload } from "../pptDownload";
 import { usePptSession } from "../usePptSession";
@@ -24,6 +24,7 @@ function active(item: PptBatchItem) {
 function BatchResult({ batch, latest, refresh }: { batch: PptBatch; latest: boolean; refresh: () => void }) {
   const session = usePptSession();
   const [busy, setBusy] = useState("");
+  const [failuresOnly, setFailuresOnly] = useState(false);
   const [error, setError] = useState("");
   const count = batch.items.length;
   const done = batch.items.filter((item) => item.status === "DONE").length;
@@ -48,6 +49,7 @@ function BatchResult({ batch, latest, refresh }: { batch: PptBatch; latest: bool
         if (session.isCurrent()) triggerPptDownload(result);
       } else {
         await updateBatchItem(batch.id, item, action, session.requestConfig());
+        if (action === "retry" && failed === 1) setFailuresOnly(false);
       }
     } catch (err) {
       if (!session.isCurrent()) return;
@@ -64,7 +66,7 @@ function BatchResult({ batch, latest, refresh }: { batch: PptBatch; latest: bool
   return (
     <details className={styles.card} open={latest || finished < count}>
       <summary>
-        {date} · 완료 {done}/{count}개{failed > 0 && ` · 실패 ${failed}개`}
+        {date} · 처리 {finished}/{count} · 완료 {done}/{count}개{failed > 0 && ` · 실패 ${failed}개`}
         {cancelled > 0 && ` · 취소 ${cancelled}개`}{finished < count && " · 진행 중"}
       </summary>
       <progress value={finished} max={count} aria-label="일괄 작업 전체 진행률" aria-valuetext={`전체 ${count}개 중 ${finished}개 처리`} />
@@ -75,10 +77,18 @@ function BatchResult({ batch, latest, refresh }: { batch: PptBatch; latest: bool
             onClick={() => void run("download")}>완료본 ZIP ({done}개)</Button>
         )}
       </div>
-      {failed > 0 && batch.items.some((item) => item.can_retry) && <p>실패한 파일은 원본 보관 기간(7일) 안에 다시 시도할 수 있습니다.</p>}
+      {failed > 0 && (
+        <div className={styles.header}>
+          <Button size="sm" aria-pressed={failuresOnly} onClick={() => setFailuresOnly(!failuresOnly)}>
+            {failuresOnly ? "전체 보기" : "실패만 보기"}
+          </Button>
+          {batch.items.some((item) => item.can_retry) && <span>실패한 파일은 7일 안에 다시 시도할 수 있습니다.</span>}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <ol>
         {batch.items.map((item, i) => {
+          if (failuresOnly && failed > 0 && item.status !== "FAILED") return null;
           const [label, tone] = labels[item.status];
           const btn = (action: "download" | "cancel" | "retry", text: string) => (
             <Button size="sm" disabled={!!busy} loading={busy === item.id}
@@ -106,21 +116,14 @@ function BatchResult({ batch, latest, refresh }: { batch: PptBatch; latest: bool
   );
 }
 
-export default function PdfBatchHistory() {
+export default function PdfBatchHistory({ query, historyRef }: {
+  query: UseQueryResult<PptBatch[]>;
+  historyRef: Ref<HTMLElement>;
+}) {
   const session = usePptSession();
-  const client = useQueryClient();
-  const queryKey = ["ppt-batches", session.key];
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => listBatches(session.requestConfig(), signal),
-    enabled: session.isCurrent(),
-    gcTime: 0,
-    retry: false,
-    refetchInterval: ({ state }) => state.status !== "error" && state.data?.some((b) => b.items.some(active)) ? 3000 : false,
-  });
-  const refresh = () => { void client.invalidateQueries({ queryKey }); };
+  const refresh = () => { void query.refetch(); };
   return (
-    <section className={styles.history} aria-label="일괄 작업 내역">
+    <section ref={historyRef} tabIndex={-1} className={styles.history} aria-label="일괄 작업 내역">
       <div className={styles.header}>
         <strong>일괄 작업 내역</strong>
         <Button size="sm" disabled={query.isFetching} onClick={refresh}>새로고침</Button>
