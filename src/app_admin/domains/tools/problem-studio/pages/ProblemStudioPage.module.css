@@ -974,6 +974,10 @@
   color: #b91c1c;
 }
 
+.explanationRunCard > small {
+  overflow-wrap: anywhere;
+}
+
 .explanationActions {
   display: grid;
   gap: 7px;

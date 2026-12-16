@@ -278,6 +278,16 @@
   width: 100%;
 }
 
+.optionRowStacked .areaChoice {
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .optionRowStacked .areaChoice {
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+}
+
 .optionLabelWithBadge {
   display: inline-flex;
   flex-wrap: wrap;

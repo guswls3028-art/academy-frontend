@@ -228,6 +228,28 @@ for (const change of ["switchTenant", "switchAccount", "dispose"]) {
   });
 }
 
+test("Matchup rotates past eight jobs without overlap or retries of inaccessible jobs", async () => {
+  const docs = Array.from({ length: 17 }, (_, id) => ({ id, status: "processing", ai_job_id: `doc-${id}` }));
+  const h = matchupRuntime(docs);
+  for (let batch = 0; batch < 3; batch++) {
+    const start = 8 * batch;
+    assert.equal(h.requests.length, start + 8);
+    h.runTimers();
+    assert.equal(h.requests.length, start + 8);
+    for (let i = start; i < start + 8; i++) {
+      if (i === 0) h.reject(i, { response: { status: 404 } });
+      else h.respond(i, { status: "RUNNING", progress: { percent: i } });
+    }
+    await flush();
+    if (batch < 2) h.runTimers();
+  }
+  assert.equal(new Set(h.requests.map((r) => r.url)).size, docs.length);
+  assert.equal(h.requests.filter((r) => r.url.includes("/doc-0/")).length, 1);
+  assert.equal(h.state()[0].unavailable, true);
+  assert.equal(h.state()[16].percent, 16);
+  h.dispose();
+});
+
 test("Matchup foreground continues other jobs after one becomes unavailable", async () => {
   const h = matchupRuntime([41, 42].map((id) => ({ id, status: "processing", ai_job_id: `fixture-${id}` })));
   h.respond(0, { status: "UNKNOWN" });

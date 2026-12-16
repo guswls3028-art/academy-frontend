@@ -202,8 +202,9 @@ test("runtime assets, lockfile and development gate inputs trigger PR E2E", () =
 
 test("development inventory preserves all required real-use cases and unique files", () => {
   const entries = Object.entries(developmentRealUseCases);
-  assert.equal(entries.length, 26);
-  assert.equal(entries.reduce((sum, [, count]) => sum + count, 0), 45);
+  assert.equal(entries.length, 27);
+  assert.equal(entries.reduce((sum, [, count]) => sum + count, 0), 47);
+  assert.equal(developmentRealUseCases["admin/ppt-generation-realuse.spec.ts"], 2);
   assert.equal(developmentRealUseCases["auth/app-asset-access.realuse.spec.ts"], 1);
   assert.equal(developmentRealUseCases["admin/lecture-range-wrong-notes.realuse.spec.ts"], 1);
   assert.equal(developmentRealUseCases["flows/survey-collection.realuse.spec.ts"], 1);

@@ -67,7 +67,7 @@ export default function FeatureGuideReader({ mode = "app" }: { mode?: "app" | "p
   return (
     <section className={styles.reader} data-mode={mode} aria-labelledby={headingId}>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>실제 프로그램 화면 · 2026.10.25 기준</p>
+        <p className={styles.eyebrow}>실제 프로그램 화면 · {books.updatedAt} 기준</p>
         <h2 id={headingId}>기능 둘러보기</h2>
         <p>{mode === "public" ? "5쪽 요약과 43쪽 상세 설명 중 선택해 읽을 수 있습니다." : "알림톡·영상·엑셀·정오표를 실제 사용 순서로 확인하세요. 현재 제공 기능과 도입 시 검수, 맞춤 개발 범위를 구분했습니다."}</p>
         <p className={styles.note}>화면은 개인정보가 없는 예시 데이터입니다.</p>
@@ -90,13 +90,23 @@ export default function FeatureGuideReader({ mode = "app" }: { mode?: "app" | "p
         </label>
         <button ref={enlargeButton} type="button" onClick={enlarge}>글씨 크게 보기 ↗</button>
       </div>
-      <figure className={styles.figure}>
+      <figure className={styles.figure} key={page.src}>
         <PageImage key={page.src} page={page} />
-        <figcaption aria-live="polite">{book.title} · {pageNumber} / {book.pages.length}쪽 — {page.title}</figcaption>
+        <figcaption>
+          <strong>{page.title}</strong>
+          <span>{page.guide}</span>
+          <span>{page.note}</span>
+          {page.rows && <details className={styles.pageText}>
+            <summary>이 쪽의 항목을 글로 읽기</summary>
+            <dl>{page.rows.map(([label, description]) => (
+              <div key={label}><dt>{label}</dt><dd>{description}</dd></div>
+            ))}</dl>
+          </details>}
+        </figcaption>
       </figure>
       <div className={styles.controls}>
         <button type="button" disabled={pageNumber === 1} onClick={() => selectPage(null, (_, current) => current - 1)}>← 이전 쪽</button>
-        <span>{pageNumber} / {book.pages.length}</span>
+        <span aria-live="polite" aria-atomic="true">{pageNumber} / {book.pages.length}쪽</span>
         <button type="button" disabled={pageNumber === book.pages.length} onClick={() => selectPage(null, (_, current) => current + 1)}>다음 쪽 →</button>
       </div>
       <details className={styles.textGuide}>

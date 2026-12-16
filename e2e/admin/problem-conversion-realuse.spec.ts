@@ -112,6 +112,32 @@ test("PDF·이미지 OCR → 실제 AI 수정·그림 제안 → 교사 저장 �
     await assertNoHorizontalOverflow(page);
     await page.getByRole("button", { name: "목록으로", exact: true }).click();
   }
+  await test.step("기존 문제집의 이용 횟수와 원본별 동의 확인", async () => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.getByRole("navigation").filter({ hasText: "완료 목록 · 진행 중" })
+      .getByRole("button", { name: "설정", exact: true }).click();
+    const balance = page.waitForResponse(response => response.request().method() === "GET"
+      && new URL(response.url()).pathname.endsWith("/tools/problem-studio/beta-access/"));
+    await page.getByRole("link", { name: "이전 도구 및 문서 스타일 열기" }).click();
+    const response = await balance;
+    expect(response.status()).toBe(200);
+    const { beta_access: quota } = await response.json();
+    expect(quota.can_start).toBe(true);
+    await expect(page.getByText(`테넌트 무료 체험 ${quota.remaining_runs}/${quota.free_run_limit}회 남음`, { exact: true })).toBeVisible();
+    const upload = page.locator('input[type="file"]').first();
+    const start = page.getByRole("button", { name: "정답·해설 PDF 만들기" });
+    const consent = page.getByRole("checkbox", { name: /글로벌 AI 처리 안내/ });
+    const sourcePdf = { name: "qa-source.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()) };
+    await upload.setInputFiles(sourcePdf);
+    await expect(start).toBeDisabled();
+    await consent.check();
+    await expect(start).toBeEnabled();
+    await page.setViewportSize({ width: 390, height: 900 });
+    await upload.setInputFiles({ ...sourcePdf, name: "qa-replacement.pdf" });
+    await expect(consent).not.toBeChecked();
+    await expect(start).toBeDisabled();
+    await assertNoHorizontalOverflow(page);
+  });
   // The official runner owns exact qa-* tenant destruction, including conversion
   // rows and every object under tenants/<id>/, then verifies cleanup zero.
   boundary.assertClean();

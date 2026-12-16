@@ -1,4 +1,4 @@
-/** Isolated development canary: one real PDF job and one real manual crop job. */
+/** Isolated development canary for single PDF, manual crops and ordered batch generation. */
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -12,12 +12,14 @@ const GENERATE_PATH = "/api/v1/tools/ppt/generate/";
 // 18 detected questions plus four image-only pages; the 7/7 folio is not a question.
 const AUTOMATIC_SLIDES = 22;
 const jobIds: string[] = [];
+const batchIds: string[] = [];
 
 function requireIsolatedDevelopment(): void {
   if (process.env.E2E_RELEASE_API_MODE !== "development" || process.env.E2E_STRICT !== "strict"
     || getBaseUrl("admin") !== "http://localhost:4173"
     || getApiBaseUrl() !== "http://127.0.0.1:18000"
     || !/^qa-ymath-realuse-[a-z0-9-]+$/.test(process.env.E2E_TENANT_CODE?.trim() || "")
+    || !/^[1-9][0-9]*$/.test(process.env.E2E_OMR_R2_TENANT_ID ?? "")
     || !process.env.E2E_ADMIN_USER?.trim() || !process.env.E2E_ADMIN_PASS?.trim()) {
     throw new Error("PPT real-use requires the exact isolated development canary and QA admin");
   }
@@ -157,7 +159,80 @@ test("7쪽 혼합 PDF의 문항·원본 보존과 직접 자르기·다운로드
   await expectDownload(page, () => recovery.getByRole("button", { name: "완료된 PPT 다운로드 (2장)" }).click(), 2);
 });
 
+test("PDF 두 개를 접수하고 다시 열어 개별 PPT와 ZIP을 받는다", async ({ page }) => {
+  test.setTimeout(900_000);
+  requireIsolatedDevelopment();
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await loginViaUI(page, "admin", { landingPath: "/workspace/tools/ppt" });
+  await page.getByRole("button", { name: "PDF 일괄" }).click();
+  const batchPath = "/api/v1/tools/ppt/batches/";
+  const names = ["qa-first", "qa-second"];
+  const buffer = await readFile(PDF);
+  await page.locator('input[type=file][multiple][accept="application/pdf"]').setInputFiles(
+    names.map((name) => ({ name: name + ".pdf", mimeType: "application/pdf", buffer })));
+  await page.getByRole("button", { name: "2번 파일 설정" }).click();
+  await page.getByRole("group", { name: "2번 파일 슬라이드 설정" }).getByRole("button", { name: /4:3/ }).click();
+  await page.getByRole("button", { name: "2번 파일 설정" }).click();
+  const uploads: Response[] = [];
+  page.on("response", (res) => {
+    if (res.request().method() === "POST" && new URL(res.url()).pathname === batchPath + "uploads/") uploads.push(res);
+  });
+  const accepted = page.waitForResponse((res) => res.request().method() === "POST" && new URL(res.url()).pathname === batchPath);
+  await page.getByRole("button", { name: "PPT 2개 만들기" }).click();
+  const submission = await accepted;
+  expect(submission.status()).toBe(201);
+  const batch = await submission.json();
+  batchIds.push(batch.id);
+  expect(uploads.map((upload) => upload.status())).toEqual([201, 201]);
+  const tokens = await Promise.all(uploads.map(async (upload) => (await upload.json()).token));
+  expect(new Set(tokens).size).toBe(2);
+  const created = submission.request().postDataJSON();
+  expect(created.items.length).toBe(2);
+  expect(created.items.every((item: { token: string }, i: number) => !!item.token && item.token === tokens[i])).toBe(true);
+  expect(batch.items.every((item: { id: string }, i: number) => item.id === tokens[i])).toBe(true);
+  expect(batch.items.map((item: { filename: string }) => item.filename)).toEqual(names.map((name) => name + ".pdf"));
+  const history = page.getByRole("region", { name: "일괄 작업 내역" });
+  await expect(history.getByText("1. qa-first.pdf")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const completed = page.waitForResponse(async (res) => {
+    if (res.request().method() !== "GET" || new URL(res.url()).pathname !== batchPath || !res.ok()) return false;
+    const { batches } = await res.json();
+    return batches.some((entry: { id: string; items: Array<{ status: string }> }) =>
+      entry.id === batch.id && entry.items.length === 2 && entry.items.every((item) => item.status === "DONE"));
+  }, { timeout: 780_000 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const saved = (await (await completed).json()).batches.find((entry: { id: string }) => entry.id === batch.id);
+  expect(saved.items.map((item: { id: string }) => item.id)).toEqual(batch.items.map((item: { id: string }) => item.id));
+  expect(new Set(saved.items.map((item: { job_id: string }) => item.job_id)).size).toBe(2);
+  for (const item of saved.items) {
+    expect(item.job_id).toBeTruthy();
+    jobIds.push(item.job_id);
+  }
+  await expect(history.getByText(/완료 2\/2개/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  const hashes = [];
+  for (const [i, name] of names.entries()) {
+    const started = page.waitForEvent("download");
+    await history.getByRole("listitem").filter({ hasText: name + ".pdf" }).getByRole("button", { name: "PPT 다운로드" }).click();
+    const download = await started;
+    expect(download.suggestedFilename()).toBe(name + ".pptx");
+    await expectPptx(download, AUTOMATIC_SLIDES);
+    const data = await readFile((await download.path())!);
+    hashes.push(createHash("sha256").update(data).digest("hex"));
+    const xml = await (await JSZip.loadAsync(data)).file("ppt/presentation.xml")!.async("string");
+    const size = xml.match(/<p:sldSz\b[^>]*cx="(\d+)"[^>]*cy="(\d+)"/);
+    expect(Number(size?.[1]) / Number(size?.[2])).toBeCloseTo(i === 0 ? 16 / 9 : 4 / 3, 2);
+  }
+  const started = page.waitForEvent("download");
+  await history.getByRole("button", { name: "완료본 ZIP (2개)" }).click();
+  const archive = await JSZip.loadAsync(await readFile((await (await started).path())!));
+  expect(Object.keys(archive.files)).toEqual(["01_qa-first.pptx", "02_qa-second.pptx"]);
+  for (const [i, entry] of Object.values(archive.files).entries()) {
+    expect(createHash("sha256").update(await entry.async("nodebuffer")).digest("hex")).toBe(hashes[i]);
+  }
+});
+
 test.afterEach(() => {
   // The release owner uses these exact IDs for AIJob/AIResult, R2 and Redis cleanup.
-  console.log(`PPT_REALUSE_CLEANUP ${JSON.stringify({ tenantCode: process.env.E2E_TENANT_CODE, jobIds })}`);
+  console.log(`PPT_REALUSE_CLEANUP ${JSON.stringify({ tenantCode: process.env.E2E_TENANT_CODE, jobIds, batchIds })}`);
 });

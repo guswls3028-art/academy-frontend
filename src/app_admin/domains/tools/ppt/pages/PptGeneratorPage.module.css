@@ -443,6 +443,11 @@
   }
 }
 
+@media (width <= 480px) {
+  .modeTabs { display: flex; }
+  .modeTab { flex: 1 0 auto; justify-content: center; padding: 10px 6px; }
+}
+
 @media (width <= 1080px) {
   .page {
     flex-direction: column;

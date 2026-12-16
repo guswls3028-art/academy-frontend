@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { onRequestGet } from "../functions/[[path]].ts";
 import { PROMO_META } from "../src/app_promo/domains/landing/promoMeta";
@@ -107,13 +108,17 @@ test("feature books contain 5/43 complete hashed image pages and optional valid 
   for (const book of [featureBooks.summary, featureBooks.detail]) {
     for (const page of book.pages) {
       for (const src of [page.src, page.largeSrc]) {
-        expect(src).toMatch(/^\/feature-guides\/20261025\/[a-z]+-\d+-\d+-[a-f0-9]{12}\.webp$/);
+        expect(src).toMatch(/^\/feature-guides\/\d{8}\/[a-z]+-\d+-\d+-[a-f0-9]{12}\.webp$/);
+        expect(src.split("/")[2]).toBe(featureBooks.updatedAt.replaceAll(".", ""));
         const data = readFileSync(new URL(`../public${src}`, import.meta.url));
+        expect(src).toContain(createHash("sha256").update(data).digest("hex").slice(0, 12));
         expect(data.subarray(0, 4).toString()).toBe("RIFF");
         expect(data.subarray(8, 12).toString()).toBe("WEBP");
         expect(data.byteLength).toBeLessThan(400_000);
       }
       expect(page.bytes.small).toBeLessThan(100_000);
+      expect(page.guide.trim()).not.toBe("");
+      expect(page.note.trim()).not.toBe("");
       for (const src of [page.fallbackSrc, page.fallbackLargeSrc]) {
         const data = readFileSync(new URL(`../public${src}`, import.meta.url));
         expect(data.subarray(0, 2).toString("hex")).toBe("ffd8");
@@ -146,6 +151,10 @@ for (const width of [390, 1366]) {
     await expect.poll(() => reader.getByRole("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith(".jpg"))).toBeTruthy();
     await reader.getByRole("button", { name: "다음 쪽 →" }).click();
     await expect(reader.getByLabel("설명서 페이지")).toHaveValue("2");
+    const caption = reader.locator("figure figcaption");
+    await expect(caption).toContainText(featureBooks.summary.pages[1].guide);
+    await caption.getByText("이 쪽의 항목을 글로 읽기", { exact: true }).click();
+    await expect(caption.getByText("현재 제공", { exact: true })).toBeVisible();
     const enlarge = reader.getByRole("button", { name: "글씨 크게 보기 ↗" });
     await enlarge.click();
     const dialog = page.getByRole("dialog", { name: "설명서 글씨 확대" });
@@ -162,6 +171,8 @@ for (const width of [390, 1366]) {
       buttons.find((button) => button.textContent === "정오표·문항별 채점")!.click();
     });
     await expect(reader.getByLabel("설명서 페이지")).toHaveValue("23");
+    await expect(caption).toContainText(featureBooks.detail.pages[22].note);
+    await expect(caption.locator("details")).not.toHaveAttribute("open", "");
     await page.reload();
     await expect(reader.getByLabel("설명서 페이지")).toHaveValue("23");
     await page.goBack();
@@ -194,7 +205,7 @@ test("feature reader recovers invalid image and preserves guide search parameter
   expect(params.get("role")).toBe("teacher");
   expect(params.get("topic")).toBe("attendance");
   expect(params.get("q")).toBe("출결");
-  await reader.locator("summary").click();
+  await reader.getByText("현재 기능·도입 검수·맞춤 개발 범위를 글로 읽기", { exact: true }).click();
   await expect(reader.getByRole("heading", { name: "현재 제공하는 기능" })).toHaveCount(4);
   await expect(reader.getByRole("heading", { name: "도입 시 추가 검수" })).toHaveCount(4);
   await expect(reader.getByRole("heading", { name: "맞춤 개발 협의" })).toHaveCount(4);
@@ -299,6 +310,9 @@ for (const width of [1366, 390]) {
       await enlarge.click();
       const dialog = page.getByRole("dialog", { name: `${media.screens[1].title} 사진 확대` });
       await expect(dialog).toBeVisible();
+      const original = dialog.getByRole("img");
+      await expect(original).toHaveAttribute("src", media.screens[1].src);
+      await expect.poll(() => original.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(role === "admin" ? 2732 : 780);
       await expect(dialog.getByRole("link", { name: "사진 파일 내려받기" })).toHaveAttribute("download", `${media.title} - 2 ${media.screens[1].title}.jpg`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
       await info.attach(`guide-photo-${role}-${width}`, { body: await page.screenshot(), contentType: "image/png" });
@@ -360,6 +374,15 @@ test("visual guide keeps written instructions and recovers failed image and vide
   failImage = false;
   await viewer.getByRole("button", { name: "사진 다시 불러오기" }).click();
   await expect.poll(() => viewer.locator("figure img").evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
+  await page.route(`**${media.screens[1].src}`, (route) => route.fulfill({ status: 503, body: "Unavailable" }), { times: 1 });
+  await viewer.getByRole("button", { name: "다음 화면 →", exact: true }).click();
+  await expect(viewer.locator("figure img")).toHaveAttribute("src", /register-student-2.*\.jpg$/);
+  await viewer.getByRole("button", { name: /사진 크게 보기$/ }).click();
+  const dialog = page.getByRole("dialog", { name: /사진 확대$/ });
+  await expect(dialog.getByText(media.screens[1].description, { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "전체 사진 다시 불러오기" }).click();
+  await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 2732);
+  await page.keyboard.press("Escape");
   await viewer.locator("summary").click();
   await viewer.locator("video").evaluate((node: HTMLVideoElement) => { node.preload = "auto"; node.load(); });
   await expect(viewer.getByText(/영상을 불러오지 못했습니다/)).toBeVisible();

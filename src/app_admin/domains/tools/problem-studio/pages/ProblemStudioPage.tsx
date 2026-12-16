@@ -379,37 +379,16 @@ async function waitForProblemStudioTransferJob(
   throw new Error("원본 이관 작업이 오래 걸리고 있습니다. 잠시 뒤 다시 확인해 주세요.");
 }
 
-async function waitForProblemStudioExplanationRun(
-  runId: string,
-  onProgress: (status: ProblemStudioExplanationRunStatus) => void,
-  shouldContinue: () => boolean = () => true,
-): Promise<ProblemStudioExplanationRunStatus> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < EXPLANATION_RUN_TIMEOUT_MS && shouldContinue()) {
-    const status = await getProblemStudioExplanationRun(runId);
-    onProgress(status);
-    if (status.status === "DONE") {
-      if (status.result?.download_url) return status;
-      throw new Error("정답·해설 PDF 다운로드 링크를 불러오지 못했습니다.");
-    }
-    if (status.status === "FAILED") {
-      throw new Error(status.error_message || "정답·해설 PDF 작업을 완료하지 못했습니다.");
-    }
-    await sleep(2_500);
-  }
-  throw new Error("정답·해설 생성은 계속 진행 중입니다. 이 화면을 다시 열면 이어서 확인합니다.");
-}
-
 export default function ProblemStudioPage() {
   const { user } = useAuth();
   const tenantCode = getTenantCodeForApiRequest();
-  const storageScope = tenantCode && user?.id ? `${tenantCode}:u${user.id}` : null;
-  const draftStorageKey = storageScope
-    ? `${LEGACY_DRAFT_KEY}:${storageScope}`
-    : null;
-  const explanationRunStorageKey = storageScope
-    ? `${LEGACY_EXPLANATION_RUN_KEY}:${storageScope}`
-    : null;
+  const scope = tenantCode && user?.id ? `${tenantCode}:u${user.id}` : null;
+  return scope ? <ProblemStudio key={scope} storageScope={scope} /> : <p role="status">로그인 정보를 확인하고 있습니다.</p>;
+}
+
+function ProblemStudio({ storageScope }: { storageScope: string }) {
+  const draftStorageKey = `${LEGACY_DRAFT_KEY}:${storageScope}`;
+  const explanationRunStorageKey = `${LEGACY_EXPLANATION_RUN_KEY}:${storageScope}`;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
   const [sourceFiles, setSourceFiles] = useState<SourceFileEntry[]>([]);
@@ -417,7 +396,6 @@ export default function ProblemStudioPage() {
   const [templateName] = useState("매치업 기존 양식");
   const [notePolicy, setNotePolicy] = useState("핵심 조건을 먼저 짚고, 정답 근거와 대표 오답 이유를 수업에서 설명하듯 간결하게 작성합니다.");
   const [draft, setDraft] = useState<WorksheetDraft>(() => loadDraft(draftStorageKey));
-  const [activeDraftStorageKey, setActiveDraftStorageKey] = useState(draftStorageKey);
   const [legacyDraftAvailable, setLegacyDraftAvailable] = useState(() => (
     readStoredDraft(LEGACY_DRAFT_KEY) != null
   ));
@@ -459,37 +437,37 @@ export default function ProblemStudioPage() {
   const [reviewingQuestionIndex, setReviewingQuestionIndex] = useState<number | null>(null);
   const [betaAccess, setBetaAccess] = useState<ProblemStudioBetaAccess | null>(null);
   const [explanationRun, setExplanationRun] = useState<ProblemStudioExplanationRunStatus | null>(null);
-  const [explanationRunning, setExplanationRunning] = useState(false);
+  const [submittingPdf, setSubmittingPdf] = useState(false);
+  const [tracking, setTracking] = useState(() => {
+    const saved = safeStorageGet(explanationRunStorageKey);
+    const runId = saved || safeStorageGet(LEGACY_EXPLANATION_RUN_KEY);
+    return runId ? { runId, legacy: !saved, notify: false } : null;
+  });
+  const [trackingError, setTrackingError] = useState("");
+  const [restoreUnavailable, setRestoreUnavailable] = useState(false);
+  const [balanceCheck, setBalanceCheck] = useState(0);
+  const [checkingBalance, setCheckingBalance] = useState(true);
+  const explanationRunning = submittingPdf || Boolean(tracking && !trackingError);
 
   useEffect(() => {
-    if (draftStorageKey === activeDraftStorageKey) return;
-    setDraft(loadDraft(draftStorageKey));
-    setLegacyDraftAvailable(readStoredDraft(LEGACY_DRAFT_KEY) != null);
-    setActiveDraftStorageKey(draftStorageKey);
-  }, [activeDraftStorageKey, draftStorageKey]);
-
-  useEffect(() => {
-    if (draftStorageKey !== activeDraftStorageKey) return;
     // 이미지가 많은 초안이나 저장소 차단은 출력 기능을 막지 않는다.
     safeStorageSet(draftStorageKey, JSON.stringify(draft));
-  }, [activeDraftStorageKey, draft, draftStorageKey]);
+  }, [draft, draftStorageKey]);
 
   useEffect(() => {
     let active = true;
     const loadTypography = async () => {
       setStyleLoading(true);
       try {
-        const [fonts, preference, profiles, beta] = await Promise.all([
+        const [fonts, preference, profiles] = await Promise.all([
           getProblemStudioFonts(),
           getProblemStudioDocumentStyle(),
           getProblemStudioVoiceProfiles(),
-          getProblemStudioBetaAccess().catch(() => null),
         ]);
         if (!active) return;
         setFontCatalog(fonts);
         setDocumentStyle(normalizeDocumentStyle(preference));
         setVoiceProfiles(profiles);
-        if (beta) setBetaAccess(beta);
         setSelectedVoiceProfileId(
           profiles.find((profile) => profile.is_default)?.id || profiles[0]?.id || "",
         );
@@ -508,53 +486,74 @@ export default function ProblemStudioPage() {
   }, []);
 
   useEffect(() => {
-    if (!explanationRunStorageKey) return undefined;
-    const scopedRunId = safeStorageGet(explanationRunStorageKey);
-    const legacyRunId = scopedRunId ? null : safeStorageGet(LEGACY_EXPLANATION_RUN_KEY);
-    const runId = scopedRunId ?? legacyRunId;
-    if (!runId) return undefined;
     let active = true;
-    const restoreRun = async () => {
+    setCheckingBalance(true);
+    void getProblemStudioBetaAccess()
+      .then((balance) => { if (active) setBetaAccess((known) => known ?? balance); })
+      .catch(() => { /* Unknown balance keeps an explicit retry beside the quota. */ })
+      .finally(() => { if (active) setCheckingBalance(false); });
+    return () => { active = false; };
+  }, [balanceCheck]);
+
+  // Reload, start and resume share one read loop. Only a deliberate submission reserves a run.
+  useEffect(() => {
+    if (!tracking) return;
+    const { runId, legacy, notify } = tracking;
+    let active = true;
+    let timer: number;
+    const startedAt = Date.now();
+    const poll = async () => {
       try {
         const current = await getProblemStudioExplanationRun(runId);
         if (!active) return;
-        if (legacyRunId && safeStorageSet(explanationRunStorageKey, runId)) {
+        if (current.run_id !== runId) throw new Error("작업 확인 필요");
+        if (legacy && safeStorageGet(LEGACY_EXPLANATION_RUN_KEY) === runId
+          && !safeStorageGet(explanationRunStorageKey) && safeStorageSet(explanationRunStorageKey, runId)) {
           safeStorageRemove(LEGACY_EXPLANATION_RUN_KEY);
         }
         setExplanationRun(current);
         setBetaAccess(current.beta_access);
-        if (!["PENDING", "RUNNING"].includes(current.status)) return;
-        setExplanationRunning(true);
-        await waitForProblemStudioExplanationRun(
-          runId,
-          (next) => {
-            if (!active) return;
-            setExplanationRun(next);
-            setBetaAccess(next.beta_access);
-          },
-          () => active,
-        );
+        if (current.status === "DONE" && !current.result?.download_url) {
+          setTrackingError("해설 파일의 다운로드 링크를 받지 못했습니다. 기존 작업을 다시 확인해 주세요.");
+          return;
+        }
+        if (current.status === "DONE" || current.status === "FAILED") {
+          setTracking(null);
+          if (notify && current.status === "DONE") {
+            feedback.success(`정답·해설 PDF가 준비됐습니다. ${current.result?.review_required_count || 0}개 표시 문항을 먼저 검수하세요.`);
+          }
+          return;
+        }
+        if (Date.now() - startedAt >= EXPLANATION_RUN_TIMEOUT_MS) {
+          setTrackingError("해설 작업이 계속 진행 중입니다. 기존 작업의 상태를 다시 확인해 주세요.");
+          return;
+        }
+        timer = window.setTimeout(poll, 2500);
       } catch (error) {
         if (!active) return;
-        const message = error instanceof Error ? error.message : "정답·해설 작업 상태를 불러오지 못했습니다.";
-        if (message.includes("찾을 수 없습니다")) {
-          safeStorageRemove(explanationRunStorageKey);
-          // A legacy key has no owner metadata. A 404 can mean that another
-          // signed-in account owns it, so retain it until an authorized read
-          // proves the current account can safely migrate the pointer.
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        if (status === 403 || status === 404 || status === 410) {
+          // A legacy pointer can belong to another account. Never clear it on a denied read.
+          if (!legacy && safeStorageGet(explanationRunStorageKey) === runId) safeStorageRemove(explanationRunStorageKey);
           setExplanationRun(null);
-        } else if (!message.includes("계속 진행 중")) {
-          feedback.warning(message);
+          setTracking(null);
+          if (!legacy) feedback.warning("이 계정에서 이전 해설 작업을 찾을 수 없습니다.");
+          return;
         }
-      } finally {
-        if (active) setExplanationRunning(false);
+        setTrackingError("해설 작업 상태를 읽지 못했습니다. 다시 확인해도 무료 횟수는 추가로 차감되지 않습니다.");
       }
     };
-    void restoreRun();
-    return () => {
-      active = false;
-    };
-  }, [explanationRunStorageKey]);
+    void poll();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [explanationRunStorageKey, tracking]);
+
+  const trackAcceptedRun = (run: ProblemStudioExplanationRunStatus) => {
+    setRestoreUnavailable(!safeStorageSet(explanationRunStorageKey, run.run_id));
+    setExplanationRun(run);
+    setBetaAccess(run.beta_access);
+    setTrackingError("");
+    setTracking({ runId: run.run_id, legacy: false, notify: true });
+  };
 
   const typography = useMemo<WorksheetTypography>(() => {
     const resolveFont = (selection: string, fallback: string) => {
@@ -864,6 +863,8 @@ export default function ProblemStudioPage() {
       feedback.warning("지원하지 않는 파일은 제외했습니다.");
     }
     if (supported.length === 0) return;
+    setExternalAiConfirmed(false);
+    setLearnSourceTone(false);
     setSourceFiles((prev) => [...prev, ...supported.map(toSourceFileEntry)]);
     setSourceFileBlobs((prev) => [...prev, ...supported]);
     setTransferResult(null);
@@ -899,17 +900,8 @@ export default function ProblemStudioPage() {
     feedback.success(`${parsed.length}개 문항을 추가했습니다.`);
   };
 
-  const monitorExplanationRun = async (runId: string) => {
-    const completed = await waitForProblemStudioExplanationRun(runId, (status) => {
-      setExplanationRun(status);
-      setBetaAccess(status.beta_access);
-    });
-    setExplanationRun(completed);
-    setBetaAccess(completed.beta_access);
-    return completed;
-  };
-
   const handleExplanationRun = async () => {
+    if (tracking || submittingPdf || !betaAccess) return;
     if (sourceFileBlobs.length !== 1 || !isPdfFile(sourceFileBlobs[0])) {
       feedback.warning("정답·해설 PDF Beta는 PDF 한 파일만 선택해 주세요.");
       return;
@@ -922,21 +914,13 @@ export default function ProblemStudioPage() {
       feedback.warning("테넌트 무료 체험 3회를 모두 사용했습니다.");
       return;
     }
-    setExplanationRunning(true);
+    setSubmittingPdf(true);
     try {
       const started = await createProblemStudioExplanationRun(
         { subject: draft.subject, note_policy: notePolicy },
         sourceFileBlobs[0],
       );
-      // Persistence is best-effort. A blocked/quota-full storage must not turn a
-      // successfully started server job into a false failure or duplicate retry.
-      safeStorageSet(explanationRunStorageKey, started.run_id);
-      setExplanationRun(started);
-      setBetaAccess(started.beta_access);
-      const completed = await monitorExplanationRun(started.run_id);
-      feedback.success(
-        `정답·해설 PDF가 준비됐습니다. ${completed.result?.review_required_count || 0}개 표시 문항을 먼저 검수하세요.`,
-      );
+      trackAcceptedRun(started);
     } catch (error) {
       try {
         setBetaAccess(await getProblemStudioBetaAccess());
@@ -945,41 +929,40 @@ export default function ProblemStudioPage() {
       }
       feedback.error(error instanceof Error ? error.message : "정답·해설 PDF를 만들 수 없습니다.");
     } finally {
-      setExplanationRunning(false);
+      setSubmittingPdf(false);
     }
   };
 
   const handleExplanationResume = async () => {
-    if (!explanationRun?.run_id) return;
-    setExplanationRunning(true);
+    if (!explanationRun?.run_id || submittingPdf || tracking) return;
+    setSubmittingPdf(true);
     try {
       const resumed = await resumeProblemStudioExplanationRun(explanationRun.run_id);
-      setExplanationRun(resumed);
-      setBetaAccess(resumed.beta_access);
-      const completed = await monitorExplanationRun(resumed.run_id);
-      feedback.success(
-        `정답·해설 PDF가 준비됐습니다. ${completed.result?.review_required_count || 0}개 표시 문항을 먼저 검수하세요.`,
-      );
+      trackAcceptedRun(resumed);
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "정답·해설 작업을 재개할 수 없습니다.");
     } finally {
-      setExplanationRunning(false);
+      setSubmittingPdf(false);
     }
   };
 
   const handleExplanationDownload = async () => {
-    if (!explanationRun?.run_id) return;
+    if (!explanationRun?.run_id || submittingPdf || tracking) return;
+    setSubmittingPdf(true);
     try {
       const refreshed = await getProblemStudioExplanationRun(explanationRun.run_id);
       setExplanationRun(refreshed);
       setBetaAccess(refreshed.beta_access);
       if (refreshed.status !== "DONE" || !refreshed.result?.download_url) {
-        throw new Error("정답·해설 PDF 다운로드 링크를 새로 만들지 못했습니다.");
+        setTracking({ runId: explanationRun.run_id, legacy: false, notify: false });
+        return;
       }
       downloadPresignedUrl(refreshed.result.download_url, refreshed.result.filename);
-      feedback.success("정답·해설 PDF를 저장했습니다.");
+      feedback.success("정답·해설 PDF 다운로드를 시작했습니다.");
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "정답·해설 PDF를 내려받지 못했습니다.");
+    } finally {
+      setSubmittingPdf(false);
     }
   };
 
@@ -1272,7 +1255,9 @@ export default function ProblemStudioPage() {
 
   const explanationProgress = explanationRun?.progress;
   const explanationStatusText = explanationRun?.status === "DONE"
-    ? `완료 · ${explanationRun.result?.question_count || 0}문항 · 검수 표시 ${explanationRun.result?.review_required_count || 0}개`
+    ? explanationRun.result?.download_url
+      ? `완료 · ${explanationRun.result.question_count || 0}문항 · 검수 표시 ${explanationRun.result.review_required_count || 0}개`
+      : "해설 파일 확인 필요"
     : explanationRun?.status === "FAILED"
       ? `중단됨 · ${explanationRun.error_message || "재개할 수 있습니다."}`
       : explanationProgress
@@ -1296,8 +1281,11 @@ export default function ProblemStudioPage() {
             <strong>
               {betaAccess
                 ? `테넌트 무료 체험 ${betaAccess.remaining_runs}/${betaAccess.free_run_limit}회 남음`
-                : "테넌트 무료 체험 3회"}
+                : checkingBalance ? "무료 체험 횟수 확인 중…" : "무료 체험 횟수를 확인하지 못했습니다."}
             </strong>
+            {!betaAccess && !checkingBalance && (
+              <Button size="sm" onClick={() => setBalanceCheck((n) => n + 1)}>무료 횟수 다시 확인</Button>
+            )}
             <span>완료된 문제집 단위로 차감되며, AI 정답·해설은 선생님 검수가 필요합니다.</span>
           </div>
         </div>
@@ -2123,7 +2111,9 @@ export default function ProblemStudioPage() {
                 </div>
                 {explanationProgress && <b>{explanationProgress.percent}%</b>}
               </div>
+              {explanationRun?.source_name && <small>작업 파일 · {explanationRun.source_name}</small>}
               <p>{explanationStatusText}</p>
+              {trackingError && tracking && <p role="alert">{trackingError}</p>}
               {explanationProgress && (
                 <progress
                   className={styles.explanationProgress}
@@ -2149,6 +2139,8 @@ export default function ProblemStudioPage() {
                   loading={explanationRunning}
                   disabled={
                     explanationRunning
+                    || Boolean(tracking)
+                    || !betaAccess
                     || sourceFileBlobs.length !== 1
                     || !sourceFileBlobs[0]
                     || !isPdfFile(sourceFileBlobs[0])
@@ -2162,7 +2154,13 @@ export default function ProblemStudioPage() {
                     ? "Beta 무료 체험 소진"
                     : "정답·해설 PDF 만들기"}
                 </Button>
-                {explanationRun?.can_resume && (
+                {trackingError && tracking && (
+                  <Button type="button" intent="secondary" size="md" onClick={() => {
+                    setTrackingError("");
+                    setTracking({ ...tracking });
+                  }}>기존 해설 작업 다시 확인</Button>
+                )}
+                {!tracking && explanationRun?.can_resume && (
                   <Button
                     type="button"
                     intent="secondary"
@@ -2173,19 +2171,22 @@ export default function ProblemStudioPage() {
                     중단 지점에서 다시 시작
                   </Button>
                 )}
-                {explanationRun?.status === "DONE" && explanationRun.result && (
+                {!tracking && explanationRun?.status === "DONE" && explanationRun.result && (
                   <Button
                     type="button"
                     intent="secondary"
                     size="md"
                     leftIcon={<Download size={ICON_FOR_BUTTON.md} />}
+                    disabled={submittingPdf}
                     onClick={handleExplanationDownload}
                   >
                     정답·해설 PDF 내려받기
                   </Button>
                 )}
               </div>
-              <small>화면을 닫아도 작업은 계속됩니다. 다시 열면 마지막 배치부터 상태를 확인합니다.</small>
+              <small>{restoreUnavailable
+                ? "이 브라우저에 작업을 저장할 수 없습니다. 화면을 닫기 전에 결과를 내려받아 주세요."
+                : "화면을 닫아도 작업은 계속됩니다. 다시 열면 마지막 배치부터 상태를 확인합니다."}</small>
             </div>
             <div className={styles.reviewBundle}>
               <FileCheck2 size={ICON.sm} />

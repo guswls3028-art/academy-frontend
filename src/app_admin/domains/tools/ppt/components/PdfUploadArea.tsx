@@ -8,17 +8,16 @@ import styles from "./PdfUploadArea.module.css";
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
 
-interface PdfUploadAreaProps {
-  file: File | null;
-  onFileSelect: (file: File | null) => void;
-  disabled?: boolean;
-}
+type PdfUploadAreaProps = { disabled?: boolean; compact?: boolean } & (
+  | { file: File | null; onFileSelect: (file: File | null) => void; onBatchAdd?: never }
+  | { file?: never; onFileSelect?: never; onBatchAdd: (files: File[]) => void }
+);
 
 function isPdfFile(file: File): boolean {
   return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 }
 
-export default function PdfUploadArea({ file, onFileSelect, disabled }: PdfUploadAreaProps) {
+export default function PdfUploadArea({ file, onFileSelect, disabled, onBatchAdd, compact }: PdfUploadAreaProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragover, setDragover] = useState(false);
 
@@ -27,6 +26,11 @@ export default function PdfUploadArea({ file, onFileSelect, disabled }: PdfUploa
     (files: FileList | File[]) => {
       const arr = Array.from(files);
       if (arr.length === 0) return;
+      if (onBatchAdd) return onBatchAdd(arr);
+      if (arr.length > 1) {
+        feedback.warning("여러 파일을 변환하려면 PDF 일괄을 선택해 주세요.");
+        return;
+      }
       const pdf = arr.find((f) => isPdfFile(f) && f.size <= MAX_FILE_SIZE);
       if (pdf) {
         onFileSelect(pdf);
@@ -42,7 +46,7 @@ export default function PdfUploadArea({ file, onFileSelect, disabled }: PdfUploa
         feedback.warning(`PDF가 100MB를 초과합니다. (${tooLarge.name} · ${pptBytesText(tooLarge.size, { includeGb: false })})`);
       }
     },
-    [onFileSelect],
+    [onFileSelect, onBatchAdd],
   );
 
   const handleDrop = (e: React.DragEvent) => {
@@ -59,7 +63,7 @@ export default function PdfUploadArea({ file, onFileSelect, disabled }: PdfUploa
 
   const handleRemove = (e: React.MouseEvent) => {
     e.stopPropagation();
-    onFileSelect(null);
+    onFileSelect?.(null);
   };
 
   // File selected state
@@ -108,7 +112,7 @@ export default function PdfUploadArea({ file, onFileSelect, disabled }: PdfUploa
   return (
     <div
       aria-disabled={disabled ? true : undefined}
-      className={`${styles.dropzone} ${dragover ? styles.dropzoneActive : ""} ${disabled ? styles.disabled : ""}`}
+      className={`${styles.dropzone} ${compact ? styles.compact : ""} ${dragover ? styles.dropzoneActive : ""} ${disabled ? styles.disabled : ""}`}
       role="button"
       tabIndex={0}
       onClick={() => !disabled && inputRef.current?.click()}
@@ -126,6 +130,8 @@ export default function PdfUploadArea({ file, onFileSelect, disabled }: PdfUploa
         ref={inputRef}
         type="file"
         accept="application/pdf"
+        multiple={!!onBatchAdd}
+        disabled={disabled}
         className={styles.fileInput}
         onChange={handleChange}
       />
@@ -143,13 +149,17 @@ export default function PdfUploadArea({ file, onFileSelect, disabled }: PdfUploa
         <polyline points="10 9 9 9 8 9" />
       </svg>
       <div className={styles.title}>
-        PDF 파일 업로드
+        {onBatchAdd ? "PDF 여러 개 추가" : "PDF 파일 업로드"}
       </div>
       <div className={styles.description}>
-        드래그하거나 클릭하여 PDF를 선택하세요
-        <br />
+        {!compact && (
+          <>
+            {onBatchAdd ? "파일 순서대로 문항을 자동 분리해 PDF마다 PPT 하나를 만듭니다." : "드래그하거나 클릭하여 PDF를 선택하세요"}
+            <br />
+          </>
+        )}
         <span className={styles.hint}>
-          PDF 파일 1개 · 최대 100MB
+          {onBatchAdd ? "2~30개 · 파일당 최대 100MB · 총 1GB" : "PDF 파일 1개 · 최대 100MB"}
         </span>
       </div>
     </div>
