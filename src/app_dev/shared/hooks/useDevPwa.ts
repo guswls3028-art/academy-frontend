@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 
-const MANIFEST_HREF = "/dev-manifest.json";
 const ICON_HREF = "/tenants/hakwonplus/apple-touch-icon.png?v=20261119";
 const MANAGED = "data-dev-pwa";
 const PREVIOUS = "data-dev-pwa-previous";
@@ -9,17 +8,12 @@ const CREATED = "data-dev-pwa-created";
 export function useDevPwa() {
   useEffect(() => {
     const elements = [
-      upsertLink("manifest", MANIFEST_HREF),
       upsertLink("apple-touch-icon", ICON_HREF),
       upsertMeta("theme-color", "#0f172a"),
       upsertMeta("apple-mobile-web-app-capable", "yes"),
       upsertMeta("apple-mobile-web-app-status-bar-style", "default"),
       upsertMeta("apple-mobile-web-app-title", "학원플러스 콘솔"),
     ];
-
-    if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    }
 
     return () => elements.forEach(restore);
   }, []);

@@ -4,6 +4,7 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 
+import { PwaStatus } from "@/shared/pwa/PwaStatus";
 import AppRouter from "@/core/router/AppRouter";
 import useAuth from "@/auth/hooks/useAuth";
 import { VersionUpdateNotice } from "@/shared/ui/layout/VersionChecker";
@@ -51,6 +52,7 @@ export default function AppInner() {
       <StaffClockInChoiceGate />
       <SubscriptionExpiredOverlay />
       {user && <BugReportButton />}
+      <PwaStatus path={location.pathname} />
       <VersionUpdateNotice visible={updateAvailable} />
     </>
   );

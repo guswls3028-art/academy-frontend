@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -638,4 +639,86 @@ test("deployment gate owns the developer custom domain lifecycle", () => {
   expect(workflow).toContain('Recreated stale pending ${DOMAIN} association.');
   expect(workflow).toContain('https://${DOMAIN}/');
   expect(workflow).toContain("Verify developer console domain isolation");
+});
+
+test("public and signed-in apps retain independent same-origin identities", async () => {
+  for (const [path, id, start] of [
+    ["/manifest.json", "/landing", "/"],
+    ["/student-manifest.json", "/student", "/student"],
+    ["/teacher-manifest.json", "/teacher", "/workspace"],
+  ]) {
+    const response = await manifestRequest("tchul.com", path);
+    expect(response.headers.get("Content-Type")).toContain("application/manifest+json");
+    expect(response.headers.get("Cache-Control")).toBe("no-cache");
+    expect(await response.json()).toMatchObject({
+      short_name: "박철 과학", id, start_url: start, scope: start, display: "standalone",
+      icons: [
+        expect.objectContaining({ src: "/tenants/tchul/pwa-192.png", sizes: "192x192" }),
+        expect.objectContaining({ src: "/tenants/tchul/pwa-512.png", sizes: "512x512" }),
+      ],
+    });
+  }
+});
+
+test("both real workers discard private caches and retry only the original navigation", async ({ browser }) => {
+  const server = createServer((req, res) => {
+    if (req.url === "/sw.js" || req.url === "/teacher-sw.js") {
+      res.setHeader("Content-Type", "text/javascript");
+      res.end(readFileSync(resolve(process.cwd(), "public", req.url.slice(1))));
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "text/html");
+    res.end("<!doctype html><title>Online</title><h1>Online</h1>");
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing test origin");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "allow" });
+  try {
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.evaluate(async () => {
+      for (const name of ["teacher-api-v3", "teacher-app-shell-v3", "teacher-images-v3", "hakwonplus-shell-v4", "unrelated"]) {
+        await caches.open(name);
+      }
+      await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+    });
+    await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(["unrelated"]);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("/teacher-sw.js", { scope: "/workspace/mobile" });
+    });
+    await expect.poll(() => page.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration("/workspace/mobile"))?.active?.scriptURL,
+    )).toBe(origin + "/teacher-sw.js");
+    for (const path of ["/student/settings", "/workspace/mobile/profile"]) {
+      const url = origin + path + "?test=private";
+      await page.goto(url);
+      expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+        .toBe(origin + (path.startsWith("/student") ? "/sw.js" : "/teacher-sw.js"));
+      await page.evaluate(async () => {
+        await fetch("/api/v1/test/");
+        await fetch("/__app-session", { method: "POST" });
+        await fetch("/assets/chunk.js");
+      });
+      await context.setOffline(true);
+      const response = await page.reload();
+      expect(response?.status()).toBe(503);
+      await expect(page.getByRole("heading")).toHaveText("인터넷 연결을 확인해 주세요");
+      expect(await page.content()).not.toContain("private");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      expect(await page.evaluate(() => fetch("/api/v1/test/").then(() => true, () => false))).toBe(false);
+      await context.setOffline(false);
+      await page.getByRole("button", { name: "다시 시도" }).click();
+      await expect(page.getByRole("heading")).toHaveText("Online");
+      await expect(page).toHaveURL(url);
+      expect(await page.evaluate(() => caches.keys())).toEqual(["unrelated"]);
+    }
+  } finally {
+    await context.close();
+    server.closeAllConnections();
+    server.close();
+  }
 });

@@ -280,7 +280,8 @@ test("shared workspace PWA registration tolerates an unavailable blocked registr
   );
   assert.match(source, /const serviceWorker = navigator\.serviceWorker/);
   assert.match(source, /if \(!serviceWorker\?\.register\) return/);
-  assert.match(source, /\.then\(\(registration\) => \{\s*if \(!registration\) return/);
+  assert.match(source, /await serviceWorker\.register\("\/teacher-sw\.js"/);
+  assert.doesNotMatch(source, /registration\.addEventListener/);
   assert.doesNotMatch(source, /navigator\.serviceWorker\s*\.register/);
 });
 

@@ -863,9 +863,21 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 16px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
   font-size: 0.75rem;
   color: var(--auth-text-muted, #9ca3af);
+}
+
+.installLink {
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 650;
+  color: var(--auth-accent, #254fb4);
+  background: transparent;
+  cursor: pointer;
 }
 
 .legalLink {

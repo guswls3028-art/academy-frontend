@@ -299,3 +299,29 @@ test("타이머는 외부 글꼴 없이 관리자·강사 화면에서 안정적
 
   expect(externalFontRequests).toEqual([]);
 });
+
+test("업무 앱 설치 안내는 PC와 모바일 프로필에서 열리고 단독 실행에서는 사라진다", async ({ page }, testInfo) => {
+  await seed(page);
+  await installApi(page);
+  await page.goto(`${BASE}/workspace/tools/stopwatch`, { waitUntil: "commit", timeout: 60_000 });
+  const profile = page.getByRole("button", { name: "프로필 메뉴" });
+  await expect(profile).toBeVisible({ timeout: 30_000 });
+  const item = page.getByRole("menuitem", { name: "앱 설치" });
+  await expect(page.locator('link[rel="manifest"][data-teacher]')).toHaveAttribute("href", "/teacher-manifest.json");
+  for (const width of [1366, 1100, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await profile.click();
+    await item.click();
+    const guide = page.getByRole("dialog", { name: "앱 설치 방법" });
+    await expect(guide).toBeVisible();
+    expect(await guide.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`install-guide-${width}.png`) });
+    await page.keyboard.press("Escape");
+    await expect(guide).toHaveCount(0);
+  }
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await page.reload();
+  await profile.click({ timeout: 30_000 });
+  await expect(page.getByRole("menuitem", { name: "내 프로필" })).toBeVisible();
+  await expect(item).toHaveCount(0);
+});
