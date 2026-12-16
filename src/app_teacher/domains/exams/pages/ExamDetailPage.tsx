@@ -1,3 +1,4 @@
+import StudentPushSchedule from "@/shared/ui/submissions/StudentPushSchedule";
 // PATH: src/app_teacher/domains/exams/pages/ExamDetailPage.tsx
 // 시험 상세 — 제출현황 + 간이 채점 (admin endpoint SSOT, enrollment_id schema)
 import { useMemo, useState } from "react";
@@ -199,6 +200,10 @@ export default function ExamDetailPage() {
           </button>
         ))}
       </div>
+
+      {exam.id === eid && sessionIds.length > 0 && (
+        <StudentPushSchedule target={{ kind: "exam", id: eid, title: exam.title }} />
+      )}
 
       {/* Ungraded list */}
       {ungraded.length > 0 && (

@@ -15,7 +15,7 @@ const API = "/student/push/";
 const messages = {
   off: "이 기기에서 꺼져 있어요.",
   on: "이 기기에서 켜져 있어요.",
-  replace: "켜면 이 브라우저의 이전 과제 알림 연결을 교체해요.",
+  replace: "켜면 이 브라우저의 이전 학습 알림 연결을 교체해요.",
   dismissed: "알림을 켜려면 권한 요청에서 허용을 선택해 주세요.",
   blocked: "알림이 차단됐어요. 브라우저나 기기 설정에서 알림을 허용한 뒤 다시 확인해 주세요.",
   install: "iPhone·iPad에서는 공유 메뉴의 ‘홈 화면에 추가’를 선택한 뒤 홈 화면에서 앱을 열어 주세요.",
@@ -174,7 +174,7 @@ export function StudentPushToggle() {
       </button>
       <div id={id} className={styles.panel} hidden={!expanded}>
         <div>
-          <strong>미제출 과제가 있으면 선생님이 정한 시각에 알려드려요.</strong>
+          <strong>과제·시험·성적표·설문 중 남은 일이 있으면 선생님이 정한 시각에 알려드려요.</strong>
           <p role="status">{busy ? "알림 설정을 확인하고 있어요…" : messages[state]}</p>
         </div>
         {state !== "unsupported" && state !== "install" && (

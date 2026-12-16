@@ -1,3 +1,4 @@
+import StudentPushSchedule from "@/shared/ui/submissions/StudentPushSchedule";
 import { useState } from "react";
 import { Button } from "@/shared/ui/ds";
 import SessionAnswerKeyModal from "./SessionAnswerKeyModal";
@@ -50,7 +51,9 @@ export default function ExamWorklist({ exam, audience, sessionId, lectureId, sel
       { id: "settings", label: "점수·공개 설정", content: <ExamSetupPanel key="settings" examId={examId} section="policy" onNavigate={openReadinessItem} /> },
       { id: "answers", label: "문항·정답표", content: <ExamSetupPanel key="answers" examId={examId} section="answers" /> },
     ] },
-    { id: "submissions", title: "답안 제출 확인", summary: "학생별 제출 현황 · OMR 업로드 내역", actions: [
+    { id: "submissions", title: "답안 제출 확인", summary: "학생별 제출 현황 · OMR 업로드 내역 · 미응시 알림",
+      tools: exam.exam_type === "regular" && <StudentPushSchedule
+        target={{ kind: "exam", id: examId, title: exam.title }} disabled={disabled} />, actions: [
       { id: "submissions", label: "제출 현황 보기", content: submissions },
       { id: "ledger", label: "OMR 업로드 내역", content: submissions },
     ] },

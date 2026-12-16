@@ -1,3 +1,4 @@
+import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
 import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 import type { Locator, Page, Route } from "@playwright/test";
 import type { ManualGradeSheet } from "../../src/app_admin/domains/results/api/manualExamGrading";
@@ -1467,5 +1468,18 @@ for (const width of [1366, 390]) {
     await openAssessmentWorkAction(page, "policy", "answers");
     await page.getByRole("button", { name: "문항·답안 확인", exact: true }).click();
     await expect(bubble).toBeChecked();
+  });
+}
+
+for (const width of [1366, 1100]) {
+  test("학생 앱 알림 예약은 선택한 시험의 모든 차시를 대상으로 한다 " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = recoveryExamState();
+    await openExamRoute(page, state, "?examId=" + EXAM_ID);
+    const submissions = page.getByTestId("assessment-step-submissions");
+    await expect(submissions).toBeVisible({ timeout: 30_000 });
+    if (await submissions.getAttribute("aria-expanded") === "false") await submissions.click();
+    await verifyStudentPushSchedule(page, "exam/" + EXAM_ID + "/", "재조회 복구 평가", /모든 차시의 응시 대상/);
+    expect(state.examPatchPayloads).toEqual([]);
   });
 }

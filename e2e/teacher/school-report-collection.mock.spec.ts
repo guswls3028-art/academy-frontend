@@ -1,3 +1,4 @@
+import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { installTenantOneInitScript } from "../helpers/localAuthApiStubs";
 import { gotoAndSettle } from "../helpers/wait";
@@ -298,3 +299,24 @@ test("학생 상단 요청은 열람과 유효성 오류 뒤에 유지되고 저
   await expect(page.getByText("입력한 점수 수정")).toBeVisible();
   await expect(notice).toHaveCount(0);
 });
+
+for (const width of [1366, 390]) {
+  test("학생 앱 알림 예약은 필터와 관계없이 선택한 성적표 회차만 사용한다 " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const mobile = width === 390;
+    const state = await mockSchoolReports(page, mobile ? "teacher" : "admin");
+    state.reminders.push({ academic_year: 2025, student_ids: [12] });
+    const path = mobile ? "/workspace/mobile/results?tab=school-report&" : "/workspace/students/surveys/collection?";
+    const term = mobile ? "academic_year=2025&source=kice_mock&exam_month=9" : "academic_year=2025&semester=2&exam_round=second";
+    await gotoAndSettle(page, base + path + term);
+    await page.getByRole("combobox", { name: "강의", exact: true }).selectOption("71");
+    await expect(page.getByRole("button", { name: "검증 강의 조건 삭제" })).toBeVisible();
+    const scope = /학원 전체 학생.*필터와 선택한 학생은 적용되지 않습니다/;
+    const title = mobile ? "2025학년도 9월 평가원 모의평가 성적표" : "2025학년도 2학기 기말 성적표";
+    await verifyStudentPushSchedule(page, "school-report/?" + term, title, scope);
+    await expect(page.getByRole("button", { name: "검증 강의 조건 삭제" })).toBeVisible();
+    expect(state.reminders).toHaveLength(1);
+    expect(state.alimtalkPreviews).toEqual([]);
+    expect(state.alimtalkConfirms).toEqual([]);
+  });
+}

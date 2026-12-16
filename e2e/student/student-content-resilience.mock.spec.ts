@@ -906,6 +906,7 @@ test.describe("학생 학습 도우미", () => {
     const dialog = await openAssistant(page);
     const settings = dialog.getByRole("button", { name: "미제출 알림" });
     await settings.click();
+    await expect(dialog).toContainText("과제·시험·성적표·설문 중 남은 일이 있으면");
     await expect(dialog).toContainText("이 기기에서 꺼져 있어요.");
     expect(await events()).toEqual([]);
     expect(calls).toEqual([]);
@@ -926,7 +927,7 @@ test.describe("학생 학습 도우미", () => {
     const { calls, events } = await installPush(page, "stale");
     const dialog = await openAssistant(page);
     await dialog.getByRole("button", { name: "미제출 알림" }).click();
-    await expect(dialog).toContainText("이전 과제 알림 연결을 교체");
+    await expect(dialog).toContainText("이전 학습 알림 연결을 교체");
     expect(calls).toEqual(["status"]);
     expect(await events()).toEqual([]);
     await dialog.getByRole("button", { name: "알림 켜기" }).click();

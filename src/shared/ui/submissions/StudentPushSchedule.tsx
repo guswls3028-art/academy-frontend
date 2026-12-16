@@ -8,7 +8,10 @@ import ModalFooter from "@/shared/ui/modal/ModalFooter";
 import ModalHeader from "@/shared/ui/modal/ModalHeader";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { batchSession } from "./saveHomeworkBatch";
-import styles from "./HomeworkPushSchedule.module.css";
+import useAuth from "@/auth/hooks/useAuth";
+import type { SchoolReportPeriod } from "@/shared/api/contracts/schoolReports";
+import { periodKey, schoolReportPeriodLabel } from "@/shared/product/schoolReports/period";
+import styles from "./StudentPushSchedule.module.css";
 
 const labels = {
   none: "예약 없음", scheduled: "예약 중", running: "발송 처리 중",
@@ -43,7 +46,36 @@ function reservedTime(row: Schedule | null) {
   return row?.state === "scheduled" ? koreaTime(row.send_at) : "";
 }
 
-export default function HomeworkPushSchedule({ homeworkId }: { homeworkId: number }) {
+type Target =
+  | { kind: "homework"; id: number }
+  | { kind: "exam" | "survey"; id: number; title: string }
+  | { kind: "school-report"; period: SchoolReportPeriod };
+
+const audience = {
+  homework: "발송 시점에 이 과제를 제출하지 않은 학생에게 한 번만 보냅니다.",
+  exam: "이 시험을 공유하는 모든 차시의 응시 대상 중 발송 시점에 아직 응시하지 않은 학생에게 한 번만 보냅니다.",
+  survey: "설문을 받은 학생 중 발송 시점에 아직 응답하지 않았고 응답할 수 있는 학생에게 한 번만 보냅니다.",
+  "school-report": "이 회차의 성적표 제출 요청을 받은 학원 전체 학생 중 발송 시점에도 미제출인 학생에게 한 번만 보냅니다. 현재 필터와 선택한 학생은 적용되지 않습니다.",
+};
+
+export default function StudentPushSchedule({ target, disabled }: { target: Target; disabled?: boolean }) {
+  const { user } = useAuth();
+  if (!user || !["owner", "admin", "teacher", "staff"].includes(user.tenantRole ?? "")) return null;
+  if (target.kind !== "school-report" && (!Number.isSafeInteger(target.id) || target.id <= 0)) return null;
+  // The term alone determines report recipients. Never forward roster filters or selected IDs.
+  const path = "/teacher-app/push/" + (target.kind === "school-report"
+    ? "school-report/?" + periodKey(target.period)
+    : target.kind + "/" + target.id + "/");
+  const title = target.kind === "school-report"
+    ? target.period.academic_year + "학년도 " + schoolReportPeriodLabel(target.period) + " 성적표"
+    : target.kind === "homework" ? "" : target.title;
+  return <ScheduleEditor key={user.id + path} path={path} title={title}
+    description={audience[target.kind]} disabled={disabled} />;
+}
+
+function ScheduleEditor({ path, title, description, disabled }: {
+  path: string; title: string; description: string; disabled?: boolean;
+}) {
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Action | null>(null);
@@ -53,7 +85,6 @@ export default function HomeworkPushSchedule({ homeworkId }: { homeworkId: numbe
   const [notice, setNotice] = useState("");
   const session = useRef<ReturnType<typeof batchSession> | null>(null);
   const pending = useRef<AbortController | null>(null);
-  const path = "/teacher-app/push/homework/" + homeworkId + "/";
   const scheduled = current?.state === "scheduled";
   const saving = busy === "save" || busy === "cancel";
   useEffect(() => () => pending.current?.abort(), []);
@@ -112,11 +143,11 @@ export default function HomeworkPushSchedule({ homeworkId }: { homeworkId: numbe
       if (saved) setNotice(action === "save" ? "예약을 저장했습니다." : "예약을 취소했습니다.");
     } catch (error) {
       if (controller.signal.aborted) return;
-      const conflict = isApiErrorStatus(error, 409);
+      const conflict = write && isApiErrorStatus(error, 409);
       const refresh = !write || !isApiErrorStatus(error, 400);
       const message = saved
         ? "처리 후 예약 상태를 불러오지 못했습니다."
-        : conflict ? "예약 상태가 바뀌었습니다. 입력한 시각은 유지했습니다."
+        : conflict ? "예약 상태가 바뀌었습니다. " + extractApiError(error, "") + " 입력한 시각은 유지했습니다."
           : extractApiError(error, write ? "예약 변경을 확인하지 못했습니다." : "예약을 불러오지 못했습니다.");
       setIssue({ message, refresh });
     } finally {
@@ -135,14 +166,19 @@ export default function HomeworkPushSchedule({ homeworkId }: { homeworkId: numbe
   }
 
   return <>
-    <Button intent="secondary" size="sm" aria-haspopup="dialog" onClick={() => void request("open")}>
+    <Button intent="secondary" size="sm" aria-haspopup="dialog" disabled={disabled}
+      className={styles.trigger} onClick={() => void request("open")}>
       학생 앱 알림 예약
     </Button>
     {open && <AdminModal open onClose={close} closeDisabled={saving} noMinimize trapFocus>
       <ModalHeader title="학생 앱 알림 예약" />
       <ModalBody>
         <div className={styles.body}>
-          <p>발송 시점에 이 과제를 제출하지 않은 학생에게 한 번만 보냅니다. 학생이 알림을 켠 기기만 대상이며 학부모 알림톡은 발송되지 않습니다.</p>
+          <div>
+            {title && <strong>{title}</strong>}
+            <p>{description}</p>
+            <p className={styles.channel}>학생이 알림을 켠 기기만 대상이며 학부모 알림톡은 발송되지 않습니다.</p>
+          </div>
           <div className={styles.status}>
             <div role="status">
               {busy ? (saving ? "예약 처리 중…" : "예약 확인 중…") : current && <>

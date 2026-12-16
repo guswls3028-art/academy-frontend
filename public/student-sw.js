@@ -1,8 +1,7 @@
-// Student homework reminders only. Never display server payloads on a lock screen.
+// Student reminders only. Never display server payloads on a lock screen.
 self.addEventListener("push", (event) => {
-  event.waitUntil(self.registration.showNotification("과제 제출 알림", {
-    body: "제출할 과제가 있어요. 학습 도우미에서 확인해 주세요.",
-    tag: "student-homework",
+  event.waitUntil(self.registration.showNotification("학습 알림", {
+    body: "아직 할 일이 남아 있어요. 학습 도우미에서 확인해 주세요.",
   }));
 });
 

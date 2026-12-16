@@ -101,7 +101,7 @@ test("both Pages budgets prioritize HTML and eager files before common public de
   }
 });
 
-test("student reminders ignore payloads and open the homework assistant without navigating an active tab", async () => {
+test("student reminders ignore payloads and open the student assistant without navigating an active tab", async () => {
   const handlers = new Map();
   const origin = "https://academy.example";
   const notices = [];
@@ -123,7 +123,7 @@ test("student reminders ignore payloads and open the homework assistant without 
   await Promise.all(tasks);
   assert.equal(tasks.length, 2);
   assert.equal(notices.length, 1);
-  assert.match(notices[0].title, /과제/);
+  assert.match(notices[0].title, /학습/);
   assert.doesNotMatch(JSON.stringify(notices), /private|elsewhere/);
   assert.ok(closed);
   assert.deepEqual(opened, [origin + "/student/dashboard?assistant=pending"]);

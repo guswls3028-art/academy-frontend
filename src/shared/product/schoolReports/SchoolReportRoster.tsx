@@ -1,3 +1,4 @@
+import StudentPushSchedule from "@/shared/ui/submissions/StudentPushSchedule";
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReportPeriod } from "./useReportPeriod";
@@ -121,7 +122,8 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   ] as const;
   return (
     <div className={styles.page}>
-      <SchoolReportPeriodPicker period={period} onChange={choosePeriod} disabled={locked} />
+      <SchoolReportPeriodPicker period={period} onChange={choosePeriod} disabled={locked}
+        action={<StudentPushSchedule target={{ kind: "school-report", period }} disabled={locked} />} />
       <RosterFilters options={options} value={criteria} change={next => { reset(); setCriteria(next); }}
         search={search} onSearch={next => { reset(); setSearch(next); }} disabled={locked} />
       <div className={styles.tabs} role="group" aria-label="제출 상태">

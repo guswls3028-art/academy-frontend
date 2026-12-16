@@ -25,9 +25,11 @@ export function replyTo(question: string): Reply {
   if (/친구|다른학생|다른사람|대신|제출해줘|풀어줘|정답알려/.test(q)) {
     return answer("내 계정의 할 일과 메뉴 위치를 안내해요. 제출이나 응시는 해당 화면에서 직접 해 주세요.", ["제출 메뉴", "/student/submit"], guide);
   }
-  if (/알림|푸시/.test(q) && (homework || /미제출|설정|켜|끄|꺼|구독|받/.test(q))) {
-    return answer("이 창 위쪽 ‘미제출 알림’을 열면 이 기기에서 알림을 켜거나 끌 수 있어요. 과제를 아직 내지 않았다면 선생님이 정한 시각에 알려드려요.");
+  if (/알림|푸시/.test(q) && (homework || /미제출|설정|켜|끄|꺼|구독|받|시험|설문|성적표/.test(q))) {
+    return answer("이 창 위쪽 ‘미제출 알림’을 열면 이 기기에서 알림을 켜거나 끌 수 있어요. 과제·시험·성적표·설문에 남은 일이 있으면 선생님이 정한 시각에 알려드려요.");
   }
+  if (/미응시|미응답|미제출|안본시험|안푼시험|시험안봤|답안한설문|설문안했|안낸성적표|성적표안냈/.test(q)
+    && !/어디|어떻|방법/.test(q)) return "pending";
   if (homework && /안냈|못냈|안낸|못낸|제출안했|제출못했|내지않|내지못/.test(q)) return "pending";
   if (homework && /제출했|제출됐|냈|낸파일|낸거|채점|검사|확인대기|결과|현황|점수|성적/.test(q)) {
     return answer("과제를 열어 ‘이미 제출한 파일’을 확인해요. 선생님의 검사 결과는 과제 현황에서 볼 수 있어요.", assignment, homeworkStatus);
