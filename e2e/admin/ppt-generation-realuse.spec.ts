@@ -19,6 +19,7 @@ function requireIsolatedDevelopment(): void {
     || getBaseUrl("admin") !== "http://localhost:4173"
     || getApiBaseUrl() !== "http://127.0.0.1:18000"
     || !/^qa-ymath-realuse-[a-z0-9-]+$/.test(process.env.E2E_TENANT_CODE?.trim() || "")
+    || !/^[1-9][0-9]*$/.test(process.env.E2E_OMR_R2_TENANT_ID ?? "")
     || !process.env.E2E_ADMIN_USER?.trim() || !process.env.E2E_ADMIN_PASS?.trim()) {
     throw new Error("PPT real-use requires the exact isolated development canary and QA admin");
   }
@@ -172,12 +173,23 @@ test("PDF 두 개를 접수하고 다시 열어 개별 PPT와 ZIP을 받는다",
   await page.getByRole("button", { name: "2번 파일 설정" }).click();
   await page.getByRole("group", { name: "2번 파일 슬라이드 설정" }).getByRole("button", { name: /4:3/ }).click();
   await page.getByRole("button", { name: "2번 파일 설정" }).click();
+  const uploads: Response[] = [];
+  page.on("response", (res) => {
+    if (res.request().method() === "POST" && new URL(res.url()).pathname === batchPath + "uploads/") uploads.push(res);
+  });
   const accepted = page.waitForResponse((res) => res.request().method() === "POST" && new URL(res.url()).pathname === batchPath);
   await page.getByRole("button", { name: "PPT 2개 만들기" }).click();
   const submission = await accepted;
   expect(submission.status()).toBe(201);
   const batch = await submission.json();
   batchIds.push(batch.id);
+  expect(uploads.map((upload) => upload.status())).toEqual([201, 201]);
+  const tokens = await Promise.all(uploads.map(async (upload) => (await upload.json()).token));
+  expect(new Set(tokens).size).toBe(2);
+  const created = submission.request().postDataJSON();
+  expect(created.items.length).toBe(2);
+  expect(created.items.every((item: { token: string }, i: number) => !!item.token && item.token === tokens[i])).toBe(true);
+  expect(batch.items.every((item: { id: string }, i: number) => item.id === tokens[i])).toBe(true);
   expect(batch.items.map((item: { filename: string }) => item.filename)).toEqual(names.map((name) => name + ".pdf"));
   const history = page.getByRole("region", { name: "일괄 작업 내역" });
   await expect(history.getByText("1. qa-first.pdf")).toBeVisible();
@@ -190,6 +202,8 @@ test("PDF 두 개를 접수하고 다시 열어 개별 PPT와 ZIP을 받는다",
   }, { timeout: 780_000 });
   await page.reload({ waitUntil: "domcontentloaded" });
   const saved = (await (await completed).json()).batches.find((entry: { id: string }) => entry.id === batch.id);
+  expect(saved.items.map((item: { id: string }) => item.id)).toEqual(batch.items.map((item: { id: string }) => item.id));
+  expect(new Set(saved.items.map((item: { job_id: string }) => item.job_id)).size).toBe(2);
   for (const item of saved.items) {
     expect(item.job_id).toBeTruthy();
     jobIds.push(item.job_id);

@@ -229,6 +229,7 @@ export const developmentRealUseCases = Object.freeze({
   "teacher/teacher-score-parent-realuse.spec.ts": 1,
   "teacher/weekly-class-guide.realuse.spec.ts": 1,
   "admin/problem-conversion-realuse.spec.ts": 1,
+  "admin/ppt-generation-realuse.spec.ts": 2,
   "admin/public-video-realuse.spec.ts": 1,
   "admin/public-resource-realuse.spec.ts": 2,
   "admin/alimtalk-withdrawal-realuse.spec.ts": 1,

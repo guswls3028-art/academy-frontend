@@ -1456,7 +1456,7 @@ test("diagnostic preflight retains its closed mode through every stage without e
   }
 });
 
-test("diagnostic finalization and CLI fail closed even when all 45 cases and cleanup otherwise pass", async () => {
+test("diagnostic finalization and CLI fail closed even when all 47 cases and cleanup otherwise pass", async () => {
   const source = readFileSync(new URL("../run-development-release-canary.mjs", import.meta.url), "utf8");
   const cliCatch = source.split("\n").find((line) => line.trim().startsWith("run().catch("));
   assert.ok(cliCatch, "execute the real CLI failure exit path");
@@ -2064,10 +2064,11 @@ test("assessment classification fails if a business write or skip is introduced"
 });
 
 function completeFlowReport() {
-  return { errors: [], stats: { expected: 45, skipped: 0, unexpected: 0, flaky: 0 }, suites: [
+  return { errors: [], stats: { expected: 47, skipped: 0, unexpected: 0, flaky: 0 }, suites: [
     ...Object.entries({ "notice-roundtrip.spec.ts": 3, "qna-roundtrip.spec.ts": 4, "clinic-roundtrip.spec.ts": 4,
       "student-parent-account-realuse.spec.ts": 1, "student-parent-assessment-realuse.spec.ts": 1,
       "student-parent-registration-realuse.spec.ts": 8,
+      "ppt-generation-realuse.spec.ts": 2,
       "teacher-score-parent-realuse.spec.ts": 1, "weekly-class-guide.realuse.spec.ts": 1, "lecture-range-wrong-notes.realuse.spec.ts": 1,
       "survey-collection.realuse.spec.ts": 1,
       "student-parent-clinic-realuse.spec.ts": 1, "student-parent-community-realuse.spec.ts": 1,
@@ -2650,7 +2651,7 @@ test("manifest and instance identity must match uniquely before setup", () => {
 test("development config discovers every required case in normal and diagnostic modes without executing any API test", () => {
   const cwd = new URL("../../", import.meta.url);
   const targetInventory = Object.fromEntries(targetedDiagnosticSpecs.map(file => [file, 1]));
-  assert.equal(Object.values(developmentRealUseCases).reduce((sum, count) => sum + count, 0), 45);
+  assert.equal(Object.values(developmentRealUseCases).reduce((sum, count) => sum + count, 0), 47);
   for (const [flag, event, scope, maxFailures, inventory] of [
     ["0", "push", undefined, 1, developmentRealUseCases],
     ["1", "workflow_dispatch", "full-suite", 0, developmentRealUseCases],

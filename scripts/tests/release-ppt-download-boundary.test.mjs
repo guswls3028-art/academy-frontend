@@ -48,9 +48,13 @@ async function exercise(options = {}) {
     const first = "22222222-2222-4222-8222-222222222222";
     const second = "33333333-3333-4333-8333-333333333333";
     const base = "/api/v1/tools/ppt/batches/";
+    if (options.upload !== false) {
+      await api(base + "uploads/", "POST", { token: options.firstToken ?? first }, options.uploadStatus ?? 201);
+      await api(base + "uploads/", "POST", { token: second }, 201);
+    }
     if (options.submit !== false) await api(base, "POST", { id: jobId,
-      items: [{ id: first, filename: options.source ?? "qa-first.pdf" }, { id: second, filename: "qa-second.pdf" }] },
-      options.submitStatus ?? 202, { request_id: jobId, items: [{ token: first }, { token: second }] });
+      items: [{ id: options.returnedId ?? first, filename: options.source ?? "qa-first.pdf" }, { id: second, filename: "qa-second.pdf" }] },
+      options.submitStatus ?? 201, { request_id: jobId, items: [{ token: first }, { token: second }] });
     await api(base + (options.batchId ?? jobId) + "/items/" + (options.itemId ?? first) + "/download/", "GET",
       { filename: options.filename ?? "qa-first.pptx", download_url: options.registerUrl }, options.apiStatus ?? 200);
   } else if (options.submit !== false) {
@@ -116,6 +120,7 @@ test("PPT batch downloads require the exact accepted synthetic item and developm
   result.guard.assertClean();
   assert.equal(result.fulfilled.length, 1);
   for (const invalid of [
+    { upload: false }, { uploadStatus: 403 }, { returnedId: jobId }, { firstToken: jobId }, { firstToken: "33333333-3333-4333-8333-333333333333" },
     { submit: false }, { submitStatus: 400 }, { source: "other.pdf" }, { batchId: "other" },
     { itemId: "33333333-3333-4333-8333-333333333333" }, { apiStatus: 404 }, { filename: "qa-second.pptx" },
     { registerUrl: signedUrl }, { registerUrl: registerUrl.replace("352/", "353/") },

@@ -1285,6 +1285,7 @@ export async function installReleaseContextGuard(
   let omrOriginalPng: { path: string; size: number; sha256: string } | undefined;
   const resourceReaderUrls = new Map<string, string>();
   const acceptedPptJobs = new Set<string>();
+  const pptUploadTokens: string[] = [];
   const acceptedPptBatchPaths = new Map<string, BatchFixtureName>();
   const acceptedPayrollJobs = new Map<string, string>();
   const acceptedAttendanceJobs = new Map<string, number>();
@@ -1970,15 +1971,22 @@ export async function installReleaseContextGuard(
           && /^Bearer \S+$/.test(headers.authorization ?? "") && headers["x-tenant-code"] === boundary.tenantCode
           && !headers["x-student-id"] && response.headers()["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json") {
           // Bind the two synthetic PDFs to the exact batch and items accepted in this context.
-          if (request.method() === "POST" && [201, 202].includes(response.status())
+          if (request.method() === "POST" && response.status() === 201 && pptUploadTokens.length < 2
+            && pptTarget.pathname === "/api/v1/tools/ppt/batches/uploads/") {
+            const uploaded = await response.json();
+            if (typeof uploaded?.token === "string" && UUID.test(uploaded.token) && !pptUploadTokens.includes(uploaded.token)) {
+              pptUploadTokens.push(uploaded.token);
+            }
+          }
+          if (request.method() === "POST" && response.status() === 201 && pptUploadTokens.length === 2
             && pptTarget.pathname === "/api/v1/tools/ppt/batches/" && acceptedPptBatchPaths.size === 0
             && isRecord(data) && typeof data.request_id === "string" && UUID.test(data.request_id)
             && Array.isArray(data.items) && data.items.length === 2
-            && data.items.every((item) => isRecord(item) && typeof item.token === "string" && UUID.test(item.token))) {
+            && data.items.every((item, i) => isRecord(item) && item.token === pptUploadTokens[i])) {
             const batch = await response.json();
             if (UUID.test(batch?.id) && Array.isArray(batch.items) && batch.items.length === 2
               && batch.items[0]?.filename === "qa-first.pdf" && batch.items[1]?.filename === "qa-second.pdf"
-              && UUID.test(batch.items[0].id) && UUID.test(batch.items[1].id) && batch.items[0].id !== batch.items[1].id) {
+              && batch.items[0].id === pptUploadTokens[0] && batch.items[1].id === pptUploadTokens[1]) {
               const path = "/api/v1/tools/ppt/batches/" + batch.id + "/items/";
               acceptedPptBatchPaths.set(path + batch.items[0].id + "/download/", "qa-first.pptx");
               acceptedPptBatchPaths.set(path + batch.items[1].id + "/download/", "qa-second.pptx");
