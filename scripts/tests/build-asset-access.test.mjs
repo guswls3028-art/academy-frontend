@@ -112,8 +112,15 @@ test("student reminders ignore payloads and open the student assistant without n
     registration: { showNotification: async (title, options) => notices.push({ title, ...options }) },
     clients: { openWindow: async url => opened.push(url) },
   };
-  runInNewContext(readFileSync("public/student-sw.js", "utf8"), { self, URL });
-  assert.equal(handlers.has("fetch"), false);
+  const scope = {
+    self, URL, Response,
+    importScripts: path => {
+      assert.equal(path, "/pwa-navigation.js");
+      runInNewContext(readFileSync("public" + path, "utf8"), scope);
+    },
+  };
+  runInNewContext(readFileSync("public/student-sw.js", "utf8"), scope);
+  assert.equal(handlers.has("fetch"), true);
   const payload = { title: "private", body: "private", url: "https://elsewhere.example/" };
   const tasks = [];
   const waitUntil = promise => tasks.push(promise);

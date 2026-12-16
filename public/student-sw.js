@@ -1,3 +1,6 @@
+// Keep the same document-only offline recovery after the student opts in.
+importScripts("/pwa-navigation.js");
+
 // Student reminders only. Never display server payloads on a lock screen.
 self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification("학습 알림", {

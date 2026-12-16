@@ -660,9 +660,9 @@ test("public and signed-in apps retain independent same-origin identities", asyn
   }
 });
 
-test("both real workers discard private caches and retry only the original navigation", async ({ browser }) => {
+test("real workers avoid private caches and retry only the original navigation", async ({ browser }) => {
   const server = createServer((req, res) => {
-    if (req.url === "/sw.js" || req.url === "/teacher-sw.js" || req.url === "/pwa-navigation.js") {
+    if (req.url === "/sw.js" || req.url === "/teacher-sw.js" || req.url === "/student-sw.js" || req.url === "/pwa-navigation.js") {
       res.setHeader("Content-Type", "text/javascript");
       res.end(readFileSync(resolve(process.cwd(), "public", req.url.slice(1))));
       return;
@@ -693,11 +693,23 @@ test("both real workers discard private caches and retry only the original navig
     await expect.poll(() => page.evaluate(async () =>
       (await navigator.serviceWorker.getRegistration("/workspace/mobile"))?.active?.scriptURL,
     )).toBe(origin + "/teacher-sw.js");
-    for (const path of ["/student/settings", "/workspace/mobile/profile"]) {
-      const url = origin + path + "?test=private";
+    for (const [path, script] of [
+      ["/student/settings?test=private", "/sw.js"],
+      ["/workspace/mobile/profile?test=private", "/teacher-sw.js"],
+      ["/student/dashboard?assistant=pending&test=private", "/student-sw.js"],
+    ]) {
+      if (script === "/student-sw.js") {
+        await page.evaluate(async () => {
+          await navigator.serviceWorker.register("/student-sw.js", { scope: "/student/", updateViaCache: "none" });
+        });
+        await expect.poll(() => page.evaluate(async () =>
+          (await navigator.serviceWorker.getRegistration("/student/"))?.active?.scriptURL,
+        )).toBe(origin + script);
+      }
+      const url = origin + path;
       await page.goto(url);
       expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
-        .toBe(origin + (path.startsWith("/student") ? "/sw.js" : "/teacher-sw.js"));
+        .toBe(origin + script);
       await page.evaluate(async () => {
         await fetch("/api/v1/test/");
         await fetch("/__app-session", { method: "POST" });

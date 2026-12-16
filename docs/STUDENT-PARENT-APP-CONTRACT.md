@@ -839,6 +839,8 @@ pnpm exec playwright test e2e/visual/design-system-route-audit.spec.ts --grep "s
 - 저장·변경·취소할 때 조회한 예약 번호와 상태를 대조하고 저장 결과를 다시 조회한다.
   충돌이나 통신 오류가 나면 입력한 시각을 유지하고 최신 상태를 다시 확인하도록 안내한다.
   수신 알림은 개인정보 없이 표시하고 열면 별도 창에서 홈의 도우미를 열어 다시 조회한다.
+  수신을 켠 기기에서도 연결이 끊기면 공통 오프라인 안내가 나온다. 다시 시도하면
+  원래 주소로 돌아가며 학생 정보, 대화나 과제 응답은 오프라인에 저장하지 않는다.
   대상과 발송 결과는 [학생 기기 알림 정책](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/student-core.md#학생-기기-알림)을 따른다.
 - `student-content-resilience.mock.spec.ts`와 `submission-inbox-pages.mock.spec.ts`가
   PC 1366·1100과 390px에서 질문, 이동, 오류 복구, 기기 동의, 권한, 예약을 검증한다.
