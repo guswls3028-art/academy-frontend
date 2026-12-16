@@ -7,6 +7,7 @@ import { TEACHER_WORKFLOWS } from "./teacherWorkflows";
 import { applyTeacherGuideReviewCases } from "./teacherGuideReviewCases";
 import { teacherPcHandbook } from "./teacherPcHandbook";
 import { frameNotes, featureNotes } from "./manualScreenNotes";
+import { frameFocus } from "./frameFocus";
 import { manualCases } from "./manualCases";
 import featureBooks from "./feature-guide-books.json";
 import procedures from "./teacherProcedures.json";
@@ -25,8 +26,6 @@ function guidePage(article: GuideArticle): HandbookPage {
   };
 }
 
-const focusedFrames = import.meta.glob<string>("./manual-focus/*.jpg", { eager: true, query: "?url", import: "default" });
-
 function framePages(scope: string, topic: string, start: string): HandbookPage[] {
   const media = findGuideMedia(scope, topic);
   if (!media) return [];
@@ -34,7 +33,7 @@ function framePages(scope: string, topic: string, start: string): HandbookPage[]
   if (cues?.length !== media.screens.length) throw new Error("Recording and handbook frames differ: " + topic);
   return media.screens.map((shot, index) => ({
     title: shot.title, start: start + " · " + media.title + " (" + (index + 1) + "/" + media.screens.length + ")",
-    image: focusedFrames[`./manual-focus/${scope}-${topic}-${index + 1}.jpg`] ?? shot.src,
+    image: frameFocus(scope, topic, index) ?? shot.src,
     fullImage: shot.src, alt: shot.description, video: media.video, videoLabel: scope === "admin" && topic === "attendance" ? "첫 출결 전체 과정" : undefined, steps: [cues[index]],
   }));
 }

@@ -174,7 +174,7 @@ export default function GuideCatalog({ articles, title, description, scope, mode
             <h2 id={`guide-topic-${selected.id}`} ref={headingRef} tabIndex={-1}>{selected.title}</h2>
             <p className={styles.summary}>{selected.summary}</p>
             {mode === "app" && <Link to={selected.path} className={styles.primaryLink}>{selected.title} 화면 열기 <span aria-hidden="true">↗</span></Link>}
-            {selectedMedia && <GuideMedia key={`${scope}/${selected.id}`} media={selectedMedia} />}
+            {selectedMedia && <GuideMedia key={`${scope}/${selected.id}`} media={selectedMedia} scope={scope} topic={selected.id} />}
             <section className={styles.preparation}>
               <h3>시작 전에</h3>
               <ul>{selected.prerequisites.map((item) => <li key={item}>{item}</li>)}</ul>

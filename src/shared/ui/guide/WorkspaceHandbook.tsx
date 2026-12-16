@@ -48,15 +48,31 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
   const sections = handbookSections(chapter);
   const resultLabel = page.resultImage?.linkLabel ?? "등록 완료 화면 보기";
   const chapterPdf = chapterPdfs[`./documents/chapters/${chapter.id}.pdf`];
-  const menu = key === "teacher" && menuItems?.find((item) => item.to === page.menuPath);
+  const menu = key === "teacher" && menuItems?.find(({ to }) =>
+    page.menuPath === to || page.menuPath?.startsWith(`${to}/`));
   const headingId = useId();
   const sheetHeading = useRef<HTMLHeadingElement>(null);
+  const contents = useRef<HTMLElement>(null);
   const focusAfterTurn = useRef(false);
   const [featureOpen, setFeatureOpen] = useState(false);
   const legacyLink = params.has("guideBook") || params.has("guidePage");
   const legacyOpen = legacyLink || featureOpen;
 
+  function openSearch() {
+    const search = document.getElementById(mobileTeacher ? "guide-search-teacher" : "guide-search-admin");
+    search?.focus({ preventScroll: true });
+    search?.scrollIntoView({ block: "center" });
+  }
+
   useLayoutEffect(() => {
+    const nav = contents.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && active && active.offsetHeight && nav.scrollHeight > nav.clientHeight) {
+      const offset = active.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+      if (offset < 90 || offset + active.offsetHeight > nav.clientHeight) {
+        nav.scrollTop += offset - nav.clientHeight / 2;
+      }
+    }
     if (!focusAfterTurn.current) return;
     focusAfterTurn.current = false;
     const heading = sheetHeading.current;
@@ -90,14 +106,18 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
   return <>
     <section className={styles.reader} data-book={key} aria-labelledby={headingId}>
       <header className={styles.header}>
-        <h2 id={headingId}>그림으로 보는 사용 가이드</h2>
+        <div className={styles.heading}>
+          <h2 id={headingId}>그림으로 보는 사용 가이드</h2>
+          <button type="button" className={styles.searchJump} onClick={openSearch}>업무 검색</button>
+        </div>
         <div className={styles.toolbar}>
           <div className={styles.switcher} role="group" aria-label="읽을 가이드">
             {(["teacher", "student"] as const).map((id) => <button type="button" key={id} aria-pressed={key === id}
               onClick={() => turn(id, 0)}>{handbooks[id].title}</button>)}
           </div>
           <a className={styles.download} href={key === "teacher" ? teacherPdf : studentPdf}
-            download={`학원플러스_${key === "teacher" ? "선생님용" : "학생앱"}_가이드.pdf`}>{book.title} PDF 다운로드</a>
+            download={`학원플러스_${key === "teacher" ? "선생님용" : "학생앱"}_가이드.pdf`}
+            aria-label={`${book.title} PDF 다운로드`}><span>{book.title}&nbsp;</span>PDF 다운로드</a>
         </div>
       </header>
       {key === "teacher" && <nav className={styles.shortcuts} aria-label="추천 읽기 순서">
@@ -107,7 +127,7 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
         }}>{item.label} <span aria-hidden="true">→</span></button>)}
       </nav>}
       <div className={styles.paper}>
-        <nav className={styles.contents} aria-label={`${book.title} 목차`}>
+        <nav ref={contents} className={styles.contents} aria-label={`${book.title} 목차`}>
           {key === "teacher" ? <label className={styles.chapterPicker}>업무별 목차
             <select value={chapter.id} onChange={event => turn(key, 0, event.target.value)}>
               {book.chapters.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
@@ -142,13 +162,13 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
           <div className={styles.spread} key={chapter.id + index}>
             <div className={styles.entry}>
               <p className={styles.route}>{page.start}</p>
-              {menu && <a className={styles.menuLink} href={menu.to} target="_blank" rel="noreferrer">
+              {menu && <a className={styles.menuLink} href={page.menuPath} target="_blank" rel="noreferrer">
                 {menu.label} 메뉴 열기 <span>(새 탭)</span>
               </a>}
             </div>
             <h3 ref={sheetHeading} tabIndex={-1}>{page.title}</h3>
             {mobileTeacher && chapter.id === "first" && index === 0 &&
-              <p className={styles.orientation}>PC 버전의 화면을 기준으로 설명합니다. 선생님 모바일에서는 메뉴의 ‘전체 업무’를 열면 같은 화면으로 이동합니다.</p>}
+              <p className={styles.orientation}>PC 화면은 모바일 메뉴의 ‘전체 업무’에서 여세요.</p>}
             <div className={styles.lesson}>
               <HandbookIllustration page={page} />
               <div>

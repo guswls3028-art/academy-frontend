@@ -4,186 +4,197 @@
     "topics": [
       "admin/attendance"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 차시 출결 입력과 저장 확인",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 4,
-    "durationSeconds": 22.36,
-    "folder": "admin-attendance-c117285a2041"
+    "durationSeconds": 24.2,
+    "folder": "admin-attendance-a2a50cbef0f9"
   },
   {
     "id": "create-exam",
     "topics": [
       "admin/create-exam"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 시험 생성과 정답 등록",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 6,
-    "durationSeconds": 33.84,
-    "folder": "create-exam-575489060723"
+    "durationSeconds": 41.36,
+    "folder": "create-exam-1e761260728c"
   },
   {
     "id": "create-homework",
     "topics": [
       "admin/homework"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 과제 만들기",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 4,
-    "durationSeconds": 28,
-    "folder": "create-homework-e6ab07ebfb66"
+    "durationSeconds": 31.96,
+    "folder": "create-homework-ff847e52b329"
   },
   {
     "id": "create-session",
     "topics": [
       "admin/create-lecture"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 강의에서 수업 차시 만들기",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 5,
-    "durationSeconds": 31.32,
-    "folder": "create-session-0fb2f50959cf"
+    "durationSeconds": 35.24,
+    "folder": "create-session-8b71b215159b"
   },
   {
     "id": "manual-grading",
     "topics": [
       "admin/grade-exam"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 시험 문항별 직접 채점",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 5,
-    "durationSeconds": 31.04,
-    "folder": "manual-grading-4efb787be63b"
+    "durationSeconds": 34.24,
+    "folder": "manual-grading-deb63d40c6b3"
   },
   {
     "id": "register-student",
     "topics": [
       "admin/register-student"
     ],
-    "sourceRevision": "a680633813b382ca7ea1ce0758b1317183436662",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 학생 한 명 등록하기",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 5,
-    "durationSeconds": 31.24,
-    "folder": "register-student-95c3eb9cc16b"
+    "durationSeconds": 32.52,
+    "folder": "register-student-d91007fe6648"
   },
   {
     "id": "send-alimtalk",
     "topics": [
       "admin/send-message"
     ],
-    "sourceRevision": "a680633813b382ca7ea1ce0758b1317183436662",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 알림톡 대상부터 결과까지",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 5,
-    "durationSeconds": 34.16,
-    "folder": "send-alimtalk-bb8a0a8b0321"
+    "durationSeconds": 34.2,
+    "folder": "send-alimtalk-00a868884a40"
   },
   {
     "id": "student-assignment",
     "topics": [
       "student/submit-assignment"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 학생 과제 사진 제출",
     "synthetic": true,
     "viewport": {
       "width": 390,
       "height": 844
     },
+    "deviceScaleFactor": 2,
     "frames": 6,
-    "durationSeconds": 32.92,
-    "folder": "student-assignment-96d167404859"
+    "durationSeconds": 34.16,
+    "folder": "student-assignment-0fb30d30f052"
   },
   {
     "id": "student-clinic",
     "topics": [
       "student/check-clinic"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 학생 클리닉 예약",
     "synthetic": true,
     "viewport": {
       "width": 390,
       "height": 844
     },
+    "deviceScaleFactor": 2,
     "frames": 5,
-    "durationSeconds": 29.48,
-    "folder": "student-clinic-6f4cf2a6561c"
+    "durationSeconds": 30.52,
+    "folder": "student-clinic-f02be451210c"
   },
   {
     "id": "teacher-attendance",
     "topics": [
       "teacher/attendance"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 선생님 모바일 출결 입력",
     "synthetic": true,
     "viewport": {
       "width": 390,
       "height": 844
     },
+    "deviceScaleFactor": 2,
     "frames": 4,
-    "durationSeconds": 22.68,
-    "folder": "teacher-attendance-259b28ff7dde"
+    "durationSeconds": 23.76,
+    "folder": "teacher-attendance-593b4ef75230"
   },
   {
     "id": "upload-video",
     "topics": [
       "admin/upload-video"
     ],
-    "sourceRevision": "4bcb45e852e234ee151ee9d6c919cb4180a98c61",
-    "packagerSha256": "0ac4d5e90b8c21afe1d03ce7d02b6dc1b4d414b266272077eb19d605a7b4d1af",
+    "sourceRevision": "c1d07eede1c2371ded491f10eb7ff0a789840d39",
+    "packagerSha256": "1d9d633927aba8e2371f6d8d906c66a81e38b9b3c459454f7b9381011f1e2694",
     "test": "@guide-recording 영상 파일 올리고 순서 정하기",
     "synthetic": true,
     "viewport": {
       "width": 1366,
       "height": 900
     },
+    "deviceScaleFactor": 2,
     "frames": 5,
-    "durationSeconds": 33.32,
-    "folder": "upload-video-3b76d8c1c75a"
+    "durationSeconds": 36.88,
+    "folder": "upload-video-1d4df847b06b"
   }
 ]
