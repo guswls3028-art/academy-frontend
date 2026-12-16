@@ -662,7 +662,7 @@ test("public and signed-in apps retain independent same-origin identities", asyn
 
 test("both real workers discard private caches and retry only the original navigation", async ({ browser }) => {
   const server = createServer((req, res) => {
-    if (req.url === "/sw.js" || req.url === "/teacher-sw.js") {
+    if (req.url === "/sw.js" || req.url === "/teacher-sw.js" || req.url === "/pwa-navigation.js") {
       res.setHeader("Content-Type", "text/javascript");
       res.end(readFileSync(resolve(process.cwd(), "public", req.url.slice(1))));
       return;

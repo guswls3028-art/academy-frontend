@@ -315,6 +315,8 @@ test("업무 앱 설치 안내는 PC와 모바일 프로필에서 열리고 단�
     const guide = page.getByRole("dialog", { name: "앱 설치 방법" });
     await expect(guide).toBeVisible();
     expect(await guide.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await guide.evaluate(async (el) => { await Promise.all(el.getAnimations().map((animation) => animation.finished)); });
+    await expect(guide).toHaveCSS("opacity", "1");
     await page.screenshot({ path: testInfo.outputPath(`install-guide-${width}.png`) });
     await page.keyboard.press("Escape");
     await expect(guide).toHaveCount(0);

@@ -1193,6 +1193,8 @@ test("앱 설치 취소와 연결 복구가 입력을 보존하고 학생 앱으
   await expect(page.locator("body")).toHaveAttribute("data-calls", "1");
   if (/iPhone/.test(await page.evaluate(() => navigator.userAgent))) await expect(dialog).toContainText("홈 화면에 추가");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await dialog.evaluate(async (el) => { await Promise.all(el.getAnimations().map((animation) => animation.finished)); });
+  await expect(dialog).toHaveCSS("opacity", "1");
   await page.screenshot({ path: testInfo.outputPath("install-guide-390.png") });
   await dialog.getByRole("button", { name: "확인" }).click();
   await offer("error");
