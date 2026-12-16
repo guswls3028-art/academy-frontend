@@ -11,7 +11,7 @@ import styles from "./SubmitHubPage.module.css";
 const schoolReportLink = {
   to: studentSchoolReportPath,
   title: "학교 성적표 직접 입력",
-  description: "학기와 시험을 선택해 학교 시험 점수를 제출합니다.",
+  description: "내신 점수를 입력하고 모의고사 성적표도 확인합니다.",
   badge: "점수 입력",
   tone: "score",
   Icon: IconGrade,

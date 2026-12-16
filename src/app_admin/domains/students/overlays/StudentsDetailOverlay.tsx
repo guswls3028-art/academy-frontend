@@ -2,6 +2,7 @@
 // 학생 상세 팝업 — URL/뒤로가기를 유지하면서 현재 업무 화면 위에 표시
 
 import { useParams, useNavigate, useLocation } from "react-router";
+import { collectionPath, currentSchoolReportPeriod, parseSchoolReportPeriod, schoolReportParams } from "@/shared/product/schoolReports/period";
 import {
   lazy,
   Suspense,
@@ -57,13 +58,14 @@ import StudentExamCorrectionCard from "./StudentExamCorrectionCard";
 
 const StudentScoreTrendChart = lazy(() => import("@/shared/ui/assessment/StudentScoreTrendChart"));
 const StudentFormModal = lazy(() => import("../components/EditStudentModal"));
+const SchoolReportDetail = lazy(() => import("@/shared/product/schoolReports/SchoolReportDetail"));
 const StudentSurveyHistory = lazy(() => import("@admin/domains/surveys/public/StudentSurveyHistory"));
 const TagCreateModal = lazy(() => import("../components/TagCreateModal"));
 const DeleteConfirmModal = lazy(() => import("../components/DeleteConfirmModal"));
 const StudentEnrollmentMatrixDrawer = lazy(() => import("../components/StudentEnrollmentMatrixDrawer"));
 const StudentStorageExplorer = lazy(() => import("@admin/domains/storage/components/StudentStorageExplorer"));
 
-type StatTabKey = "enroll" | "submissions" | "score" | "homework" | "wrong-note" | "clinic" | "question" | "activity";
+type StatTabKey = "enroll" | "submissions" | "score" | "school-report" | "homework" | "wrong-note" | "clinic" | "question" | "activity";
 type ExamSessionScope = "all" | "REGULAR" | "SUPPLEMENT";
 
 const EXAM_SESSION_SCOPE_OPTIONS: Array<{
@@ -148,7 +150,10 @@ function StudentDetailContent({
   const studentQueryKey = ["student", id] as const;
   const studentsQueryKey = ["students"] as const;
 
-  const [tab, setTab] = useState<StatTabKey>("enroll");
+  const [tab, setTab] = useState<StatTabKey>(() =>
+    location.pathname === collectionPath || new URLSearchParams(location.search).get("tab") === "school-report" ? "school-report" : "enroll");
+  const [reportPeriod, setReportPeriod] = useState(() =>
+    parseSchoolReportPeriod(Object.fromEntries(new URLSearchParams(location.search))) ?? currentSchoolReportPeriod());
   const [accountToolsOpen, setAccountToolsOpen] = useState(false);
   const [accountHistoryOpen, setAccountHistoryOpen] = useState(false);
   const tabId = useId();
@@ -161,8 +166,6 @@ function StudentDetailContent({
   const [passwordResetOpen, setPasswordResetOpen] = useState(false);
   const [passwordResetTarget, setPasswordResetTarget] = useState<PwResetTarget>("student");
   const [passwordResetting, setPasswordResetting] = useState(false);
-  // 학생 전환 시 탭 초기화
-  useEffect(() => { setTab("enroll"); }, [id]);
 
   useEffect(
     () => () => {
@@ -630,6 +633,16 @@ function StudentDetailContent({
               <div className="ds-record-content" role="tabpanel" id={tabId + "-panel"} aria-labelledby={tabId + "-" + tab} tabIndex={0}>
                 {tab === "enroll" && <EnrollmentsTab studentId={id} studentName={student.name || ""} enrollments={student.enrollments} onNavigate={onNavigate} />}
                 {tab === "submissions" && <StudentHomeworkFiles key={id} studentId={id} />}
+                {tab === "school-report" && (
+                  <Suspense fallback={<p role="status">성적표를 불러오는 중…</p>}>
+                    <SchoolReportDetail studentId={id} period={reportPeriod} onChange={setReportPeriod} action={
+                      <Button size="sm" intent="ghost" onClick={() => {
+                        if (location.pathname === collectionPath || location.state?.backgroundLocation?.pathname === collectionPath) onClose();
+                        else onNavigate(collectionPath + "?" + new URLSearchParams(schoolReportParams(reportPeriod)));
+                      }}>취합 현황 →</Button>
+                    } />
+                  </Suspense>
+                )}
                 {tab === "score" && (
                   <ScoreTab
                     studentId={id}
@@ -909,6 +922,7 @@ function StudentStatTabs({
     { key: "enroll", label: "수강", count: `${activeEnrollments}건` },
     { key: "submissions", label: "제출물" },
     { key: "score", label: "시험", count: countLabel(examGrades.length, gradesLoading, gradesError) },
+    { key: "school-report", label: "학교 성적표" },
     { key: "homework", label: "과제", count: countLabel(homeworkCount, gradesLoading, gradesError) },
     { key: "wrong-note", label: "오답노트" },
     { key: "clinic", label: "클리닉", count: countLabel(clinicCount, clinicLoading, clinicError) },
@@ -917,7 +931,7 @@ function StudentStatTabs({
   ];
 
   return (
-    <div className="ds-record-tabs" role="tablist" aria-label="학생 활동 요약">
+    <div className={`ds-record-tabs ${styles.studentTabs}`} role="tablist" aria-label="학생 활동 요약">
       {tabs.map((t) => {
         const active = activeTab === t.key;
         return (

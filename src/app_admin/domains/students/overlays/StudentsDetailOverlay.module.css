@@ -658,3 +658,9 @@
     animation: none;
   }
 }
+
+@media (min-width: 900px) and (max-width: 1210px) {
+  .studentTabs > :global(.ds-record-tab) {
+    padding-inline: 7px;
+  }
+}

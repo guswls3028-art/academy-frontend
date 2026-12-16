@@ -36,8 +36,7 @@ import StudentActivityPanel from "@/shared/studentSupport/StudentActivityPanel";
 import { openStudentSupportPreview } from "@/shared/studentSupport/studentSupport.api";
 import styles from "./StudentDetailPage.module.css";
 import AccountNotificationHistory from "@/shared/product/students/AccountNotificationHistory";
-import SchoolReportPeriodPicker from "@/shared/product/schoolReports/SchoolReportPeriodPicker";
-import { currentSchoolReportPeriod, parseSchoolReportPeriod, schoolReportParams } from "@/shared/product/schoolReports/period";
+import { useReportPeriod } from "@/shared/product/schoolReports/useReportPeriod";
 import SchoolReportStudentPanel from "@teacher/domains/results/components/SchoolReportStudentPanel";
 
 const STUDENT_TABS = [
@@ -56,7 +55,7 @@ export default function StudentDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = STUDENT_TABS.find((item) => item.key === searchParams.get("tab"))?.key ?? "enrollments";
   const validStudentId = Number.isSafeInteger(sid) && sid > 0;
-  const reportPeriod = parseSchoolReportPeriod(Object.fromEntries(searchParams)) ?? currentSchoolReportPeriod();
+  const [reportPeriod, setReportPeriod] = useReportPeriod(true);
 
   // Edit states
   const [editOpen, setEditOpen] = useState(false);
@@ -311,10 +310,7 @@ export default function StudentDetailPage() {
       )}
       {tab === "school-report" && (
         <section className={styles.schoolReport} aria-label="학교 성적표">
-          <SchoolReportPeriodPicker period={reportPeriod} onChange={(next) => setSearchParams({
-            tab: "school-report", ...schoolReportParams(next),
-          }, { replace: true })} />
-          <SchoolReportStudentPanel studentId={sid} period={reportPeriod} />
+          <SchoolReportStudentPanel studentId={sid} period={reportPeriod} onChange={setReportPeriod} />
         </section>
       )}
       {tab === "submissions" && <StudentHomeworkFiles key={sid} studentId={sid} />}

@@ -3,6 +3,7 @@
  * 테넌트별 테마: STUDENT_THEME_BY_TENANT → data-student-theme → theme/tenants/{theme}.css
  */
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore } from "react";
+import SchoolReportNotice from "./SchoolReportNotice";
 import { Outlet, useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
@@ -313,6 +314,9 @@ function StudentLayoutInner() {
       <main ref={mainRef} className="student-layout__main">
         <div className="student-layout__content">
           {/* 자녀 전환 시 이전 쿼리 observer의 placeholder와 로컬 화면 상태도 폐기한다. */}
+          {studentContextReady && user?.tenantRole === "student" && !supportInfo && !isVideoPage && (
+            <SchoolReportNotice userId={user.id} />
+          )}
           {studentContextReady && <Outlet key={selectedParentStudentId ?? "self"} />}
           {(parentNeedsSelection || parentHasNoStudent) && (
             <section className="student-layout__parent-gate" aria-labelledby="parent-student-gate-title">
