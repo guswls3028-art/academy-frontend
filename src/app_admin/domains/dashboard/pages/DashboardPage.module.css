@@ -5,7 +5,7 @@
   --dashboard-paper: #f7f9fc;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 16px;
 }
 
 .sectionHeader p,
@@ -114,6 +114,22 @@
   font-weight: 800;
   letter-spacing: -0.025em;
 }
+
+.extraTasks {
+  display: flex;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--dashboard-muted);
+}
+.extraTasks a {
+  border-bottom: 1px solid var(--dashboard-line);
+  padding-block: 7px;
+  color: #254d90;
+}
+.extraTasks a:hover, .extraTasks a:focus-visible { color: #163269; border-color: currentColor; }
 
 .taskGrid {
   display: grid;
@@ -344,6 +360,11 @@
   }
 }
 
+@media (min-width: 1081px) and (max-width: 1260px) {
+  .taskCopy small { white-space: normal; word-break: keep-all; }
+  .taskCard { gap: 8px; padding: 12px; }
+}
+
 @media (max-width: 1080px) {
   .workspaceGrid {
     grid-template-columns: 1fr;
@@ -365,6 +386,8 @@
     padding: 17px;
   }
 
+  .sectionHeader { flex-wrap: wrap; gap: 10px; }
+  .sectionHeader > button { flex-shrink: 0; }
   .taskGrid,
   .sideColumn {
     grid-template-columns: 1fr;

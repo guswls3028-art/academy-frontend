@@ -1,0 +1,87 @@
+.panel {
+  min-width: 0;
+  background: #fff;
+  color: var(--dashboard-ink);
+  border: 1px solid var(--dashboard-line);
+  border-radius: 16px;
+  padding: 16px 20px;
+  container-type: inline-size;
+}
+.panel header, .panel header a, .error, .times a, .times strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.panel h2 { margin: 0; font-size: 18px; font-weight: 800; }
+.panel header span, .panel p, .lesson span, .progress small {
+  color: #566781;
+  font-size: 13px;
+}
+.panel header a {
+  color: #2255b6;
+  font-weight: 650;
+  font-size: 13px;
+  margin-left: auto;
+  min-height: 36px;
+}
+.panel p { margin: 6px 0 0; }
+.error { color: #972c31; flex-wrap: wrap; font-size: 14px; }
+.panel ul { padding: 0; margin: 8px 0 0; list-style: none; }
+.panel li {
+  border-top: 1px solid #e8ecf4;
+  padding: 12px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.8fr) minmax(112px, 0.8fr);
+  align-items: center;
+  gap: 18px;
+  font-size: 14px;
+}
+.panel li:last-child { padding-bottom: 0; }
+.lesson, .times { display: grid; gap: 4px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.times { grid-column: 2; grid-row: 1; }
+.progress {
+  grid-column: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 6px;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.progress progress {
+  order: 1;
+  width: 100%;
+  height: 7px;
+  border-radius: 6px;
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  background: #e6ecf7;
+}
+.progress progress::-webkit-progress-bar { background: #e6ecf7; }
+.progress progress::-webkit-progress-value { background: #356cd4; border-radius: 6px; }
+.progress progress::-moz-progress-bar { background: #356cd4; border-radius: 6px; }
+.times a {
+  justify-content: space-between;
+  border-radius: 8px;
+  padding: 9px 10px;
+  color: #213860;
+  background: #f3f7fd;
+  font-variant-numeric: tabular-nums;
+  transition: background 140ms ease;
+}
+.times strong { flex: none; gap: 2px; font-size: 13px; color: #2055b5; }
+.times b { color: #007661; font-size: 12px; margin-right: 6px; }
+.times a:hover, .times a:focus-visible { background: #e1edff; }
+.panel a:focus-visible { outline: 2px solid #3468d1; outline-offset: 2px; }
+@container (max-width: 620px) {
+  .panel li { grid-template-columns: minmax(0, 1fr) minmax(98px, auto); gap: 10px; }
+  .times { grid-column: 1 / -1; grid-row: 2; }
+  .progress { grid-column: 2; flex-direction: column; align-items: end; }
+  .times a { min-height: 44px; }
+  .panel header { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .times a { transition: none; }
+}

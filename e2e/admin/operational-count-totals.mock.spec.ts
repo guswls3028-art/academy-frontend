@@ -55,11 +55,14 @@ for (const width of [1366, 390]) {
         if (mode === "unavailable") await expect(submissions).toContainText("확인 필요");
         else await expect(submissions).toContainText("205건");
         state = "complete";
-        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.getByRole("button", { name: "다시 확인", exact: true }).click();
       }
       await expect(questions).toContainText("105건");
       await expect(submissions).toContainText("205건");
       await expect(page.getByRole("button", { name: /운영 중 시험/ })).toContainText("205건");
+      const queue = page.getByRole("navigation", { name: "추가 대기 업무" });
+      await expect(queue.getByRole("link", { name: /답변 대기 상담.*107건/ })).toHaveAttribute("href", "/workspace/community/counsel");
+      await expect(queue.getByRole("link", { name: /영상 인코딩 실패.*2건/ })).toHaveAttribute("href", "/workspace/videos");
       await page.screenshot({ path: testInfo.outputPath(`dashboard-counts-${width}.png`), fullPage: true });
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect(questions).toContainText("105건");

@@ -5,10 +5,11 @@
  * Existing read contracts remain the SSOT. This page only reorganizes the
  * current lecture, exam, submission, QnA, clinic, and messaging signals.
  */
+import TodayClassesPanel from "../components/TodayClassesPanel";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -45,7 +46,7 @@ export default function DashboardPage() {
     isLoading: messagingLoading,
     isError: messagingError,
   } = useMessagingInfo();
-  const { data: activeExamCount = 0, isLoading: eLoading, isError: eError } = useQuery({
+  const { data: activeExamCount = 0, isLoading: eLoading, isError: eError, refetch: retryExams } = useQuery({
     queryKey: adminDashboardQueryKeys.exams,
     queryFn: fetchActiveExamCount,
     staleTime: 60 * 1000,
@@ -60,6 +61,12 @@ export default function DashboardPage() {
   const notificationSourceFailed = (source: typeof operationalNotifications.failures[number]) => (
     operationalNotifications.isError || operationalNotifications.failures.includes(source)
   );
+  const extraTasks = operationalNotifications.items.filter(({ type }) =>
+    !notificationSourceFailed(type) &&
+    ["homework_review", "counsel", "registration_requests", "consult", "reports", "video_failed"].includes(type),
+  );
+  const taskError = eError || operationalNotifications.isError
+    || operationalNotifications.failures.some((source) => source !== "community" && !source.startsWith("arrivals_"));
   const pendingQnaCount = operationalNotifications.counts.qnaPending;
   const pendingSubmissionCount = operationalNotifications.counts.recentSubmissions;
   const pendingClinicCount = operationalNotifications.counts.clinicPending;
@@ -121,11 +128,12 @@ export default function DashboardPage() {
   return (
     <DomainLayout
       title="대시보드"
+      headerActions={<DashboardAttendanceQr />}
       description="학원 운영 현황을 한눈에 확인하세요."
     >
       <div className={styles.dashboard}>
         <StaffNoticePanel />
-        <DashboardAttendanceQr />
+        <TodayClassesPanel />
         <ArrivalOperationsBoard
           data={arrivalQuery.data}
           loading={arrivalQuery.isLoading}
@@ -203,6 +211,22 @@ export default function DashboardPage() {
                 onClick={() => navigate("/workspace/clinic/bookings?focus=pending")}
               />
             </div>
+            {extraTasks.length > 0 && (
+              <nav className={styles.extraTasks} aria-label="추가 대기 업무">
+                {extraTasks.map((task) => (
+                  <Link key={task.type} to={task.to}>{task.label} <strong>{task.count}건</strong></Link>
+                ))}
+              </nav>
+            )}
+            {taskError && (
+              <div className={styles.extraTasks} role="alert">
+                일부 업무 건수를 확인하지 못했습니다.
+                <Button size="sm" intent="secondary" onClick={() => {
+                  if (eError) void retryExams();
+                  void operationalNotifications.refetch();
+                }}>다시 확인</Button>
+              </div>
+            )}
           </section>
 
           <aside className={styles.sideColumn}>
