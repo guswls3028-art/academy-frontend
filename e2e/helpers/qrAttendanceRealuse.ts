@@ -98,9 +98,17 @@ export async function verifyQrAttendanceRealuse({ page, teacherPage, request, te
     await expect(page.getByText(label, { exact: false })).toBeVisible();
     const summary = await expectApi<{ count: number; results: Array<{ id: number; status: string; qr_checked_in_at: string }> }>(request, "GET", `/lectures/attendance/?session=${classSessionId}`, adminAccess);
     expect(summary.results).toEqual(expect.arrayContaining([expect.objectContaining({ status: "PRESENT", qr_checked_in_at: expect.any(String) })]));
-    await gotoAndSettle(teacherPage, QA_BASE + rosterPath);
+    await gotoAndSettle(teacherPage, QA_BASE + "/workspace/dashboard");
+    const todayClasses = teacherPage.getByRole("region", { name: "오늘 수업", exact: true });
+    const attendanceLink = todayClasses.locator(`a[href="${rosterPath}"]`);
+    await expect(attendanceLink).toBeVisible();
+    await attendanceLink.click();
+    await expect(teacherPage).toHaveURL(QA_BASE + rosterPath);
     const statusSelector = teacherPage.getByRole("group", { name: `${student.name} 출결 상태 선택`, exact: true });
-    await expect(statusSelector.getByRole("button", { name: "현장", exact: true, pressed: true })).toBeVisible();
+    const present = statusSelector.getByRole("button", { name: "현장", exact: true, pressed: true });
+    await expect(present).toBeVisible();
+    await teacherPage.reload({ waitUntil: "domcontentloaded" });
+    await expect(present).toBeVisible();
 
     // Permission failure must remain recoverable through the real photo decoder.
     await gotoAndSettle(page, `${QA_BASE}/student/attendance/scan`);

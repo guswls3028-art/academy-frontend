@@ -1140,3 +1140,58 @@ test('수업일별 일괄 출결 복구는 해당 반으로 돌아왔을 때만 
   await expect.poll(() => undos).toEqual(['mock-undo-71']);
   await expect(record).toHaveCount(0);
 });
+
+for (const width of [1366, 1100, 390]) test(`관리자 오늘 수업은 반별 명단으로 연결하고 조회 오류를 복구한다 ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-11-05T08:30:00+09:00'));
+  const state = fixture(true);
+  state.config.schedules[0] = { ...state.config.schedules[0], date: '2026-11-05', label: '오전반', start_time: '08:00', end_time: '10:00' };
+  state.config.schedules[1] = { ...state.config.schedules[1], label: '오후반', start_time: '16:00', end_time: '18:00' };
+  await install(page, state);
+  let mode = 'error';
+  await page.route('**/api/v1/lectures/sessions/?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('date')) return route.fallback();
+    expect(params.get('date')).toBe('2026-11-05');
+    expect(params.get('include_progress')).toBe('1');
+    if (mode === 'error') return route.fulfill({ status: 400, json: { detail: '조회 실패' } });
+    const sample = { id: 9902, lecture: 9901, lecture_title: '요일별 수업', title: '2차시', order: 2, regular_order: 2,
+      date: '2026-11-04', schedule_dates: [...state.config.schedules].reverse(), attendance_filled: 1, attendance_total: 2, location: '본관 1층' };
+    return route.fulfill({ json: mode === 'empty' ? [] : mode === 'invalid' ? { results: null } : [
+      { ...sample, id: 9903, lecture_title: '예비 고등학생을 위한 겨울방학 심화 수학과 논리적 문제 해결 특강', date: '2026-11-05', schedule_dates: [], attendance_filled: null },
+      sample,
+    ] });
+  });
+  await page.goto(`${BASE}/workspace/dashboard`);
+  const panel = page.getByRole('region', { name: '오늘 수업', exact: true });
+  await expect(panel.getByRole('alert')).toContainText('불러오지 못했습니다');
+  await expect(panel).not.toContainText('예정된 수업이 없습니다');
+  mode = 'today';
+  await panel.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect(panel.getByText('진행 중')).toBeVisible();
+  await expect(panel.getByText('미입력 1명')).toHaveCount(1);
+  await expect(panel.getByText('출결 확인 필요')).toBeVisible();
+  const links = panel.getByRole('link', { name: /출결/ });
+  await expect(links).toHaveCount(3);
+  await expect(links.nth(0)).toHaveAttribute('href', /attendance\?schedule=71$/);
+  await expect(links.nth(1)).toHaveAttribute('href', /attendance\?schedule=72$/);
+  await expect(links.nth(2)).toHaveAttribute('href', /9903\/attendance$/);
+  const collect = page.getByRole('button', { name: '성적 취합 요청', exact: true });
+  await expect(collect).toBeVisible();
+  expect(await collect.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(page.getByRole('button', { name: /운영 중 시험/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await capture(page, `dashboard-classes-${width}`);
+  await links.nth(1).press('Enter');
+  await expect(page).toHaveURL(/attendance\?schedule=72$/);
+  await expect(page.getByRole('group', { name: '이목현 출결 상태 선택' })).toBeVisible();
+  await expect(page.getByRole('group', { name: '김수연 출결 상태 선택' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('group', { name: '이목현 출결 상태 선택' })).toBeVisible();
+  mode = 'invalid';
+  await page.goto(`${BASE}/workspace/dashboard`);
+  await expect(panel.getByRole('alert')).toBeVisible();
+  mode = 'empty';
+  await panel.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect(panel).toContainText('오늘 예정된 수업이 없습니다.');
+});
