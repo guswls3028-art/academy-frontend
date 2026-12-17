@@ -1,12 +1,6 @@
 // PATH: src/app_admin/domains/lectures/pages/attendance/SessionAttendancePage.tsx
 // Design: students 도메인과 동일 — 검색·필터·컬럼정렬·툴바(수강생 등록만)
 // 학생 공통 메모와 수강등록 소유 강의 메모를 학생 행의 마지막 열에 표시
-//
-// R-11 baseline 임시 file-level disable (2026-05-14): 학원장 limglish 변수 누락 즉시 fix(712656a2)
-// 가 file에 line 추가/수정 → baseline file:line 매칭 깨져 기존 22 errors 새 fail로 분류 → CI 차단.
-// line-level disable 다수 추가도 line shift loop. file-level disable로 임시 회피
-// (백로그: unused-vars/prefer-const 정리 후 file-level 제거. [[feedback_lint_baseline_line_shift]]).
-/* eslint-disable prefer-const, no-restricted-syntax, react-hooks/exhaustive-deps */
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { RotateCcw, ShieldCheck, X } from "lucide-react";
@@ -21,7 +15,7 @@ import {
   bulkUndoPresent,
   type AttendanceListItem,
 } from "@admin/domains/lectures/api/attendance";
-import api from "@/shared/api/axios";
+import api, { getApiErrorStatus } from "@/shared/api/axios";
 import { EmptyState, Button } from "@/shared/ui/ds";
 import { DomainListToolbar, DomainTable, STUDENTS_TABLE_COL, useTableColumnPrefs, ResizableTh } from "@/shared/ui/domain";
 import type { TableColumnDef } from "@/shared/ui/domain";
@@ -64,6 +58,13 @@ import { useSessionScheduleScope } from "@/shared/hooks/useSessionScheduleScope"
 import AttendanceSessionPage from "./AttendanceSessionPage";
 
 const PAGE_SIZE = 50;
+const col = STUDENTS_TABLE_COL;
+type SelectedStudent = Pick<AttendanceListItem, "student_id" | "enrollment_id">;
+
+function selectedStudent(row: AttendanceListItem): SelectedStudent {
+  return { student_id: row.student_id ?? row.enrollment?.student_id, enrollment_id: row.enrollment_id };
+}
+
 const STATUS_COLUMN = { key: "status", label: "출결 상태", defaultWidth: 316, minWidth: 312, maxWidth: 420 } satisfies TableColumnDef;
 type SessionAttendancePageProps = {
   sessionId: number;
@@ -114,7 +115,10 @@ export default function SessionAttendancePage({
   const sortStorageKey = getTenantUserLocalKey("attendance:sort", user?.id);
   const previousSortStorageKey = user?.id ? `attendance:sort:u${user.id}` : null;
   const { openSendMessageModal } = useSendMessageModal();
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selection, setSelection] = useState(() => new Map<number, SelectedStudent>());
+  const [preparing, setPreparing] = useState(false);
+  const [resultError, setResultError] = useState("");
+  const preparation = useRef<AbortController | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [bulkPresentBusy, setBulkPresentBusy] = useState(false);
   const [pendingStatusIds, setPendingStatusIds] = useState<Set<number>>(() => new Set());
@@ -136,10 +140,16 @@ export default function SessionAttendancePage({
     setPage(1);
   }, [search, statusFilter]);
 
-  useEffect(() => {
-    setSelectedIds([]);
+  useLayoutEffect(() => {
+    setSelection(new Map());
     setPage(1);
-  }, [sessionId, schedule, enrollmentFilter]);
+  }, [tenantCode, user?.id, sessionId, schedule, enrollmentFilter]);
+
+  useLayoutEffect(() => {
+    setPreparing(false);
+    setResultError("");
+    return () => preparation.current?.abort();
+  }, [selection, toolsOpen, location.key]);
 
   useEffect(() => {
     setPage(1);
@@ -148,7 +158,7 @@ export default function SessionAttendancePage({
 
 
   const rosterKey = adminLectureQueryKeys.attendance(sessionId, page, search, statusFilter, sort, schedule);
-  const { data: attendanceResult, isLoading, isError, isFetching, refetch } = useQuery({
+  const { data: attendanceResult, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: enrollmentFilter === undefined ? rosterKey : [...rosterKey, enrollmentFilter],
     queryFn: () =>
       fetchAttendance(sessionId, {
@@ -174,6 +184,13 @@ export default function SessionAttendancePage({
   const totalCount = attendanceResult?.count ?? 0;
   const pageSize = attendanceResult?.pageSize ?? PAGE_SIZE;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  // DRF rejects a page that disappeared after a deletion or filtered status change.
+  // A valid empty page with a smaller count has the same recovery path.
+  const recoveryPage = page > 1 && getApiErrorStatus(error) === 404 ? 1
+    : !isError && attendanceResult && page > totalPages ? totalPages : null;
+  useEffect(() => {
+    if (recoveryPage !== null) setPage(recoveryPage);
+  }, [recoveryPage]);
 
   const { data: lecture } = useQuery<{ title?: string; name?: string; color?: string | null; chip_label?: string | null }>({
     queryKey: adminLectureQueryKeys.lecture(lectureId),
@@ -232,13 +249,7 @@ export default function SessionAttendancePage({
     }
   }
 
-  // 강의 전체 차시 출결 매트릭스 — 차시 내부 출결탭에서는 불필요 (강의 수강생 페이지에서만 표시)
-
-  const sorted = pageData;
-
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-
-  const col = STUDENTS_TABLE_COL;
+  const offPageCount = selection.size - pageData.filter(row => selection.has(row.id)).length;
   const isSupplementSession = sessionType === "SUPPLEMENT";
   // SESSION_COL_WIDTH 제거 — 매트릭스 컬럼 삭제
   const attendanceColumnDefs: TableColumnDef[] = useMemo(
@@ -266,7 +277,7 @@ export default function SessionAttendancePage({
     <Button type="button" intent="secondary" size="lg" onClick={() => navigate(sessionsPath)}>차시 선택</Button>
   ) : null;
 
-  if (isLoading && attendanceView !== "sessions") return (
+  if ((isLoading || recoveryPage !== null) && attendanceView !== "sessions") return (
     <div ref={contentRef} className="flex flex-col gap-3">{chooseSessionAction}<EmptyState scope="panel" tone="loading" title="불러오는 중…" /></div>
   );
   const readErrorDescription = "저장된 출결은 유지됩니다. 같은 검색·필터·정렬로 다시 불러와 주세요.";
@@ -299,16 +310,17 @@ export default function SessionAttendancePage({
     if (requestedView === "tools") navigate(listPath + location.hash, { replace: true });
   };
 
-  const allIds = sorted.map((att) => att.id);
-  const allSelected = sorted.length > 0 && allIds.every((attendanceId: number) => selectedSet.has(attendanceId));
-
-  function toggleSelect(id: number) {
-    if (selectedSet.has(id)) setSelectedIds(selectedIds.filter((x) => x !== id));
-    else setSelectedIds([...selectedIds, id]);
-  }
-  function toggleSelectAll() {
-    if (allSelected) setSelectedIds([]);
-    else setSelectedIds([...allIds]);
+  const allSelected = pageData.length > 0 && pageData.every(row => selection.has(row.id));
+  function toggleRows(rows: AttendanceListItem[]) {
+    setSelection(current => {
+      const remove = rows.every(row => current.has(row.id));
+      const next = new Map(current);
+      for (const row of rows) {
+        if (remove) next.delete(row.id);
+        else next.set(row.id, selectedStudent(row));
+      }
+      return next;
+    });
   }
 
   async function saveArrivalPlan(attendanceId: number, payload: ArrivalPlanPayload) {
@@ -335,35 +347,42 @@ export default function SessionAttendancePage({
   };
 
   const handleBulkDelete = async () => {
-    if (selectedIds.length === 0) return;
+    if (!selection.size || deleting || preparing) return;
     const ok = await confirm({
       title: "삭제 확인",
-      message: `선택한 ${selectedIds.length}명을 이 차시에서 제외하시겠습니까?\n출결 목록과 성적 입력 대상에서 함께 제외됩니다.`,
+      message: `선택한 ${selection.size}명을 이 차시에서 제외하시겠습니까?${offPageCount ? `\n현재 페이지 밖에서 선택한 ${offPageCount}명도 포함됩니다.` : ""}\n출결 목록과 성적 입력 대상에서 함께 제외됩니다.`,
       danger: true,
       confirmText: "삭제",
     });
     if (!ok) return;
-    const targetIds = [...selectedIds];
+    const targetIds = [...selection.keys()];
     const count = targetIds.length;
     setDeleting(true);
     try {
       const results = await Promise.allSettled(
         targetIds.map((attendanceId) => deleteAttendance(attendanceId)),
       );
-      const failedIds = targetIds.filter((_id, index) => results[index].status === "rejected");
-      const succeededCount = count - failedIds.length;
-      setSelectedIds(failedIds);
+      const failedCount = results.filter(result => result.status === "rejected").length;
+      const succeededCount = count - failedCount;
+      setSelection(current => {
+        const next = new Map(current);
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") next.delete(targetIds[index]);
+        });
+        return next;
+      });
       await Promise.all([
         qc.invalidateQueries({ queryKey: adminLectureQueryKeys.attendanceForSession(sessionId) }),
         qc.invalidateQueries({ queryKey: adminLectureQueryKeys.sessionEnrollments(sessionId) }),
+        lectureId != null && qc.invalidateQueries({ queryKey: adminLectureQueryKeys.attendanceMatrix(lectureId) }),
         qc.invalidateQueries({ queryKey: sessionScheduleQueryKeys.session(sessionId) }),
         qc.invalidateQueries({ queryKey: scoresQueryKeys.sessionScores(sessionId) }),
         qc.invalidateQueries({ queryKey: adminLectureQueryKeys.attendanceForPdf(sessionId) }),
       ]);
-      if (failedIds.length === 0) {
+      if (failedCount === 0) {
         feedback.success(`${count}명이 이 차시에서 제외되었습니다.`);
       } else if (succeededCount > 0) {
-        feedback.error(`${succeededCount}명은 제외했고 ${failedIds.length}명은 실패했습니다. 현재 목록을 다시 확인해 주세요.`);
+        feedback.error(`${succeededCount}명은 제외했고 ${failedCount}명은 실패했습니다. 현재 목록을 다시 확인해 주세요.`);
       } else {
         feedback.error("선택한 학생을 제외하지 못했습니다. 현재 목록을 다시 확인해 주세요.");
       }
@@ -373,173 +392,123 @@ export default function SessionAttendancePage({
     }
   };
 
-  const selectionBar = (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2 pl-1">
-      <span
-        className="text-[13px] font-semibold"
-        style={{
-          color: selectedIds.length > 0 ? "var(--color-primary)" : "var(--color-text-muted)",
-        }}
-      >
-        {selectedIds.length}명 선택됨
-      </span>
-      <Button intent="secondary" size="lg" onClick={() => setSelectedIds([])} disabled={selectedIds.length === 0}>
-        선택 해제
-      </Button>
-      <Button intent="secondary" size="lg" disabled={selectedIds.length === 0} onClick={async () => {
-        const selectedRows = sorted.filter((att) => selectedSet.has(att.id));
-        const studentIds = selectedRows
-          .map((att) => att.student_id)
-          .filter((id): id is number => typeof id === "number" && Number.isFinite(id));
-        if (studentIds.length === 0) return;
-        // SSOT (2026-05-14): qc cache는 폴백, 진짜는 fetchSessionScores 응답 meta.
-        // 직전 결함: 출결 화면에서 lecture/session-detail useQuery cache miss → sessionTitle 빈 → 본문에 차시명 빠짐.
-        // 학원장 limglish 보고: drawer path는 차시명 정상, 일괄 path는 빈 → 두 path 결과 다름. SSOT로 통일.
-        let lectureName = "";
-        let sessionTitle = "";
-        let initialBody: string | undefined;
-        let initialTemplateId: number | null = null;
-        let initialTemplateUpdatedAt: string | undefined;
-        let scoreDetail = "";
-        let firstScoreVars: Record<string, string> = {};
-        let recomputePerStudentVars: ((currentBody: string) => Record<number, Record<string, string>>) | undefined;
-        try {
-          const [templates, scoresData] = await Promise.all([
-            fetchMessageTemplates("grades"),
-            fetchSessionScores(sessionId, schedule),
-          ]);
-          // backend SSOT meta 1순위 → qc cache → ""
-          const lecture = qc.getQueryData<{ title?: string; name?: string }>(
-            adminLectureQueryKeys.lecture(lectureId),
-          );
-          const session = qc.getQueryData<{ title?: string }>(
-            adminLectureQueryKeys.sessionDetail(sessionId),
-          );
-          lectureName = scoresData.meta?.lecture_title ?? lecture?.title ?? lecture?.name ?? "";
-          sessionTitle = scoresData.meta?.session_title ?? session?.title ?? "";
-
-          const chosenTpl = templates.find((t) => t.is_user_default && !t.is_system);
-
-          const cohortData = schedule == null ? scoresData : await fetchSessionScores(sessionId).catch(() => {
-            feedback.warning("차시 전체 최고점을 불러오지 못했습니다. 다시 열어 확인해 주세요.");
-            return null;
-          });
-          const reportOptions = { lectureName, sessionTitle, highestScores: collectHighestScores(cohortData) };
-          const firstRow = scoresData.rows.find((r) => r.student_id === studentIds[0]);
-          if (firstRow) {
-            scoreDetail = buildScoreDetail(firstRow, scoresData.meta);
-            firstScoreVars = buildScoreVars(firstRow, scoresData.meta, reportOptions);
-          }
-
-          initialBody = chosenTpl?.body ?? "";
-          initialTemplateId = chosenTpl?.id ?? null;
-          initialTemplateUpdatedAt = chosenTpl?.updated_at;
-          // SSOT (2026-05-14): modal이 currentBody (학원장 수정본) 기반으로 학생별 재계산.
-          // 직전 결함: 사전 계산된 _body_subst 만 보내면 학원장 textarea 수정이 silent discard.
-          recomputePerStudentVars = (currentBody: string) => {
-            const result: Record<number, Record<string, string>> = {};
-            for (const sid of studentIds) {
-              const sRow = scoresData.rows.find((r) => r.student_id === sid);
-              if (!sRow || sRow.student_id == null) continue;
-              const scoreVars = buildScoreVars(sRow, scoresData.meta, reportOptions);
-              result[sRow.student_id] = scoreMessageStudentVars(currentBody, sRow, scoresData.meta, scoreVars);
-            }
-            return result;
-          };
-        } catch {
-          feedback.error("성적과 문구를 불러오지 못했습니다. 다시 시도해 주세요.");
+  async function prepareResults() {
+    if (preparing || deleting || !selection.size) return;
+    preparation.current?.abort();
+    const request = new AbortController();
+    preparation.current = request;
+    setResultError("");
+    setPreparing(true);
+    try {
+      const [templates, scoresData] = await Promise.all([
+        fetchMessageTemplates("grades"),
+        fetchSessionScores(sessionId, schedule),
+      ]);
+      if (request.signal.aborted) return;
+      const byStudent = new Map(scoresData.rows.map(row => [row.student_id, row]));
+      const selectedRows = new Map<number, (typeof scoresData.rows)[number]>();
+      for (const { student_id: id, enrollment_id } of selection.values()) {
+        const row = id == null ? undefined : byStudent.get(id);
+        if (!id || !row || selectedRows.has(id) || (enrollment_id != null && row.enrollment_id !== enrollment_id)) {
+          setResultError("선택한 학생과 성적 명단이 일치하지 않습니다. 출결과 수강 상태를 확인한 뒤 다시 선택해 주세요.");
           return;
         }
+        selectedRows.set(id, row);
+      }
 
-        openSendMessageModal({
-          studentIds,
-          sessionId,
-          recipientLabel: `수업결과 발송 — ${selectedIds.length}명`,
-          blockCategory: "grades",
-          initialBody,
-          initialTemplateId,
-          initialTemplateUpdatedAt,
-          alimtalkExtraVars: {
-            강의명: lectureName,
-            차시명: sessionTitle,
-            시험성적: scoreDetail,
-            ...firstScoreVars,
-          },
-          recomputePerStudentVars,
-        });
-      }}>
-        수업결과 발송
+      const lecture = qc.getQueryData<{ title?: string; name?: string }>(adminLectureQueryKeys.lecture(lectureId));
+      const session = qc.getQueryData<{ title?: string }>(adminLectureQueryKeys.sessionDetail(sessionId));
+      const lectureName = scoresData.meta?.lecture_title ?? lecture?.title ?? lecture?.name ?? "";
+      const sessionTitle = scoresData.meta?.session_title ?? session?.title ?? "";
+      const chosenTpl = templates.find(t => t.is_user_default && !t.is_system);
+      const cohortData = schedule == null ? scoresData : await fetchSessionScores(sessionId).catch(() => {
+        if (!request.signal.aborted) feedback.warning("차시 전체 최고점을 불러오지 못했습니다. 다시 열어 확인해 주세요.");
+        return null;
+      });
+      if (request.signal.aborted) return;
+      const options = { lectureName, sessionTitle, highestScores: collectHighestScores(cohortData) };
+      const studentIds = [...selectedRows.keys()];
+      const firstRow = selectedRows.get(studentIds[0])!;
+      openSendMessageModal({
+        studentIds,
+        sessionId,
+        recipientLabel: `수업결과 발송 — ${studentIds.length}명`,
+        blockCategory: "grades",
+        initialBody: chosenTpl?.body ?? "",
+        initialTemplateId: chosenTpl?.id ?? null,
+        initialTemplateUpdatedAt: chosenTpl?.updated_at,
+        alimtalkExtraVars: {
+          강의명: lectureName,
+          차시명: sessionTitle,
+          시험성적: buildScoreDetail(firstRow, scoresData.meta),
+          ...buildScoreVars(firstRow, scoresData.meta, options),
+        },
+        recomputePerStudentVars: currentBody => {
+          const result: Record<number, Record<string, string>> = {};
+          for (const [id, row] of selectedRows) {
+            const scoreVars = buildScoreVars(row, scoresData.meta, options);
+            result[id] = scoreMessageStudentVars(currentBody, row, scoresData.meta, scoreVars);
+          }
+          return result;
+        },
+      });
+    } catch {
+      if (!request.signal.aborted) setResultError("성적과 문구를 불러오지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      if (preparation.current === request) {
+        preparation.current = null;
+        if (!request.signal.aborted) setPreparing(false);
+      }
+    }
+  }
+
+  const selectionCount = (
+    <span className="text-sm font-semibold" aria-live="polite">
+      <span>{selection.size}명 선택됨</span>
+      {offPageCount > 0 && <span className="ml-2 text-xs font-normal">현재 목록 밖 {offPageCount}명 포함</span>}
+    </span>
+  );
+  const selectionBar = (
+    <div className="flex flex-wrap items-center gap-2 pl-1">
+      {selectionCount}
+      <Button intent="secondary" size="lg" onClick={() => setSelection(new Map())} disabled={!selection.size || deleting}>
+        선택 해제
+      </Button>
+      <Button intent="secondary" size="lg" disabled={!selection.size || deleting || preparing} onClick={prepareResults}>
+        {preparing ? "성적 확인 중…" : "수업결과 발송"}
       </Button>
       <Button
         intent="danger"
         size="lg"
-        disabled={selectedIds.length === 0 || deleting}
+        disabled={!selection.size || deleting || preparing}
         onClick={handleBulkDelete}
       >
         {deleting ? "삭제 중…" : "삭제"}
       </Button>
-      </div>
-
+      {resultError && <p role="alert" className="w-full text-sm text-[var(--color-danger)]">{resultError}</p>}
     </div>
   );
 
-  const pagination = <>
-      {totalPages > 1 && (
-        <div className="flex flex-wrap items-center gap-1 pl-1">
-          {(() => {
-            const maxVisible = 7;
-            let start = Math.max(1, page - Math.floor(maxVisible / 2));
-            let end = Math.min(totalPages, start + maxVisible - 1);
-            if (end - start + 1 < maxVisible) start = Math.max(1, end - maxVisible + 1);
-            const pages: number[] = [];
-            for (let i = start; i <= end; i++) pages.push(i);
-            return (
-              <>
-                {start > 1 && (
-                  <>
-                    <button type="button" onClick={() => setPage(1)} style={{ minWidth: 32, height: 32, padding: "0 8px", fontSize: 13, fontWeight: 500, borderRadius: 6, border: "1px solid var(--color-border-divider)", background: "var(--color-bg-surface)", color: "var(--color-text-secondary)", cursor: "pointer" }}>1</button>
-                    {start > 2 && <span style={{ fontSize: 13, color: "var(--color-text-muted)", padding: "0 4px" }}>…</span>}
-                  </>
-                )}
-                {pages.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPage(p)}
-                    style={{
-                      minWidth: 32,
-                      height: 32,
-                      padding: "0 8px",
-                      fontSize: 13,
-                      fontWeight: page === p ? 700 : 500,
-                      borderRadius: 6,
-                      border: page === p ? "2px solid var(--color-primary)" : "1px solid var(--color-border-divider)",
-                      background: page === p ? "var(--state-selected-bg)" : "var(--color-bg-surface)",
-                      color: page === p ? "var(--color-primary)" : "var(--color-text-secondary)",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {p}
-                  </button>
-                ))}
-                {end < totalPages && (
-                  <>
-                    {end < totalPages - 1 && <span style={{ fontSize: 13, color: "var(--color-text-muted)", padding: "0 4px" }}>…</span>}
-                    <button type="button" onClick={() => setPage(totalPages)} style={{ minWidth: 32, height: 32, padding: "0 8px", fontSize: 13, fontWeight: 500, borderRadius: 6, border: "1px solid var(--color-border-divider)", background: "var(--color-bg-surface)", color: "var(--color-text-secondary)", cursor: "pointer" }}>{totalPages}</button>
-                  </>
-                )}
-              </>
-            );
-          })()}
-        </div>
-      )}
-  </>;
+  const start = Math.max(1, Math.min(page - 3, totalPages - 6));
+  const end = Math.min(totalPages, start + 6);
+  const pageButton = (number: number) => (
+    <button key={number} type="button" aria-current={number === page ? "page" : undefined}
+      onClick={() => setPage(number)}>{number}</button>
+  );
+  const pagination = totalPages > 1 && (
+    <nav className="attendance-pages" aria-label="출결 명단 페이지">
+      {start > 1 && pageButton(1)}
+      {start > 2 && <span>…</span>}
+      {Array.from({ length: end - start + 1 }, (_, index) => pageButton(start + index))}
+      {end < totalPages - 1 && <span>…</span>}
+      {end < totalPages && pageButton(totalPages)}
+    </nav>
+  );
 
   const handleBulkSetPresent = async () => {
     const ok = await confirm({
       title: schedule === undefined ? "전체 현장 출석으로 바꿀까요?" : "선택한 수업일을 현장 출석으로 바꿀까요?",
-      message: "미입력·결석·지각 등 현재 상태가 있는 학생을 '현장'으로 바꿉니다.\n\n• 이미 현장인 학생은 그대로 유지됩니다.\n• 퇴원·비활성 학생은 변경하지 않습니다.\n• 변경 직후 10분 동안 이전 상태로 되돌릴 수 있습니다.",
+      message: "미입력·결석·지각 등 현재 상태가 있는 학생을 '현장'으로 바꿉니다.\n\n• 이미 현장인 학생은 그대로 유지됩니다.\n• 퇴원·비활성 학생은 변경하지 않습니다.\n• 변경 후 10분 이내에 대상 출결을 다시 저장하지 않은 경우에만 되돌릴 수 있습니다.",
       danger: false,
       confirmText: "전체 현장 적용",
     });
@@ -578,6 +547,9 @@ export default function SessionAttendancePage({
       setBulkPresentUndo(null);
       feedback.success(`${result.restored}명의 이전 출결 상태를 복구했습니다.`);
     } catch (error) {
+      if (getApiErrorStatus(error) === 409) {
+        void qc.invalidateQueries({ queryKey: adminLectureQueryKeys.attendanceForSession(sessionId) });
+      }
       feedback.error(extractApiError(error, "되돌리기에 실패했습니다. 현재 출결 상태를 확인해 주세요."));
     } finally {
       setBulkPresentBusy(false);
@@ -592,13 +564,18 @@ export default function SessionAttendancePage({
     </div>
   );
 
-  const selectionSummary = selectedIds.length > 0 ? (
+  const selectionSummary = selection.size > 0 ? (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm font-semibold">{selectedIds.length}명 선택됨</span>
-      <Button size="sm" intent="secondary" onClick={() => setSelectedIds([])}>선택 해제</Button>
+      {selectionCount}
+      <Button size="sm" intent="secondary" onClick={() => setSelection(new Map())}>선택 해제</Button>
       <Button size="sm" intent="secondary" aria-haspopup="dialog" onClick={openTools}>선택한 학생 작업</Button>
     </div>
   ) : null;
+
+  function sortIcon(key: AttendanceSortColumn) {
+    const direction = sort === key ? "▲" : sort === `-${key}` ? "▼" : "⇅";
+    return <span aria-hidden className="attendance-roster__sort">{direction}</span>;
+  }
 
   const filterSlot = (
     <>
@@ -679,20 +656,19 @@ export default function SessionAttendancePage({
               navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true });
             }}>전체 명단 보기</Button>
           ) : <input
-            className="ds-input"
+            className="ds-input max-w-[280px]"
             placeholder="이름 / 전화번호 검색"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            style={{ maxWidth: 280 }}
           />
         }
         filterSlot={filterSlot}
         primaryAction={primaryAction}
-        belowSlot={(selectedIds.length > 0 || totalPages > 1) ? <>{selectionSummary}{pagination}</> : undefined}
+        belowSlot={(selection.size > 0 || totalPages > 1) ? <>{selectionSummary}{pagination}</> : undefined}
       />
       {safetyRecord}
       <div className="overflow-x-auto w-full attendance-memo-container">
-        {sorted.length === 0 ? (
+        {pageData.length === 0 ? (
           <EmptyState
             scope="panel"
             tone="empty"
@@ -723,16 +699,16 @@ export default function SessionAttendancePage({
             >
               <colgroup>
                 {attendanceColumnDefs.map((c) => (
-                  <col key={c.key} style={{ width: c.key === "checkbox" ? col.checkbox : (columnWidths[c.key] ?? c.defaultWidth) }} />
+                  <col key={c.key} width={c.key === "checkbox" ? col.checkbox : (columnWidths[c.key] ?? c.defaultWidth)} />
                 ))}
               </colgroup>
               <thead role="rowgroup">
                 <tr role="row">
-                  <th scope="col" role="columnheader" className="ds-checkbox-cell" style={{ width: col.checkbox, minWidth: col.checkbox, maxWidth: col.checkbox }}>
-                    <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} aria-label="전체 선택" className="cursor-pointer" />
+                  <th scope="col" role="columnheader" className="ds-checkbox-cell">
+                    <input type="checkbox" checked={allSelected} onChange={() => toggleRows(pageData)} aria-label="현재 페이지 전체 선택" className="cursor-pointer" />
                   </th>
                   <ResizableTh columnKey="name" dataAttributes={{ role: "columnheader" }} width={columnWidths.name ?? 160} minWidth={144} maxWidth={400} onWidthChange={setColumnWidth} scope="col" onClick={() => toggleSort("name")} className="cursor-pointer select-none" aria-sort={sort === "name" ? "ascending" : sort === "-name" ? "descending" : "none"}>
-                    <span className="inline-flex items-center gap-1">이름 <span aria-hidden style={{ fontSize: 10, opacity: sort === "name" || sort === "-name" ? 1 : 0.3, color: "var(--color-primary)" }}>{sort === "name" ? "▲" : sort === "-name" ? "▼" : "⇅"}</span></span>
+                    <span className="inline-flex items-center gap-1">이름 {sortIcon("name")}</span>
                   </ResizableTh>
                   <ResizableTh columnKey="status" dataAttributes={{ role: "columnheader" }} width={columnWidths.status ?? STATUS_COLUMN.defaultWidth} minWidth={STATUS_COLUMN.minWidth} maxWidth={STATUS_COLUMN.maxWidth} onWidthChange={setColumnWidth} scope="col" className="attendance-roster__wide-header text-center">
                     <span className="inline-flex items-center gap-1" title={sort === "not_arrived" ? "미입력·결석 학생을 먼저 표시하며 출결 저장 후 순서가 갱신됩니다." : "출결을 바꿔도 학생 명단 순서는 유지됩니다."}>
@@ -754,10 +730,10 @@ export default function SessionAttendancePage({
                     </ResizableTh>
                   )}
                   <ResizableTh columnKey="parent_phone" dataAttributes={{ role: "columnheader" }} width={columnWidths.parent_phone ?? col.parentPhone} minWidth={90} maxWidth={200} onWidthChange={setColumnWidth} scope="col" onClick={() => toggleSort("parent_phone")} className="cursor-pointer select-none text-center" aria-sort={sort === "parent_phone" ? "ascending" : sort === "-parent_phone" ? "descending" : "none"}>
-                    <span className="inline-flex items-center gap-1">학부모 <span aria-hidden style={{ fontSize: 10, opacity: sort === "parent_phone" || sort === "-parent_phone" ? 1 : 0.3, color: "var(--color-primary)" }}>{sort === "parent_phone" ? "▲" : sort === "-parent_phone" ? "▼" : "⇅"}</span></span>
+                    <span className="inline-flex items-center gap-1">학부모 {sortIcon("parent_phone")}</span>
                   </ResizableTh>
                   <ResizableTh columnKey="phone" dataAttributes={{ role: "columnheader" }} width={columnWidths.phone ?? col.studentPhone} minWidth={90} maxWidth={200} onWidthChange={setColumnWidth} scope="col" onClick={() => toggleSort("phone")} className="cursor-pointer select-none text-center" aria-sort={sort === "phone" ? "ascending" : sort === "-phone" ? "descending" : "none"}>
-                    <span className="inline-flex items-center gap-1">학생 <span aria-hidden style={{ fontSize: 10, opacity: sort === "phone" || sort === "-phone" ? 1 : 0.3, color: "var(--color-primary)" }}>{sort === "phone" ? "▲" : sort === "-phone" ? "▼" : "⇅"}</span></span>
+                    <span className="inline-flex items-center gap-1">학생 {sortIcon("phone")}</span>
                   </ResizableTh>
                   <ResizableTh columnKey="memo" dataAttributes={{ role: "columnheader" }} width={columnWidths.memo ?? 320} minWidth={220} maxWidth={500} onWidthChange={setColumnWidth} scope="col" className="attendance-roster__wide-header">
                     메모
@@ -765,7 +741,7 @@ export default function SessionAttendancePage({
                 </tr>
               </thead>
               <tbody role="rowgroup">
-                {sorted.map((att) => {
+                {pageData.map((att) => {
                   const studentId = att.student_id ?? att.enrollment?.student_id;
                   const studentName = att.name ?? att.student_name ?? "학생";
                   const pending = pendingStatusIds.has(att.id);
@@ -775,7 +751,7 @@ export default function SessionAttendancePage({
                     key={att.id}
                     role="row"
                     className={[
-                      selectedSet.has(att.id) ? "ds-row-selected" : "",
+                      selection.has(att.id) ? "ds-row-selected" : "",
                       canOpenStudent ? "cursor-pointer" : "",
                     ].filter(Boolean).join(" ")}
                     onClick={() => {
@@ -788,8 +764,8 @@ export default function SessionAttendancePage({
                     <td role="cell" className="ds-checkbox-cell" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
-                        checked={selectedSet.has(att.id)}
-                        onChange={() => toggleSelect(att.id)}
+                        checked={selection.has(att.id)}
+                        onChange={() => toggleRows([att])}
                         onClick={(e) => e.stopPropagation()}
                         aria-label={studentName + " 선택"}
                         className="cursor-pointer"
@@ -872,7 +848,7 @@ export default function SessionAttendancePage({
           open={toolsOpen}
           onClose={closeTools}
           lectureId={lectureId}
-          selectedCount={selectedIds.length}
+          selectedCount={selection.size}
           scheduleScoped={schedule !== undefined}
           selectionActions={selectionBar}
           bulkPresentBusy={bulkPresentBusy}

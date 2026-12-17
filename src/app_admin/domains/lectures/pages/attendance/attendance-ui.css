@@ -256,3 +256,44 @@
     min-height: 44px;
   }
 }
+
+.attendance-roster__sort {
+  font-size: 10px;
+  color: var(--color-primary);
+}
+
+.attendance-roster [aria-sort="none"] .attendance-roster__sort {
+  opacity: .3;
+}
+
+.attendance-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.attendance-pages button {
+  min-width: 36px;
+  min-height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.attendance-pages button[aria-current] {
+  border: 2px solid var(--color-primary);
+  background: var(--state-selected-bg);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .attendance-pages button { transition: transform 100ms ease; }
+  .attendance-pages button:active { transform: scale(.96); }
+}
