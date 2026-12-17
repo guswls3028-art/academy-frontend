@@ -104,6 +104,9 @@ for (const { filePath, href, chain } of queue) {
   if (path.basename(filePath).startsWith("vendor-pdfjs-")) {
     throw new Error(`Initial/shared JavaScript must not depend on PDF.js: ${chain.join(" -> ")}`);
   }
+  if (path.basename(filePath).startsWith("vendor-pdf-generate-")) {
+    throw new Error(`Initial/shared JavaScript must not depend on jsPDF: ${chain.join(" -> ")}`);
+  }
   const source = await readFile(filePath, "utf8");
   for (const dependency of staticDependencies(source, href)) {
     if (!dependency.startsWith(".") && !dependency.startsWith("/")) continue;
