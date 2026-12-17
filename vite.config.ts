@@ -111,6 +111,8 @@ export default defineConfig(({ mode }) => {
                   normalized.includes("/node_modules/react-router/") ||
                   normalized.includes("/node_modules/scheduler/") ||
                   normalized.includes("react/jsx") ||
+                  // Keep the shared dynamic import helper out of lazy jsPDF chunks.
+                  normalized === "\0vite/preload-helper.js" ||
                   // Shared transform helpers must not make Query load PDF.js.
                   normalized.startsWith("\0@oxc-project+runtime@")
                 );
@@ -149,6 +151,9 @@ export default defineConfig(({ mode }) => {
                 const normalized = id.replace(/\\/g, "/");
                 if (normalized.endsWith(".css")) return null;
                 if (normalized.includes("node_modules")) {
+                  // Keep the modal controls and score table independent of their library chunks.
+                  if (normalized.includes("/resize-observer-polyfill/")) return "vendor-resize-observer";
+                  if (/\/@rc-component\/(form|async-validator|trigger)\//.test(normalized)) return "vendor-rc-controls";
                   if (normalized.includes("@tanstack/react-query")) return "vendor-query";
                   if (normalized.includes("recharts") || normalized.includes("/d3-")) return "vendor-charts";
                   if (normalized.includes("pdfjs-dist")) return "vendor-pdfjs";

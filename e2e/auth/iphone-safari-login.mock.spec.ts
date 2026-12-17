@@ -85,6 +85,9 @@ async function stubLoginFlow(page: Page, role: LoginRole) {
   await page.route("**/api/v1/**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
+  await page.route("**/api/v1/results/school-reports/me/outstanding/", (route) =>
+    route.fulfill({ json: { results: [] } }),
+  );
   await page.route("**/api/v1/core/program/**", async (route) => {
     await route.fulfill({
       status: 200,
@@ -1204,7 +1207,19 @@ test("앱 설치 취소와 연결 복구가 입력을 보존하고 학생 앱으
   await expect(dialog).toHaveCount(0);
   await offer("accepted");
   await page.getByTestId("login-password").fill("Case-Sensitive-Pw");
-  await page.getByTestId("login-submit").click();
+  // Finish the student notice request on each document before reloading or tearing it down.
+  async function enterStudentApp(navigate: () => Promise<unknown>) {
+    const [notice] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "GET" &&
+        new URL(response.url()).pathname === "/api/v1/results/school-reports/me/outstanding/",
+      ),
+      navigate(),
+    ]);
+    expect(notice.ok()).toBe(true);
+    expect(await notice.json()).toEqual({ results: [] });
+  }
+  await enterStudentApp(() => page.getByTestId("login-submit").click());
   await expect(manifest).toHaveAttribute("href", "/student-manifest.json", { timeout: 30_000 });
   const profile = page.getByRole("button", { name: "프로필 메뉴" });
   await profile.click({ timeout: 30_000 });
@@ -1220,7 +1235,7 @@ test("앱 설치 취소와 연결 복구가 입력을 보존하고 학생 앱으
   await expect(page.locator("body")).toHaveAttribute("data-calls", "3");
   await profile.click();
   await expect(install).toHaveCount(0);
-  await page.reload();
+  await enterStudentApp(() => page.reload());
   await expect(manifest).toHaveAttribute("href", "/student-manifest.json");
   await expect(profile).toBeVisible({ timeout: 30_000 });
 });

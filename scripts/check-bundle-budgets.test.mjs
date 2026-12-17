@@ -18,6 +18,14 @@ const cases = [
   { name: "rejects a shared Query dependency even outside HTML", rejected: true, files: {
     "vendor-query-a.js": 'import "./shared.js";', "shared.js": 'import "./vendor-pdfjs-a.js";',
   } },
+  { name: "rejects jsPDF bundled with the preload helper", rejected: true, generator: true, files: {
+    "index.js": 'import { preload } from "./vendor-pdf-generate-a.js";',
+    "vendor-pdf-generate-a.js": 'export const preload = () => {};',
+  } },
+  { name: "allows on-demand PDF generation", files: {
+    "index.js": 'import("./vendor-pdf-generate-a.js");',
+    "vendor-pdf-generate-a.js": "export {};",
+  } },
   { name: "allows lazy PDF imports", files: { "index.js": 'import("./vendor-pdfjs-a.js");' } },
   { name: "allows cycles without traversing dynamic imports", files: {
     "index.js": 'import "./shared.js";', "shared.js": 'import "./index.js"; import("./vendor-pdfjs-a.js");',
@@ -41,7 +49,7 @@ for (const scenario of cases) test(scenario.name, async () => {
     assert.ifError(result.error);
     if (scenario.rejected) {
       assert.notEqual(result.status, 0, result.stdout);
-      assert.match(result.stderr, /must not depend on PDF\.js/);
+      assert.match(result.stderr, scenario.generator ? /must not depend on jsPDF/ : /must not depend on PDF\.js/);
     } else {
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /\[bundle-budget\] PASS/);
