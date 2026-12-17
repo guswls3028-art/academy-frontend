@@ -157,8 +157,10 @@ export default function CreateRegularExamModal({
   const removeRow = (rowId: number) =>
     setRows((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.id !== rowId)));
 
-  const updateRow = (rowId: number, field: keyof Omit<BulkRow, "id">, value: string) =>
+  const updateRow = (rowId: number, field: keyof Omit<BulkRow, "id">, value: string) => {
+    if (field === "maxScore" || field === "passScore") setError(null);
     setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, [field]: value } : r)));
+  };
 
   const moveRow = (rowId: number, direction: "up" | "down") =>
     setRows((prev) => {
@@ -609,7 +611,7 @@ export default function CreateRegularExamModal({
       <ModalBody>
         <div className="modal-scroll-body modal-scroll-body--compact">
           {error && (
-            <div className="modal-hint modal-hint--block" style={{ color: "var(--color-error)", fontWeight: 700 }}>
+            <div role="alert" className="modal-hint modal-hint--block" style={{ color: "var(--color-error)", fontWeight: 700 }}>
               {error}
             </div>
           )}
@@ -714,7 +716,7 @@ export default function CreateRegularExamModal({
                   <AssessmentNumberInput
                     className="ds-input"
                     value={guidedMaxScore}
-                    onChange={(event) => setGuidedMaxScore(event.target.value)}
+                    onChange={(event) => { setError(null); setGuidedMaxScore(event.target.value); }}
                   />
                 </label>
                 <label className="grid gap-1.5 text-sm font-semibold">
@@ -722,7 +724,7 @@ export default function CreateRegularExamModal({
                   <AssessmentNumberInput
                     className="ds-input"
                     value={guidedPassScore}
-                    onChange={(event) => setGuidedPassScore(event.target.value)}
+                    onChange={(event) => { setError(null); setGuidedPassScore(event.target.value); }}
                   />
                 </label>
               </div>
@@ -795,7 +797,7 @@ export default function CreateRegularExamModal({
                   <AssessmentNumberInput
                     className="ds-input"
                     value={choiceQuestionCount}
-                    onChange={(event) => setChoiceQuestionCount(event.target.value)}
+                    onChange={(event) => { setError(null); setChoiceQuestionCount(event.target.value); }}
                     placeholder="예: 15"
                   />
                   <span className="text-xs font-normal text-[var(--color-text-muted)]">

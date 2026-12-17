@@ -204,8 +204,10 @@ export default function CreateHomeworkModal({
     key: number,
     field: K,
     value: BulkRow[K],
-  ) =>
+  ) => {
+    if (field === "cutline" || field === "maxScore" || field === "gradingMode") setError(null);
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+  };
 
   const moveRow = (key: number, direction: "up" | "down") =>
     setRows((prev) => {
@@ -238,7 +240,7 @@ export default function CreateHomeworkModal({
     const scoreRows = validRows.filter((row) => row.gradingMode === "SCORE");
     const invalidMaxRow = scoreRows.find((row) => {
       const value = parseAssessmentNumber(row.maxScore);
-      return !Number.isFinite(value) || value <= 0;
+      return !Number.isFinite(value) || value < 1;
     });
     if (invalidMaxRow) {
       setSubmitting(false);
@@ -516,7 +518,7 @@ export default function CreateHomeworkModal({
       <ModalBody>
         <div className="modal-scroll-body modal-scroll-body--compact">
           {error && (
-            <div className="modal-hint modal-hint--block" style={{ color: "var(--color-error)", fontWeight: 700 }}>
+            <div role="alert" className="modal-hint modal-hint--block" style={{ color: "var(--color-error)", fontWeight: 700 }}>
               {error}
             </div>
           )}
@@ -595,7 +597,7 @@ export default function CreateHomeworkModal({
                 >
                   <button
                     type="button"
-                    onClick={() => setCutlineMode("PERCENT")}
+                    onClick={() => { setError(null); setCutlineMode("PERCENT"); }}
                     aria-pressed={cutlineMode === "PERCENT"}
                     className={`px-3 py-1 text-xs font-semibold ${
                       cutlineMode === "PERCENT"
@@ -607,7 +609,7 @@ export default function CreateHomeworkModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCutlineMode("COUNT")}
+                    onClick={() => { setError(null); setCutlineMode("COUNT"); }}
                     aria-pressed={cutlineMode === "COUNT"}
                     className={`px-3 py-1 text-xs font-semibold border-l border-[var(--color-border-divider)] ${
                       cutlineMode === "COUNT"

@@ -1295,7 +1295,16 @@ for (const width of [1366, 390]) {
       await submit.click();
       await expect(page.getByText(/만점은/)).toBeVisible();
       expect(payloads()).toHaveLength(0);
+      if (kind === "과제") {
+        await maximum.fill("0.5");
+        await expect(page.getByText(/만점은/)).toHaveCount(0);
+        await cutline.fill("0");
+        await submit.click();
+        await expect(page.getByText(/만점은 1 이상/)).toBeVisible();
+        expect(payloads()).toHaveLength(0);
+      }
       await maximum.fill("50.5");
+      await expect(page.getByText(/만점은/)).toHaveCount(0);
       await cutline.fill("");
       await submit.click();
       await expect(page.getByText(/커트라인은/)).toBeVisible();
@@ -1308,6 +1317,7 @@ for (const width of [1366, 390]) {
         expect(payloads()).toHaveLength(0);
       }
       await cutline.fill("25");
+      await expect(page.getByText(/커트라인은/)).toHaveCount(0);
       const dialog = page.getByRole("dialog").filter({ has: title });
       await dialog.getByRole("button", { name: "+ 추가", exact: true }).click();
       const next = page.getByLabel(`${kind} 2 제목`);
@@ -1324,7 +1334,10 @@ for (const width of [1366, 390]) {
       await page.keyboard.insertText("가");
       await next.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true });
       await next.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
+      // Exercise a blur before the final composition commit as well as the reverse order.
+      if (width === 1366) await page.getByLabel(`${kind} 2 만점`).focus();
       await next.dispatchEvent("compositionend", { data: "가" });
+      await next.focus();
       await next.dispatchEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true });
       await next.dispatchEvent("keydown", { key: "Escape", keyCode: 229, bubbles: true });
       expect(payloads()).toHaveLength(0);
