@@ -1300,6 +1300,13 @@ for (const width of [1366, 390]) {
       await submit.click();
       await expect(page.getByText(/커트라인은/)).toBeVisible();
       expect(payloads()).toHaveLength(0);
+      if (kind === "과제") {
+        await cutline.fill("24.5");
+        await submit.click();
+        await expect(page.getByText(/커트라인은 .*정수여야/)).toBeVisible();
+        await expect(cutline).toHaveValue("24.5");
+        expect(payloads()).toHaveLength(0);
+      }
       await cutline.fill("25");
       const dialog = page.getByRole("dialog").filter({ has: title });
       await dialog.getByRole("button", { name: "+ 추가", exact: true }).click();
@@ -1307,13 +1314,15 @@ for (const width of [1366, 390]) {
       await expect(next).toBeFocused();
       await expect(title).toHaveValue("한글 단원평가");
       await expect(maximum).toHaveValue("50.5");
-      await next.fill("다음 평가");
+      await next.fill("다음 평");
       if (kind === "시험") {
         await page.getByLabel("시험 2 만점").fill("99.99");
         await page.getByLabel("시험 2 커트라인").fill("49.5");
         await next.focus();
       }
       await next.dispatchEvent("compositionstart");
+      await page.keyboard.insertText("가");
+      await next.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true });
       await next.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
       await next.dispatchEvent("compositionend", { data: "가" });
       await next.dispatchEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true });
@@ -1321,17 +1330,24 @@ for (const width of [1366, 390]) {
       expect(payloads()).toHaveLength(0);
       await expect(next).toHaveValue("다음 평가");
       await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "+ 추가", exact: true }).click();
+      const third = page.getByLabel(`${kind} 3 제목`);
+      await expect(third).toBeFocused();
+      await expect(next).toHaveValue("다음 평가");
+      await expect(cutline).toHaveValue("25");
+      await third.fill("삼차 단원평가");
       await expect(dialog).toHaveJSProperty("scrollWidth", await dialog.evaluate((el) => el.clientWidth));
       await page.screenshot({ path: testInfo.outputPath(`assessment-ime-${width}-${kind}.png`) });
-      await next.press("Enter");
-      await expect.poll(() => payloads().length).toBe(2);
+      await third.press("Enter");
+      await expect.poll(() => payloads().length).toBe(3);
       expect(payloads()[0]).toMatchObject({ title: "한글 단원평가", max_score: 50.5, ...(kind === "시험" ? { pass_score: 25 } : { cutline_value: 25 }) });
       expect(payloads()[1]).toMatchObject({ title: "다음 평가" });
       if (kind === "시험") expect(payloads()[1]).toMatchObject({ max_score: 99.99, pass_score: 49.5 });
+      expect(payloads()[2]).toMatchObject({ title: "삼차 단원평가" });
       await expect(dialog).toHaveCount(0);
       if (kind === "과제") {
         await page.reload();
-        await expect(page.getByRole("heading", { name: "다음 평가", exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "삼차 단원평가", exact: true })).toBeVisible();
       }
     });
   }
