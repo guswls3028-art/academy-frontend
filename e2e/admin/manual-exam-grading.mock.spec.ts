@@ -4579,6 +4579,16 @@ test.describe("문항별 직접 채점", () => {
       await dialog.screenshot({ path: testInfo.outputPath(`omr-essay-fill-before-${width}.png`) });
       expect(apiState.postedRows).toHaveLength(0);
 
+      await essay.fill("0");
+      const compare = dialog.getByRole("button", { name: "기존 점수 1칸 유지 · 판독값 비교", exact: true });
+      await expect(dialog.getByText(/기존 점수 1칸 유지/)).toBeVisible();
+      await compare.click();
+      await expect(essay).toBeFocused();
+      await expect(essay).toHaveValue("0");
+      await expect(dialog.getByRole("img", { name: "OMR 47.5", exact: true })).toBeVisible();
+      expect(apiState.postedRows).toHaveLength(0);
+      await essay.fill("");
+      await expect(compare).toHaveCount(0);
       await fill.click();
       await expect(essay).toHaveValue("47.5");
       await expect(page.getByText(/OMR 점수 1칸을 채웠습니다\. 확인 후 저장해야 반영됩니다\./)).toBeVisible();
