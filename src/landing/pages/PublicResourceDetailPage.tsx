@@ -4,7 +4,8 @@ import { ArrowDown, Download, Link2 } from "lucide-react";
 import { ICON_FOR_BUTTON } from "@/shared/ui/ds/iconSize";
 import ResourceLayout, { ResourceFailure } from "../components/ResourceLayout";
 import ResourceDocumentReader from "../components/ResourceDocumentReader";
-import { getResource, resourceError, resourceFileLink, resourceSize, type ResourceFile, type ResourcePost } from "../api/publicResources";
+import { getResource, resourceError, resourceFileLink, resourceLabels, resourceSize, type ResourceFile, type ResourcePost } from "../api/publicResources";
+import PressLink from "../components/PressLink";
 import { useResourcePublisher } from "../hooks/useResourcePublisher";
 import PublisherAssetGate from "../components/PublisherAssetGate";
 import styles from "./PublicResources.module.css";
@@ -41,19 +42,21 @@ export default function PublicResourceDetailPage() {
     try { await navigator.clipboard.writeText(window.location.href); setShareMessage("글 링크를 복사했습니다."); }
     catch { setShareMessage("브라우저 주소창의 글 주소를 복사해 공유해주세요."); }
   }
-  return <ResourceLayout pageTitle={post?.title}>
-    <Link to="/landing/resources" className={styles.back}>← 매치업 · 분석자료</Link>
+  const press = post?.category === "press";
+  const listPath = press ? "/landing/press" : "/landing/resources";
+  return <ResourceLayout pageTitle={post?.title} press={press}>
+    <Link to={listPath} className={styles.back}>{press ? "← 언론보도 목록" : "← 매치업 · 분석자료"}</Link>
     {loading && <p className={styles.state} role="status">글을 불러오는 중입니다…</p>}
     {error && <ResourceFailure message={error} onRetry={() => setRetry((value) => value + 1)} />}
     {post && <article className={styles.article}>
       <header className={styles.articleHeader}>
-        <p className={styles.eyebrow}>{post.category === "matchup" ? "매치업" : "분석자료"}</p><h1>{post.title}</h1>
+        <p className={styles.eyebrow}>{resourceLabels[post.category]}</p><h1>{post.title}</h1>
         <div className={styles.articleMeta}>
           <div className={styles.meta}><span>{post.author_display_name}</span><time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString("ko-KR")}</time></div>
           <button type="button" className={styles.shareButton} onClick={() => void copyLink()}><Link2 size={ICON_FOR_BUTTON.sm} aria-hidden="true" />글 링크 복사</button>
         </div>
         {publisher.state === "allowed" && <PublisherAssetGate inline><Suspense fallback={null}>
-          <ResourcePublisherActions id={post.id} busy={!!busy} runAction={runAction} />
+          <ResourcePublisherActions id={post.id} listPath={listPath} busy={!!busy} runAction={runAction} />
         </Suspense></PublisherAssetGate>}
         {shareMessage && <p role="status" className={styles.hint}>{shareMessage}</p>}
       </header>
@@ -73,9 +76,10 @@ export default function PublicResourceDetailPage() {
       {publisher.state === "error" && <ResourceFailure message="게시 권한을 확인하지 못했습니다." onRetry={publisher.retry} />}
       <div id="resource-reading" className={styles.readingStart} tabIndex={-1}>
       {post.content && <div className={styles.articleIntro}>{post.content.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>}
+      {press && <PressLink value={post.article_url} />}
       {post.files.filter((file) => file.reader_status !== "unsupported").map((file) => <ResourceDocumentReader key={file.id} file={file} />)}
       </div>
-      <Link to="/landing/resources" className={styles.articleEnd}>다른 글 읽기 →</Link>
+      <Link to={listPath} className={styles.articleEnd}>{press ? "언론보도 목록 →" : "다른 글 읽기 →"}</Link>
     </article>}
   </ResourceLayout>;
 }
