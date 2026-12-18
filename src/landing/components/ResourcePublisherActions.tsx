@@ -18,7 +18,7 @@ export default function ResourcePublisherActions({ id, busy, runAction, listPath
       navigate(listPath, { replace: true });
     }, "삭제하지 못했습니다. 다시 시도해주세요.");
   }
-  return <div className={styles.actions}>
+  return <div className={listPath === "/landing/press" ? `${styles.actions} ${styles.pressActions}` : styles.actions}>
     <Link to={"/landing/resources/" + id + "/edit"}>수정</Link>
     <button type="button" disabled={busy} onClick={removePost}>삭제</button>
   </div>;

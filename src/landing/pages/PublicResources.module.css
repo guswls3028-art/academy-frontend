@@ -158,6 +158,10 @@
 
 .pressRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 28px 0; border-top: 1px solid #c8dcd3; }
 .pressRow > a:first-child { color: inherit; text-decoration: none; }
+.pressRow .meta { align-items: center; }
+.detailsLink { display: inline-flex; align-items: center; min-height: 32px; color: #10634f; font-size: 14px; font-weight: 700; }
+.pressActions a { display: inline-flex; align-items: center; padding: 0 16px; min-height: 44px; border: 1px solid #147a62; border-radius: 9px; font-weight: 700; text-decoration: none; }
+.shell .pressActions button { color: #923a35; }
 .pressRow h2 { margin: 0 0 12px; font-size: clamp(21px, 2.2vw, 26px); line-height: 1.45; letter-spacing: -.04em; word-break: keep-all; overflow-wrap: anywhere; }
 .pressRow .excerpt { white-space: pre-line; margin-bottom: 14px; -webkit-line-clamp: 4; }
 .pressRow > a:hover h2, .pressRow > a:focus-visible h2 { color: #147a62; text-decoration: underline; text-underline-offset: 4px; }

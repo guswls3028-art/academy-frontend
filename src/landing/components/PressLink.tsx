@@ -1,8 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import { ICON_FOR_BUTTON } from "@/shared/ui/ds/iconSize";
-import styles from "../pages/PublicResources.module.css";
-
 import { articleSource } from "../utils/articleSource";
+import styles from "../pages/PublicResources.module.css";
 
 export default function PressLink({ value }: { value?: string | null }) {
   const url = articleSource(value);

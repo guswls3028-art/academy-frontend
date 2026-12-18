@@ -700,6 +700,8 @@ test("press publisher corrects an unsafe URL, publishes, edits and removes the a
   await page.getByLabel("본문", { exact: true }).fill("과학신문 · 2026. 12. 17.\n\n여러 단원의 과학 개념을 연결하고 실험 조건과 그래프를 해석하는 공부법을 소개합니다.");
   await page.getByRole("button", { name: "수정 내용 게시" }).click();
   await page.getByRole("link", { name: "← 언론보도 목록" }).click();
+  await expect(page.getByRole("heading", { name: "언론보도", exact: true })).toBeVisible();
+  await expect(page.getByText("상세 보기 →", { exact: true })).toBeVisible();
   for (const width of [1366, 1100, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(source).toHaveAttribute("href", "https://news.example.org/article/43");

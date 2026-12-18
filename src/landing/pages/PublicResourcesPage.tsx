@@ -23,7 +23,10 @@ function ResourceArticles({ category }: { category?: ResourceCategory }) {
         <Link to={`/landing/resources/${post.id}`}>
           <h2>{post.title}</h2>
           {post.content && <p className={styles.excerpt}>{post.content.slice(0, 240)}</p>}
-          <span className={styles.meta}>게시일 {new Date(post.created_at).toLocaleDateString("ko-KR")} · 상세 보기</span>
+          <span className={styles.meta}>
+            <time dateTime={post.created_at}>게시일 {new Date(post.created_at).toLocaleDateString("ko-KR")}</time>
+            <span className={styles.detailsLink}>상세 보기 →</span>
+          </span>
         </Link>
         <PressLink value={post.article_url} />
       </article>
