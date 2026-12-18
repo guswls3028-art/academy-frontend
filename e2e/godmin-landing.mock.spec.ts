@@ -124,7 +124,7 @@ test.describe("godmin public landing", () => {
     await expect(page.getByText("신민 과학 연구소 · 대치동 통합과학", { exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "홈페이지 주요 메뉴" });
     await expect(nav).toBeVisible();
-    for (const label of ["수업 철학", "학습 관리", "신민T", "자료게시판", "영상"]) {
+    for (const label of ["수업 철학", "학습 관리", "신민T", "자료게시판", "언론보도", "영상"]) {
       await expect(nav.getByRole("link", { name: label, exact: true })).toBeInViewport();
     }
     const account = page.getByRole("link", { name: "로그인", exact: true });

@@ -45,6 +45,7 @@ export default function LandingRouter() {
   const tenantCode = tenantResult.ok ? tenantResult.code : null;
   const isPromoTenant = tenantCode === "hakwonplus" || tenantCode === "9999";
   const isGodmin = tenantCode === "godmin";
+  const pressEnabled = isGodmin || tenantCode?.startsWith("qa-ymath-realuse-fe-");
 
   if (isPromoTenant && !location.pathname.startsWith("/landing/admin")) {
     return <Navigate to="/promo" replace />;
@@ -60,7 +61,9 @@ export default function LandingRouter() {
         <Route path="admin/videos/:id" element={<VideoEditorPage key="edit-video" />} />
       </Route>
       <Route path="resources" element={<PublicResourcesPage />} />
+      {pressEnabled && <Route path="press" element={<PublicResourcesPage key="press" />} />}
       <Route element={<ResourcePublisherRoute />}>
+        {pressEnabled && <Route path="press/write" element={<PublicResourceWritePage key="create-press" />} />}
         <Route path="resources/write" element={<PublicResourceWritePage key="create" />} />
         <Route path="resources/:id/edit" element={<PublicResourceWritePage key="edit" />} />
       </Route>

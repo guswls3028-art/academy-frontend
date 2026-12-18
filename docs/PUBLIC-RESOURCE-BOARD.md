@@ -24,6 +24,32 @@ Header/title use the resolved tenant's program name with a neutral loading state
 A single layout owner updates the article/tenant browser title without a late brand request overwriting it, offers link copying and a return to other
 articles. Login preserves the board return path.
 
+## Press articles
+
+The godmin public menu opens `/landing/press`. Visitors can open the source
+directly in a new tab or choose a headline to read and share its existing
+`/landing/resources/:id` detail. The list distinguishes the board posting date
+from the news date in an authored introduction. Both views show the external
+host, use HTTPS links with no opener or referrer, and keep the board available
+if the news site fails. Loading, empty, error, retry and pagination use the
+same public list controls. The mobile layout stacks the source below the text.
+
+Only a designated publisher sees **기사 올리기**. Enter a title and HTTPS source
+at `/landing/press/write`. The introduction and original attachments are optional.
+Preview the source before posting. Invalid input and failed saves retain edits.
+An edit reloads the current URL, and conflicts allow comparison or reloading
+the latest version. Deletion returns to the press list. A report cannot be
+converted into an article, or vice versa.
+
+The existing resources API uses `category=press` and `article_url`. The ordinary
+report list excludes articles. Publication, access and first-article preservation
+belong to [the backend board](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/public-resource-board.md).
+The matching isolated development scenario exercises publication, URL correction,
+anonymous reload and removal with a synthetic URL, without visiting a news site.
+`godmin-landing.mock.spec.ts` and `godmin-resources.mock.spec.ts` cover menu access,
+retry, invalid URLs and desktop/390px layout. The same release artifact runs
+`admin/public-resource-realuse.spec.ts` against the development API before promotion.
+
 ## Reading and recovery
 
 Anyone, including an unauthenticated visitor, can read and reload a published

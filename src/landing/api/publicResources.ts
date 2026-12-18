@@ -1,6 +1,7 @@
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
 
-export type ResourceCategory = "matchup" | "analysis";
+export type ResourceCategory = "matchup" | "analysis" | "press";
+export const resourceLabels = { matchup: "매치업", analysis: "분석자료", press: "언론보도" } as const;
 export type ReaderStatus = "unprepared" | "pending" | "ready" | "failed" | "unsupported";
 export interface ResourceFile { id: string; filename: string; extension: string; size: number; reader_status: ReaderStatus }
 export type ReaderBlock = { kind: "paragraph"; text: string } | { kind: "image"; url: string; width: number; height: number; text?: string };
@@ -14,10 +15,12 @@ export async function readResourceFile(id: string, preview = false): Promise<Res
   return (await api.get<ResourceReader>(`/landing-public/resource-files/${id}/reader/`, { skipAuth: !preview } as ApiRequestConfig)).data;
 }
 export interface ResourcePost {
+  article_url?: string | null;
   id: number; category: ResourceCategory; title: string; content: string;
   author_display_name: string; created_at: string; updated_at: string; files: ResourceFile[];
 }
 export interface ResourceWrite {
+  article_url?: string;
   request_id?: string; expected_updated_at?: string; title: string; category: ResourceCategory; content: string; file_ids: string[];
 }
 export interface ResourcePage { count: number; results: ResourcePost[]; next: string | null }

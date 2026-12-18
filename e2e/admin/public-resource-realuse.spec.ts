@@ -296,6 +296,7 @@ test.describe.serial("[real-use] 공개 보고서 본문 읽기", () => {
       { name: "합성 그래프.png", mimeType: "image/png", buffer: await readFile(new URL("../fixtures/documents/public-resource-bars.png", import.meta.url)) },
     ];
     let post: Post | undefined;
+    let article: Post | undefined;
     const visitorContext = await browser.newContext({ serviceWorkers: "block" });
     await visitorContext.addInitScript(({ tenant, origin }) => {
       if (location.origin !== origin) return;
@@ -346,8 +347,57 @@ test.describe.serial("[real-use] 공개 보고서 본문 읽기", () => {
         }
         await assertNoHorizontalOverflow(visitor);
       }
+      // Use the same isolated publisher and an anonymous visitor. Never contact the news site.
+      const headline = "QA 통합과학 학습 전략 소개";
+      const newsUrl = "https://news.example.org/articles/42";
+      await page.goto(`${QA_BASE}/landing/press`);
+      await page.getByRole("link", { name: "기사 올리기" }).click();
+      await page.getByLabel("제목", { exact: true }).fill(headline);
+      const address = page.getByLabel("기사 원문 주소", { exact: true });
+      await address.fill("http://news.example.org/articles/42");
+      await page.getByRole("button", { name: "게시하기", exact: true }).click();
+      await expect(page.getByRole("alert")).toContainText("https://");
+      await address.fill(newsUrl);
+      const created = page.waitForResponse((r) => r.request().method() === "POST"
+        && new URL(r.url()).pathname === "/api/v1/landing-public/resources/");
+      await page.getByRole("button", { name: "게시하기", exact: true }).click();
+      const result = await created;
+      expect(result.status()).toBe(201);
+      article = await result.json() as Post;
+      expect(article).toMatchObject({ category: "press", article_url: newsUrl, title: headline, files: [] });
+      await expect(page).toHaveURL(`${QA_BASE}/landing/resources/${article.id}`);
+      await page.getByRole("link", { name: "수정", exact: true }).click();
+      await expect(address).toHaveValue(newsUrl);
+      const corrected = "https://news.example.org/articles/43";
+      await address.fill(corrected);
+      await page.getByRole("button", { name: "수정 내용 게시" }).click();
+      await expect(page).toHaveURL(`${QA_BASE}/landing/resources/${article.id}`);
+      for (const width of [1366, 390]) {
+        await visitor.setViewportSize({ width, height: 844 });
+        await visitor.goto(`${QA_BASE}/landing/press`);
+        await expect(visitor.getByRole("link", { name: "기사 올리기" })).toHaveCount(0);
+        const source = visitor.getByRole("link", { name: /기사 원문 보기/ });
+        await expect(source).toHaveAttribute("href", corrected);
+        await assertNoHorizontalOverflow(visitor);
+        await visitor.getByRole("heading", { name: headline }).click();
+        await expect(visitor).toHaveURL(`${QA_BASE}/landing/resources/${article.id}`);
+        await expect(visitor.getByRole("article").getByRole("heading", { name: headline })).toBeVisible();
+        await expect(source).toHaveAttribute("href", corrected);
+        await visitor.reload();
+        await expect(source).toHaveAttribute("href", corrected);
+        await expect(visitor.getByRole("link", { name: "수정", exact: true })).toHaveCount(0);
+        await assertNoHorizontalOverflow(visitor);
+      }
+      page.once("dialog", (dialog) => dialog.accept());
+      await page.getByRole("button", { name: "삭제", exact: true }).click();
+      await expect(page).toHaveURL(`${QA_BASE}/landing/press`);
+      await expect(page.getByText("아직 등록된 기사가 없습니다.")).toBeVisible();
     } finally {
       await visitorContext.close();
+      if (article) {
+        expect([204, 404]).toContain((await api(request, "DELETE", `/landing-public/resources/${article.id}/`, access)).status);
+        expect((await api(request, "GET", `/landing-public/resources/${article.id}/`, "")).status).toBe(404);
+      }
       if (post) {
         expect([204, 404]).toContain((await api(request, "DELETE", `/landing-public/resources/${post.id}/`, access)).status);
         expect((await api(request, "GET", `/landing-public/resources/${post.id}/`, "")).status).toBe(404);
