@@ -1,11 +1,55 @@
-# Teacher operations assistant beta
+# 학생 업무 도우미 Beta
 
-Route: `/workspace/mobile/assistant`.
+학원이 확인된 교직원이 강사 앱의 `/workspace/mobile/assistant`에서 학생 등록·복구,
+수강과 영상 권한, 초기 계정 안내를 검토하고 확정한다. 학생을 식별하고 변경을 허용하는 조건,
+출결·발송 정책은 [서버 실행 계약](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/teacher-ops-assistant.md)을 따른다.
 
-The teacher submits up to five images and one current request. Each image keeps an independent student identity; “이 친구도” may inherit only the previous operation intent. The client submits the previous signed proposal only for an explicitly referential request such as “이 친구도”; an independent new request never depends on an expired prior proposal. The review receipt shows existing/new evidence, profile-link changes, lecture/session, `Attendance=ONLINE`, Alimtalk targets, and correction impact before confirm.
+## 사진과 요청
 
-When the preview identifies a new student account or a genuinely missing parent account, that row shows a required password field. The teacher must enter at least four characters before confirm. The client sends exactly that value only in the confirm request; it never derives or pre-fills a phone-number suffix, and healthy existing accounts do not show the field or have their password changed.
+- 학생 한 명당 사진 한 장을 첨부한다. 한 번에 1~5장, JPG·PNG·WEBP 장당 8MB 이하를 받는다.
+  잘못된 추가 선택은 전부 거절하고 기존 사진은 남겨 둔다. 한 장씩 삭제하거나 추가할 수 있다.
+  원본 대조는 현재 화면에서만 가능하다.
+- 요청을 1,000자 안에 작성하고 실행표를 만든다. `POST /teacher-app/ops-assistant/analyze/`는
+  사진별로 학생을 식별한다. “이 친구도”처럼 앞 요청을 참조하는 표현이 있고
+  `이전 요청의 작업도 함께 적용`을 선택했을 때만 직전 서명 정보를 보낸다.
+  만료된 앞 요청을 참조한 경우 선택을 해제하고 필요한 작업을 직접 적는다.
+- 사진이나 요청을 바꾸면 이전 실행표와 수정을 지운다. 분석 중에는 입력을 잠근다.
+  사진 수와 학생 수가 다르거나 사진 분석에 실패하면 입력을 유지하고 다시 확인을 요청한다.
 
-A student phone number is optional for a new account. When it is absent, the server issues a dedicated login ID and the completion receipt shows the exact saved ID so the teacher can verify what to communicate.
+## 학생별 확인과 수정
 
-Completion separates account creation, existing-account linking, correct enrollment, ONLINE/proctored video access, Alimtalk provider acceptance, and the separate real-playback canary. Provider acceptance is never labeled as Kakao read. At 390px the form and receipts are single-column with no horizontal overflow; wider screens expand fields and evidence.
+1. 원본 사진과 이름, 학생·학부모 전화번호, 학교·학교급·학년을 대조한다.
+   기존 학생의 일치 근거, 퇴원 학생 복구, 신규 등록, 구분하기 어려운 경우를 따로 표시한다.
+   여러 사진 중 제외한 학생은 재검토와 실행 모두에서 빠진다. 한 명 이상 포함해야 한다.
+2. 강의와 회차, 변경 예정인 계정 정보, 온라인 출석과 대상 영상, 초기 안내와 수강 교정 영향을 확인한다.
+   입력 수정 직후에는 기존 판정으로 확정할 수 없다. `수정 내용 다시 확인`은
+   `POST /teacher-app/ops-assistant/preview/`에 같은 서명 정보와 포함한 행의 입력만 보낸다.
+   사진·비밀번호·비밀번호 방식은 전송하지 않는다. 실행 번호와 행이 일치한 경우에만 새 판정을 표시한다.
+   회차는 1~500 사이 정수여야 한다.
+3. 통신 오류 시 입력을 유지하고 다시 확인한다. 만료되거나 대상 정보가 바뀐 경우 같은 사진으로
+   실행표를 다시 만들면 입력과 포함 여부를 유지한다. 교정할 수강은 다시 선택하고 재검토한다.
+   서버가 실행 가능하다고 확인한 행만 함께 확정할 수 있다.
+4. 교정 시 기존 수강, 차시와 미입력 출결 삭제 건수를 별도 확인한다. 신규·누락 계정은 마지막
+   확인창에서 역할별 비밀번호 방식을 선택한다. 직접 입력은 4자 이상이며 본인 번호를 쓸 수 없으면
+   전화번호 방식은 선택할 수 없다. 비밀번호는 `POST /teacher-app/ops-assistant/confirm/`에만 넣고
+   기존 계정의 비밀번호는 바꾸지 않는다. 학생 번호가 없는 신규 계정은 서버가 발급한 아이디를 결과에서 확인한다.
+
+## 실행 후 확인
+
+같은 탭·학원·로그인에서는 실행 번호만으로 `GET /teacher-app/ops-assistant/executions/{id}/`를
+다시 읽는다. 사진, 연락처, 입력, 비밀번호와 서명 정보는 복구용 저장소에 기록하지 않는다.
+새로고침 또는 확정 응답 유실 시 자동 재실행하지 않는다. 같은 화면에서 응답 유실 후 서버 실패가
+확인되면 사진과 수정을 유지하고 새 실행표를 요청한다. 새로고침 뒤에는 입력을 복구할 수 없다.
+다른 실행 번호의 응답, 비어 있는 결과, 확정한 학생과 다른 행은 완료로 표시하지 않는다.
+일시 오류와 대기 후 복구는
+[강사 도구의 실행 결과 복구](TEACHER-TOOLS.md#학생-업무-도우미)를 따른다.
+
+학생별 계정 생성·복구, 수강 등록 여부와 교정, 온라인 출결·영상 접근 권한, 초기 안내 접수,
+실제 영상 재생 검증은 구분해 표시한다. 첫 수강을 기다리는 안내와 공급사 접수 확인 중인 안내는
+구별한다. 개별 접수를 입증할 수 없거나 건수가 맞지 않으면 확인 필요로 표시한다.
+공급사 접수는 카카오 열람을 보장하지 않는다.
+
+390px에서는 한 열, 넓은 화면에서는 여러 열로 정보를 비교한다.
+`e2e/teacher/ops-assistant-beta.mock.spec.ts`는 사진 추가·제외, 입력 변경·재검토, 연락처 없는
+신규 계정, 확정 실패·만료·응답 유실, 다른 실행 번호 거절, 새로고침 복구와 화면 폭을 확인한다.
+실제 권한과 데이터 반영은 격리 개발 환경의 합성 교사·학생으로 별도 검증한다.

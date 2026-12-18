@@ -109,6 +109,10 @@ export default function HitReportEditor({ docId, onClose }: Props) {
   const [reportTitle, setReportTitle] = useState("");
   const [reportSummary, setReportSummary] = useState("");
   const [headerDirty, setHeaderDirty] = useState(false);
+  const savingRef = useRef(false);
+  const revision = useRef(0);
+  const headerRevision = useRef(0);
+  const cropRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // 사용자 선택 problem 메타 (자동 후보에 없는 것까지 보강 캐시)
@@ -171,7 +175,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
 
       return {
         ...prev,
-        report: resp.report || prev.report,
+        // Candidate searches can finish after submission. They never own the report lock.
         exam_problems: prev.exam_problems.map((ep) => {
           const incoming = byProblemId.get(ep.id);
           if (!incoming) return ep;
@@ -246,7 +250,10 @@ export default function HitReportEditor({ docId, onClose }: Props) {
   }, [applyDraft, docId, refreshCandidates]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => () => { loadSeqRef.current += 1; }, []);
+  useEffect(() => () => {
+    loadSeqRef.current += 1;
+    clearTimeout(cropRefresh.current);
+  }, [docId]);
 
   // useMemo로 array identity 안정화 — react-hooks/exhaustive-deps 경고 회피.
   const examProblems = useMemo(() => data?.exam_problems || [], [data]);
@@ -296,6 +303,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
 
   const toggleSelect = useCallback((candidateId: number) => {
     if (isSubmitted || !active) return;
+    revision.current += 1;
     setEntries((prev) => {
       const cur = prev[active.id];
       if (!cur) return prev;
@@ -314,6 +322,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
 
   const setComment = useCallback((value: string) => {
     if (isSubmitted || !active) return;
+    revision.current += 1;
     setEntries((prev) => {
       const cur = prev[active.id];
       if (!cur) return prev;
@@ -345,6 +354,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
   // ON이면 PDF 본문에 페이지 안 만들고 적중률 분모에서도 빠짐 (backend SSOT 동기).
   const toggleExcluded = useCallback((examProblemId: number) => {
     if (isSubmitted) return;
+    revision.current += 1;
     setEntries((prev) => {
       const cur = prev[examProblemId];
       if (!cur) return prev;
@@ -362,13 +372,24 @@ export default function HitReportEditor({ docId, onClose }: Props) {
     [entries],
   );
   const dirtyCount = dirtyEntries.length + (headerDirty ? 1 : 0);
+  const activeProblems = examProblems.filter((problem) => !entries[problem.id]?.excluded);
+  const curatedCount = activeProblems.filter((problem) =>
+    entries[problem.id]?.selectedProblemIds.some((id) => candidateMap.has(id))
+  ).length;
+  const unselectedCount = activeProblems.length - curatedCount;
+  const publishWarning = unselectedCount > 0
+    ? `수업 자료를 선택하지 않은 문항이 ${unselectedCount}개 있습니다.`
+    : !activeProblems.length ? "모든 문항이 제외되어 있습니다." : "";
 
   // saveAll — silent=true면 성공 토스트 생략 (자동저장에서 사용).
   // 실패는 항상 토스트 (사용자가 데이터 손실 인지해야 함).
   const saveAll = useCallback(async (silent: boolean = false): Promise<boolean> => {
     if (!reportId) return false;
     if (isSubmitted) return false;
-    if (saving) return false;  // race 방지 — autosave + manual 동시 호출 시 중복 PUT 차단
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    const sentRevision = revision.current;
+    const sentHeader = headerRevision.current;
     setSaving(true);
     try {
       if (headerDirty) {
@@ -376,7 +397,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
           title: reportTitle,
           summary: reportSummary,
         });
-        setHeaderDirty(false);
+        if (sentHeader === headerRevision.current) setHeaderDirty(false);
       }
       if (dirtyEntries.length > 0) {
         await upsertHitReportEntries(
@@ -393,12 +414,16 @@ export default function HitReportEditor({ docId, onClose }: Props) {
           const next = { ...prev };
           for (const e of dirtyEntries) {
             const cur = next[e.examProblemId];
-            if (cur) next[e.examProblemId] = { ...cur, dirty: false };
+            if (cur === e) next[e.examProblemId] = { ...cur, dirty: false };
           }
           return next;
         });
       }
       setAutosaveError(false);
+      if (sentRevision !== revision.current) {
+        if (!silent) feedback.info("저장 중 바뀐 내용이 있어요. 최신 내용까지 저장한 뒤 다시 시도해 주세요.");
+        return false;
+      }
       if (!silent) feedback.success("보고서 저장 완료");
       return true;
     } catch (e) {
@@ -409,30 +434,23 @@ export default function HitReportEditor({ docId, onClose }: Props) {
       feedback.error("저장 실패 — 잠시 후 자동 재시도. 안 되면 상단 '저장 실패' 버튼을 눌러주세요");
       return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
-  }, [dirtyEntries, headerDirty, isSubmitted, reportId, reportTitle, reportSummary, saving]);
+  }, [dirtyEntries, headerDirty, isSubmitted, reportId, reportTitle, reportSummary]);
 
-  // 자동저장 실패 시 5초 후 1회 자동 재시도 — backend ResponseTime spike(50초+)가
-  // 가라앉은 뒤 사용자 인지 전에 회복. 두번째도 fail이면 stuck 인디케이터 그대로.
+  // A changed draft schedules a new write even if the previous request was still in flight.
+  // One delayed retry per failed snapshot. Thereafter only retry on edit or explicit action.
+  const retried = useRef<number | null>(null);
   useEffect(() => {
-    if (!autosaveError || isSubmitted || saving) return;
-    const timer = setTimeout(() => { void saveAll(true); }, 5000);
-    return () => clearTimeout(timer);
-  }, [autosaveError, isSubmitted, saving, saveAll]);
-
-  // 자동 저장 — dirty 후 1.5초 동안 추가 변경 없으면 자동 백엔드 동기화. 데이터 손실 방지.
-  // silent=true로 토스트 노이즈 방지 (헤더 "저장됨" 표시로 충분).
-  useEffect(() => {
-    if (isSubmitted || !reportId) return;
-    const dirtyAnyEntries = Object.values(entries).some((e) => e.dirty);
-    if (!dirtyAnyEntries && !headerDirty) return;
+    if (saving || submitting || isSubmitted || !reportId || !dirtyCount) return;
+    if (autosaveError && retried.current === revision.current) return;
     const timer = setTimeout(() => {
+      retried.current = autosaveError ? revision.current : null;
       void saveAll(true);
-    }, 1500);
+    }, autosaveError ? 5000 : 1500);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries, headerDirty, isSubmitted, reportId]);
+  }, [autosaveError, dirtyCount, isSubmitted, reportId, saveAll, saving, submitting]);
 
   // ── 작성 완료 + 홈페이지 공개 스냅샷 게시 ──
   // submit은 편집 잠금만 담당한다. 공개 성공은 PublicMatchupShowcase 응답으로만 판단한다.
@@ -443,16 +461,17 @@ export default function HitReportEditor({ docId, onClose }: Props) {
       feedback.info("이미 작성 완료된 보고서입니다.");
       return;
     }
+    const confirmedRevision = revision.current;
     const confirmMsg = dirtyCount > 0
       ? `미저장 ${dirtyCount}건을 자동 저장하고 학원 홈페이지 매치업 게시판에 올립니다. 진행할까요?`
       : "이 보고서를 학원 홈페이지 매치업 게시판에 올리시겠어요?";
     const ok = await confirm(canPublish ? {
       title: "학원 홈페이지에 게시",
-      message: confirmMsg,
+      message: publishWarning ? `${publishWarning} ${confirmMsg}` : confirmMsg,
       confirmText: "홈페이지에 게시",
       cancelText: "취소",
-      rememberKey: submitSkipConfirmKey ?? undefined,
-      rememberLabel: "다음부터 묻지 않고 바로 게시",
+      rememberKey: publishWarning ? undefined : submitSkipConfirmKey ?? undefined,
+      rememberLabel: publishWarning ? undefined : "다음부터 묻지 않고 바로 게시",
     } : {
       title: "적중 보고서 작성 완료",
       message: "내용을 저장하고 작성을 마칠까요? 홈페이지에는 게시되지 않습니다.",
@@ -460,6 +479,10 @@ export default function HitReportEditor({ docId, onClose }: Props) {
       cancelText: "취소",
     });
     if (!ok) return;
+    if (confirmedRevision !== revision.current || savingRef.current) {
+      feedback.info("최신 내용을 저장한 뒤 다시 확인해 주세요.");
+      return;
+    }
     // confirm 통과 후 flag state 재동기 — 사용자가 방금 체크했으면 다음부터 인디케이터 노출
     const nowSkip = submitSkipConfirmKey
       ? getLocalItem(submitSkipConfirmKey) === "1"
@@ -517,6 +540,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
     dirtyCount,
     documentTitle,
     isSubmitted,
+    publishWarning,
     reportId,
     reportTitle,
     saveAll,
@@ -740,8 +764,8 @@ export default function HitReportEditor({ docId, onClose }: Props) {
             <input
               value={reportTitle}
               placeholder={documentTitle || "보고서 제목"}
-              onChange={(e) => { setReportTitle(e.target.value); setHeaderDirty(true); }}
-              disabled={isSubmitted}
+              onChange={(e) => { setReportTitle(e.target.value); headerRevision.current = ++revision.current; setHeaderDirty(true); }}
+              disabled={isSubmitted || submitting}
               style={{
                 fontSize: 16, fontWeight: 700,
                 border: "none", background: "transparent",
@@ -793,8 +817,8 @@ export default function HitReportEditor({ docId, onClose }: Props) {
             <button
               type="button"
               data-testid="matchup-hit-report-save-state"
-              onClick={() => { if (autosaveError) void saveAll(); }}
-              disabled={!autosaveError}
+              onClick={() => { if (autosaveError) { retried.current = null; void saveAll(); } }}
+              disabled={!autosaveError || saving || submitting}
               title={autosaveError ? "클릭해서 다시 저장" : undefined}
               style={{
                 display: "inline-flex", alignItems: "center", gap: 5,
@@ -839,7 +863,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
               size="sm"
               intent="ghost"
               onClick={() => void saveAll()}
-              disabled={saving || isSubmitted || dirtyCount === 0}
+              disabled={saving || submitting || isSubmitted || dirtyCount === 0}
               leftIcon={<Save size={ICON.sm} />}
             >
               지금 저장
@@ -862,7 +886,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
             >
               {zipDownloading ? "압축 중…" : "카페·블로그용 이미지 묶음"}
             </Button>
-            {canPublish && !isSubmitted && submitSkipConfirm && (
+            {canPublish && !isSubmitted && submitSkipConfirm && !publishWarning && (
               <span
                 data-testid="matchup-hit-report-skip-confirm-indicator"
                 title="다음 게시부터 확인창을 띄우지 않습니다."
@@ -898,15 +922,15 @@ export default function HitReportEditor({ docId, onClose }: Props) {
             {!isSubmitted && (
               <Button
                 size="sm"
-                intent="primary"
+                intent={canPublish && publishWarning ? "secondary" : "primary"}
                 onClick={() => void submit()}
-                disabled={submitting}
+                disabled={submitting || saving}
                 data-testid={canPublish ? "matchup-hit-report-publish-btn" : "matchup-hit-report-submit-btn"}
                 title={canPublish ? "이 보고서를 학원 홈페이지 매치업 게시판에 올립니다" : "공개하지 않고 보고서 작성을 마칩니다"}
                 leftIcon={<Send size={ICON.sm} />}
               >
                 {canPublish
-                  ? (submitting ? "게시 중…" : "🌐 홈페이지에 게시")
+                  ? (submitting ? "게시 중…" : publishWarning ? "게시 전 확인" : "홈페이지에 게시")
                   : (submitting ? "저장 중…" : "작성 완료")}
               </Button>
             )}
@@ -986,12 +1010,8 @@ export default function HitReportEditor({ docId, onClose }: Props) {
                 </div>
                 {/* 진행률 bar — excluded 토글된 Q는 분모/분자 모두에서 제외 (PDF SSOT 동기). */}
                 {examProblems.length > 0 && (() => {
-                  const activeProblems = examProblems.filter(ep => !entries[ep.id]?.excluded);
                   const excludedCount = examProblems.length - activeProblems.length;
                   const denom = activeProblems.length || 1;  // 0 나눗셈 방지
-                  const curatedCount = activeProblems.filter(ep =>
-                    (entries[ep.id]?.selectedProblemIds?.length ?? 0) > 0
-                  ).length;
                   const progress = activeProblems.length === 0 ? 0 : (curatedCount / denom) * 100;
                   const progressColor =
                     progress >= 80 ? "var(--color-status-success)" :
@@ -1096,7 +1116,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); toggleExcluded(ep.id); }}
-                      disabled={isSubmitted}
+                      disabled={isSubmitted || submitting}
                       aria-label={isExcluded ? "PDF에 다시 포함" : "PDF에서 제외"}
                       title={isSubmitted
                         ? "보고서 작성 완료 — 잠긴 상태입니다"
@@ -1130,7 +1150,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
                 candidateMap={previewCandidateMap}
                 comment={activeEntry?.comment ?? ""}
                 onComment={setComment}
-                disabled={isSubmitted}
+                disabled={isSubmitted || submitting}
                 onPrev={goPrev}
                 onNext={goNext}
               />
@@ -1148,7 +1168,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
                 onToggle={toggleSelect}
                 onSetActive={setActiveCandidateId}
                 onEditSource={handleEditSource}
-                disabled={isSubmitted}
+                disabled={isSubmitted || submitting}
               />
             </div>
           </div>
@@ -1166,8 +1186,8 @@ export default function HitReportEditor({ docId, onClose }: Props) {
             </label>
             <textarea
               value={reportSummary}
-              onChange={(e) => { setReportSummary(e.target.value); setHeaderDirty(true); }}
-              disabled={isSubmitted}
+              onChange={(e) => { setReportSummary(e.target.value); headerRevision.current = ++revision.current; setHeaderDirty(true); }}
+              disabled={isSubmitted || submitting}
               placeholder="예: 1학기 중간고사 대비 반영률 종합 분석"
               rows={2}
               style={{
@@ -1188,23 +1208,14 @@ export default function HitReportEditor({ docId, onClose }: Props) {
         initialPage={editSourceDoc.initialPage ?? undefined}
         onClose={() => {
           setEditSourceDoc(null);
-          // load()가 entries를 응답으로 덮어쓰므로 dirty 코멘트가 유실될 위험 →
-          // 닫을 때 미저장분 먼저 동기화, 그 다음에 후보 새로고침.
-          //
-          // 비동기 CLIP 임베딩 안내 (2026-05-11): manual_crop 직후 problem 은 INSERT
-          // 됐지만 CLIP image_embedding 은 ai_worker SQS queue 로 비동기 처리. 즉시 fetch
-          // 시 find_similar 후보 풀에 누락. 학원장 인지 갭 차단 — 안내 토스트 + 30초 후
-          // 1회 자동 refetch.
-          (async () => {
-            if (dirtyCount > 0) await saveAll(true);
-            await load();
-            feedback.info(
-              "방금 자른 자료는 매칭 처리 중입니다. 약 30초 후 후보 풀에 자동 반영됩니다.",
-            );
-            setTimeout(() => {
-              void load();
-            }, 30_000);
-          })();
+          // Cropping changes the reference candidates, never the teacher's report draft.
+          // Ignore older candidate responses and cancel the delayed refresh on exit.
+          clearTimeout(cropRefresh.current);
+          void refreshCandidates(++loadSeqRef.current);
+          feedback.info("새로 자른 자료를 매칭하고 있어요. 약 30초 후 후보를 다시 확인합니다.");
+          cropRefresh.current = setTimeout(() => {
+            void refreshCandidates(++loadSeqRef.current);
+          }, 30_000);
         }}
       />
     )}

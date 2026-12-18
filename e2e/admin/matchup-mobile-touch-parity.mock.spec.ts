@@ -457,6 +457,37 @@ test("1366px: existing three-column crop contract remains intact", async ({ page
   await expectNoDocumentOverflow(page);
 });
 
+test("report edits during a slow save survive reload and preserve the latest comment", async ({ page }) => {
+  expect(isLocalBase(BASE)).toBe(true);
+  const { report: saved } = await installMocks(page, { report: true });
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/matchup/hit-reports/501/", async (route) => {
+    if (route.request().method() === "PATCH") await pending;
+    await route.fallback();
+  });
+  await page.goto(`${BASE}/workspace/storage/matchup?docId=${DOC_ID}`, { waitUntil: "domcontentloaded" });
+  const open = page.getByTestId("matchup-doc-hit-report-curate-btn");
+  await open.click();
+  const report = page.getByRole("dialog", { name: "적중 보고서 작성" });
+  const comment = report.getByPlaceholder(/이 문항을 어떻게/);
+  const summary = report.getByPlaceholder(/1학기 중간고사 대비/);
+  await comment.fill("첫 의견");
+  await summary.fill("첫 요약");
+  const state = report.getByTestId("matchup-hit-report-save-state");
+  await expect(state).toContainText("저장 중");
+  await comment.fill("최종 의견");
+  await summary.fill("최종 요약");
+  release();
+  await expect(state).toHaveText("저장됨 ✓");
+  expect(saved.summary).toBe("최종 요약");
+  expect(saved.entries[0].comment).toBe("최종 의견");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await open.click();
+  await expect(summary).toHaveValue("최종 요약");
+  await expect(comment).toHaveValue("최종 의견");
+});
+
 for (const width of [390, 1366]) {
   test(`${width}px: report candidate selection, save, reload and download remain reachable`, async ({ page }, testInfo) => {
     expect(isLocalBase(BASE)).toBe(true);
@@ -516,6 +547,12 @@ for (const width of [390, 1366]) {
     expect(await (await download).failure()).toBeNull();
     await expectNoDocumentOverflow(page);
     await page.screenshot({ path: testInfo.outputPath(`report-${width}.png`) });
+    await report.getByRole("button", { name: "게시 전 확인", exact: true }).click();
+    const publish = page.getByRole("alertdialog", { name: "학원 홈페이지에 게시" });
+    await expect(publish).toContainText("수업 자료를 선택하지 않은 문항이 1개 있습니다.");
+    await expect(publish.getByRole("checkbox")).toHaveCount(0);
+    await publish.getByRole("button", { name: "취소" }).click();
+    await expect(comment).toHaveValue(`QA comment ${width}`);
     await report.getByRole("button", { name: "닫기", exact: true }).click();
     await expect(report).toBeHidden();
   });

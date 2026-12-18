@@ -276,6 +276,7 @@
 }
 
 .submitButton,
+.copyButton,
 .resetButton {
   width: 100%;
   min-height: 50px;
@@ -299,8 +300,10 @@
 }
 
 .submitButton:focus-visible,
+.copyButton:focus-visible,
+.original summary:focus-visible,
 .resetButton:focus-visible {
-  outline: 3px solid var(--tc-primary-bg);
+  outline: 2px solid var(--tc-primary);
   outline-offset: 2px;
 }
 
@@ -351,6 +354,46 @@
 
 .resultCard {
   overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.original {
+  padding-inline: var(--tc-space-5);
+  border-bottom: 1px solid var(--tc-border);
+}
+
+.original summary {
+  padding-block: var(--tc-space-3);
+  color: var(--tc-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.original img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto var(--tc-space-4);
+}
+
+.copyStatus {
+  margin: 0 var(--tc-space-5) var(--tc-space-3);
+  color: var(--tc-text-secondary);
+  font-size: 13px;
+}
+
+.copyButton {
+  color: var(--tc-primary);
+  background: var(--tc-primary-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .resultCard, .original img {
+    animation: reveal 160ms ease-out;
+  }
+
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(4px); }
+  }
 }
 
 .resultHeader {
@@ -463,6 +506,7 @@
   line-height: 1.55;
 }
 
+.copyButton,
 .resetButton {
   width: calc(100% - (var(--tc-space-5) * 2));
   margin: 0 var(--tc-space-5) var(--tc-space-5);
@@ -488,6 +532,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .spinner {
-    animation-duration: 1.8s;
+    animation: none;
   }
 }

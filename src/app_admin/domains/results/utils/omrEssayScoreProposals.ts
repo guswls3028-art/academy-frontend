@@ -25,6 +25,7 @@ export type OmrEssayScoreFillPlan = {
   keptDifferent: number;
   /** 판독 불가·배점 초과로 직접 확인해야 하는 칸 */
   needsCheck: number;
+  reviewCells: { enrollmentId: number; questionId: number; missing: boolean }[];
 };
 
 export function planOmrEssayScoreFill(
@@ -32,7 +33,7 @@ export function planOmrEssayScoreFill(
   questions: ManualGradeQuestion[],
   maxScoreByQuestion: (question: ManualGradeQuestion) => number,
 ): OmrEssayScoreFillPlan {
-  const plan: OmrEssayScoreFillPlan = { changes: [], keptDifferent: 0, needsCheck: 0 };
+  const plan: OmrEssayScoreFillPlan = { changes: [], keptDifferent: 0, needsCheck: 0, reviewCells: [] };
   const essayQuestions = questions.filter(
     (question) => question.kind === "essay" && question.editable && question.entry_method === "score",
   );
@@ -45,11 +46,17 @@ export function planOmrEssayScoreFill(
       if (!proposal || !cell?.editable) continue;
       const fillable = omrProposalScore(proposal, maxScoreByQuestion(question));
       if (fillable == null) {
-        plan.needsCheck += 1;
+        if (cell.score == null) {
+          plan.needsCheck += 1;
+          plan.reviewCells.push({ enrollmentId: row.enrollment_id, questionId: question.question_id, missing: true });
+        }
         continue;
       }
       if (cell.score != null) {
-        if (Math.abs(cell.score - fillable) > 1e-6) plan.keptDifferent += 1;
+        if (Math.abs(cell.score - fillable) > 1e-6) {
+          plan.keptDifferent += 1;
+          plan.reviewCells.push({ enrollmentId: row.enrollment_id, questionId: question.question_id, missing: false });
+        }
         continue;
       }
       plan.changes.push({
@@ -70,7 +77,7 @@ export function omrProposalScore(
 ): number | null {
   if (proposal.status !== "ok" || proposal.score == null) return null;
   if (!Number.isFinite(proposal.score) || proposal.score < 0) return null;
-  if (proposal.score > maxScore + 1e-6) return null;
+  if (!Number.isFinite(maxScore) || proposal.score > maxScore + 1e-6) return null;
   return Math.round(proposal.score * 10) / 10;
 }
 

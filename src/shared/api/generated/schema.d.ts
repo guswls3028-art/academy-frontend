@@ -10729,6 +10729,70 @@ export interface paths {
         patch: operations["student_me_partial_update"];
         trace?: never;
     };
+    "/api/v1/student/push/status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["student_push_status_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/student/push/subscribe/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["student_push_subscribe_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/student/push/unsubscribe/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["student_push_unsubscribe_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/student/push/vapid-key/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["student_push_vapid_key_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/student/results/me/exams/{exam_id}/": {
         parameters: {
             query?: never;
@@ -12715,6 +12779,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teacher-app/ops-assistant/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Re-evaluate corrections against the signed actions without consuming the proposal. */
+        post: operations["teacher_app_ops_assistant_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teacher-app/push/config/": {
         parameters: {
             query?: never;
@@ -12731,6 +12812,38 @@ export interface paths {
         head?: never;
         /** @description GET/PATCH: 선생님별 알림 수신 설정 */
         patch: operations["teacher_app_push_config_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/teacher-app/push/exam/{target_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["teacher_app_push_exam_retrieve"];
+        put: operations["teacher_app_push_exam_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teacher-app/push/homework/{target_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["teacher_app_push_homework_retrieve"];
+        put: operations["teacher_app_push_homework_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/teacher-app/push/platform/subscribe/": {
@@ -12784,6 +12897,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teacher-app/push/school-report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["teacher_app_push_school_report_retrieve"];
+        put: operations["teacher_app_push_school_report_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teacher-app/push/subscribe/": {
         parameters: {
             query?: never;
@@ -12795,6 +12924,22 @@ export interface paths {
         put?: never;
         /** @description POST: 인증된 테넌트 스태프의 브라우저 Push 구독 등록. */
         post: operations["teacher_app_push_subscribe_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teacher-app/push/survey/{target_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["teacher_app_push_survey_retrieve"];
+        put: operations["teacher_app_push_survey_update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12943,6 +13088,102 @@ export interface paths {
          *     도구 페이지용 OMR HTML 프리뷰 (시험 없이 직접 파라미터).
          */
         post: operations["tools_omr_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/ppt/batches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tools_ppt_batches_list"];
+        put?: never;
+        post: operations["tools_ppt_batches_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/ppt/batches/{batch_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tools_ppt_batches_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/ppt/batches/{batch_id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tools_ppt_batches_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/ppt/batches/{batch_id}/items/{item_id}/{action}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tools_ppt_batches_items_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/ppt/batches/{batch_id}/items/{item_id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tools_ppt_batches_items_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/ppt/batches/uploads/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tools_ppt_batches_uploads_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15327,6 +15568,16 @@ export interface components {
             subject?: string;
             title: string;
         };
+        /**
+         * @description * `none` - none
+         *     * `scheduled` - scheduled
+         *     * `running` - running
+         *     * `finished` - finished
+         *     * `cancelled` - cancelled
+         *     * `failed` - failed
+         * @enum {string}
+         */
+        ExpectedStateEnum: "none" | "scheduled" | "running" | "finished" | "cancelled" | "failed";
         Expense: {
             /** Format: int64 */
             amount: number;
@@ -18303,6 +18554,7 @@ export interface components {
             auto_approve?: boolean;
         };
         PatchedResourceWriteRequest: {
+            article_url?: string | null;
             category?: components["schemas"]["ResourceWriteCategoryEnum"];
             /** @default  */
             content: string;
@@ -19423,6 +19675,10 @@ export interface components {
         PublicViewCount: {
             readonly view_count: number;
         };
+        PushUnsubscribeRequest: {
+            /** Format: uri */
+            endpoint: string;
+        };
         QnaPhotoReplyRequest: {
             content?: string;
             files: string[];
@@ -19770,6 +20026,7 @@ export interface components {
             size: number;
         };
         ResourcePost: {
+            article_url?: (string) | null;
             author_display_name: string;
             category: components["schemas"]["ResourcePostCategoryEnum"];
             content?: string;
@@ -19784,9 +20041,10 @@ export interface components {
         /**
          * @description * `matchup` - 매치업
          *     * `analysis` - 분석자료
+         *     * `press` - 언론 기사
          * @enum {string}
          */
-        ResourcePostCategoryEnum: "matchup" | "analysis";
+        ResourcePostCategoryEnum: "matchup" | "analysis" | "press";
         ResourceReader: {
             blocks?: {
                 [key: string]: unknown;
@@ -19820,16 +20078,18 @@ export interface components {
         /**
          * @description * `matchup` - matchup
          *     * `analysis` - analysis
+         *     * `press` - press
          * @enum {string}
          */
-        ResourceWriteCategoryEnum: "matchup" | "analysis";
+        ResourceWriteCategoryEnum: "matchup" | "analysis" | "press";
         ResourceWriteRequest: {
+            article_url?: string | null;
             category: components["schemas"]["ResourceWriteCategoryEnum"];
             /** @default  */
             content: string;
             /** Format: date-time */
             expected_updated_at?: string;
-            file_ids: string[];
+            file_ids?: string[];
             /** Format: uuid */
             request_id?: string;
             title: string;
@@ -21868,6 +22128,17 @@ export interface components {
             /** @description True면 학생 전화 없음, 식별자(010+8자리)로 가입. 표시 시 '식별자 XXXX-XXXX' */
             uses_identifier?: boolean;
         };
+        StudentDeviceRequest: {
+            auth_key: string;
+            /** Format: uri */
+            endpoint: string;
+            p256dh_key: string;
+            /** @default  */
+            user_agent: string;
+        };
+        StudentDeviceStatus: {
+            subscribed: boolean;
+        };
         StudentEnrollment: {
             /** Format: date-time */
             readonly created_at: string;
@@ -22177,6 +22448,23 @@ export interface components {
             user: number;
             /** @description True면 학생 전화 없음, 식별자(010+8자리)로 가입. 표시 시 '식별자 XXXX-XXXX' */
             uses_identifier?: boolean;
+        };
+        StudentPushKey: {
+            public_key: string;
+        };
+        StudentReminderChangeRequest: {
+            expected_id: number | null;
+            expected_state: components["schemas"]["ExpectedStateEnum"];
+            /** Format: date-time */
+            send_at: string | null;
+        };
+        StudentReminderStatus: {
+            accepted: number;
+            failed: number;
+            id: number | null;
+            /** Format: date-time */
+            send_at: string | null;
+            state: string;
         };
         StudentScheduleListOrHome: components["schemas"]["StudentSession"][] | components["schemas"]["StudentHomeSchedule"];
         StudentSelectionRequest: {
@@ -31612,7 +31900,7 @@ export interface operations {
     landing_public_resources_list: {
         parameters: {
             query?: {
-                category?: "analysis" | "matchup";
+                category?: "analysis" | "matchup" | "press";
                 /** @description 페이지네이션된 결과 집합 내의 페이지 번호. */
                 page?: number;
             };
@@ -41214,6 +41502,100 @@ export interface operations {
             };
         };
     };
+    student_push_status_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushUnsubscribeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PushUnsubscribeRequest"];
+                "multipart/form-data": components["schemas"]["PushUnsubscribeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentDeviceStatus"];
+                };
+            };
+        };
+    };
+    student_push_subscribe_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentDeviceRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentDeviceRequest"];
+                "multipart/form-data": components["schemas"]["StudentDeviceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentDeviceStatus"];
+                };
+            };
+        };
+    };
+    student_push_unsubscribe_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushUnsubscribeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PushUnsubscribeRequest"];
+                "multipart/form-data": components["schemas"]["PushUnsubscribeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentDeviceStatus"];
+                };
+            };
+        };
+    };
+    student_push_vapid_key_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentPushKey"];
+                };
+            };
+        };
+    };
     student_results_me_exams_retrieve: {
         parameters: {
             query?: never;
@@ -44510,6 +44892,33 @@ export interface operations {
             };
         };
     };
+    teacher_app_ops_assistant_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherOpsConfirmRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeacherOpsConfirmRequest"];
+                "multipart/form-data": components["schemas"]["TeacherOpsConfirmRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     teacher_app_push_config_retrieve: {
         parameters: {
             query?: never;
@@ -44543,6 +44952,102 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    teacher_app_push_exam_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
+    teacher_app_push_exam_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentReminderChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentReminderChangeRequest"];
+                "multipart/form-data": components["schemas"]["StudentReminderChangeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
+    teacher_app_push_homework_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
+    teacher_app_push_homework_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentReminderChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentReminderChangeRequest"];
+                "multipart/form-data": components["schemas"]["StudentReminderChangeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
             };
         };
     };
@@ -44600,6 +45105,80 @@ export interface operations {
             };
         };
     };
+    teacher_app_push_school_report_retrieve: {
+        parameters: {
+            query: {
+                academic_year: number;
+                exam_month?: number;
+                /**
+                 * @description * `first` - first
+                 *     * `second` - second
+                 */
+                exam_round?: "first" | "second";
+                semester?: number;
+                /**
+                 * @description * `school_exam` - school_exam
+                 *     * `national_mock` - national_mock
+                 *     * `kice_mock` - kice_mock
+                 */
+                source?: "school_exam" | "national_mock" | "kice_mock";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
+    teacher_app_push_school_report_update: {
+        parameters: {
+            query: {
+                academic_year: number;
+                exam_month?: number;
+                /**
+                 * @description * `first` - first
+                 *     * `second` - second
+                 */
+                exam_round?: "first" | "second";
+                semester?: number;
+                /**
+                 * @description * `school_exam` - school_exam
+                 *     * `national_mock` - national_mock
+                 *     * `kice_mock` - kice_mock
+                 */
+                source?: "school_exam" | "national_mock" | "kice_mock";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentReminderChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentReminderChangeRequest"];
+                "multipart/form-data": components["schemas"]["StudentReminderChangeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
     teacher_app_push_subscribe_create: {
         parameters: {
             query?: never;
@@ -44615,6 +45194,54 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    teacher_app_push_survey_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
+    teacher_app_push_survey_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentReminderChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentReminderChangeRequest"];
+                "multipart/form-data": components["schemas"]["StudentReminderChangeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
             };
         };
     };
@@ -44880,6 +45507,197 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    tools_ppt_batches_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    tools_ppt_batches_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    items: {
+                        settings?: Record<string, never>;
+                        /** Format: uuid */
+                        token: string;
+                    }[];
+                    /** Format: uuid */
+                    request_id: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    tools_ppt_batches_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    tools_ppt_batches_download_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+        };
+    };
+    tools_ppt_batches_items_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: string;
+                batch_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    tools_ppt_batches_items_download_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    tools_ppt_batches_uploads_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    pdf: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
         };
     };

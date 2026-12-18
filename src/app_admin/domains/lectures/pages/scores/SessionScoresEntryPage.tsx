@@ -2048,7 +2048,7 @@ export default function SessionScoresEntryPage({
               gradingExam.gradingMode === "mixed"
                 ? gradingExam.manualGradingMethod === "correctness"
                   ? "OMR 문항은 읽기 전용입니다. 서술형 셀은 방향키로 이동하고 Space로 상태를 바꿉니다. O/X/0은 기본 단축키입니다."
-                  : "OMR 문항은 읽기 전용입니다. 서술형 점수를 숫자로 입력하고 Enter로 다음 학생에게 이동하세요."
+                  : "객관식 OMR 점수는 읽기 전용입니다. 서술형 제안 점수는 채우거나 직접 입력한 뒤 저장하세요. Enter로 다음 학생에게 이동합니다."
                 : gradingExam.manualGradingMethod === "correctness"
                   ? "O/X/0으로 바로 입력하고 방향키로 이동하세요. Enter는 아래 학생, Space는 상태 변경입니다."
                   : "문항별 점수를 숫자로 입력하고 Enter로 다음 학생에게 이동하세요."

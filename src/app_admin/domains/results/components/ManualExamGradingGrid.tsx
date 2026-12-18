@@ -202,6 +202,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
   const queryClient = useQueryClient();
   const excelApplying = useIsMutating({ mutationKey: adminResultsQueryKeys.examResultImport(examId) }) > 0;
   const workspaceRef = useRef<HTMLElement>(null);
+  const omrFocusRef = useRef<HTMLSpanElement>(null);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const naturalTableSizeRef = useRef<{ width: number; height: number } | null>(null);
@@ -799,6 +800,24 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
       return Number.isFinite(draftMax) ? draftMax : question.max_score;
     });
   }, [data?.manual_grading_method, data?.omr_essay_score_marks, draftRows, questionScoreDraft, visibleQuestions]);
+  const lastOmrReview = useRef<string | null>(null);
+  function focusOmrReview(missing: boolean) {
+    const cells = omrFillPlan?.reviewCells.filter((cell) => cell.missing === missing);
+    if (!cells?.length) return;
+    const previous = cells.findIndex(({ enrollmentId, questionId }) =>
+      lastOmrReview.current === `${enrollmentId}:${questionId}`,
+    );
+    const next = cells[(previous + 1) % cells.length];
+    const row = draftRows.findIndex((entry) => entry.enrollment_id === next.enrollmentId);
+    const col = visibleQuestions.findIndex((entry) => entry.question_id === next.questionId);
+    const input = tableWrapRef.current?.querySelector<HTMLInputElement>(
+      `[data-manual-grade-cell][data-row-index="${row}"][data-column-index="${col}"]:not(:disabled)`,
+    );
+    if (!input) return;
+    lastOmrReview.current = `${next.enrollmentId}:${next.questionId}`;
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: "center", inline: "center" });
+  }
   const showOmrFill = Boolean(
     data?.omr_essay_score_marks &&
       (data.omr_essay_score_marks.proposal_count > 0 || data.omr_essay_score_marks.needs_check_count > 0),
@@ -2053,11 +2072,18 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
                 OMR 점수 {omrFillPlan.changes.length}칸 채우기
               </Button>}
               {data.omr_essay_score_marks?.auto_apply_supported && (
-                <span>OMR 교사 채점란{omrFillPlan.keptDifferent > 0 ? ` · 기존 점수 ${omrFillPlan.keptDifferent}칸 유지` : ""}</span>
+                <span>OMR 교사 채점란</span>
               )}
               <Badge tone="info" size="xs" variant="soft">Beta</Badge>
               {omrFillPlan.needsCheck > 0 && (
-                <span className={omrFillStyles.omrFillWarning}>확인 필요 {omrFillPlan.needsCheck}칸</span>
+                <Button type="button" size="sm" intent="secondary" disabled={busy} onClick={() => focusOmrReview(true)}>
+                  <span className={omrFillStyles.omrFillWarning}>확인 필요 {omrFillPlan.needsCheck}칸</span>으로 이동
+                </Button>
+              )}
+              {omrFillPlan.keptDifferent > 0 && (
+                <Button type="button" size="sm" intent="secondary" disabled={busy} onClick={() => focusOmrReview(false)}>
+                  기존 점수 유지 · 판독과 다른 {omrFillPlan.keptDifferent}칸 비교
+                </Button>
               )}
             </div>
           )}
@@ -2218,6 +2244,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
       )}
 
       <div className={styles.tableToolbar}>
+        <span ref={omrFocusRef} aria-hidden="true" className={omrFillStyles.focusDetail} />
         <span className={isOverviewMode ? overviewStyles.overviewHint : undefined} role="status">
           {isOverviewMode
             ? "전체 조망 중 · 색상 흐름을 살펴보고, 입력은 50% 이상에서 이어가세요."
@@ -2279,7 +2306,18 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
         </div>
       </div>
 
-      <div className={styles.tableWrap} ref={tableWrapRef} data-manual-grading-table-wrap>
+      <div
+        className={styles.tableWrap}
+        ref={tableWrapRef}
+        data-manual-grading-table-wrap
+        onFocusCapture={(event) => {
+          // Keep the student visible when the name column scrolls offscreen, without rerendering all rows.
+          if (omrFocusRef.current) omrFocusRef.current.textContent = event.target.dataset.omrFocus ?? "";
+        }}
+        onBlurCapture={() => {
+          if (omrFocusRef.current) omrFocusRef.current.textContent = "";
+        }}
+      >
         <table
           className={`${styles.table} ${isOverviewMode ? overviewStyles.overviewTable : ""}`}
           ref={tableRef}
@@ -2964,13 +3002,19 @@ function ScoreCell({
         max={maxScore}
         step="any"
         value={value ?? ""}
-        placeholder={value == null && omrHint ? omrHint.text : undefined}
+        placeholder={value == null && omrHint
+          ? omrHint.tone === "info" ? omrHint.text.replace(/^OMR /, "제안 ") : omrHint.text
+          : undefined}
         title={
           value == null && omrHint
-            ? "OMR 교사 채점란에서 읽은 점수입니다 (Beta). 'OMR 점수 채우기' 후 저장해야 반영됩니다."
+            ? omrHint.tone === "warning"
+              ? "원본의 교사 채점란을 확인하고 점수를 직접 입력하세요."
+              : "OMR 교사 채점란에서 읽은 점수입니다 (Beta). 'OMR 점수 채우기' 후 저장해야 반영됩니다."
             : undefined
         }
         disabled={disabled}
+        aria-description={omrHint?.text}
+        data-omr-focus={omrHint ? `${studentName} · ${questionLabel} · ${omrHint.text}` : undefined}
         aria-label={`${studentName} ${questionLabel} ${formatScoreInput(maxScore)}점 만점 점수`}
         data-manual-grade-cell
         data-missing-score={value == null ? "" : undefined}

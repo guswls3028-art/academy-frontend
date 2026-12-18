@@ -57,6 +57,9 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   let reviewSaved = false;
   let reviewedQuestionIndex: number | null = null;
   let pdfStarts = 0;
+  let rewriteStarts = 0;
+  let dropRewriteRead = true;
+  let emptySource = false;
   let dropFirstRead = true;
   let missingLink = true;
   let explanationRunMode: "done" | "failed" = "done";
@@ -209,6 +212,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
       return;
     }
     if (pathname.endsWith("/tools/problem-studio/jobs/") && request.method() === "POST") {
+      rewriteStarts++;
       await route.fulfill({
         status: 202,
         contentType: "application/json",
@@ -223,6 +227,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
       return;
     }
     if (pathname.endsWith("/tools/problem-studio/jobs/ps-voice-job/") && request.method() === "GET") {
+      if (dropRewriteRead) return route.fulfill({ status: 503, json: { detail: "잠시 후 확인" } });
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -277,7 +282,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
             ],
             source_files: [{ name: "chemistry.png", kind: "이미지", sizeLabel: "1KB", extractedChars: 120 }],
             warnings: [],
-            source_text_chars: 120,
+            source_text_chars: emptySource ? 0 : 120,
             review_required: true,
             voice_profile: {
               id: "11111111-1111-4111-8111-111111111111",
@@ -620,7 +625,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
     scoped: localStorage.getItem("problem-studio:worksheet-draft:v1:hakwonplus:u12"),
   }))).toEqual({ legacy: null, scoped: expect.any(String) });
   await expect(page.getByText("Beta", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("테넌트 무료 체험 3/3회 남음", { exact: true })).toBeVisible();
+  await expect(page.getByText("학원 무료 체험 3/3회 남음", { exact: true })).toBeVisible();
   await expect(page.getByText("문항 분석")).toBeVisible();
   await expect(page.getByText(/처음 한 번만 ZIP을 풀고/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "4. 내 문서 스타일" })).toBeVisible();
@@ -675,7 +680,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   await retryPdf.click();
   await expect(page.getByRole("button", { name: "정답·해설 PDF 내려받기" })).toBeVisible();
   await expect(page.getByText("완료 · 2문항 · 검수 표시 1개", { exact: true })).toBeVisible();
-  await expect(page.getByText("테넌트 무료 체험 2/3회 남음", { exact: true })).toBeVisible();
+  await expect(page.getByText("학원 무료 체험 2/3회 남음", { exact: true })).toBeVisible();
   expect(pdfStarts).toBe(1);
   const transferButton = page.getByRole("button", { name: "편집용 문제지 HWPX 만들기" });
   await transferButton.click();
@@ -697,16 +702,35 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   await page.getByRole("checkbox", { name: /내가 직접 작성한 해설/ }).check();
   await page.getByRole("button", { name: "문체 샘플 추가" }).click();
   await expect(page.getByLabel("사용할 문체 프로필")).toContainText("문체 1 · 참고 0");
-  const generatedDownload = page.waitForEvent("download");
+  const beforeRewrite = automaticDownloads;
   await page.getByRole("button", { name: "후보 만들기" }).click();
-  await generatedDownload;
+  await expect(page.getByRole("button", { name: "재작성 상태 다시 확인" })).toBeVisible();
+  dropRewriteRead = false;
+  await page.getByRole("button", { name: "재작성 상태 다시 확인" }).click();
+  const append = page.getByRole("button", { name: "초안에 후보 2개 추가" });
+  await expect(append).toBeVisible();
+  await expect(page.getByText(/AI 검수 정보 · 신뢰도 높음/)).toHaveCount(0);
+  await page.getByLabel("제목", { exact: true }).fill("후보를 기다리며 편집한 제목");
+  await append.click();
+  await expect(page.getByLabel("제목", { exact: true })).toHaveValue("후보를 기다리며 편집한 제목");
+  await expect(page.getByRole("textbox", { name: "문제", exact: true }).first()).toHaveValue("이전 초안 문항");
+  expect(rewriteStarts).toBe(1);
+  expect(automaticDownloads).toBe(beforeRewrite);
   await expect(page.getByText(/AI 검수 정보 · 신뢰도 높음/)).toHaveCount(2);
-  await page.getByRole("button", { name: "문항 삭제" }).first().click();
+  await page.getByRole("button", { name: "문항 삭제" }).nth(1).click();
   await expect(page.getByText(/AI 검수 정보 · 신뢰도 높음/)).toHaveCount(1);
   await page.getByRole("button", { name: "검수 승인 후 문체 학습" }).click();
   await expect(page.getByRole("button", { name: "승인·학습 완료" })).toBeVisible();
   expect(reviewSaved).toBe(true);
   expect(reviewedQuestionIndex).toBe(1);
+  emptySource = true;
+  await page.getByText("Beta 재작성", { exact: true }).click();
+  await page.getByRole("button", { name: "후보 만들기" }).click();
+  await expect(page.getByText(/원본에서 본문을 읽지 못했습니다/)).toBeVisible();
+  await expect(append).toHaveCount(0);
+  await page.getByRole("button", { name: "원본만 비우기" }).click();
+  await expect(page.getByRole("checkbox", { name: /글로벌 AI 처리 안내/ })).not.toBeChecked();
+  await expect(page.getByLabel("제목", { exact: true })).toHaveValue("후보를 기다리며 편집한 제목");
 
   await page.evaluate(({ key, runId }) => {
     const browserWindow = window as typeof window & {
@@ -747,6 +771,10 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
           completed_runs: 3,
           reserved_runs: 0,
           remaining_runs: 0,
+          recent_runs: [{
+            source_name: "저장한 해설.pdf", run_id: "33333333-3333-4333-8333-333333333333",
+            status: "completed", created_at: "2026-10-12T01:02:00Z",
+          }],
           can_start: false,
           review_required: true,
         },
@@ -755,7 +783,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   });
   await page.evaluate(() => localStorage.removeItem("problem-studio:explanation-run:v1:hakwonplus:u12"));
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("테넌트 무료 체험 0/3회 남음", { exact: true })).toBeVisible();
+  await expect(page.getByText("학원 무료 체험 0/3회 남음", { exact: true })).toBeVisible();
   await page.locator('input[type="file"]').first().setInputFiles({
     name: "chemistry-exhausted.png",
     mimeType: "image/png",
@@ -764,4 +792,9 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   const aiConsent = page.getByRole("checkbox", { name: /글로벌 AI 처리 안내/ });
   if (!(await aiConsent.isChecked())) await aiConsent.check();
   await expect(page.getByRole("button", { name: "Beta 무료 체험 소진" })).toBeDisabled();
+  await page.getByText(/내 최근 해설 작업/).click();
+  await page.getByRole("button", { name: /저장한 해설.pdf/ }).click();
+  await expect(page.getByRole("button", { name: "정답·해설 PDF 내려받기" })).toBeVisible();
+  expect(pdfStarts).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

@@ -27,6 +27,22 @@
   font-weight: 600;
 }
 
+span.focusDetail:empty {
+  display: none;
+}
+
+div > span.focusDetail:not(:empty) {
+  color: var(--color-text-primary, #0f172a);
+  font-weight: 700;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.focusDetail:not(:empty) + span {
+  display: none;
+}
+
 .omrHintDot {
   position: absolute;
   top: 3px;

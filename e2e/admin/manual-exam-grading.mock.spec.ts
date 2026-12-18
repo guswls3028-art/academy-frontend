@@ -4567,11 +4567,15 @@ test.describe("문항별 직접 채점", () => {
       const essay = dialog.getByRole("spinbutton", { name: /60점 만점 점수/ });
       await expect(essay).toHaveValue("");
       // 제안은 저장 전까지 값이 아니다: 빈 칸에 안내로만 보인다.
-      await expect(essay).toHaveAttribute("placeholder", "OMR 47.5");
+      await expect(essay).toHaveAttribute("placeholder", "제안 47.5");
       const fill = dialog.getByRole("button", { name: "OMR 점수 1칸 채우기", exact: true });
       await expect(fill).toBeVisible();
       await expect(dialog.getByRole("group", { name: "OMR 서술형 점수" })).toContainText("Beta");
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await essay.focus();
+      const focusDetail = await essay.getAttribute("data-omr-focus");
+      expect(focusDetail).toMatch(/.+ · .+ · OMR 47\.5$/);
+      await expect(dialog.getByText(focusDetail!, { exact: true })).toBeVisible();
       await dialog.screenshot({ path: testInfo.outputPath(`omr-essay-fill-before-${width}.png`) });
       expect(apiState.postedRows).toHaveLength(0);
 
@@ -4615,8 +4619,15 @@ test.describe("문항별 직접 채점", () => {
     const essay = dialog.getByRole("spinbutton", { name: /60점 만점 점수/ });
     await expect(essay).toHaveAttribute("placeholder", "OMR 확인");
     await expect(dialog.getByRole("button", { name: "OMR 점수 0칸 채우기", exact: true })).toBeDisabled();
-    await expect(dialog.getByText("확인 필요 1칸", { exact: true })).toBeVisible();
+    const unresolved = dialog.getByRole("button", { name: /확인 필요 1칸.*이동/ });
+    await unresolved.click();
+    await expect(essay).toBeFocused();
+    await essay.fill("0");
+    await expect(unresolved).toHaveCount(0);
+    await essay.fill("");
+    await expect(unresolved).toBeVisible();
     await essay.fill("12.3");
+    await expect(unresolved).toHaveCount(0);
     await expect(essay).toHaveValue("12.3");
     // 직접 입력한 값은 그대로 두고, 판독 결과는 모서리 표시로만 남긴다.
     await expect(dialog.getByRole("img", { name: "OMR 확인" })).toBeVisible();

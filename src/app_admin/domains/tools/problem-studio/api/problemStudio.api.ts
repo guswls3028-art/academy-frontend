@@ -132,6 +132,12 @@ export type ProblemStudioTransferJobStatusResponse = {
 };
 
 export type ProblemStudioBetaAccess = {
+  recent_runs?: Array<{
+    run_id: string;
+    source_name: string;
+    created_at: string;
+    status: "reserved" | "completed" | "released";
+  }>;
   label: "Beta" | string;
   free_run_limit: number;
   completed_runs: number;
@@ -162,6 +168,7 @@ export type ProblemStudioExplanationRunResult = {
 };
 
 export type ProblemStudioExplanationRunStatus = {
+  reused?: boolean;
   run_id: string;
   status: "PENDING" | "RUNNING" | "DONE" | "FAILED" | string;
   stage: "extract" | "solve" | "verify" | "build" | "done" | string;
@@ -321,7 +328,7 @@ export async function createProblemStudioExplanationRun(
   sourceFile: File,
 ): Promise<ProblemStudioExplanationRunStatus> {
   const form = new FormData();
-  form.append("payload", JSON.stringify(payload));
+  form.append("payload", JSON.stringify({ ...payload, reuse_existing: true }));
   form.append("source_files", sourceFile);
   const { data } = await api.post<ProblemStudioExplanationRunStatus>(
     "/tools/problem-studio/explanation-runs/",
