@@ -2082,7 +2082,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
               )}
               {omrFillPlan.keptDifferent > 0 && (
                 <Button type="button" size="sm" intent="secondary" disabled={busy} onClick={() => focusOmrReview(false)}>
-                  기존 점수 유지 · 판독과 다른 {omrFillPlan.keptDifferent}칸 비교
+                  기존 점수 {omrFillPlan.keptDifferent}칸 유지 · 판독값 비교
                 </Button>
               )}
             </div>
