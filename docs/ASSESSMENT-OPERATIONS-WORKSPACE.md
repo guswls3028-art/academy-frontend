@@ -22,6 +22,9 @@
 회귀: `e2e/admin/lecture-session-scopes.mock.spec.ts`의 `@assessment-ime`는
 1366/390px에서 입력 범위, 조합 키와 제출 분리, 새 행 포커스, 잘못된 점수 거부와
 정확한 생성 payload를 확인한다. 합성 이벤트 검증은 실제 OS IME 전환 검증을 대체하지 않는다.
+운영 반영 후 읽기 전용 검사(`session-assessment-realuse.spec.ts`)는 1366px와
+390px에서 빈 행만 추가해 점수 칸의 입력 형식, 다음 제목의 초점과 화면 내 표시,
+가로 넘침을 확인한 뒤 취소한다. 실제 값 입력과 저장 검증은 격리 개발 환경에서만 한다.
 
 ## 차시 성적표의 평가 수정
 
