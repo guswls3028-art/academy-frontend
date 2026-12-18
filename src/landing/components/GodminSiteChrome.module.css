@@ -17,6 +17,6 @@
 }
 @media (max-width: 640px) {
   .header { height: 110px; padding-inline: 18px; }
-  .nav { gap: 16px; }
+  .nav { gap: 10px; }
   .nav a { font-size: 12px; }
 }

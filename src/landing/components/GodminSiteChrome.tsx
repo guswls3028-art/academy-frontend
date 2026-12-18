@@ -20,6 +20,7 @@ export function GodminSiteHeader() {
       <Link to={section("system")}>학습 관리</Link>
       <Link to={section("teacher")}>신민T</Link>
       <Link to="/landing/resources">자료게시판</Link>
+      <Link to="/landing/press">언론보도</Link>
       <Link to="/landing/videos" aria-current={videos ? "page" : undefined}>영상</Link>
     </nav>
     <div className={s.account}>
@@ -36,7 +37,7 @@ export function GodminSiteHeader() {
 export function GodminSiteFooter() {
   return <footer className={home.footer}>
     <Link to="/landing" aria-label="신과함께 홈"><img src="/tenants/godmin/logo.png" alt="신과함께" /></Link>
-    <div><Link to="/landing">홈페이지</Link><Link to="/landing/resources">자료게시판</Link><Link to="/landing/videos">영상</Link><Link to="/terms">이용약관</Link><Link to="/privacy">개인정보처리방침</Link></div>
+    <div><Link to="/landing">홈페이지</Link><Link to="/landing/resources">자료게시판</Link><Link to="/landing/press">언론보도</Link><Link to="/landing/videos">영상</Link><Link to="/terms">이용약관</Link><Link to="/privacy">개인정보처리방침</Link></div>
     <p>© {new Date().getFullYear()} 신과함께. powered by 학원플러스</p>
   </footer>;
 }
