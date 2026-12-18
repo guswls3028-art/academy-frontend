@@ -67,7 +67,7 @@ const documentServer = createServer(async (request, response) => {
         response.writeHead(409, { ...cors, "Content-Type": "application/json" });
         response.end(JSON.stringify({ detail: "앞선 요청으로 이미 게시된 자료입니다. 입력한 변경 내용은 유지됩니다.", post_id: resourceScenario.post.id, updated_at: resourceScenario.post.updated_at, file_ids: resourceScenario.post.files.map((file) => file.id), published_title: resourceScenario.post.title, published_content: resourceScenario.post.content, published_filenames: resourceScenario.post.files.map((file) => file.filename) })); return;
       }
-      resourceScenario.post = { ...resource, title: input.title, content: input.content, files: input.file_ids.map((id) => uploaded.get(id)?.file || resource.files.find((file) => file.id === id)!) };
+      resourceScenario.post = { ...resource, ...input, files: input.file_ids.map((id) => uploaded.get(id)?.file || resource.files.find((file) => file.id === id)!) };
       if (resourceScenario.lostPublishResponse) {
         resourceScenario.lostPublishResponse = false; resourceScenario.publishedRequest = input.request_id;
         response.writeHead(503, { ...cors, "Content-Type": "application/json" }); response.end(JSON.stringify({ detail: "QA 게시 응답 확인 실패" })); return;
@@ -139,7 +139,10 @@ const documentServer = createServer(async (request, response) => {
     else if (url.pathname.includes("/resource-files/")) { body = { url: `${documentUrl}?file=${url.pathname.split("/").filter(Boolean).at(-1)}`, expires_in: 300 }; status = 200; }
     else if (url.pathname.endsWith("/resources/")) {
       if (resourceScenario.unavailable && url.searchParams.get("category") !== "analysis") { body = { detail: "qa transient failure" }; status = 503; }
-      else if (resourceScenario.paged && url.searchParams.get("category") !== "analysis") {
+      else if (url.searchParams.get("category") === "press") {
+        const results = !resourceScenario.deleted && resourceScenario.post?.category === "press" ? [resourceScenario.post] : [];
+        body = { count: results.length, next: null, results }; status = 200;
+      } else if (resourceScenario.paged && url.searchParams.get("category") !== "analysis") {
         const secondPage = url.searchParams.get("page") === "2";
         const ids = secondPage ? [920, 921] : Array.from({ length: 20 }, (_, index) => 901 + index);
         body = { count: 21, next: secondPage ? null : "?page=2", previous: null, results: ids.map((id) => ({ ...resource, id, title: `QA 자료 ${id}` })) }; status = 200;
@@ -663,6 +666,53 @@ test("a failed public list can switch categories and retry successfully", async 
 });
 
 
+test("press publisher corrects an unsafe URL, publishes, edits and removes the article", async ({ page }, testInfo) => {
+  const recover = await prepare(page, { publisher: true, failOnce: true });
+  await page.goto(`${BASE}/landing/press`);
+  await expect(page.getByRole("alert")).toContainText("글을 불러오지 못했습니다.");
+  recover();
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByText("아직 등록된 기사가 없습니다.")).toBeVisible();
+  await page.getByRole("link", { name: "기사 올리기" }).click();
+  const title = "2028 수능 통합과학, 과학 개념을 연결하는 공부법";
+  const url = "https://news.example.org/article/42?ref=test#top";
+  const source = page.getByRole("link", { name: /기사 원문 보기/ });
+  const address = page.getByLabel("기사 원문 주소", { exact: true });
+  await page.getByLabel("제목", { exact: true }).fill(title);
+  for (const invalid of ["javascript:alert(1)", "https://user@news.example.org/"]) {
+    await address.fill(invalid);
+    await page.getByRole("button", { name: "게시하기", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("https://");
+    await expect(source).toHaveCount(0);
+  }
+  expect(createPayloads).toHaveLength(0);
+  await address.fill(url);
+  await expect(source).toHaveAttribute("href", url);
+  await page.getByRole("button", { name: "게시하기", exact: true }).click();
+  await expect(page).toHaveURL(`${BASE}/landing/resources/901`);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(source).toHaveAttribute("target", "_blank");
+  await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+  await page.getByRole("link", { name: "수정", exact: true }).click();
+  await expect(address).toHaveValue(url);
+  await address.fill("https://news.example.org/article/43");
+  await page.getByLabel("본문", { exact: true }).fill("과학신문 · 2026. 12. 17.\n\n여러 단원의 과학 개념을 연결하고 실험 조건과 그래프를 해석하는 공부법을 소개합니다.");
+  await page.getByRole("button", { name: "수정 내용 게시" }).click();
+  await page.getByRole("link", { name: "← 언론보도 목록" }).click();
+  for (const width of [1366, 1100, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(source).toHaveAttribute("href", "https://news.example.org/article/43");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await testInfo.attach(`press-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+  await page.getByRole("heading", { name: title }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page).toHaveURL(`${BASE}/landing/press`);
+  await expect(page.getByText("아직 등록된 기사가 없습니다.")).toBeVisible();
+});
+
 test("paging keeps a concurrently shifted post unique", async ({ page }) => {
   await prepare(page, { paged: true }); await page.goto(`${BASE}/landing/resources`);
   const matchup = page.getByRole("region", { name: "게시글 목록", exact: true });
@@ -792,6 +842,7 @@ test("conflicting edit retains draft, reloads latest explicitly, and saves with 
 test("tchul uses the current tenant brand on the shared public board", async ({ page }) => {
   await prepare(page, { tenant: "tchul" }); await page.goto(`${BASE}/landing/resources`);
   await expect(page.getByRole("link", { name: "천안학원 게시판" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "언론보도" })).toHaveCount(0);
   await expect(page.getByText("신과함께", { exact: true })).toHaveCount(0);
 });
 

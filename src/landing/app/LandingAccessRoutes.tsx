@@ -19,13 +19,16 @@ export function VideoPublisherRoute() {
 }
 
 export function ResourcePublisherRoute() {
+  const press = useLocation().pathname.startsWith("/landing/press/");
   const { user, isLoading, authUnavailable, refreshMe } = useAuth();
   const publisher = useResourcePublisher();
   if (authUnavailable) return <AuthUnavailableState retry={refreshMe} />;
   if (!isLoading && publisher.state === "allowed") return <PublisherAssetGate key={user?.id}><Outlet /></PublisherAssetGate>;
-  return <ResourceLayout>
+  return <ResourceLayout press={press}>
     {isLoading || publisher.state === "loading" ? <p role="status">게시 권한을 확인하는 중입니다…</p>
       : publisher.state === "error" ? <ResourceFailure message="게시 권한을 확인하지 못했습니다." onRetry={publisher.retry} />
+      : press ? <div className={resourceStyles.empty}><strong>지정된 두 게시자만 기사를 올릴 수 있습니다.</strong>
+        <p>기사는 로그인 없이 읽을 수 있습니다.</p><Link to="/landing/press">언론보도 보기</Link></div>
       : <div className={resourceStyles.empty}><strong>지정된 두 게시자만 자료를 올릴 수 있습니다.</strong>
         <p>자료 열람과 다운로드는 누구나 이용할 수 있습니다.</p><Link to="/landing/resources">자료게시판 보기</Link></div>}
   </ResourceLayout>;
