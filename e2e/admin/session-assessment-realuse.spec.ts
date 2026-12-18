@@ -225,7 +225,34 @@ async function openCreateAssessmentModal(page: Page, trigger: Locator, kind: "�
   } else {
     await expect(dialog.getByRole("group", { name: "커트라인 기준" })).toBeVisible();
   }
-  await expect(dialog.getByRole("button", { name: new RegExp(`${kind} 만들기`) })).toBeDisabled();
+  const submit = dialog.getByRole("button", { name: new RegExp(`${kind} 만들기`) });
+  await expect(submit).toBeDisabled();
+
+  // Only blank, unsaved rows are added. The production check never enters data or submits.
+  const viewport = page.viewportSize();
+  const inputMode = await page.evaluate(() => /Win/i.test(navigator.platform) ? "text" : "decimal");
+  try {
+    for (const [row, width] of [[1, 1366], [2, 390]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      const title = dialog.getByLabel(`${kind} ${row} 제목`, { exact: true });
+      await expect(title).toHaveValue("");
+      for (const label of ["만점", "커트라인"]) {
+        const score = dialog.getByLabel(`${kind} ${row} ${label}`, { exact: true });
+        await expect(score).toBeVisible();
+        await expect(score).toHaveAttribute("type", "text");
+        await expect(score).toHaveAttribute("inputmode", inputMode);
+      }
+      await dialog.getByRole("button", { name: "+ 추가", exact: true }).click();
+      const next = dialog.getByLabel(`${kind} ${row + 1} 제목`, { exact: true });
+      await expect(next).toBeFocused();
+      await expect(next).toBeInViewport();
+      await expect(submit).toBeDisabled();
+      await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      console.log(JSON.stringify({ assessmentBlankRow: kind, width, inputMode }));
+    }
+  } finally {
+    if (viewport) await page.setViewportSize(viewport);
+  }
 
   await closeDialog(page);
 }
