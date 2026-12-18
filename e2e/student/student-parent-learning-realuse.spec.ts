@@ -613,6 +613,29 @@ async function seedLearningGraph(request: APIRequestContext, adminAccess: string
     await enrollmentPage.screenshot({ path: testInfo.outputPath(`attendance-letter-suffix-realuse-${width}.png`), fullPage: true });
   }
 
+  await test.step("출결에서 검색을 바꿔 선택한 두 학생이 같은 수업결과 발송창에 표시된다", async () => {
+    await enrollmentPage.setViewportSize({ width: 1100, height: 900 });
+    const search = enrollmentPage.getByPlaceholder("이름 / 전화번호 검색");
+    for (const { name } of family.students) {
+      await search.fill(name);
+      await expect(names).toHaveCount(1);
+      await enrollmentPage.getByRole("checkbox", { name: name + " 선택", exact: true }).check();
+    }
+    await expect(enrollmentPage.getByText("2명 선택됨", { exact: true })).toBeVisible();
+    await expect(enrollmentPage.getByText("현재 목록 밖 1명 포함", { exact: true })).toBeVisible();
+    await assertNoHorizontalOverflow(enrollmentPage);
+    await enrollmentPage.screenshot({ path: testInfo.outputPath("attendance-selection-1100.png"), fullPage: true });
+    await enrollmentPage.getByRole("button", { name: "선택한 학생 작업" }).click();
+    await enrollmentPage.getByRole("button", { name: "수업결과 발송", exact: true }).click();
+    const dialog = enrollmentPage.getByRole("dialog", { name: /^알림톡 발송/ });
+    await expect(dialog.getByText("일괄 발송 · 2명", { exact: true })).toBeVisible();
+    // No delivery. A fresh roster starts without a recipient selection.
+    await enrollmentPage.reload({ waitUntil: "domcontentloaded" });
+    await expectNameOrder();
+    await expect(enrollmentPage.getByRole("button", { name: "선택한 학생 작업" })).toHaveCount(0);
+    await enrollmentPage.setViewportSize({ width: 390, height: 844 });
+  });
+
   await test.step("강의 메모를 저장하고 다른 수강생과 격리한 뒤 다시 연다", () =>
     verifyLectureMemo(enrollmentPage, request, adminAccess, family));
 

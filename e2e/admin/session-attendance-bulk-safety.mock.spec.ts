@@ -142,6 +142,8 @@ type MockOptions = {
   largeLectureEnrollmentRoster?: boolean;
   reregisterSessionStudent?: boolean;
   attendanceRosterSize?: number;
+  emptyPageInsteadOf404?: boolean;
+  activePair?: boolean;
   paginatedStudents?: boolean;
   includePresentStudent?: boolean;
   failAttendanceDeleteId?: number;
@@ -235,9 +237,12 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
           ...Array.from({ length: options.attendanceRosterSize - 2 }, (_, index) => ({
             id: 5000 + index, student_id: 10000 + index, name: `보관학생${index}`, status: "SECESSION",
           })),
-          { id: 502, student_id: 2001, name: "김가람", status: "SECESSION" },
+          { id: 502, student_id: 2001, name: "김가람", status: options.activePair ? "LATE" : "SECESSION" },
           { id: 503, student_id: 2002, name: "이도윤", status: "PRESENT" },
-        ];
+        ].filter(row => !state.deletedAttendanceIds.includes(row.id));
+        if (pageNumber > 1 && (pageNumber - 1) * pageSize >= allRows.length && !options.emptyPageInsteadOf404) {
+          return json({ detail: "유효하지 않은 페이지입니다." }, 404);
+        }
         return json({
           count: allRows.length,
           page_size: pageSize,
@@ -1110,6 +1115,100 @@ for (const width of [1366, 390]) {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(studentLinks.nth(2)).toHaveAttribute("aria-label", "결석학생 학생 상세 열기");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test(`출결 마지막 페이지에서 제외 후 유효한 명단으로 돌아간다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = createState();
+    await openAttendance(page, state, { attendanceRosterSize: 51, emptyPageInsteadOf404: width === 390 });
+    await page.getByRole("button", { name: "2", exact: true }).click();
+    await page.getByRole("checkbox", { name: "이도윤 선택" }).check();
+    await openAttendanceTools(page);
+    await page.getByRole("button", { name: "삭제", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "삭제", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "보관학생0 선택" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "2", exact: true })).toHaveCount(0);
+    await expect(page.getByText("총 50명", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("checkbox", { name: "보관학생0 선택" })).toBeVisible();
+    expect(state.attendanceDeleteCalls).toEqual([503]);
+    expect(state.attendanceTableRequests.at(-1)?.page).toBe(1);
+  });
+
+  test(`출결 여러 페이지에서 선택한 학생 모두 수업결과 발송 전에 확인한다 (${width}px)`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = createState();
+    await openAttendance(page, state, { attendanceRosterSize: 51, activePair: true });
+    const checks: number[][] = [];
+    let missingScore = true;
+    await page.route("**/api/v1/results/admin/sessions/9902/scores/**", route => route.fulfill({ json: {
+      meta: { session_title: "안전 검증 2차시", lecture_title: "일괄 작업 안전반", lecture_id: LECTURE_ID, exams: [], homeworks: [] },
+      rows: (missingScore ? [2002] : [2001, 2002]).map(student_id => ({
+        student_id, enrollment_id: student_id + 1000, student_name: student_id === 2001 ? "김가람" : "이도윤",
+        exams: [], homeworks: [], updated_at: "2026-09-13T00:00:00Z",
+      })),
+    } }));
+    await page.route("**/api/v1/messaging/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/templates/")) return route.fulfill({ json: [{
+        id: 901, name: "수업 안내", category: "grades", subject: "", body: "#{학생이름} 학생의 수업 안내입니다.",
+        is_system: false, is_user_default: true, updated_at: "2026-09-13T00:00:00Z",
+      }] });
+      if (path.endsWith("/send/preflight/")) {
+        const payload = route.request().postDataJSON();
+        checks.push(payload.student_ids);
+        return route.fulfill({ json: {
+          ok: true, can_send: true, mode: "now", send_to: payload.send_to,
+          recipient: { selected: 2, resolved: 2, valid_phone: 2, skipped_no_phone: 0, duplicate_phone: 0, unique_phone: 2, invalid_or_deleted: 0, limit: 500 },
+          template: { ok: true, source: "unified", name: "성적 안내", solapi_template_id: "E2E_GRADES", solapi_status: "APPROVED", uses_unified_template: true },
+          preview_recipients: payload.student_ids.map((student_id: number) => ({
+            student_id, student_name: student_id === 2001 ? "김가람" : "이도윤",
+            phone: "010****" + student_id, excluded: false, exclude_reason: "",
+            full_message_body: payload.alimtalk_extra_vars_per_student[student_id]._body_subst,
+          })), blockers: [], warnings: [], limits: { hourly_limit: 500, sent_last_hour: 0, remaining_this_hour: 500 },
+        } });
+      }
+      return route.fallback();
+    });
+    await page.getByRole("checkbox", { name: "김가람 선택" }).check();
+    await page.getByRole("button", { name: "2", exact: true }).click();
+    const second = page.getByRole("checkbox", { name: "이도윤 선택" });
+    await expect(second).toBeVisible();
+    const all = page.getByRole("checkbox", { name: "현재 페이지 전체 선택", exact: true });
+    await all.check();
+    await expect(page.getByText("2명 선택됨", { exact: true })).toBeVisible();
+    await expect(page.getByText("현재 목록 밖 1명 포함", { exact: true })).toBeVisible();
+    await all.uncheck();
+    await expect(page.getByText("1명 선택됨", { exact: true })).toBeVisible();
+    await second.check();
+    await expect(page.getByText("2명 선택됨", { exact: true })).toBeVisible();
+    if (width === 1366) {
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await expect(page.getByText("현재 목록 밖 1명 포함", { exact: true })).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath("attendance-selection-1100.png"), animations: "disabled" });
+      await page.setViewportSize({ width, height: 900 });
+    }
+    await page.getByRole("button", { name: "선택한 학생 작업" }).click();
+    const send = page.getByRole("button", { name: "수업결과 발송", exact: true });
+    await send.click();
+    const error = page.getByRole("alert").filter({ hasText: /선택한 학생.*성적 명단/ });
+    await expect(error).toBeVisible();
+    expect(checks).toEqual([]);
+    missingScore = false;
+    await send.click();
+    const modal = page.getByRole("dialog", { name: /^알림톡 발송/ });
+    await expect(modal).toBeVisible();
+    await expect(modal.getByText(/일괄 발송 · 2명/)).toBeVisible();
+    await expect(error).toHaveCount(0);
+    await expect.poll(() => checks.length).toBeGreaterThan(0);
+    for (const recipients of checks) expect(recipients).toEqual([2001, 2002]);
+    await modal.getByRole("button", { name: "보낼 내용 확인", exact: true }).click();
+    const review = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
+    await expect(review.getByRole("button", { name: "발송하기", exact: true })).toBeEnabled();
+    expect(state.attendanceDeleteCalls).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`attendance-recipients-${width}.png`), animations: "disabled" });
   });
 
   test(`뒤쪽 페이지에서 정렬을 바꾸면 첫 페이지만 조회한다 (${width}px)`, async ({ page }) => {
