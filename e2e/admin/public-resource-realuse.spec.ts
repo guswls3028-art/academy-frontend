@@ -381,6 +381,8 @@ test.describe.serial("[real-use] 공개 보고서 본문 읽기", () => {
         await assertNoHorizontalOverflow(visitor);
         await visitor.getByRole("heading", { name: headline }).click();
         await expect(visitor).toHaveURL(`${QA_BASE}/landing/resources/${article.id}`);
+        await expect(visitor.getByRole("article").getByRole("heading", { name: headline })).toBeVisible();
+        await expect(source).toHaveAttribute("href", corrected);
         await visitor.reload();
         await expect(source).toHaveAttribute("href", corrected);
         await expect(visitor.getByRole("link", { name: "수정", exact: true })).toHaveCount(0);

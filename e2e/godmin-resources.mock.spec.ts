@@ -690,6 +690,11 @@ test("press publisher corrects an unsafe URL, publishes, edits and removes the a
   await expect(source).toHaveAttribute("href", url);
   await page.getByRole("button", { name: "게시하기", exact: true }).click();
   await expect(page).toHaveURL(`${BASE}/landing/resources/901`);
+  // WebKit reports an access-control failure if reload aborts the initial
+  // detail or capability request. Verify both rendered results before reload.
+  await expect(page.getByRole("article").getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("link", { name: "수정", exact: true })).toBeVisible();
+  await expect(source).toHaveAttribute("href", url);
   await page.reload();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(source).toHaveAttribute("target", "_blank");
