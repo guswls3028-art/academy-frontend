@@ -178,3 +178,16 @@
   .editor, .progress li[data-state="current"] > span { animation: none; }
   .dropZone { transition: none; }
 }
+
+
+.workbookLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  word-break: keep-all;
+}
+.workbookLink:hover, .workbookLink:focus-visible { color: var(--color-primary); text-decoration: underline; }

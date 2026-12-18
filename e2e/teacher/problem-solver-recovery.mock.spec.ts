@@ -18,6 +18,9 @@ for (const width of [390, 1100, 1366]) {
     await page.addInitScript((token) => {
       localStorage.setItem("access", token);
       localStorage.setItem("refresh", token);
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text: string) => { document.body.dataset.draft = text; } },
+      });
     }, jwt());
     await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
@@ -35,7 +38,7 @@ for (const width of [390, 1100, 1366]) {
         if (outcome === "running") return json({ ...job, status: "RUNNING", result: null });
         return json({ ...job, status: "DONE", result: {
           answer: "합성 정답", explanation: "긴 한국어 문장입니다. ".repeat(30),
-          confidence: "high", answer_check: "원문 대조", review_status: "teacher_review_required",
+          confidence: "high", answer_check: "원문 대조" + "검수".repeat(100), review_status: "teacher_review_required",
         } });
       }
       return json({ count: 0, results: [] });
@@ -45,11 +48,23 @@ for (const width of [390, 1100, 1366]) {
     const file = page.locator('input[type="file"]');
     const check = page.getByRole("checkbox", { name: /개인정보가 없는 사진/ });
     const start = page.getByRole("button", { name: "풀이·해설 초안 만들기" });
-    const photo = { name: "one.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") };
+    const photo = async (size: number) => ({
+      name: "one.png", mimeType: "image/png",
+      buffer: Buffer.from(await page.evaluate((side) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = side;
+        return canvas.toDataURL().split(",")[1];
+      }, size), "base64"),
+    });
     await expect(file).toBeAttached({ timeout: 30_000 });
-    await file.setInputFiles(photo);
+    await file.setInputFiles(await photo(319));
+    await expect(page.getByRole("alert").filter({ hasText: "320px" })).toBeVisible();
+    await expect(start).toBeDisabled();
+    expect(posts).toBe(0);
+    const valid = await photo(320);
+    await file.setInputFiles(valid);
     await check.check();
-    await file.setInputFiles({ ...photo, name: "two.png" });
+    await file.setInputFiles({ ...valid, name: "two.png" });
     await expect(check).not.toBeChecked();
     await expect(start).toBeDisabled();
     await check.check();
@@ -63,6 +78,11 @@ for (const width of [390, 1100, 1366]) {
       outcome = "done";
       await retry.click();
       await expect(page.getByText("합성 정답")).toBeVisible();
+      await page.getByText("원본 사진과 대조하기").click();
+      await expect(page.getByAltText("풀이에 사용한 원본 문제 사진")).toBeVisible();
+      await page.getByRole("button", { name: "풀이·해설 초안 복사" }).click();
+      await expect(page.getByText("검수 안내와 함께 초안을 복사했습니다.")).toBeVisible();
+      expect(await page.evaluate(() => document.body.dataset.draft)).toMatch(/강사 검수 필요[\s\S]*합성 정답[\s\S]*원문 대조/);
     }
     outcome = width === 390 ? "offline" : "done";
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -73,6 +93,8 @@ for (const width of [390, 1100, 1366]) {
       await retry.click();
     }
     await expect(page.getByText("합성 정답")).toBeVisible();
+    await expect(page.getByText(/이전 풀이입니다/)).toBeVisible();
+    await expect(page.getByAltText("풀이에 사용한 원본 문제 사진")).toHaveCount(0);
     await expect(page.getByText("강사 검수 필요")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(/합성 정답|two.png/);

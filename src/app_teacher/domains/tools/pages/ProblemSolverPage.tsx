@@ -45,7 +45,7 @@ function errorMessage(error: unknown): string {
     && "response" in error
   ) {
     const response = (error as { response?: { data?: { detail?: string } } }).response;
-    if (response?.data?.detail) return response.data.detail;
+    if (typeof response?.data?.detail === "string" && response.data.detail.trim()) return response.data.detail;
   }
   return "풀이 작업을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.";
 }
@@ -69,19 +69,33 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
   const [jobStatus, setJobStatus] = useState<ProblemSolverStatus | null>(jobId ? "PENDING" : null);
   const [result, setResult] = useState<ProblemSolverResult | null>(null);
   const [error, setError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
 
   const isWorking = submitting || (
     jobStatus !== null && !TERMINAL_STATUSES.has(jobStatus)
   );
 
   useEffect(() => {
-    if (!imageFile) {
-      setPreviewUrl("");
-      return;
-    }
+    if (!imageFile) return;
     const objectUrl = URL.createObjectURL(imageFile);
-    setPreviewUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
+    const image = new Image();
+    const reject = (reason: string) => {
+      setImageFile(null);
+      setError(reason);
+    };
+    image.onload = () => {
+      const { naturalWidth: width, naturalHeight: height } = image;
+      if (Math.min(width, height) < 320) reject("사진의 짧은 변이 320px 이상이어야 합니다. 더 선명한 사진을 선택해 주세요.");
+      else if (width * height > 40_000_000) reject("4,000만 화소 이하로 크기를 줄이거나 문제 부분만 잘라 주세요.");
+      else setPreviewUrl(objectUrl);
+    };
+    image.onerror = () => reject("사진을 열 수 없습니다. 다른 JPG, PNG, WEBP 사진을 선택해 주세요.");
+    image.src = objectUrl;
+    return () => {
+      image.onload = null;
+      image.onerror = null;
+      URL.revokeObjectURL(objectUrl);
+    };
   }, [imageFile]);
 
   useEffect(() => {
@@ -96,15 +110,19 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
         const job = await fetchProblemSolverJob(jobId, scope.config);
         if (cancelled || !scope.current()) return;
         if (job.job_id !== jobId) throw new Error("다른 작업의 응답입니다.");
+        if (job.status === "DONE" && (!job.result?.answer?.trim() || !job.result.explanation?.trim())) {
+          throw new Error("완료된 풀이를 읽을 수 없습니다.");
+        }
         failures = 0;
         setError("");
         setJobStatus(job.status);
-        if (job.status === "DONE" && job.result?.answer?.trim() && job.result.explanation?.trim()) {
+        if (job.status === "DONE" && job.result) {
           setResult(job.result);
           return;
         }
         if (TERMINAL_STATUSES.has(job.status)) {
           scope.forget();
+          setJobId("");
           setError(job.error || "풀이 초안을 만들지 못했습니다. 다시 시도해 주세요.");
           return;
         }
@@ -142,15 +160,19 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
   }, [jobId, paused, scope]);
 
   const selectImage = (file: File | null) => {
+    if (!file || isWorking) return;
+    if (inputRef.current) inputRef.current.value = "";
     scope.forget();
+    setPreviewUrl("");
     setPrivacyConfirmed(false);
     setCanRestore(true);
     setError("");
     setResult(null);
     setJobId("");
     setJobStatus(null);
-    if (!file) {
+    if (!file.size) {
       setImageFile(null);
+      setError("빈 파일입니다. 다른 문제 사진을 선택해 주세요.");
       return;
     }
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -167,7 +189,7 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
   };
 
   const startJob = async () => {
-    if (!imageFile || !privacyConfirmed || isWorking) return;
+    if (!imageFile || !previewUrl || !privacyConfirmed || isWorking || !scope.current()) return;
     setSubmitting(true);
     setError("");
     setResult(null);
@@ -178,13 +200,33 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
       formData.append("privacy_confirmed", "true");
       const job = await createProblemSolverJob(formData, scope.config);
       if (!scope.current()) return;
+      if (!job.job_id || !/^[a-zA-Z0-9_-]{1,128}$/.test(job.job_id)) {
+        setError("풀이 접수를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
       setCanRestore(scope.remember(job.job_id));
       setJobId(job.job_id);
-      setJobStatus(job.status);
+      setJobStatus("PENDING");
     } catch (submitError) {
       setError(errorMessage(submitError));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const copyDraft = async () => {
+    if (!result || !scope.current()) return;
+    const text = [
+      "AI 풀이·해설 초안 · 강사 검수 필요",
+      `정답\n${result.answer}`,
+      `단계별 해설\n${result.explanation}`,
+      result.answer_check && `정답 확인 근거\n${result.answer_check}`,
+    ].filter(Boolean).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("검수 안내와 함께 초안을 복사했습니다.");
+    } catch {
+      setCopyStatus("복사할 수 없습니다. 위 내용을 직접 선택해 복사해 주세요.");
     }
   };
 
@@ -193,6 +235,8 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
     setPaused(false);
     setCanRestore(true);
     setImageFile(null);
+    setPreviewUrl("");
+    setCopyStatus("");
     setSubject("");
     setPrivacyConfirmed(false);
     setJobId("");
@@ -239,7 +283,7 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
                 ref={inputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                capture="environment"
+                aria-label="문제 사진 선택"
                 onChange={(event) => selectImage(event.target.files?.[0] ?? null)}
                 disabled={isWorking}
               />
@@ -253,6 +297,8 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
                     </span>
                   )}
                 </>
+              ) : imageFile ? (
+                <span role="status">사진을 확인하고 있습니다.</span>
               ) : (
                 <div className={styles.uploadPrompt}>
                   <div className={styles.cameraIcon}>
@@ -260,6 +306,7 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
                   </div>
                   <strong>촬영하거나 사진 선택</strong>
                   <span>JPG · PNG · WEBP, 최대 12MB</span>
+                  <span>짧은 변 320px 이상 · 4,000만 화소 이하</span>
                 </div>
               )}
             </label>
@@ -296,7 +343,7 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
                 type="checkbox"
                 checked={privacyConfirmed}
                 onChange={(event) => setPrivacyConfirmed(event.target.checked)}
-                disabled={isWorking}
+                disabled={isWorking || !previewUrl}
               />
               <span>
                 학생 이름·연락처 등 개인정보가 없는 사진임을 확인합니다.
@@ -308,30 +355,36 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
               type="button"
               className={styles.submitButton}
               onClick={startJob}
-              disabled={!imageFile || !privacyConfirmed || isWorking}
+              disabled={!previewUrl || !privacyConfirmed || isWorking}
             >
-              {isWorking ? "풀이 초안 만드는 중…" : "풀이·해설 초안 만들기"}
+              {paused ? "결과 확인 일시 중지" : isWorking ? "풀이 초안 만드는 중…" : "풀이·해설 초안 만들기"}
             </button>
           </section>
         </div>
       ) : (
-        <section className={styles.resultCard}>
+        <section className={styles.resultCard} aria-label="풀이·해설 초안">
           <div className={styles.resultHeader}>
-            <div>
+            <div role="status">
               <div className={styles.resultBadges}>
                 <Badge tone="warning" size="xs">Beta</Badge>
                 <Badge tone="info" size="xs">강사 검수 필요</Badge>
               </div>
               <h2>풀이·해설 초안</h2>
-              <p>AI 결과를 원문 문제와 대조한 뒤 사용해 주세요.</p>
+              <p>{previewUrl ? "AI 결과를 원문 문제와 대조한 뒤 사용해 주세요." : "이전 풀이입니다. 원본 사진은 보관하지 않으니 직접 문제와 대조해 주세요."}</p>
             </div>
             <CheckCircle size={ICON.lg} aria-hidden="true" />
           </div>
 
+          {previewUrl && (
+            <details className={styles.original}>
+              <summary>원본 사진과 대조하기</summary>
+              <img src={previewUrl} alt="풀이에 사용한 원본 문제 사진" />
+            </details>
+          )}
           <div className={styles.resultSection}>
             <div className={styles.resultLabel}>
               <span>정답 초안</span>
-              <small>확신도 {CONFIDENCE_LABELS[result.confidence]}</small>
+              <small>확신도 {CONFIDENCE_LABELS[result.confidence] ?? "미제공"}</small>
             </div>
             <div className={styles.answer}>{result.answer || "검수 필요"}</div>
           </div>
@@ -351,6 +404,10 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
             </div>
           )}
 
+          <button type="button" className={styles.copyButton} onClick={() => void copyDraft()}>
+            풀이·해설 초안 복사
+          </button>
+          {copyStatus && <p className={styles.copyStatus} role="status">{copyStatus}</p>}
           <button type="button" className={styles.resetButton} onClick={reset}>
             새 문제 풀기
           </button>

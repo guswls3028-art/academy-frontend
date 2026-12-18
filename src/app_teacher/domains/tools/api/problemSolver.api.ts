@@ -31,7 +31,7 @@ export async function createProblemSolverJob(formData: FormData, config: ApiRequ
   const { data } = await api.post<{ job_id: string; status: "PENDING" }>(
     "/tools/problem-solver/jobs/",
     formData,
-    config,
+    { ...config, timeout: 90_000 },
   );
   return data;
 }

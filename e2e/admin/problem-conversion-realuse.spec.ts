@@ -123,7 +123,7 @@ test("PDF·이미지 OCR → 실제 AI 수정·그림 제안 → 교사 저장 �
     expect(response.status()).toBe(200);
     const { beta_access: quota } = await response.json();
     expect(quota.can_start).toBe(true);
-    await expect(page.getByText(`테넌트 무료 체험 ${quota.remaining_runs}/${quota.free_run_limit}회 남음`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`학원 무료 체험 ${quota.remaining_runs}/${quota.free_run_limit}회 남음`, { exact: true })).toBeVisible();
     const upload = page.locator('input[type="file"]').first();
     const start = page.getByRole("button", { name: "정답·해설 PDF 만들기" });
     const consent = page.getByRole("checkbox", { name: /글로벌 AI 처리 안내/ });

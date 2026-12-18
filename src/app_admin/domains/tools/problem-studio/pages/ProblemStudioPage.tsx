@@ -250,7 +250,7 @@ function isImageFile(file: File): boolean {
 }
 
 function isPdfFile(file: File): boolean {
-  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  return file.name.toLowerCase().endsWith(".pdf");
 }
 
 function formatFileSize(size: number): string {
@@ -333,22 +333,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-async function waitForProblemStudioJob(jobId: string): Promise<ProblemStudioGenerateResponse> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < JOB_TIMEOUT_MS) {
-    const status = await getProblemStudioJob(jobId);
-    if (status.status === "DONE") {
-      if (status.result) return status.result;
-      throw new Error("한글 이관 결과를 불러오지 못했습니다.");
-    }
-    if (["FAILED", "REJECTED_BAD_INPUT"].includes(status.status)) {
-      throw new Error(status.error || "한글 이관 작업을 완료하지 못했습니다.");
-    }
-    await sleep(JOB_POLL_INTERVAL_MS);
-  }
-  throw new Error("한글 이관 작업이 오래 걸리고 있습니다. 잠시 뒤 다시 확인해 주세요.");
-}
-
 function problemStudioTransferStatusLabel(status: ProblemStudioTransferJobStatusResponse): string {
   const progress = status.progress;
   const step = progress?.step_name_display || progress?.step_name || "처리 중";
@@ -387,6 +371,7 @@ export default function ProblemStudioPage() {
 }
 
 function ProblemStudio({ storageScope }: { storageScope: string }) {
+  const rewriteKey = `problem-studio:rewrite:v1:${storageScope}`;
   const draftStorageKey = `${LEGACY_DRAFT_KEY}:${storageScope}`;
   const explanationRunStorageKey = `${LEGACY_EXPLANATION_RUN_KEY}:${storageScope}`;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -405,6 +390,15 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
   const [importing, setImporting] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [rewriting, setRewriting] = useState(false);
+  const [rewriteJob, setRewriteJob] = useState(() => safeStorageGet(rewriteKey));
+  const [rewriteResult, setRewriteResult] = useState<ProblemStudioGenerateResponse | null>(null);
+  const [rewriteError, setRewriteError] = useState("");
+  const [retryRewrite, setRetryRewrite] = useState(0);
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
+  const [rewriteSaveFailed, setRewriteSaveFailed] = useState(false);
+  const [recentRuns, setRecentRuns] = useState<NonNullable<ProblemStudioBetaAccess["recent_runs"]>>([]);
+  const [historyError, setHistoryError] = useState(false);
+  const [pdfRequestError, setPdfRequestError] = useState("");
   const [generationNote, setGenerationNote] = useState("파일이나 이미지를 올리면 한글 이관 초안을 만들 수 있습니다.");
   const [generationWarnings, setGenerationWarnings] = useState<string[]>([]);
   const [pdfLoading, setPdfLoading] = useState<WorksheetPdfKind | null>(null);
@@ -451,8 +445,12 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
 
   useEffect(() => {
     // 이미지가 많은 초안이나 저장소 차단은 출력 기능을 막지 않는다.
-    safeStorageSet(draftStorageKey, JSON.stringify(draft));
-  }, [draft, draftStorageKey]);
+    const saved = safeStorageSet(draftStorageKey, JSON.stringify(draft));
+    setDraftSaveFailed(!saved);
+    if (saved && generationJobId && safeStorageGet(rewriteKey) === generationJobId) {
+      safeStorageRemove(rewriteKey);
+    }
+  }, [draft, draftStorageKey, generationJobId, rewriteKey]);
 
   useEffect(() => {
     let active = true;
@@ -489,8 +487,13 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     let active = true;
     setCheckingBalance(true);
     void getProblemStudioBetaAccess()
-      .then((balance) => { if (active) setBetaAccess((known) => known ?? balance); })
-      .catch(() => { /* Unknown balance keeps an explicit retry beside the quota. */ })
+      .then((balance) => {
+        if (!active) return;
+        setHistoryError(false);
+        setRecentRuns(balance.recent_runs ?? []);
+        setBetaAccess((known) => balanceCheck ? balance : known ?? balance);
+      })
+      .catch(() => { if (active) setHistoryError(true); })
       .finally(() => { if (active) setCheckingBalance(false); });
     return () => { active = false; };
   }, [balanceCheck]);
@@ -519,6 +522,8 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
         }
         if (current.status === "DONE" || current.status === "FAILED") {
           setTracking(null);
+          setRecentRuns((runs) => runs.map((item) => item.run_id === runId
+            ? { ...item, status: current.status === "DONE" ? "completed" : "released" } : item));
           if (notify && current.status === "DONE") {
             feedback.success(`정답·해설 PDF가 준비됐습니다. ${current.result?.review_required_count || 0}개 표시 문항을 먼저 검수하세요.`);
           }
@@ -838,7 +843,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
   };
 
   const registerSourceFiles = (files: File[]) => {
-    if (files.length === 0) return;
+    if (files.length === 0 || transferring || submittingPdf || rewriting) return;
     const nextCount = sourceFileBlobs.length + files.length;
     if (nextCount > MAX_SOURCE_FILES) {
       feedback.warning(`파일은 최대 ${MAX_SOURCE_FILES}개까지 올릴 수 있습니다.`);
@@ -911,24 +916,26 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
       return;
     }
     if (betaAccess?.can_start === false) {
-      feedback.warning("테넌트 무료 체험 3회를 모두 사용했습니다.");
+      feedback.warning("학원 무료 체험 3회를 모두 사용했습니다.");
       return;
     }
     setSubmittingPdf(true);
+    setPdfRequestError("");
     try {
       const started = await createProblemStudioExplanationRun(
         { subject: draft.subject, note_policy: notePolicy },
         sourceFileBlobs[0],
       );
       trackAcceptedRun(started);
-    } catch (error) {
-      try {
-        setBetaAccess(await getProblemStudioBetaAccess());
-      } catch {
-        // 작업 오류 안내를 우선한다.
-      }
-      feedback.error(error instanceof Error ? error.message : "정답·해설 PDF를 만들 수 없습니다.");
+      if (started.reused) feedback.info("같은 원본과 설정의 기존 작업을 열었습니다. 추가 차감은 없습니다.");
+    } catch (failure) {
+      const status = (failure as { response?: { status?: number } }).response?.status;
+      setPdfRequestError(status === 400 || status === 413
+        ? "원본을 읽지 못했습니다. PDF 한 파일과 용량을 확인하고 다시 선택해 주세요."
+        : status === 403 ? "이 학원의 이용 권한과 남은 체험 횟수를 확인하세요."
+          : "요청 결과를 확인하지 못했습니다. 최근 작업에서 먼저 확인하고, 없으면 같은 파일과 설정으로 다시 시도해 주세요.");
     } finally {
+      setBalanceCheck((n) => n + 1);
       setSubmittingPdf(false);
     }
   };
@@ -939,8 +946,10 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     try {
       const resumed = await resumeProblemStudioExplanationRun(explanationRun.run_id);
       trackAcceptedRun(resumed);
+      setBalanceCheck((n) => n + 1);
     } catch (error) {
-      feedback.error(error instanceof Error ? error.message : "정답·해설 작업을 재개할 수 없습니다.");
+      setTracking({ runId: explanationRun.run_id, legacy: false, notify: false });
+      feedback.error(error instanceof Error ? error.message : "기존 작업의 재개 여부를 다시 확인합니다.");
     } finally {
       setSubmittingPdf(false);
     }
@@ -1005,11 +1014,11 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
         : sourceFiles;
       setSourceFiles(pendingSourceFiles);
       setGenerationWarnings(job.warnings);
-      setGenerationNote(`AI 타이핑 대기 · ${job.job_id.slice(0, 8)}`);
+      setGenerationNote("AI 타이핑 대기 중");
 
       const result = await waitForProblemStudioTransferJob(job.job_id, (jobStatus) => {
         if (jobStatus.beta_access) setBetaAccess(jobStatus.beta_access);
-        setGenerationNote(`AI 타이핑 중 · ${job.job_id.slice(0, 8)} · ${problemStudioTransferStatusLabel(jobStatus)}`);
+        setGenerationNote(`AI 타이핑 중 · ${problemStudioTransferStatusLabel(jobStatus)}`);
       });
       setTransferResult(result);
       setTransferJobId(job.job_id);
@@ -1087,9 +1096,69 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     }
   };
 
+  const clearRewrite = (discard = true) => {
+    if (discard && safeStorageGet(rewriteKey) === rewriteJob) safeStorageRemove(rewriteKey);
+    setRewriteJob(null);
+    setRewriteResult(null);
+    setRewriteError("");
+    setRewriteSaveFailed(false);
+  };
+
+  useEffect(() => {
+    if (!rewriteJob) return;
+    let active = true;
+    let timer: number;
+    const start = Date.now();
+    const poll = async () => {
+      try {
+        const status = await getProblemStudioJob(rewriteJob);
+        if (!active) return;
+        if (status.job_id !== rewriteJob) throw new Error();
+        if (status.status === "DONE" && status.result?.questions.length && status.result.source_text_chars > 0) {
+          setRewriteResult(status.result);
+          setGenerationNote("재작성 후보가 준비됐습니다. 검토 후 현재 초안에 추가하세요.");
+        } else if (["DONE", "FAILED", "REJECTED_BAD_INPUT", "REVIEW_REQUIRED"].includes(status.status)) {
+          if (safeStorageGet(rewriteKey) === rewriteJob) safeStorageRemove(rewriteKey);
+          setRewriteJob(null);
+          setGenerationNote("재작성 중단 · 기존 초안은 유지됩니다.");
+          setRewriteError(status.result?.source_text_chars === 0
+            ? "원본에서 본문을 읽지 못했습니다. 문제를 텍스트로 붙여넣고 다시 시도하세요."
+            : "생성한 후보가 없습니다. 원본과 설정을 확인하고 다시 시도해 주세요.");
+        } else if (Date.now() - start >= JOB_TIMEOUT_MS) {
+          setRewriteError("아직 처리 중입니다. 잠시 후 기존 작업을 다시 확인하세요.");
+        } else {
+          timer = window.setTimeout(poll, JOB_POLL_INTERVAL_MS);
+        }
+      } catch {
+        if (active) setRewriteError("재작성 상태를 불러오지 못했습니다. 다시 확인하면 같은 작업을 조회합니다.");
+      }
+    };
+    void poll();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [rewriteJob, rewriteKey, retryRewrite]);
+
+  const appendCandidates = () => {
+    if (!rewriteJob || !rewriteResult) return;
+    const generated = rewriteResult.questions.map(generatedToQuestion);
+    setDraft((prev) => ({ ...prev, questions: mergeImportedQuestions(prev.questions, generated) }));
+    setGenerationJobId(rewriteJob);
+    setGenerationDetails(rewriteResult.questions);
+    setGenerationQuestionIndexById(Object.fromEntries(generated.map((question, index) => [question.id, index])));
+    setGenerationVoiceProfileId(rewriteResult.voice_profile?.id || null);
+    setReviewedQuestionIndexes(new Set());
+    setGenerationWarnings(rewriteResult.warnings);
+    setGenerationNote(`재작성 후보 ${generated.length}개를 추가했습니다. 문항별 정답과 해설을 확인하세요.`);
+    clearRewrite(false);
+  };
+
   const handleBetaRewrite = async () => {
+    if (rewriteJob || rewriting) return;
     const hasDraftText = realQuestions.some((q) => q.prompt.trim() || q.choices.trim() || q.answer.trim() || q.explanation.trim()) || pasteText.trim();
-    if (sourceFileBlobs.length === 0 && !hasDraftText) {
+    if (sourceFileBlobs.some((file) => file.size > 80 * 1024 * 1024)) {
+      setRewriteError("재작성은 파일 하나당 80MB까지 가능합니다. 원본만 비우고 작은 파일을 선택하세요.");
+      return;
+    }
+    if (!sourceFileBlobs.some((file) => /\.(pdf|hwp|hwpx|docx|zip)$/i.test(file.name)) && !hasDraftText) {
       feedback.warning("재작성할 원본 텍스트나 문서 파일을 먼저 넣어 주세요.");
       return;
     }
@@ -1116,50 +1185,14 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
         voice_profile_id: selectedVoiceProfileId || undefined,
         questions: buildQuestionPayload(),
       };
-      setGenerationNote("Beta 재작성 후보 생성 중");
+      setRewriteError("");
       const job = await createProblemStudioJob(payload, sourceFileBlobs);
-      setGenerationJobId(job.job_id);
-      setGenerationVoiceProfileId(null);
-      setGenerationDetails([]);
-      setGenerationQuestionIndexById({});
-      setReviewedQuestionIndexes(new Set());
-      const pendingSourceFiles = job.source_files.length > 0 ? toSourceEntries(job.source_files) : sourceFiles;
-      setSourceFiles(pendingSourceFiles);
+      setRewriteSaveFailed(!safeStorageSet(rewriteKey, job.job_id));
+      setRewriteJob(job.job_id);
       setGenerationWarnings(job.warnings);
-      setGenerationNote(`Beta 재작성 처리 중 · ${job.job_id.slice(0, 8)}`);
-
-      const response = await waitForProblemStudioJob(job.job_id);
-      const nextSourceFiles = response.source_files.length > 0 ? toSourceEntries(response.source_files) : pendingSourceFiles;
-      const generated = response.questions.map(generatedToQuestion);
-      const nextDraft = {
-        ...draft,
-        questions: generated.length > 0 ? generated : draft.questions,
-      };
-
-      setDraft(nextDraft);
-      setGenerationDetails(response.questions);
-      setGenerationQuestionIndexById(Object.fromEntries(
-        generated.map((question, index) => [question.id, index]),
-      ));
-      setGenerationVoiceProfileId(response.voice_profile?.id || null);
-      setSourceFiles(nextSourceFiles);
-      setPasteText("");
-      setGenerationWarnings(response.warnings);
-      setGenerationNote(`Beta 재작성 · ${response.mode_label} 후보 ${generated.length}개`);
-      downloadHangulDraft(nextDraft, {
-        sourceFiles: nextSourceFiles,
-        templateName,
-        variantLabel: `Beta 재작성 · ${response.mode_label}`,
-        notePolicy,
-        typography,
-      });
-      if (response.generation_engine === "ai") {
-        feedback.success("Beta 재작성 후보를 저장했습니다.");
-      } else {
-        feedback.warning("AI 생성이 불안정해 규칙 기반 후보로 저장했습니다.");
-      }
-    } catch (error) {
-      feedback.error(error instanceof Error ? error.message : "Beta 재작성 후보를 만들 수 없습니다.");
+      setGenerationNote("재작성 후보를 만들고 있습니다.");
+    } catch {
+      setRewriteError("재작성 요청을 확인하지 못했습니다. 원본과 초안은 그대로 유지됩니다.");
     } finally {
       setRewriting(false);
     }
@@ -1259,7 +1292,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
       ? `완료 · ${explanationRun.result.question_count || 0}문항 · 검수 표시 ${explanationRun.result.review_required_count || 0}개`
       : "해설 파일 확인 필요"
     : explanationRun?.status === "FAILED"
-      ? `중단됨 · ${explanationRun.error_message || "재개할 수 있습니다."}`
+      ? explanationRun.can_resume ? "중단됨 · 마지막으로 저장한 지점부터 재개할 수 있습니다." : "중단됨 · 원본을 다시 선택해 주세요."
       : explanationProgress
         ? `${explanationProgress.step_name_display} · ${explanationProgress.percent}%`
         : "PDF 한 권을 올리면 원본 뒤에 정답·해설 부록을 붙입니다.";
@@ -1280,7 +1313,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
           <div className={styles.betaTrial} role="status">
             <strong>
               {betaAccess
-                ? `테넌트 무료 체험 ${betaAccess.remaining_runs}/${betaAccess.free_run_limit}회 남음`
+                ? `학원 무료 체험 ${betaAccess.remaining_runs}/${betaAccess.free_run_limit}회 남음`
                 : checkingBalance ? "무료 체험 횟수 확인 중…" : "무료 체험 횟수를 확인하지 못했습니다."}
             </strong>
             {!betaAccess && !checkingBalance && (
@@ -1372,7 +1405,18 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                 </Button>
               </div>
               <div className={styles.sourceList}>
-                <strong>등록된 소스</strong>
+                <strong>선택한 원본</strong>
+                {sourceFiles.length > 0 && <Button type="button" size="sm" intent="ghost"
+                  disabled={submittingPdf || transferring || rewriting}
+                  onClick={() => {
+                    setSourceFileBlobs([]);
+                    setSourceFiles([]);
+                    setExternalAiConfirmed(false);
+                    setLearnSourceTone(false);
+                    setPdfRequestError("");
+                    setRewriteError((error) => rewriteJob ? error : "");
+                    setGenerationNote("원본 선택을 해제했습니다. 편집한 초안은 유지됩니다.");
+                  }}>원본만 비우기</Button>}
                 {sourceFiles.length === 0 ? (
                   <p>아직 원본이 없습니다. 파일은 새로고침하면 사라지며, 서버 전송 전에는 외부로 보내지지 않습니다.</p>
                 ) : (
@@ -1437,7 +1481,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
             </p>
             <p className={styles.privacyNote}>
               텍스트 추출이 어려운 이미지 페이지와 전사된 문제·선택한 문체 샘플은 Amazon Bedrock 글로벌 추론으로 암호화 전송되며,
-              전 세계 AWS 상용 리전에서 일시 처리될 수 있습니다. 임시 원본 묶음은 작업 종료 시 삭제되고,
+              전 세계 AWS 상용 리전에서 일시 처리될 수 있습니다. 해설 PDF의 임시 원본은 완료 후 삭제하며 중단된 경우 재개를 위해 보관합니다.
               AWS는 Nova 입력·출력을 기본적으로 저장하거나 모델 학습에 사용하지 않습니다.
             </p>
             <label className={styles.aiTransferConsent}>
@@ -1464,7 +1508,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
             </div>
           </section>
 
-          <details className={styles.betaPanel}>
+          <details className={styles.betaPanel} open={rewriteJob || rewriteError ? true : undefined}>
             <summary className={styles.optionalSummary}>
               <span>
                 <strong>Beta 재작성</strong>
@@ -1474,7 +1518,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
             <div className={styles.betaBody}>
               <div className={styles.betaHeader}>
                 <Badge tone="warning" size="sm">Beta</Badge>
-                <p>생성 결과는 초안으로만 저장됩니다. 최종 배포 전 정답과 표현을 확인하세요.</p>
+                <p>문서당 80MB까지, 전체 본문 앞 18,000자를 사용합니다. 사진과 DOC는 문제를 텍스트로 붙여넣어 주세요. 검토한 후보는 기존 초안 끝에 추가됩니다.</p>
               </div>
               <div className={styles.voiceProfileBox}>
                 <div className={styles.voiceProfileHeader}>
@@ -1600,12 +1644,38 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                   intent="secondary"
                   size="md"
                   loading={rewriting}
+                  disabled={Boolean(rewriteJob) || reviewingQuestionIndex != null}
                   leftIcon={<Sparkles size={ICON_FOR_BUTTON.md} />}
                   onClick={handleBetaRewrite}
                 >
                   후보 만들기
                 </Button>
               </div>
+              {rewriteSaveFailed && <p role="alert">이 브라우저에서 작업을 기억할 수 없습니다. 화면을 닫기 전에 후보를 확인하세요.</p>}
+              {rewriteError && <p role="alert">{rewriteError}</p>}
+              {rewriteJob && !rewriteResult && !rewriteError && <p role="status">검수용 후보를 만드는 중입니다.</p>}
+              {rewriteJob && rewriteError && (
+                <Button onClick={() => { setRewriteError(""); setRetryRewrite((n) => n + 1); }}>재작성 상태 다시 확인</Button>
+              )}
+              {rewriteResult && <section className={styles.candidates} aria-label="재작성 후보 검토">
+                <strong>{rewriteResult.mode_label} · 후보 {rewriteResult.questions.length}개</strong>
+                {rewriteResult.generation_engine !== "ai" && <p role="alert">AI 대신 규칙으로 만든 후보입니다. 원문과 대조하세요.</p>}
+                {rewriteResult.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
+                {rewriteResult.questions.map((question, index) => <details key={index}>
+                  <summary>{index + 1}. {question.prompt}</summary>
+                  {question.choices.map((choice, position) => <p key={position}>{choice}</p>)}
+                  <p>정답 · {question.answer || "확인 필요"}</p><p>{question.explanation || "해설 확인 필요"}</p>
+                </details>)}
+                <Button intent="primary" onClick={appendCandidates} disabled={reviewingQuestionIndex != null}>
+                  초안에 후보 {rewriteResult.questions.length}개 추가
+                </Button>
+              </section>}
+              {rewriteJob && (rewriteResult || rewriteError) && <Button intent="ghost" onClick={() => {
+                if (window.confirm("후보 확인을 그만둘까요? 기존 초안은 유지되며 진행 중인 작업은 취소되지 않습니다.")) {
+                  clearRewrite();
+                  setGenerationNote("기존 초안을 유지했습니다.");
+                }
+              }}>기존 초안만 유지</Button>}
             </div>
           </details>
 
@@ -1615,7 +1685,9 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                 <h3 id="worksheet-meta-title">3. 결과물 정보</h3>
                 <p>반명까지 넣어 한글 파일명과 문서 헤더에 반영합니다.</p>
               </div>
-              <Badge tone="teal" size="md">자동 저장</Badge>
+              {draftSaveFailed
+              ? <span role="alert">자동 저장 실패 · 화면을 닫기 전에 편집 초안을 내려받으세요.</span>
+              : <Badge tone="teal" size="md">자동 저장</Badge>}
             </div>
             <div className={styles.formGrid}>
               <Field label="제목">
@@ -2111,6 +2183,27 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                 </div>
                 {explanationProgress && <b>{explanationProgress.percent}%</b>}
               </div>
+              <small>PDF 한 파일을 선택하고 글로벌 AI 처리 안내를 확인하세요. 과목과 해설 작성 지침이 적용됩니다.</small>
+              {pdfRequestError && <p role="alert">{pdfRequestError}</p>}
+              {(recentRuns.length > 0 || historyError) && <details className={styles.candidates} open={pdfRequestError ? true : undefined}>
+                <summary>내 최근 해설 작업 · {recentRuns.length}건</summary>
+                {historyError && <p role="alert">작업 목록을 새로 읽지 못했습니다.</p>}
+                {recentRuns.map((run) => <button type="button" className={styles.run} key={run.run_id}
+                  disabled={submittingPdf}
+                  onClick={() => {
+                    setTrackingError("");
+                    setPdfRequestError("");
+                    setExplanationRun(null);
+                    setRestoreUnavailable(!safeStorageSet(explanationRunStorageKey, run.run_id));
+                    setTracking({ runId: run.run_id, legacy: false, notify: false });
+                  }}>
+                  <strong>{run.source_name}</strong>
+                  <span>{new Date(run.created_at).toLocaleString("ko-KR")} · {
+                    run.status === "completed" ? "완료" : run.status === "released" ? "중단" : "진행 중"
+                  }</span>
+                </button>)}
+                <Button size="sm" loading={checkingBalance} onClick={() => setBalanceCheck((n) => n + 1)}>최근 작업 새로고침</Button>
+              </details>}
               {explanationRun?.source_name && <small>작업 파일 · {explanationRun.source_name}</small>}
               <p>{explanationStatusText}</p>
               {trackingError && tracking && <p role="alert">{trackingError}</p>}
@@ -2159,6 +2252,14 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                     setTrackingError("");
                     setTracking({ ...tracking });
                   }}>기존 해설 작업 다시 확인</Button>
+                )}
+                {trackingError && tracking && (
+                  <Button intent="ghost" size="sm" onClick={() => {
+                    if (safeStorageGet(explanationRunStorageKey) === tracking.runId) safeStorageRemove(explanationRunStorageKey);
+                    setTracking(null);
+                    setExplanationRun(null);
+                    setTrackingError("");
+                  }}>작업은 유지하고 확인 종료</Button>
                 )}
                 {!tracking && explanationRun?.can_resume && (
                   <Button
