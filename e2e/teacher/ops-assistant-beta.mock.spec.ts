@@ -141,6 +141,11 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
   await expect(page.getByText("기존 학생 · 이름 · 학부모 전화 · 학교")).toBeVisible();
   await expect(page.getByText("변경 예정 · 학생 전화번호 · 학생 로그인 아이디 · 계정 전화번호")).toBeVisible();
   await expect(page.getByText("온라인 출석 · 모니터링")).toBeVisible();
+  const identity = page.getByRole("checkbox", { name: /사진 1의 이름과 학생·학부모 연락처/ });
+  const execute = page.getByRole("button", { name: "1명 확정하고 실행" });
+  await expect(execute).toBeDisabled();
+  await identity.check();
+  await expect(execute).toBeEnabled();
   expect(analyzeBodies[0]).not.toContain("previous_proposal_token");
   await page.getByPlaceholder(/숙명에 등록/).fill("새 사진을 독립적으로 확인해줘");
   await expect(page.getByRole("button", { name: "1명 확정하고 실행" })).toHaveCount(0);
@@ -159,8 +164,12 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
     await expect(page.getByRole("button", { name: "2명 확정하고 실행" })).toBeDisabled();
     await page.getByRole("checkbox", { name: "사진 2 포함" }).uncheck();
     await expect(page.getByText("이번 실행에서 제외")).toBeVisible();
-    await page.getByText("사진 1 원본 대조").click();
     await expect(page.getByAltText("학생 정보 원본 사진 1")).toBeVisible();
+    await identity.check();
+    await page.getByRole("checkbox", { name: "사진 1 포함" }).uncheck();
+    await page.getByRole("checkbox", { name: "사진 1 포함" }).check();
+    await expect(identity).not.toBeChecked();
+    await identity.check();
     await page.getByLabel("학교급").selectOption("MIDDLE");
     await page.getByLabel("학년").fill("2");
     await page.getByLabel("회차").fill("501");
@@ -194,6 +203,9 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
     expect(confirmBodies).toHaveLength(0);
   }
   await expect(page.getByText("비밀번호 방식은 확정 마지막 확인창에서 선택합니다.")).toBeVisible();
+  await expect(identity).not.toBeChecked();
+  await expect(execute).toBeDisabled();
+  await identity.check();
   await page.getByRole("button", { name: "1명 확정하고 실행" }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 계정 최종 확인" });
   await expect(confirmation.getByRole("radio", { checked: true })).toHaveCount(0);
@@ -225,6 +237,8 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
     await expect(page.getByRole("button", { name: "1명 확정하고 실행" })).toHaveCount(0);
     await page.getByRole("button", { name: "실행표 만들기" }).click();
     await page.getByRole("button", { name: "수정 내용 다시 확인" }).click();
+    await expect(execute).toBeDisabled();
+    await identity.check();
     await expect(page.getByRole("button", { name: "1명 확정하고 실행" })).toBeEnabled();
     expect(confirmBodies).toHaveLength(1);
     expect(statusReads).toBe(rolledBack ? 1 : 0);

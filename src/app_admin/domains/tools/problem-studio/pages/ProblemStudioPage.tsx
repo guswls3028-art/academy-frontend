@@ -233,6 +233,11 @@ function readStoredDraft(key: string | null): WorksheetDraft | null {
       questions: parsed.questions.map((q) => ({
         ...createQuestion(),
         ...q,
+        reviewLink: key !== LEGACY_DRAFT_KEY && q.reviewLink
+          && typeof q.reviewLink.jobId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(q.reviewLink.jobId)
+          && Number.isSafeInteger(q.reviewLink.index) && q.reviewLink.index >= 0
+          ? { jobId: q.reviewLink.jobId, index: q.reviewLink.index, approved: q.reviewLink.approved === true }
+          : undefined,
         attachments: Array.isArray(q.attachments) ? q.attachments : [],
       })),
     };
@@ -392,6 +397,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
   const [rewriting, setRewriting] = useState(false);
   const [rewriteJob, setRewriteJob] = useState(() => safeStorageGet(rewriteKey));
   const [rewriteResult, setRewriteResult] = useState<ProblemStudioGenerateResponse | null>(null);
+  const [chosenCandidates, setChosenCandidates] = useState<Set<number>>(() => new Set());
   const [rewriteError, setRewriteError] = useState("");
   const [retryRewrite, setRetryRewrite] = useState(0);
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
@@ -423,12 +429,9 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
   const [voiceSampleText, setVoiceSampleText] = useState("");
   const [voiceSampleRightsConfirmed, setVoiceSampleRightsConfirmed] = useState(false);
   const [voiceSampleSaving, setVoiceSampleSaving] = useState(false);
-  const [generationJobId, setGenerationJobId] = useState<string | null>(null);
-  const [generationVoiceProfileId, setGenerationVoiceProfileId] = useState<string | null>(null);
-  const [generationDetails, setGenerationDetails] = useState<ProblemStudioGeneratedQuestion[]>([]);
-  const [generationQuestionIndexById, setGenerationQuestionIndexById] = useState<Record<string, number>>({});
-  const [reviewedQuestionIndexes, setReviewedQuestionIndexes] = useState<Set<number>>(() => new Set());
-  const [reviewingQuestionIndex, setReviewingQuestionIndex] = useState<number | null>(null);
+  const [generationResults, setGenerationResults] = useState<Map<string, ProblemStudioGenerateResponse>>(() => new Map());
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const consumedJob = useRef<string | null>(null);
   const [betaAccess, setBetaAccess] = useState<ProblemStudioBetaAccess | null>(null);
   const [explanationRun, setExplanationRun] = useState<ProblemStudioExplanationRunStatus | null>(null);
   const [submittingPdf, setSubmittingPdf] = useState(false);
@@ -447,10 +450,11 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     // 이미지가 많은 초안이나 저장소 차단은 출력 기능을 막지 않는다.
     const saved = safeStorageSet(draftStorageKey, JSON.stringify(draft));
     setDraftSaveFailed(!saved);
-    if (saved && generationJobId && safeStorageGet(rewriteKey) === generationJobId) {
+    if (saved && consumedJob.current && safeStorageGet(rewriteKey) === consumedJob.current) {
       safeStorageRemove(rewriteKey);
+      consumedJob.current = null;
     }
-  }, [draft, draftStorageKey, generationJobId, rewriteKey]);
+  }, [draft, draftStorageKey, rewriteKey]);
 
   useEffect(() => {
     let active = true;
@@ -525,7 +529,10 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
           setRecentRuns((runs) => runs.map((item) => item.run_id === runId
             ? { ...item, status: current.status === "DONE" ? "completed" : "released" } : item));
           if (notify && current.status === "DONE") {
-            feedback.success(`정답·해설 PDF가 준비됐습니다. ${current.result?.review_required_count || 0}개 표시 문항을 먼저 검수하세요.`);
+            const flagged = current.result?.review_required_count;
+            feedback.success(flagged
+              ? `정답·해설 PDF가 준비됐습니다. 표시된 ${flagged}문항을 먼저 검수하세요.`
+              : "정답·해설 PDF가 준비됐습니다. 배포 전에 원본과 대조하세요.");
           }
           return;
         }
@@ -756,16 +763,28 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     }));
   };
 
-  const handleApproveGeneratedQuestion = async (question: WorksheetQuestion, index: number) => {
-    if (!generationJobId || !generationVoiceProfileId) {
-      feedback.warning("문체 프로필로 만든 생성 결과만 학습에 반영할 수 있습니다.");
-      return;
+  const restoreReview = async (question: WorksheetQuestion) => {
+    const link = question.reviewLink;
+    if (!link || reviewingId) return;
+    setReviewingId(question.id);
+    try {
+      const job = await getProblemStudioJob(link.jobId);
+      const source = job.result;
+      if (job.job_id !== link.jobId || job.status !== "DONE" || !source?.questions[link.index]) throw new Error();
+      setGenerationResults((prev) => new Map(prev).set(link.jobId, source));
+    } catch {
+      feedback.warning("검수 근거를 불러오지 못했습니다. 편집 내용은 그대로입니다. 잠시 후 다시 확인하세요.");
+    } finally {
+      setReviewingId(null);
     }
-    const original = generationDetails[index];
-    if (!original) {
-      feedback.warning("원본 생성 결과를 찾을 수 없습니다.");
-      return;
-    }
+  };
+
+  const handleApproveGeneratedQuestion = async (question: WorksheetQuestion) => {
+    const link = question.reviewLink;
+    if (!link || link.approved || reviewingId) return;
+    const source = generationResults.get(link.jobId);
+    const original = source?.questions[link.index];
+    if (!original || !source?.voice_profile?.id) return;
     const finalChoices = question.choices
       .split("\n")
       .map((choice) => choice.trim())
@@ -776,10 +795,10 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
       || question.explanation.trim() !== original.explanation.trim()
       || finalChoices.join("\n") !== original.choices.map((choice) => choice.trim()).filter(Boolean).join("\n")
     );
-    setReviewingQuestionIndex(index);
+    setReviewingId(question.id);
     try {
-      const result = await reviewProblemStudioGeneration(generationJobId, {
-        question_index: index,
+      const result = await reviewProblemStudioGeneration(link.jobId, {
+        question_index: link.index,
         outcome: changed ? "edited" : "approved",
         final_question: {
           prompt: question.prompt,
@@ -793,7 +812,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
       setVoiceProfiles((prev) => prev.map((profile) => (
         profile.id === result.profile.id ? result.profile : profile
       )));
-      setReviewedQuestionIndexes((prev) => new Set(prev).add(index));
+      patchQuestion(question.id, { reviewLink: { ...link, approved: true } });
       feedback.success(
         result.created
           ? "검수한 문제·해설을 승인하고 내 문체에 반영했습니다."
@@ -802,7 +821,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     } catch (error) {
       feedback.error(error instanceof Error ? error.message : "검수 결과를 저장하지 못했습니다.");
     } finally {
-      setReviewingQuestionIndex(null);
+      setReviewingId(null);
     }
   };
 
@@ -817,6 +836,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
         ...prev.questions,
         {
           ...question,
+          reviewLink: undefined,
           id: makeId("q"),
           attachments: question.attachments.map((att) => ({ ...att, id: makeId("att") })),
         },
@@ -1100,6 +1120,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     if (discard && safeStorageGet(rewriteKey) === rewriteJob) safeStorageRemove(rewriteKey);
     setRewriteJob(null);
     setRewriteResult(null);
+    setChosenCandidates(new Set());
     setRewriteError("");
     setRewriteSaveFailed(false);
   };
@@ -1138,14 +1159,16 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
   }, [rewriteJob, rewriteKey, retryRewrite]);
 
   const appendCandidates = () => {
-    if (!rewriteJob || !rewriteResult) return;
-    const generated = rewriteResult.questions.map(generatedToQuestion);
+    if (!rewriteJob || !rewriteResult || !chosenCandidates.size) return;
+    // The review API uses the original job's zero-based indexes, including skipped candidates.
+    const generated = rewriteResult.questions.flatMap((item, index) =>
+      chosenCandidates.has(index)
+        ? [{ ...generatedToQuestion(item), reviewLink: { jobId: rewriteJob, index } }]
+        : []);
+    if (!generated.length) return;
+    consumedJob.current = rewriteJob;
+    setGenerationResults((prev) => new Map(prev).set(rewriteJob, rewriteResult));
     setDraft((prev) => ({ ...prev, questions: mergeImportedQuestions(prev.questions, generated) }));
-    setGenerationJobId(rewriteJob);
-    setGenerationDetails(rewriteResult.questions);
-    setGenerationQuestionIndexById(Object.fromEntries(generated.map((question, index) => [question.id, index])));
-    setGenerationVoiceProfileId(rewriteResult.voice_profile?.id || null);
-    setReviewedQuestionIndexes(new Set());
     setGenerationWarnings(rewriteResult.warnings);
     setGenerationNote(`재작성 후보 ${generated.length}개를 추가했습니다. 문항별 정답과 해설을 확인하세요.`);
     clearRewrite(false);
@@ -1252,11 +1275,8 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     setGenerationWarnings([]);
     setTransferResult(null);
     setTransferJobId(null);
-    setGenerationJobId(null);
-    setGenerationVoiceProfileId(null);
-    setGenerationDetails([]);
-    setGenerationQuestionIndexById({});
-    setReviewedQuestionIndexes(new Set());
+    setGenerationResults(new Map());
+    consumedJob.current = null;
     setExternalAiConfirmed(false);
     setGenerationNote("아직 생성 전입니다.");
     safeStorageSet(draftStorageKey, JSON.stringify(next));
@@ -1644,7 +1664,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                   intent="secondary"
                   size="md"
                   loading={rewriting}
-                  disabled={Boolean(rewriteJob) || reviewingQuestionIndex != null}
+                  disabled={Boolean(rewriteJob) || reviewingId != null}
                   leftIcon={<Sparkles size={ICON_FOR_BUTTON.md} />}
                   onClick={handleBetaRewrite}
                 >
@@ -1661,13 +1681,28 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                 <strong>{rewriteResult.mode_label} · 후보 {rewriteResult.questions.length}개</strong>
                 {rewriteResult.generation_engine !== "ai" && <p role="alert">AI 대신 규칙으로 만든 후보입니다. 원문과 대조하세요.</p>}
                 {rewriteResult.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
-                {rewriteResult.questions.map((question, index) => <details key={index}>
-                  <summary>{index + 1}. {question.prompt}</summary>
+                <p>후보를 열어 정답과 근거를 확인하세요. 선택한 문항만 초안 끝에 추가됩니다.</p>
+                {rewriteResult.questions.map((question, index) => <details key={index} className={styles.candidate}>
+                  <summary>{chosenCandidates.has(index) && "선택됨 · "}{index + 1}. {question.prompt}</summary>
                   {question.choices.map((choice, position) => <p key={position}>{choice}</p>)}
-                  <p>정답 · {question.answer || "확인 필요"}</p><p>{question.explanation || "해설 확인 필요"}</p>
+                  <p><strong>정답 · {question.answer || "확인 필요"}</strong></p>
+                  <p>{question.explanation || "해설 확인 필요"}</p>
+                  <p>정답 근거 · {question.answer_check?.trim() || "원문에서 직접 확인하세요."}</p>
+                  {question.quality_checks?.verbatim_similarity_risk && <p>원문과 표현이 매우 비슷합니다.</p>}
+                  {question.source_evidence?.length ? <small>참고한 원문 문항 · {question.source_evidence.join(", ")}</small>
+                    : <small>참고한 원문 문항을 확인할 수 없습니다.</small>}
+                  <label>
+                    <input type="checkbox" checked={chosenCandidates.has(index)} onChange={(event) => {
+                      const next = new Set(chosenCandidates);
+                      if (event.target.checked) next.add(index);
+                      else next.delete(index);
+                      setChosenCandidates(next);
+                    }} />
+                    후보 {index + 1} 선택
+                  </label>
                 </details>)}
-                <Button intent="primary" onClick={appendCandidates} disabled={reviewingQuestionIndex != null}>
-                  초안에 후보 {rewriteResult.questions.length}개 추가
+                <Button intent="primary" onClick={appendCandidates} disabled={reviewingId != null || !chosenCandidates.size}>
+                  {chosenCandidates.size ? `초안에 후보 ${chosenCandidates.size}개 추가` : "추가할 후보를 선택하세요"}
                 </Button>
               </section>}
               {rewriteJob && (rewriteResult || rewriteError) && <Button intent="ghost" onClick={() => {
@@ -2004,7 +2039,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
             </div>
           </section>
 
-          <details className={styles.optionalPanel} open={generationDetails.length > 0 ? true : undefined}>
+          <details className={styles.optionalPanel} open={draft.questions.some((q) => q.reviewLink) ? true : undefined}>
             <summary className={styles.optionalSummary}>
               <span>
                 <strong>검수 편집 옵션</strong>
@@ -2050,7 +2085,11 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                 </div>
 
                 <div className={styles.questionList}>
-                  {draft.questions.map((question, index) => (
+                  {draft.questions.map((question, index) => {
+                    const link = question.reviewLink;
+                    const source = link && generationResults.get(link.jobId);
+                    const original = link && source?.questions[link.index];
+                    return (
                     <article key={question.id} className={styles.questionCard}>
                       <div className={styles.questionToolbar}>
                         <div className={styles.questionIndex}>
@@ -2099,14 +2138,18 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                           </Field>
                         </div>
                       </div>
-                      {generationQuestionIndexById[question.id] !== undefined
-                        && generationDetails[generationQuestionIndexById[question.id]]
-                        && generationJobId
-                        && generationVoiceProfileId && (
+                      {link && !original && (
+                        <Button type="button" intent="secondary" size="sm"
+                          loading={reviewingId === question.id} disabled={reviewingId != null}
+                          onClick={() => void restoreReview(question)}>
+                          검수 근거 다시 보기
+                        </Button>
+                      )}
+                      {link && original && (
                         <div
                           className={styles.generationReviewCard}
                           data-risk={
-                            generationDetails[generationQuestionIndexById[question.id]]
+                            original
                               .quality_checks?.verbatim_similarity_risk
                               ? "true"
                               : "false"
@@ -2114,49 +2157,43 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
                         >
                           <div>
                             <strong>
-                              AI 검수 정보 · 신뢰도 {
-                                generationDetails[generationQuestionIndexById[question.id]].confidence === "high"
+                              {source?.generation_engine === "ai" ? "AI 검수 정보" : "규칙 기반 초안"} · 신뢰도 {
+                                original.confidence === "high"
                                   ? "높음"
-                                  : generationDetails[generationQuestionIndexById[question.id]].confidence === "medium"
+                                  : original.confidence === "medium"
                                     ? "보통"
                                     : "낮음"
                               }
                             </strong>
                             <span>
                               근거 문항 {
-                                generationDetails[generationQuestionIndexById[question.id]].source_evidence?.length
-                                  ? generationDetails[generationQuestionIndexById[question.id]].source_evidence?.join(", ")
+                                original.source_evidence?.length
+                                  ? original.source_evidence?.join(", ")
                                   : "확인 필요"
                               }
-                              {generationDetails[generationQuestionIndexById[question.id]].answer_check
-                                ? ` · 정답 재확인: ${generationDetails[generationQuestionIndexById[question.id]].answer_check}`
+                              {original.answer_check
+                                ? ` · 정답 재확인 · ${original.answer_check}`
                                 : " · 정답 근거 확인 필요"}
                             </span>
-                            {generationDetails[generationQuestionIndexById[question.id]]
+                            {original
                               .quality_checks?.verbatim_similarity_risk && (
                               <em>원문과 표현이 유사할 수 있어 문장을 다시 써 주세요.</em>
                             )}
                           </div>
-                          <Button
-                            type="button"
-                            intent="secondary"
-                            size="sm"
-                            loading={reviewingQuestionIndex === generationQuestionIndexById[question.id]}
-                            disabled={reviewedQuestionIndexes.has(generationQuestionIndexById[question.id])}
+                          {source?.voice_profile?.id && <Button
+                            type="button" intent="secondary" size="sm"
+                            loading={reviewingId === question.id}
+                            disabled={link.approved || reviewingId != null}
                             leftIcon={<FileCheck2 size={ICON_FOR_BUTTON.sm} />}
-                            onClick={() => handleApproveGeneratedQuestion(
-                              question,
-                              generationQuestionIndexById[question.id],
-                            )}
+                            onClick={() => void handleApproveGeneratedQuestion(question)}
                           >
-                            {reviewedQuestionIndexes.has(generationQuestionIndexById[question.id])
-                              ? "승인·학습 완료"
-                              : "검수 승인 후 문체 학습"}
-                          </Button>
+                            {link.approved ? "승인·학습 완료" : "검수 승인 후 문체 학습"}
+                          </Button>}
                         </div>
                       )}
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             </div>
@@ -2206,6 +2243,16 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
               </details>}
               {explanationRun?.source_name && <small>작업 파일 · {explanationRun.source_name}</small>}
               <p>{explanationStatusText}</p>
+              {!tracking && explanationRun?.status === "DONE" && explanationRun.result && (
+                <div className={styles.pdfReview} role="status">
+                  <strong>원본 {explanationRun.result.source_pages}쪽 · 해설 {explanationRun.result.solution_count}/{explanationRun.result.question_count}문항</strong>
+                  {explanationRun.result.solution_count < explanationRun.result.question_count &&
+                    <p>해설이 없는 문항이 있습니다. 원본과 번호를 대조해 보완하세요.</p>}
+                  <p>{explanationRun.result.review_required_count
+                    ? `PDF에서 검수 표시가 있는 ${explanationRun.result.review_required_count}문항을 먼저 확인하세요.`
+                    : "검수 표시가 없어도 배포 전 원본의 문항 수와 정답을 대조하세요."}</p>
+                </div>
+              )}
               {trackingError && tracking && <p role="alert">{trackingError}</p>}
               {explanationProgress && (
                 <progress

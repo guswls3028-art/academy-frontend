@@ -38,7 +38,7 @@ for (const width of [390, 1100, 1366]) {
         if (outcome === "running") return json({ ...job, status: "RUNNING", result: null });
         return json({ ...job, status: "DONE", result: {
           answer: "합성 정답", explanation: "긴 한국어 문장입니다. ".repeat(30),
-          confidence: "high", answer_check: "원문 대조" + "검수".repeat(100), review_status: "teacher_review_required",
+          confidence: width === 390 ? "low" : "high", answer_check: width === 390 ? "" : "원문 대조" + "검수".repeat(100), review_status: "teacher_review_required",
         } });
       }
       return json({ count: 0, results: [] });
@@ -96,6 +96,25 @@ for (const width of [390, 1100, 1366]) {
     await expect(page.getByText(/이전 풀이입니다/)).toBeVisible();
     await expect(page.getByAltText("풀이에 사용한 원본 문제 사진")).toHaveCount(0);
     await expect(page.getByText("강사 검수 필요")).toBeVisible();
+    if (width === 390) await expect(page.getByText(/원문 조건과 정답 근거/)).toBeVisible();
+    await page.getByRole("button", { name: "복사할 풀이 수정" }).click();
+    const answer = page.getByRole("textbox", { name: "정답", exact: true });
+    await answer.fill("");
+    const copyEdit = page.getByRole("button", { name: "수정한 풀이 복사" });
+    await expect(copyEdit).toBeDisabled();
+    await answer.fill("0");
+    await page.getByRole("textbox", { name: "단계별 해설" }).fill("교사 수정 해설");
+    const reason = page.getByRole("textbox", { name: "정답 확인 근거" });
+    await reason.fill("");
+    await expect(page.getByText(/원문 조건과 정답 근거/)).toBeVisible();
+    await copyEdit.click();
+    expect(await page.evaluate(() => document.body.dataset.draft)).toContain("원문 조건과 정답 근거");
+    await reason.fill("대입해서 확인");
+    await copyEdit.click();
+    expect(await page.evaluate(() => document.body.dataset.draft)).toMatch(/강사 검수 필요[\s\S]+정답\n0[\s\S]+교사 수정 해설[\s\S]+대입해서 확인/);
+    await page.getByRole("button", { name: "수정 취소하고 원래 풀이 보기" }).click();
+    await expect(page.getByText("합성 정답")).toBeVisible();
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain("교사 수정 해설");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(/합성 정답|two.png/);
     if (width === 1100) {

@@ -13,6 +13,11 @@
   `/workspace/mobile/tools...`로 redirect
 
 현재 AI 풀이·해설은 강사 앱 전용 Beta다. 학생 앱에는 노출하지 않는다.
+근거 누락·검수 필요·낮은 확신도는 원문 대조를 안내한다. 강사는 정답·해설·근거를
+화면에서 고쳐 검수 안내와 함께 복사할 수 있다. 정답이 미정이거나 해설이 비어 있으면
+직접 보완해야 한다. 수정 취소 시 원래 초안으로 돌아간다. 수정본은 서버·브라우저 저장소에
+남기지 않으며 새로고침하면 기존 작업의 원래 초안을 조회한다.
+확인은 `e2e/teacher/problem-solver-recovery.mock.spec.ts`에서 한다.
 백엔드 권한·API·작업자·데이터 보존 계약은
 [강사 AI 문제 풀이 백엔드 문서](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/teacher-problem-solver.md)가
 소유한다.

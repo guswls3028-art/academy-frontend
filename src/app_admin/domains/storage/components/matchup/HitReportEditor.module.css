@@ -119,3 +119,21 @@
     animation: none;
   }
 }
+.reviewNext {
+  display: block;
+  margin-top: 6px;
+  min-height: 36px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 8px;
+  color: var(--color-text-primary);
+  background: var(--color-bg-canvas);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+.reviewNext:focus-visible { outline: 2px solid var(--color-brand-primary); }
+@media (max-width: 600px) {
+  .reviewNext { min-height: 44px; }
+}

@@ -538,6 +538,10 @@ for (const width of [390, 1366]) {
     await expect(comment).toHaveValue(`QA comment ${width}`);
     await expect(report.getByLabel("PDF에 포함됨")).toBeVisible();
     await expect(previewHeader).toContainText(/직접 적중\s+·\s+95\.0%/);
+    await report.getByRole("button", { name: "자료 확인 1문항 · 이동" }).click();
+    await expect(previewHeader).toContainText("유사도 35.0%");
+    await report.getByRole("button", { name: "이전 문항", exact: true }).click();
+    await expect(comment).toHaveValue(`QA comment ${width}`);
     await report.getByRole("button", { name: "다음 문항", exact: true }).click();
     await expect(previewHeader).toContainText("유사도 35.0%");
     await report.getByRole("button", { name: "이전 문항", exact: true }).click();

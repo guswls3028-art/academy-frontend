@@ -373,13 +373,27 @@ export default function HitReportEditor({ docId, onClose }: Props) {
   );
   const dirtyCount = dirtyEntries.length + (headerDirty ? 1 : 0);
   const activeProblems = examProblems.filter((problem) => !entries[problem.id]?.excluded);
-  const curatedCount = activeProblems.filter((problem) =>
-    entries[problem.id]?.selectedProblemIds.some((id) => candidateMap.has(id))
-  ).length;
-  const unselectedCount = activeProblems.length - curatedCount;
-  const publishWarning = unselectedCount > 0
-    ? `수업 자료를 선택하지 않은 문항이 ${unselectedCount}개 있습니다.`
-    : !activeProblems.length ? "모든 문항이 제외되어 있습니다." : "";
+  const review = useMemo(() => {
+    const indexes: number[] = [];
+    let missing = 0;
+    let unresolved = 0;
+    examProblems.forEach((problem, index) => {
+      const entry = entries[problem.id];
+      if (entry?.excluded) return;
+      const ids = entry?.selectedProblemIds ?? [];
+      if (!ids.length) missing++;
+      else if (ids.some((id) => !candidateMap.has(id))) unresolved++;
+      else return;
+      indexes.push(index);
+    });
+    return { indexes, missing, unresolved };
+  }, [candidateMap, entries, examProblems]);
+  const curatedCount = activeProblems.length - review.indexes.length;
+  const publishWarning = [
+    !activeProblems.length && "모든 문항이 제외되어 있습니다.",
+    review.missing > 0 && `수업 자료를 선택하지 않은 문항이 ${review.missing}개 있습니다.`,
+    review.unresolved > 0 && `선택한 자료를 불러오지 못한 문항이 ${review.unresolved}개 있습니다. 원본을 확인하세요.`,
+  ].filter(Boolean).join(" ");
 
   // saveAll — silent=true면 성공 토스트 생략 (자동저장에서 사용).
   // 실패는 항상 토스트 (사용자가 데이터 손실 인지해야 함).
@@ -474,7 +488,7 @@ export default function HitReportEditor({ docId, onClose }: Props) {
       rememberLabel: publishWarning ? undefined : "다음부터 묻지 않고 바로 게시",
     } : {
       title: "적중 보고서 작성 완료",
-      message: "내용을 저장하고 작성을 마칠까요? 홈페이지에는 게시되지 않습니다.",
+      message: [publishWarning, "내용을 저장하고 작성을 마칠까요? 홈페이지에는 게시되지 않습니다."].filter(Boolean).join(" "),
       confirmText: "작성 완료",
       cancelText: "취소",
     });
@@ -1039,6 +1053,14 @@ export default function HitReportEditor({ docId, onClose }: Props) {
                     </div>
                   );
                 })()}
+                {review.indexes.length > 0 && (
+                  <button type="button" className={styles.reviewNext}
+                    title="자료를 선택하지 않았거나 선택한 자료를 불러올 수 없는 문항으로 이동합니다."
+                    onClick={() => setActiveIndex((prev) =>
+                      review.indexes.find((index) => index > prev) ?? review.indexes[0])}>
+                    자료 확인 {review.indexes.length}문항 · 이동
+                  </button>
+                )}
               </div>
               {examProblems.map((ep, i) => {
                 const ent = entries[ep.id];

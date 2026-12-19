@@ -808,6 +808,9 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
       lastOmrReview.current === `${enrollmentId}:${questionId}`,
     );
     const next = cells[(previous + 1) % cells.length];
+    focusOmrCell(next);
+  }
+  function focusOmrCell(next: { enrollmentId: number; questionId: number }) {
     const row = draftRows.findIndex((entry) => entry.enrollment_id === next.enrollmentId);
     const col = visibleQuestions.findIndex((entry) => entry.question_id === next.questionId);
     const input = tableWrapRef.current?.querySelector<HTMLInputElement>(
@@ -2084,6 +2087,27 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
                 <Button type="button" size="sm" intent="secondary" disabled={busy} onClick={() => focusOmrReview(false)}>
                   기존 점수 {omrFillPlan.keptDifferent}칸 유지 · 판독값 비교
                 </Button>
+              )}
+              {omrFillPlan.reviewCells.length > 0 && (
+                <select
+                  aria-label="OMR 확인할 학생과 문항 선택"
+                  className={omrFillStyles.reviewSelect}
+                  disabled={busy}
+                  value=""
+                  onChange={(event) => {
+                    const target = omrFillPlan.reviewCells.find((cell) =>
+                      `${cell.enrollmentId}:${cell.questionId}` === event.target.value);
+                    if (target) focusOmrCell(target);
+                  }}
+                >
+                  <option value="" disabled>학생별 대조 · {omrFillPlan.reviewCells.length}칸</option>
+                  {omrFillPlan.reviewCells.map((cell) => {
+                    const key = `${cell.enrollmentId}:${cell.questionId}`;
+                    return <option key={key} value={key}>
+                      {cell.studentName} · {questionLabels.get(cell.questionId)} · {cell.summary}
+                    </option>;
+                  })}
+                </select>
               )}
             </div>
           )}

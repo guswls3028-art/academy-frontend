@@ -25,7 +25,9 @@ export type OmrEssayScoreFillPlan = {
   keptDifferent: number;
   /** 판독 불가·배점 초과로 직접 확인해야 하는 칸 */
   needsCheck: number;
-  reviewCells: { enrollmentId: number; questionId: number; missing: boolean }[];
+  reviewCells: {
+    enrollmentId: number; studentName: string; questionId: number; missing: boolean; summary: string;
+  }[];
 };
 
 export function planOmrEssayScoreFill(
@@ -44,18 +46,27 @@ export function planOmrEssayScoreFill(
       const proposal = row.omr_essay_scores[key];
       const cell = row.cells[key];
       if (!proposal || !cell?.editable) continue;
-      const fillable = omrProposalScore(proposal, maxScoreByQuestion(question));
+      const maxScore = maxScoreByQuestion(question);
+      const fillable = omrProposalScore(proposal, maxScore);
       if (fillable == null) {
         if (cell.score == null) {
           plan.needsCheck += 1;
-          plan.reviewCells.push({ enrollmentId: row.enrollment_id, questionId: question.question_id, missing: true });
+          plan.reviewCells.push({
+            enrollmentId: row.enrollment_id, studentName: row.student_name,
+            questionId: question.question_id, missing: true,
+            summary: omrProposalHint(proposal, null, maxScore)?.text ?? "직접 확인",
+          });
         }
         continue;
       }
       if (cell.score != null) {
         if (Math.abs(cell.score - fillable) > 1e-6) {
           plan.keptDifferent += 1;
-          plan.reviewCells.push({ enrollmentId: row.enrollment_id, questionId: question.question_id, missing: false });
+          plan.reviewCells.push({
+            enrollmentId: row.enrollment_id, studentName: row.student_name,
+            questionId: question.question_id, missing: false,
+            summary: `입력 ${cell.score}점 · 판독 ${fillable}점`,
+          });
         }
         continue;
       }
@@ -78,7 +89,8 @@ export function omrProposalScore(
   if (proposal.status !== "ok" || proposal.score == null) return null;
   if (!Number.isFinite(proposal.score) || proposal.score < 0) return null;
   if (!Number.isFinite(maxScore) || proposal.score > maxScore + 1e-6) return null;
-  return Math.round(proposal.score * 10) / 10;
+  const score = Math.round(proposal.score * 10) / 10;
+  return Math.abs(score - proposal.score) <= 1e-6 && score <= maxScore + 1e-6 ? score : null;
 }
 
 export function omrProposalHint(
@@ -89,9 +101,11 @@ export function omrProposalHint(
   if (!proposal) return null;
   const fillable = omrProposalScore(proposal, maxScore);
   if (fillable == null) {
-    return proposal.status === "needs_check" || proposal.score == null
-      ? { text: "OMR 확인", tone: "warning" }
-      : { text: `OMR ${Math.round(proposal.score * 10) / 10} 배점 초과`, tone: "warning" };
+    return proposal.score != null && Number.isFinite(proposal.score)
+      && (proposal.status === "out_of_range"
+        || (proposal.status === "ok" && Number.isFinite(maxScore) && proposal.score > maxScore))
+      ? { text: `OMR ${proposal.score} 배점 초과`, tone: "warning" }
+      : { text: "OMR 확인", tone: "warning" };
   }
   if (value != null && Math.abs(value - fillable) <= 1e-6) return null;
   return {

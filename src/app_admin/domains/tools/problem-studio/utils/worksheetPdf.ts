@@ -17,6 +17,8 @@ export type WorksheetQuestion = {
   answer: string;
   explanation: string;
   attachments: WorksheetAttachment[];
+  /** Local draft only. Omitted from print and generation payloads. */
+  reviewLink?: { jobId: string; index: number; approved?: boolean };
 };
 
 export type WorksheetDraft = {

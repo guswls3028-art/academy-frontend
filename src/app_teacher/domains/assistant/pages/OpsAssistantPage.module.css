@@ -141,6 +141,21 @@
 .photo { margin: 0 12px; }
 .photo summary { cursor: pointer; color: var(--tc-primary); padding: 12px 0; font-size: 13px; font-weight: 700; }
 .photo img { display: block; max-width: 100%; margin: 0 auto; }
+.verify {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 12px;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+  background: var(--tc-primary-bg);
+  color: var(--tc-text);
+}
+.verify input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--tc-primary); }
+.verify:has(:checked) { box-shadow: inset 3px 0 var(--tc-primary); }
 .fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
