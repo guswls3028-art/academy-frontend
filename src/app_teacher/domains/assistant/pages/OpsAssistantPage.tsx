@@ -47,6 +47,12 @@ export default function OpsAssistantPage() {
   return scope ? <Assistant key={scope.key} scope={scope} /> : <p role="status">로그인 정보를 확인하고 있습니다.</p>;
 }
 
+function reviewKey(row: OpsPreviewRow) {
+  return JSON.stringify([row.name, row.student_phone, row.parent_phone, row.student_match.id,
+    row.student_match.status, row.selected_lecture_id, row.session_order, row.remove_enrollment_id,
+    row.actions, row.profile_changes, row.video_targets, row.notice_targets]);
+}
+
 function Assistant({ scope }: { scope: TeacherTaskScope }) {
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const confirmAction = useConfirm();
@@ -55,6 +61,13 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
   const [analysis, setAnalysis] = useState<AnalyzeResult | null>(null);
   const [rows, setRows] = useState<OpsPreviewRow[]>([]);
   const [excluded, setExcluded] = useState<string[]>([]);
+  // Never persist this sign-off. A new proposal or a modified identity needs a fresh comparison.
+  const [verified, setVerified] = useState<Map<string, string>>(() => new Map());
+  const clearVerification = (id: string) => setVerified((prev) => {
+    const next = new Map(prev);
+    next.delete(id);
+    return next;
+  });
   const [stale, setStale] = useState(false);
   const [inherit, setInherit] = useState(true);
   const [result, setResult] = useState<ExecutionResult | null>(() => {
@@ -76,6 +89,7 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
     setRows([]);
     setAnalysis(null);
     setExcluded([]);
+    setVerified(new Map());
     setStale(false);
     setError("");
   }, []);
@@ -88,11 +102,14 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
   const selected = rows.filter((row) => !excluded.includes(row.row_id));
   // Edits replace a row object. Only server-reviewed rows retain their original reference.
   const needsReview = selected.some((row) => !analysis?.rows.includes(row));
-  const canSubmit = !stale && !needsReview && selected.length > 0 && validSelection(selected)
+  const checked = (row: OpsPreviewRow) => verified.get(row.row_id) === reviewKey(row);
+  const unchecked = selected.filter((row) => !checked(row));
+  const ready = !stale && !needsReview && selected.length > 0 && validSelection(selected)
     && selected.every((row) => row.can_confirm && !row.issues.some((issue) => issue.blocking)
       && (!row.actions.correct_enrollment || row.correction_options.some(
         (item) => item.enrollment_id === row.remove_enrollment_id && item.impact.can_remove,
       )));
+  const canSubmit = ready && unchecked.length === 0;
   const executionId = result?.execution_id;
   const pending = result?.status === "processing";
   const awaitingNotice = Boolean(result?.rows?.some((row) => ["queued", "processing"].includes(row.account_notice.state)));
@@ -199,6 +216,7 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
         return;
       }
       setPrevious(next.proposal_token);
+      setVerified(new Map());
       setAnalysis(next);
       setStale(false);
       // A renewed proposal gets fresh row IDs for the same ordered photos.
@@ -364,19 +382,26 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
           <h2>{selected.length}명 처리 예정</h2>
         </div>
         <Badge tone={canSubmit ? "success" : "warning"} pill>
-          {stale ? "재분석 필요" : needsReview ? "수정됨" : canSubmit ? "확인 가능" : "보완 필요"}
+          {stale ? "재분석 필요" : needsReview ? "수정됨" : canSubmit ? "대조 완료" : ready ? "원본 대조 필요" : "보완 필요"}
         </Badge>
       </div>
       {rows.map((row, i) => <OpsReviewRow key={row.row_id} number={i + 1} file={files[i]} row={row}
         lectures={analysis.lecture_options}
         included={!excluded.includes(row.row_id)}
+        verified={checked(row)}
+        onVerify={(value) => {
+          if (value) setVerified((prev) => new Map(prev).set(row.row_id, reviewKey(row)));
+          else clearVerification(row.row_id);
+        }}
         edited={!analysis.rows.includes(row)}
         onInclude={rows.length > 1 ? (include) => {
           setError("");
+          clearVerification(row.row_id);
           setExcluded(include ? excluded.filter((id) => id !== row.row_id) : [...excluded, row.row_id]);
         } : undefined}
         onChange={(patch) => {
           setError("");
+          clearVerification(row.row_id);
           setRows(rows.map((item) => item === row ? { ...row, ...patch } : item));
         }}
       />)}
@@ -389,7 +414,9 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
           <button className={styles.primary} disabled={!canSubmit || busy} onClick={() => void confirm()}>
             {operation === "confirm" ? "실행 중…" : `${selected.length}명 확정하고 실행`}
           </button>
-          <small>{canSubmit ? "검토 후 상태가 바뀌었으면 전체를 실행하지 않습니다." : "학생별 안내를 확인해 입력을 수정하거나 해당 학생을 제외해 주세요."}</small>
+          <small role="status">{canSubmit ? "검토 후 상태가 바뀌었으면 전체를 실행하지 않습니다."
+            : ready ? `사진 ${unchecked.map((row) => rows.indexOf(row) + 1).join(", ")}의 이름과 연락처를 대조해 주세요.`
+            : "학생별 안내를 확인해 입력을 수정하거나 해당 학생을 제외해 주세요."}</small>
         </>}
     </fieldset>}
     {result && !canRestore && <p role="status">이 탭의 저장 공간이 부족합니다. 결과가 나올 때까지 새로고침하지 마세요.</p>}

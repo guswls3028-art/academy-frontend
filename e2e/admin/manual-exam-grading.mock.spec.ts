@@ -4581,6 +4581,11 @@ test.describe("문항별 직접 채점", () => {
 
       await essay.fill("0");
       const compare = dialog.getByRole("button", { name: "기존 점수 1칸 유지 · 판독값 비교", exact: true });
+      const selectCell = dialog.getByRole("combobox", { name: "OMR 확인할 학생과 문항 선택" });
+      await expect(selectCell.locator("option").nth(1)).toContainText("입력 0점 · 판독 47.5점");
+      await selectCell.selectOption({ index: 1 });
+      await expect(essay).toBeFocused();
+      await expect(essay).toHaveValue("0");
       await expect(dialog.getByText(/기존 점수 1칸 유지/)).toBeVisible();
       await compare.click();
       await expect(essay).toBeFocused();
@@ -4589,6 +4594,7 @@ test.describe("문항별 직접 채점", () => {
       expect(apiState.postedRows).toHaveLength(0);
       await essay.fill("");
       await expect(compare).toHaveCount(0);
+      await expect(selectCell).toHaveCount(0);
       await fill.click();
       await expect(essay).toHaveValue("47.5");
       await expect(page.getByText(/OMR 점수 1칸을 채웠습니다\. 확인 후 저장해야 반영됩니다\./)).toBeVisible();
@@ -4614,11 +4620,16 @@ test.describe("문항별 직접 채점", () => {
     });
   }
 
-  test("OMR 교사 채점란을 읽지 못한 칸은 채우지 않고 확인 필요로 표시한다 (Beta)", async ({ page }) => {
+  for (const [reason, proposal, hint] of [
+    ["읽지 못한 칸", { status: "needs_check", score: null }, "OMR 확인"],
+    ["배점 초과", { status: "out_of_range", score: 61 }, "OMR 61 배점 초과"],
+    ["지원하지 않는 소수 자릿수", { status: "ok", score: 12.34 }, "OMR 확인"],
+  ] as const) {
+  test(`OMR 교사 채점란 ${reason}은 채우지 않고 확인 필요로 표시한다 (Beta)`, async ({ page }) => {
     const apiState = await installApi(page, {
       gradingMode: "mixed",
       manualGradingMethod: "score",
-      omrEssayScore: { status: "needs_check", score: null },
+      omrEssayScore: proposal,
     });
     await page.goto(
       `${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`,
@@ -4627,7 +4638,8 @@ test.describe("문항별 직접 채점", () => {
     await chooseExamHeaderAction(page, "문항별 점수 입력");
     const dialog = page.getByRole("dialog").filter({ hasText: "7월 진단평가" });
     const essay = dialog.getByRole("spinbutton", { name: /60점 만점 점수/ });
-    await expect(essay).toHaveAttribute("placeholder", "OMR 확인");
+    await expect(essay).toHaveAttribute("placeholder", hint);
+    await expect(dialog.getByRole("combobox", { name: "OMR 확인할 학생과 문항 선택" })).toContainText(hint);
     await expect(dialog.getByRole("button", { name: "OMR 점수 0칸 채우기", exact: true })).toBeDisabled();
     const unresolved = dialog.getByRole("button", { name: /확인 필요 1칸.*이동/ });
     await unresolved.click();
@@ -4640,9 +4652,10 @@ test.describe("문항별 직접 채점", () => {
     await expect(unresolved).toHaveCount(0);
     await expect(essay).toHaveValue("12.3");
     // 직접 입력한 값은 그대로 두고, 판독 결과는 모서리 표시로만 남긴다.
-    await expect(dialog.getByRole("img", { name: "OMR 확인" })).toBeVisible();
+    await expect(dialog.getByRole("img", { name: hint })).toBeVisible();
     expect(apiState.postedRows).toHaveLength(0);
   });
+  }
 
   test("성적표 시험명에서 열고 단축키를 바꾸면 자동 이동과 함께 저장된다", async ({ page }, testInfo) => {
     await installApi(page);

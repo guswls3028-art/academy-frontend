@@ -33,7 +33,7 @@ function SourcePhoto({ file, number }: { file: File; number: number }) {
     setUrl(source);
     return () => URL.revokeObjectURL(source);
   }, [file]);
-  return <details className={styles.photo}>
+  return <details className={styles.photo} open>
     <summary>사진 {number} 원본 대조</summary>
     {url && <img src={url} alt={`학생 정보 원본 사진 ${number}`} loading="lazy" />}
   </details>;
@@ -46,11 +46,13 @@ type Props = {
   lectures: LectureOption[];
   edited: boolean;
   included: boolean;
+  verified: boolean;
+  onVerify: (value: boolean) => void;
   onInclude?: (include: boolean) => void;
   onChange: (patch: Partial<OpsPreviewRow>) => void;
 };
 
-export default function OpsReviewRow({ number, row, file, lectures, edited, included, onInclude, onChange }: Props) {
+export default function OpsReviewRow({ number, row, file, lectures, edited, included, verified, onVerify, onInclude, onChange }: Props) {
   const match = studentMatch(row.student_match);
   const { correct_enrollment: correcting, open_video: video, enroll_lecture: enrolling } = row.actions;
   const lecture = lectures.find((item) => item.id === row.selected_lecture_id);
@@ -133,6 +135,12 @@ export default function OpsReviewRow({ number, row, file, lectures, edited, incl
           {row.issues.map((issue, i) => <p className={issue.blocking ? styles.issue : styles.note} key={`${issue.code}-${i}`}>
             <AlertCircle size={ICON.sm} aria-hidden="true" />{issue.message}
           </p>)}
+          {row.can_confirm && !row.issues.some((issue) => issue.blocking) && (
+            <label className={styles.verify}>
+              <input type="checkbox" checked={verified} onChange={(event) => onVerify(event.target.checked)} />
+              사진 {number}의 이름과 학생·학부모 연락처를 대조했습니다
+            </label>
+          )}
         </>}
       </>}
     </article>

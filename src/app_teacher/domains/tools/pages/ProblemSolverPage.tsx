@@ -68,6 +68,7 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
   const [canRestore, setCanRestore] = useState(true);
   const [jobStatus, setJobStatus] = useState<ProblemSolverStatus | null>(jobId ? "PENDING" : null);
   const [result, setResult] = useState<ProblemSolverResult | null>(null);
+  const [correction, setCorrection] = useState<ProblemSolverResult | null>(null);
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
 
@@ -214,13 +215,19 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
     }
   };
 
+  const draft = correction ?? result;
+  const canCopy = Boolean(draft?.answer.trim() && draft.answer.trim() !== "검수 필요" && draft.explanation.trim());
+  const needsCheck = draft && (draft.confidence === "low" || !draft.answer_check?.trim()
+    || draft.answer.trim() === "검수 필요" || draft.answer_check?.trim() === "검수 필요"
+    || (draft.answer !== result?.answer && draft.answer_check === result?.answer_check));
   const copyDraft = async () => {
-    if (!result || !scope.current()) return;
+    if (!draft || !scope.current() || !canCopy) return;
     const text = [
-      "AI 풀이·해설 초안 · 강사 검수 필요",
-      `정답\n${result.answer}`,
-      `단계별 해설\n${result.explanation}`,
-      result.answer_check && `정답 확인 근거\n${result.answer_check}`,
+      correction ? "AI 풀이·해설 수정본 · 강사 검수 필요" : "AI 풀이·해설 초안 · 강사 검수 필요",
+      needsCheck && "원문 조건과 정답 근거를 다시 확인해 주세요.",
+      `정답\n${draft.answer.trim()}`,
+      `단계별 해설\n${draft.explanation.trim()}`,
+      draft.answer_check?.trim() && `정답 확인 근거\n${draft.answer_check.trim()}`,
     ].filter(Boolean).join("\n\n");
     try {
       await navigator.clipboard.writeText(text);
@@ -242,6 +249,7 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
     setJobId("");
     setJobStatus(null);
     setResult(null);
+    setCorrection(null);
     setError("");
     if (inputRef.current) inputRef.current.value = "";
   };
@@ -372,8 +380,11 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
               <h2>풀이·해설 초안</h2>
               <p>{previewUrl ? "AI 결과를 원문 문제와 대조한 뒤 사용해 주세요." : "이전 풀이입니다. 원본 사진은 보관하지 않으니 직접 문제와 대조해 주세요."}</p>
             </div>
-            <CheckCircle size={ICON.lg} aria-hidden="true" />
+            {needsCheck ? <AlertCircle size={ICON.lg} aria-hidden="true" /> : <CheckCircle size={ICON.lg} aria-hidden="true" />}
           </div>
+          {needsCheck && <p className={styles.reviewWarning} role="status">
+            원문 조건과 정답 근거를 다시 확인해 주세요. 사진이 흐리거나 조건이 잘렸다면 선명한 사진으로 다시 풀어 보세요.
+          </p>}
 
           {previewUrl && (
             <details className={styles.original}>
@@ -381,6 +392,24 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
               <img src={previewUrl} alt="풀이에 사용한 원본 문제 사진" />
             </details>
           )}
+          {correction ? <div className={styles.editDraft}>
+            <strong>복사할 풀이 수정</strong>
+            <small>이 화면에서만 유지됩니다. 새로고침하기 전에 복사하세요.</small>
+            {(["answer", "explanation", "answer_check"] as const).map((key) => (
+              <label key={key}>
+                {{answer: "정답", explanation: "단계별 해설", answer_check: "정답 확인 근거"}[key]}
+                <textarea value={correction[key] ?? ""} rows={key === "explanation" ? 7 : 2}
+                  onChange={(event) => {
+                    setCopyStatus("");
+                    setCorrection({ ...correction, [key]: event.target.value });
+                  }} />
+              </label>
+            ))}
+            <button type="button" className={styles.resetButton} onClick={() => {
+              setCorrection(null);
+              setCopyStatus("");
+            }}>수정 취소하고 원래 풀이 보기</button>
+          </div> : <>
           <div className={styles.resultSection}>
             <div className={styles.resultLabel}>
               <span>정답 초안</span>
@@ -404,8 +433,14 @@ function Solver({ scope }: { scope: TeacherTaskScope }) {
             </div>
           )}
 
-          <button type="button" className={styles.copyButton} onClick={() => void copyDraft()}>
-            풀이·해설 초안 복사
+          <button type="button" className={styles.resetButton} onClick={() => {
+            setCorrection(result);
+            setCopyStatus("");
+          }}>복사할 풀이 수정</button>
+          </>}
+          {!canCopy && <p className={styles.reviewWarning} role="status">복사하려면 정답과 해설을 직접 보완해 주세요.</p>}
+          <button type="button" className={styles.copyButton} disabled={!canCopy} onClick={() => void copyDraft()}>
+            {correction ? "수정한 풀이 복사" : "풀이·해설 초안 복사"}
           </button>
           {copyStatus && <p className={styles.copyStatus} role="status">{copyStatus}</p>}
           <button type="button" className={styles.resetButton} onClick={reset}>

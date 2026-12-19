@@ -20,6 +20,8 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
       localStorage.setItem("access", token);
       localStorage.setItem("refresh", `${token}-refresh`);
       if (window.top !== window) return;
+      // Seed once. A reload must consume exactly the scoped draft the editor saved.
+      if (localStorage.getItem("problem-studio:worksheet-draft:v1:hakwonplus:u12")) return;
       localStorage.setItem("problem-studio:worksheet-draft:v1:hakwonplus:u12", JSON.stringify({
         title: "현재 계정 초안",
         className: "중2A",
@@ -680,6 +682,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   await retryPdf.click();
   await expect(page.getByRole("button", { name: "정답·해설 PDF 내려받기" })).toBeVisible();
   await expect(page.getByText("완료 · 2문항 · 검수 표시 1개", { exact: true })).toBeVisible();
+  await expect(page.getByText("원본 1쪽 · 해설 2/2문항")).toBeVisible();
   await expect(page.getByText("학원 무료 체험 2/3회 남음", { exact: true })).toBeVisible();
   expect(pdfStarts).toBe(1);
   const transferButton = page.getByRole("button", { name: "편집용 문제지 HWPX 만들기" });
@@ -707,7 +710,17 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   await expect(page.getByRole("button", { name: "재작성 상태 다시 확인" })).toBeVisible();
   dropRewriteRead = false;
   await page.getByRole("button", { name: "재작성 상태 다시 확인" }).click();
-  const append = page.getByRole("button", { name: "초안에 후보 2개 추가" });
+  await expect(page.getByRole("button", { name: "추가할 후보를 선택하세요" })).toBeDisabled();
+  const candidates = page.getByRole("region", { name: "재작성 후보 검토" });
+  await candidates.locator("summary").first().click();
+  const firstCandidate = candidates.getByRole("checkbox", { name: "후보 1 선택" });
+  await firstCandidate.check();
+  await candidates.locator("summary").nth(1).click();
+  await expect(candidates.getByText("정답 근거 · 광합성 생성물 확인")).toBeVisible();
+  await candidates.getByRole("checkbox", { name: "후보 2 선택" }).check();
+  await expect(page.getByRole("button", { name: "초안에 후보 2개 추가" })).toBeEnabled();
+  await firstCandidate.uncheck();
+  const append = page.getByRole("button", { name: "초안에 후보 1개 추가" });
   await expect(append).toBeVisible();
   await expect(page.getByText(/AI 검수 정보 · 신뢰도 높음/)).toHaveCount(0);
   await page.getByLabel("제목", { exact: true }).fill("후보를 기다리며 편집한 제목");
@@ -716,8 +729,7 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   await expect(page.getByRole("textbox", { name: "문제", exact: true }).first()).toHaveValue("이전 초안 문항");
   expect(rewriteStarts).toBe(1);
   expect(automaticDownloads).toBe(beforeRewrite);
-  await expect(page.getByText(/AI 검수 정보 · 신뢰도 높음/)).toHaveCount(2);
-  await page.getByRole("button", { name: "문항 삭제" }).nth(1).click();
+  await expect(page.getByRole("textbox", { name: "문제", exact: true }).nth(1)).toHaveValue("광합성 결과 생성되는 기체를 고르시오.");
   await expect(page.getByText(/AI 검수 정보 · 신뢰도 높음/)).toHaveCount(1);
   await page.getByRole("button", { name: "검수 승인 후 문체 학습" }).click();
   await expect(page.getByRole("button", { name: "승인·학습 완료" })).toBeVisible();
@@ -750,6 +762,18 @@ test("AI 시험지 타이핑은 완료 후 명시적으로 다운로드한다", 
   await expect(page.getByRole("button", { name: "정답·해설 PDF 내려받기" })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
+  const restore = page.getByRole("button", { name: "검수 근거 다시 보기" });
+  await expect(restore).toBeVisible();
+  dropRewriteRead = true;
+  await restore.click();
+  await expect(page.getByText(/검수 근거를 불러오지 못했습니다/)).toBeVisible();
+  await expect(page.getByLabel("제목", { exact: true })).toHaveValue("후보를 기다리며 편집한 제목");
+  dropRewriteRead = false;
+  emptySource = false;
+  await restore.click();
+  await expect(page.getByText(/광합성 생성물 확인/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "승인·학습 완료" })).toBeDisabled();
+  expect(rewriteStarts).toBe(2);
   await expect(page.getByRole("heading", { name: "문제집 한 권을, 검수 가능한 정답·해설 PDF로" })).toBeVisible();
   await page.locator('input[type="file"]').first().setInputFiles({
     name: "chemistry-mobile.png",
