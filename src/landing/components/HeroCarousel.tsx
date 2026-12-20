@@ -10,6 +10,8 @@
 /* eslint-disable no-restricted-syntax */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { safeLandingLink } from "../templates/studio";
+import styles from "./PostGrid.module.css";
 import { Link } from "react-router";
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
 import type { HitReportPublicCard, HitReportShowcaseItem, HeroCarouselItem } from "../types";
@@ -72,7 +74,8 @@ const LIGHT_TOKENS: CarouselTokens = {
   ctaText: "#FFFFFF",
 };
 
-export default function HeroCarousel({ items, carouselItems, theme = "dark" }: {
+export default function HeroCarousel({ items, carouselItems, theme = "dark", grid = false }: {
+  grid?: boolean;
   items?: HitReportShowcaseItem[];
   /** Phase B(#63 2026-05-12): hero_carousel section.items — hit_report + custom mix. carouselItems 우선. */
   carouselItems?: HeroCarouselItem[];
@@ -82,6 +85,8 @@ export default function HeroCarousel({ items, carouselItems, theme = "dark" }: {
   const [hitCards, setHitCards] = useState<HitReportPublicCard[] | null>(null);
   interface PostCard { id: number; title: string; post_type: string; category_label?: string | null; published_at?: string | null; created_at?: string | null; preview_image?: string | null }
   const [postCards, setPostCards] = useState<PostCard[] | null>(null);
+  const [reload, setReload] = useState(0);
+  const [postError, setPostError] = useState(false);
   const [error, setError] = useState(false);
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -105,13 +110,16 @@ export default function HeroCarousel({ items, carouselItems, theme = "dark" }: {
   const idsKey = hitIds.join(",");
 
   useEffect(() => {
+    let ignore = false;
+    setError(false);
     if (!hitIds.length) { setHitCards([]); return; }
-    setHitCards(null); setError(false);
+    setHitCards(null);
     fetchPublicHitReportsCached(hitIds)
-      .then((list) => setHitCards(list))
-      .catch(() => { setError(true); setHitCards([]); });
+      .then((list) => { if (!ignore) setHitCards(list); })
+      .catch(() => { if (!ignore) { setError(true); setHitCards([]); } });
+    return () => { ignore = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey]);
+  }, [idsKey, reload]);
 
   // post kind fetch (#64 P1)
   const postIds = useMemo(() => (
@@ -122,16 +130,19 @@ export default function HeroCarousel({ items, carouselItems, theme = "dark" }: {
   ), [sourceItems]);
   const postIdsKey = postIds.slice().sort((a, b) => a - b).join(",");
   useEffect(() => {
+    let ignore = false;
+    setPostError(false);
     if (!postIds.length) { setPostCards([]); return; }
     setPostCards(null);
     api.get("/community/landing/public-posts/", { params: { ids: postIdsKey }, skipAuth: true } as ApiRequestConfig)
       .then((r) => {
         const list: PostCard[] = Array.isArray(r?.data?.posts) ? r.data.posts : [];
-        setPostCards(list);
+        if (!ignore) setPostCards(list);
       })
-      .catch(() => setPostCards([]));
+      .catch(() => { if (!ignore) { setPostCards([]); setPostError(true); } });
+    return () => { ignore = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [postIdsKey]);
+  }, [postIdsKey, reload]);
 
   // normalize slides (hitCards 또는 postCards가 fetch 중이면 placeholder 안 그림 — 아래 loading guard)
   const slides: NormalizedSlide[] = useMemo(() => {
@@ -170,7 +181,7 @@ export default function HeroCarousel({ items, carouselItems, theme = "dark" }: {
       }
       if (it.kind === "custom") {
         if (!it.title && !it.subtitle && !it.image_url) return null;
-        const link = (it.cta_link || "").trim();
+        const link = safeLandingLink(it.cta_link);
         const isInternal = link.startsWith("/");
         return {
           key: `custom-${i}`,
@@ -179,21 +190,21 @@ export default function HeroCarousel({ items, carouselItems, theme = "dark" }: {
           title: it.title || "",
           subtitle: it.subtitle || "",
           ctaLabel: it.cta_label || "자세히 보기",
-          ctaLink: link || "/landing",
+          ctaLink: link || (grid ? "" : "/landing"),
           ctaInternal: isInternal,
           image: it.image_url || undefined,
         };
       }
       return null;
     }).filter((s): s is NormalizedSlide => s !== null);
-  }, [sourceItems, hitCards, postCards]);
+  }, [sourceItems, hitCards, postCards, grid]);
 
   // autoplay
   useEffect(() => {
-    if (slides.length <= 1 || paused) return;
+    if (grid || slides.length <= 1 || paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setTimeout(() => setIdx((i) => (i + 1) % slides.length), AUTOPLAY_MS);
     return () => window.clearTimeout(id);
-  }, [slides, idx, paused]);
+  }, [grid, slides, idx, paused]);
 
   // 키보드 ←→
   useEffect(() => {
@@ -214,6 +225,26 @@ export default function HeroCarousel({ items, carouselItems, theme = "dark" }: {
       <section data-stype="hero_carousel" style={{ background: t.bg, padding: "0 24px 32px" }}>
         <div style={{ maxWidth: 1200, margin: "0 auto", height: 220, borderRadius: 18, border: `1px solid ${t.border}`, background: t.cardBg, opacity: 0.5, animation: "heroCarSkel 1.4s ease-in-out infinite" }} />
         <style>{`@keyframes heroCarSkel { 0%, 100% { opacity: 0.4 } 50% { opacity: 0.7 } }`}</style>
+      </section>
+    );
+  }
+  if (grid && (slides.length || error || postError)) {
+    return (
+      <section data-stype="hero_carousel" className={styles.posts}>
+        <h2>주요 소식</h2>
+        {(error || postError) && <p role="alert">일부 소식을 불러오지 못했습니다. <button onClick={() => setReload(n => n + 1)}>다시 시도</button></p>}
+        <div className={styles.list}>
+          {slides.map((item, index) => (
+            <article key={item.key + index}>
+              {item.image && <img src={item.image} alt="" loading="lazy" />}
+              <small>{item.category}</small>
+              {item.title && <h3>{item.title}</h3>}
+              {item.subtitle && <p>{item.subtitle}</p>}
+              {item.ratioLabel && <p>{item.ratioLabel}</p>}
+              {item.ctaLink && <a href={item.ctaLink}>{item.ctaLabel} <span aria-hidden>↗</span></a>}
+            </article>
+          ))}
+        </div>
       </section>
     );
   }

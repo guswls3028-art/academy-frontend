@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { getTenantLocalItem, setTenantLocalItem } from "@/shared/utils/safeLocalStorage";
+import { safeLandingLink } from "../templates/studio";
 import type { NoticePopupConfig } from "../types";
 
 const SKIP_KEY_PREFIX = "landing-notice-popup-skip";
@@ -35,7 +36,7 @@ function writeSkipUntil(notice: NoticePopupConfig, ms: number) {
   setTenantLocalItem(skipKey(notice), String(ms));
 }
 
-export default function NoticePopup({ notice }: { notice?: NoticePopupConfig | null }) {
+export default function NoticePopup({ notice, preview = false }: { notice?: NoticePopupConfig | null; preview?: boolean }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -49,16 +50,16 @@ export default function NoticePopup({ notice }: { notice?: NoticePopupConfig | n
       if (expired) return;
     }
     // 24h skip
-    if (Date.now() < readSkipUntil(notice)) return;
+    if (!preview && Date.now() < readSkipUntil(notice)) return;
     setOpen(true);
-  }, [notice]);
+  }, [notice, preview]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || preview) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, preview]);
 
   if (!open || !notice) return null;
 
@@ -68,7 +69,7 @@ export default function NoticePopup({ notice }: { notice?: NoticePopupConfig | n
   };
 
   const onLink = () => {
-    if (!notice.link) return;
+    if (!notice.link || !safeLandingLink(notice.link)) return;
     setOpen(false);
     if (notice.link.startsWith("/")) navigate(notice.link);
     else window.open(notice.link, "_blank", "noopener,noreferrer");
@@ -120,7 +121,7 @@ export default function NoticePopup({ notice }: { notice?: NoticePopupConfig | n
             {notice.content}
           </div>
         )}
-        {notice.link && (
+        {safeLandingLink(notice.link) && (
           <div style={{ padding: "12px 26px 0" }}>
             <button
               type="button"

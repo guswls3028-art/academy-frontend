@@ -2,7 +2,9 @@
 
 import type { ComponentType } from "react";
 import type { TemplateProps } from "./shared";
-import type { TemplateKey } from "../types";
+import { resolveTenantCode } from "@/shared/tenant";
+import { isStudio } from "./studio";
+import type { LandingConfig, TemplateKey } from "../types";
 
 import MinimalTutor from "./MinimalTutor";
 import PremiumDark from "./PremiumDark";
@@ -16,7 +18,13 @@ export const TEMPLATE_MAP: Record<TemplateKey, ComponentType<TemplateProps>> = {
   program_promo: ProgramPromo,
 };
 
-export function getTemplateComponent(key: TemplateKey): ComponentType<TemplateProps> {
+export function getTemplateComponent(key: TemplateKey, config?: LandingConfig): ComponentType<TemplateProps> {
+  if (isStudio(config?.studio)) return MinimalTutor;
+  // The original dark home contains a specific instructor's photos and business details.
+  if (key === "premium_dark") {
+    const tenant = resolveTenantCode();
+    if (!tenant.ok || tenant.code !== "tchul") return MinimalTutor;
+  }
   return TEMPLATE_MAP[key] || MinimalTutor;
 }
 

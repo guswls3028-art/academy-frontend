@@ -1278,6 +1278,7 @@ export async function installReleaseContextGuard(
   };
   const defects: string[] = [];
   const homeworkPreviewUrls = new Map<string, string>();
+  const landingAssetKeys = new Set<string>();
   const communityImageUrls = new Map<string, { contentType: CommunityImageType; sizeBytes?: number }>();
   const communityFileUrls = new Map<string, { contentType: string; sizeBytes: number; disposition: string }>();
   const resourceDownloadUrls = new Set<string>();
@@ -2166,6 +2167,33 @@ export async function installReleaseContextGuard(
           registerPublicVideoSources(await response.json(), publicVideoIds);
         }
         const communityTarget = new URL(upstream);
+        // Only synthetic PNGs first issued to this authenticated landing editor.
+        // The GET/PUT responses may renew a URL for that same key, never add a key.
+        if (boundary.mode === "development" && !communityTarget.search && response.status() === 200
+          && response.headers()["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json"
+          && Number.isSafeInteger(boundary.omrR2TenantId) && Number(boundary.omrR2TenantId) > 0) {
+          const authorized = /^Bearer \S+$/.test(headers.authorization ?? "");
+          const register = (photo: unknown, uploadKey?: unknown) => {
+            if (typeof photo !== "string" || !URL.canParse(photo)) return;
+            const url = new URL(photo);
+            const key = url.pathname.slice("/academy-development-artifacts/".length);
+            if (url.origin !== DEVELOPMENT_OMR_R2_ORIGIN || url.username || url.password || url.hash
+              || photo !== url.origin + "/academy-development-artifacts/" + key + url.search
+              || !new RegExp("^landing/" + boundary.omrR2TenantId + "/assets/[0-9a-f]{32}\\.png$").test(key)
+              || url.searchParams.get("X-Amz-Expires") !== "604800" || !hasExactHostSignature(url, 604800)) return;
+            if (uploadKey === key) landingAssetKeys.add(key);
+            if (landingAssetKeys.has(key)) communityImageUrls.set(photo, { contentType: "image/png" });
+          };
+          if (communityTarget.pathname === "/api/v1/core/landing/upload-image/" && request.method() === "POST" && authorized) {
+            const payload = await response.json();
+            if (payload?.field === "asset") register(payload.url, payload.key);
+          } else if (communityTarget.pathname === "/api/v1/core/landing/admin/" && authorized && ["GET", "PUT"].includes(request.method())) {
+            register((await response.json())?.draft_config?.hero_image_url);
+          } else if (communityTarget.pathname === "/api/v1/core/landing/public/" && request.method() === "GET") {
+            const payload = await response.json();
+            if (payload?.has_landing === true) register(payload.config?.hero_image_url);
+          }
+        }
         const publicPost = /^\/api\/v1\/landing-public\/(board|reviews)\/([1-9][0-9]*)\/$/.exec(communityTarget.pathname);
         if (boundary.mode === "development" && publicPost && !communityTarget.search && request.method() === "GET"
           && response.status() === 200 && /^Bearer \S+$/.test(headers.authorization ?? "")

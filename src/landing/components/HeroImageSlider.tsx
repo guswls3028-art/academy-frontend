@@ -57,7 +57,7 @@ export default function HeroImageSlider({
 
   // auto-rotate
   useEffect(() => {
-    if (valid.length < 2 || hover || !inView) return;
+    if (valid.length < 2 || hover || !inView || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = window.setInterval(() => {
       setIdx((i) => (i + 1) % valid.length);
     }, intervalMs);
@@ -66,13 +66,14 @@ export default function HeroImageSlider({
 
   // 키보드 ←→
   useEffect(() => {
-    if (valid.length < 2) return;
+    const el = wrapRef.current;
+    if (valid.length < 2 || !el) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") setIdx((i) => (i - 1 + valid.length) % valid.length);
       else if (e.key === "ArrowRight") setIdx((i) => (i + 1) % valid.length);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
   }, [valid.length]);
 
   if (valid.length === 0) return null;

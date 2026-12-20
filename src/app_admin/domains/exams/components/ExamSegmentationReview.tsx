@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { segmentationWarnings } from "@/shared/ui/assessment/segmentationWarnings";
 import { Badge, Button, EmptyState } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -8,6 +9,7 @@ import { extractApiError } from "@/shared/utils/extractApiError";
 import {
   approveSegmentationReview,
   fetchSegmentationReview,
+  type SegmentationReview,
   type SegmentationReviewItem,
 } from "../api/segmentationReview";
 import { adminExamsQueryKeys } from "../queryKeys";
@@ -22,6 +24,10 @@ type DraftItem = SegmentationReviewItem & {
 };
 
 const SOURCE_ISSUE_LABELS: Record<string, string> = {
+  missing_question_numbers: "누락이 의심되는 문항",
+  unmatched_answer_numbers: "연결되지 않은 정답",
+  unmatched_teacher_explanation_numbers: "연결되지 않은 해설",
+  question_image_quality: "이미지 확인 필요",
   answer_coverage_incomplete: "일부 문항의 정답을 인식하지 못했습니다.",
   explanation_coverage_incomplete: "일부 문항의 해설을 인식하지 못했습니다.",
   answer_source_processing_failed: "정답지 처리에 실패해 원본 검수가 필요합니다.",
@@ -31,6 +37,22 @@ const SOURCE_ISSUE_LABELS: Record<string, string> = {
   answer_entries_not_recognized: "정답지에서 번호별 정답을 찾지 못했습니다.",
   explanation_entries_not_recognized: "해설지에서 번호별 해설을 찾지 못했습니다.",
 };
+
+function reviewIssues(data: SegmentationReview) {
+  const numbers = new Map<string, number[]>([
+    ["missing_question_numbers", data.missing_question_numbers],
+    ["unmatched_answer_numbers", data.unmatched_answer_numbers],
+    ["unmatched_teacher_explanation_numbers", data.unmatched_teacher_explanation_numbers],
+    ["question_image_quality", data.items.filter((item) => item.quality_flags.length).map((item) => item.number)],
+  ]);
+  const details = [...numbers.keys()].filter((code) => numbers.get(code)?.length);
+  return [...new Set([...details, ...data.source_issues])].map((code) => ({
+    code,
+    label: Object.prototype.hasOwnProperty.call(SOURCE_ISSUE_LABELS, code)
+      ? SOURCE_ISSUE_LABELS[code] : "원본과 대조할 항목이 있습니다.",
+    numbers: numbers.get(code) ?? [],
+  }));
+}
 
 function ProblemCropPreview({
   item,
@@ -104,26 +126,74 @@ export default function ExamSegmentationReview({
   examId: number;
   onApproved?: () => void;
 }) {
-  const queryClient = useQueryClient();
   const review = useQuery({
-    queryKey: ["exam-segmentation-review", examId],
+    queryKey: adminExamsQueryKeys.segmentationReview(examId),
     queryFn: () => fetchSegmentationReview(examId),
   });
-  const [items, setItems] = useState<DraftItem[]>([]);
-
-  useEffect(() => {
-    if (!review.data) return;
-    setItems(
-      review.data.items.map((item) => ({
-        ...item,
-        numberInput: String(item.number),
-        answerInput: item.answer ?? "",
-        explanationVariant: "reconstructed",
-        includeExplanationText: !item.explanation_text_requires_review,
-      })),
+  if (review.isLoading) {
+    return <EmptyState mode="embedded" scope="panel" tone="loading" title="문항·해설 맞춤 확인 준비 중…" />;
+  }
+  const retry = (
+    <Button intent="secondary" size="sm" loading={review.isFetching} onClick={() => void review.refetch()}>
+      검수 후보 다시 불러오기
+    </Button>
+  );
+  const data = review.data;
+  if (!data) {
+    return (
+      <EmptyState
+        mode="embedded"
+        scope="panel"
+        tone="error"
+        title="검수 후보를 불러오지 못했습니다."
+        description={extractApiError(review.error, "잠시 후 다시 시도해 주세요.")}
+        actions={retry}
+      />
     );
-  }, [review.data]);
+  }
 
+  // A new upload replaces the proposal IDs. Renewing signed URLs for the same
+  // candidates must keep the teacher's edits, including on a failed refetch.
+  return (
+    <>
+      {review.isError && (
+        <div role="alert" className={styles.partialNotice}>
+          최신 검수 후보를 확인하지 못했습니다. 입력한 내용은 유지됩니다.
+          {retry}
+        </div>
+      )}
+      <ReviewForm
+        key={JSON.stringify([examId, data.items.map((item) => item.id)])}
+        examId={examId}
+        data={data}
+        readError={review.isError}
+        onApproved={onApproved}
+      />
+    </>
+  );
+}
+
+function ReviewForm({ examId, data, readError, onApproved }: {
+  examId: number;
+  data: SegmentationReview;
+  readError: boolean;
+  onApproved?: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [edits, setEdits] = useState<Record<number, Partial<DraftItem>>>({});
+  const [acknowledged, setAcknowledged] = useState<string | null>(null);
+  const items: DraftItem[] = data.items.map((item) => ({
+    ...item,
+    numberInput: String(item.number),
+    answerInput: item.answer,
+    explanationVariant: "reconstructed",
+    includeExplanationText: !item.explanation_text_requires_review,
+    ...edits[item.id],
+  }));
+  const issues = reviewIssues(data);
+  const needsCheck = data.requires_segmentation_acknowledgement;
+  const warnings = needsCheck ? JSON.stringify([issues, data.items.map((item) => item.quality_flags)]) : null;
+  const checked = needsCheck && acknowledged === warnings;
   const selected = items.filter((item) => item.included);
   const parsedNumbers = selected.map((item) => Number(item.numberInput));
   const hasInvalidNumber = parsedNumbers.some(
@@ -132,7 +202,7 @@ export default function ExamSegmentationReview({
   const hasDuplicateNumber = new Set(parsedNumbers).size !== parsedNumbers.length;
   const hasInvalidAnswer = selected.some((item) => item.answerInput.length > 500);
   const canApprove =
-    selected.length > 0 && !hasInvalidNumber && !hasDuplicateNumber && !hasInvalidAnswer;
+    !readError && (!needsCheck || checked) && selected.length > 0 && !hasInvalidNumber && !hasDuplicateNumber && !hasInvalidAnswer;
   const answerCount = selected.filter((item) => item.answerInput.trim().length > 0).length;
   const teacherExplanationCount = selected.filter(
     (item) => item.has_teacher_explanation,
@@ -156,6 +226,7 @@ export default function ExamSegmentationReview({
           answer: item.answerInput.trim(),
           include_explanation_text: item.includeExplanationText,
         })),
+        checked,
       ),
     onSuccess: async (result) => {
       feedback.success(`${result.total_questions}개 문항을 확정했습니다.`);
@@ -163,7 +234,7 @@ export default function ExamSegmentationReview({
         queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.adminExam(examId) }),
         queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.examQuestions(examId) }),
         queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.examExplanations(examId) }),
-        queryClient.invalidateQueries({ queryKey: ["exam-segmentation-review", examId] }),
+        queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.segmentationReview(examId) }),
       ]);
       onApproved?.();
     },
@@ -173,25 +244,9 @@ export default function ExamSegmentationReview({
   });
 
   const update = (id: number, patch: Partial<DraftItem>) => {
-    setItems((current) =>
-      current.map((item) => (item.id === id ? { ...item, ...patch } : item)),
-    );
+    setAcknowledged(null);
+    setEdits((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   };
-
-  if (review.isLoading) {
-    return <EmptyState mode="embedded" scope="panel" tone="loading" title="문항·해설 맞춤 확인 준비 중…" />;
-  }
-  if (review.isError || !review.data) {
-    return (
-      <EmptyState
-        mode="embedded"
-        scope="panel"
-        tone="error"
-        title="검수 후보를 불러오지 못했습니다."
-        description={extractApiError(review.error, "잠시 후 다시 시도해 주세요.")}
-      />
-    );
-  }
 
   return (
     <section className={styles.review} aria-labelledby="segmentation-review-title">
@@ -200,16 +255,12 @@ export default function ExamSegmentationReview({
           <span className={styles.eyebrow}>확정 전 마지막 확인</span>
           <h3 id="segmentation-review-title">문항·정답·해설 맞춤 확인</h3>
           <p>
-            문제, 정답, 선생님 해설이 같은 번호인지 확인해 주세요.
-            시스템은 새 풀이를 쓰지 않고 업로드 원본을 자동 인식해 연결합니다.
-            원문을 바꾸지 않은 제안 상태이므로 확정 전에 번호와 내용을 확인해 주세요.
+            원본의 문항 번호와 정답·해설을 대조해 주세요. 확정하기 전까지는 검수 후보로 남습니다.
           </p>
         </div>
         <div className={styles.counts} aria-label="검수 현황">
           <strong>{selected.length}</strong><span>수록</span>
-          <i aria-hidden />
           <strong>{answerCount}</strong><span>정답</span>
-          <i aria-hidden />
           <strong>{teacherExplanationCount}</strong><span>원본 해설</span>
         </div>
       </header>
@@ -219,18 +270,21 @@ export default function ExamSegmentationReview({
         {usesHangulBodyEndnotes && (
           <Badge tone="success" shape="square">한글 본문·미주 분리</Badge>
         )}
-        <span>{review.data.source_filename || "업로드 시험지"}</span>
+        <span>{data.source_filename || "업로드 시험지"}</span>
       </div>
 
-      {review.data.paired_source_status === "partial" && (
+      {(data.paired_source_status === "partial" || needsCheck || issues.length > 0) && (
         <div className={styles.partialNotice} role="alert">
           <div>
             <strong>부분 인식 · 확정 전 보완 필요</strong>
-            <p>인식하지 못한 값은 비워 두었습니다. 원본을 보고 직접 입력하거나 자료를 보완해 다시 인식하세요.</p>
+            <p>정답은 아래에서 고칠 수 있습니다. 빠진 문항이 있으면 확정 전에 원본을 보완해 다시 올려 주세요.</p>
           </div>
           <ul>
-            {review.data.source_issues.map((issue) => (
-              <li key={issue}>{SOURCE_ISSUE_LABELS[issue] ?? issue}</li>
+            {issues.map(({ code, label, numbers }) => (
+              <li key={code}>
+                {label}
+                {numbers.length > 0 && <strong> {numbers.join(", ")}번</strong>}
+              </li>
             ))}
           </ul>
         </div>
@@ -291,7 +345,14 @@ export default function ExamSegmentationReview({
             </div>
 
             <figure className={styles.proofPane}>
-              <figcaption>문제 이미지</figcaption>
+              <figcaption>
+                문제 이미지
+                {item.quality_flags.length > 0 && (
+                  <span className={styles.imageWarning}>
+                    {segmentationWarnings(item.quality_flags).join(" · ") || "이미지 확인 필요"}
+                  </span>
+                )}
+              </figcaption>
               {item.problem_image_url ? (
                 <ProblemCropPreview item={item} />
               ) : <div className={styles.missing}>문제 이미지 없음</div>}
@@ -386,14 +447,27 @@ export default function ExamSegmentationReview({
       </div>
 
       <footer className={styles.reviewFooter}>
-        <div role={hasInvalidNumber || hasDuplicateNumber || hasInvalidAnswer ? "alert" : undefined}>
-          {hasInvalidNumber
-            ? "문항 번호는 1~999 사이의 정수로 입력해 주세요."
-            : hasDuplicateNumber
-              ? "수록할 문항 번호가 중복되었습니다."
-              : hasInvalidAnswer
-                ? "정답은 문항당 500자 이내로 입력해 주세요."
-              : `${selected.length}개 문항을 확정하면 채점과 오답노트에 바로 연결됩니다.`}
+        <div className={styles.confirmation}>
+          {needsCheck && (
+            <label data-checked={checked}>
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={approve.isPending || readError}
+                onChange={(event) => setAcknowledged(event.target.checked ? warnings : null)}
+              />
+              원본과 대조해 경고 항목과 수록할 문항을 확인했습니다.
+            </label>
+          )}
+          <div role={hasInvalidNumber || hasDuplicateNumber || hasInvalidAnswer ? "alert" : undefined}>
+            {hasInvalidNumber
+              ? "문항 번호는 1~999 사이의 정수로 입력해 주세요."
+              : hasDuplicateNumber
+                ? "수록할 문항 번호가 중복되었습니다."
+                : hasInvalidAnswer
+                  ? "정답은 문항당 500자 이내로 입력해 주세요."
+                  : `${selected.length}개 문항을 확정하면 채점과 오답노트에 바로 연결됩니다.`}
+          </div>
         </div>
         <Button
           intent="primary"

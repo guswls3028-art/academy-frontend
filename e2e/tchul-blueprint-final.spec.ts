@@ -116,9 +116,9 @@ test.describe("V1 — 비로그인 랜딩 (3 viewport)", () => {
   });
 });
 
-// ─── V2: 학원장 owner 시점 — inline editor FAB + drawer ─────────────────────
-test.describe("V2 — 학원장 owner — inline editor FAB + drawer", () => {
-  test("V2-fab-and-drawer 1100×768", async ({ browser }) => {
+// ─── V2: 학원장 owner 시점 — 홈페이지 꾸미기 진입 ─────────────────────
+test.describe("V2 — 학원장 owner — 홈페이지 꾸미기 진입", () => {
+  test("V2-landing-settings 1100×768", async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 768 } });
     const page = await ctx.newPage();
 
@@ -137,43 +137,10 @@ test.describe("V2 — 학원장 owner — inline editor FAB + drawer", () => {
     if (fabVisible) {
       await fab.click();
       await settlePage(page, 5_000);
-      await page.screenshot({ path: SS("v2-drawer-open"), fullPage: false });
-
-      // drawer sections
-      const drawerEl = page.locator('[class*="drawer"], [class*="Drawer"], [role="dialog"], [class*="panel"], [class*="editor"]').first();
-      const drawerVisible = await drawerEl.isVisible().catch(() => false);
-      console.log("[V2] drawer-visible:", drawerVisible);
-
-      // Check slogan input
-      const sloganInput = page.locator('input[placeholder*="슬로건"], input[placeholder*="tagline"], input[name*="slogan"], input[name*="tagline"], label:has-text("슬로건") + input, label:has-text("슬로건") ~ input').first();
-      const sloganVal = await sloganInput.inputValue().catch(() => "NOT_FOUND");
-      console.log("[V2] slogan-input-value:", sloganVal);
-
-      // template radio premium_dark
-      const premiumDarkRadio = page.locator('input[type="radio"][value*="premium_dark"], label:has-text("프리미엄 다크"), label:has-text("premium_dark")').first();
-      const premiumDarkVisible = await premiumDarkRadio.isVisible().catch(() => false);
-      console.log("[V2] premium_dark radio visible:", premiumDarkVisible);
-
-      // WYSIWYG: change slogan and check live update
-      if (await sloganInput.isVisible().catch(() => false)) {
-        await sloganInput.click({ clickCount: 3 }).catch(() => sloganInput.selectText().catch(() => undefined));
-        await page.keyboard.press("Control+A");
-        await page.keyboard.type("E2E-WYSIWYG-TEST");
-        await settlePage(page, 5_000);
-        await page.screenshot({ path: SS("v2-wysiwyg-live"), fullPage: false });
-        // Restore original value
-        await sloganInput.click({ clickCount: 3 });
-        await page.keyboard.press("Control+A");
-        await page.keyboard.type(sloganVal || "과학은 철두철미하게");
-        await settlePage(page, 5_000);
-      }
-
-      // Esc to close
-      await page.keyboard.press("Escape");
-      await settlePage(page, 5_000);
-      const drawerAfterEsc = await drawerEl.isVisible().catch(() => false);
-      console.log("[V2] drawer-after-Esc:", drawerAfterEsc);
-      await page.screenshot({ path: SS("v2-after-esc"), fullPage: false });
+      await page.getByRole("heading", { name: "홈페이지 꾸미기" }).waitFor({ state: "visible" });
+      await page.screenshot({ path: SS("v2-settings-open"), fullPage: false });
+      await page.getByRole("button", { name: "첫 화면", exact: true }).click();
+      await page.getByLabel("한 줄 소개").waitFor({ state: "visible" });
     } else {
       // Try superuser cross-tenant — not expected to work, report
       console.log("[V2] FAB not visible on tchul-admin. Checking if owner role is set correctly.");
@@ -200,7 +167,7 @@ test.describe("V2 — 학원장 owner — inline editor FAB + drawer", () => {
     if (fabVisible) {
       await fab.click();
       await settlePage(page, 5_000);
-      await page.screenshot({ path: SS("v2-alt-drawer-open"), fullPage: false });
+      await page.screenshot({ path: SS("v2-alt-settings-open"), fullPage: false });
     }
 
     await ctx.close();
