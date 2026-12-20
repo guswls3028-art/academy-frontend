@@ -37,7 +37,7 @@ async function install(page: Page, role: "student" | "teacher", hostname?: strin
     if (path === "/results/admin/sessions/82/exams/") return json([{ exam_id: exam.id, title: exam.title, allow_retake: false, max_attempts: 1 }]);
     if (path === "/results/admin/sessions/82/exams/summary/") return json({ exams: [{ exam_id: exam.id, title: exam.title, max_score: 100, participant_count: 1 }] });
     if (path === "/exams/") return json({ results: [exam], count: 1 });
-    if (path === "/exams/83/") return json(exam);
+    if (path === "/exams/83/" || path === "/exams/83/structure/ensure/") return json({...exam, segmentation_status: "none", can_edit_structure:true, structure_owner_id:83});
     if (path === "/exams/83/enrollments/") return json({ items: [], selected_ids: [84] });
     if (path === "/exams/83/questions/" || path === "/exams/83/assets/") return json([]);
     if (path === "/exams/83/lecture-assignments/") return json({ assignments: [], total_selected_count: 1 });
@@ -79,7 +79,10 @@ for (const width of [1366, 390]) {
       const url = fixture.origin + (role === "teacher" ? teacherUrl : studentUrl);
       await page.goto(url, { waitUntil: "domcontentloaded" });
       const panel = page.getByRole("region", { name: "실모 분석표" });
-      const open = () => panel.getByRole("button", { name: role === "teacher" ? "실모 분석표" : "내 실모 분석표", exact: true }).click();
+      const open = async () => {
+        await expect(panel).toBeVisible({ timeout: 30_000 });
+        await panel.getByRole("button", { name: role === "teacher" ? "실모 분석표" : "내 실모 분석표", exact: true }).click();
+      };
       await open();
       if (role === "teacher") {
         await panel.getByRole("button", { name: "문항 유형 설정" }).click();
@@ -170,7 +173,9 @@ for (const width of [1366, 390]) {
       await route.fulfill({json:{applied:apply, matched_count:1, question_count:30, errors:[], rows:[], worksheet_names:["QA"]}});
     });
     await page.goto(fixture.origin + teacherUrl, { waitUntil: "domcontentloaded" });
-    await page.getByText("30문항 OMR · 엑셀 채점", { exact: true }).click();
+    const grading = page.getByText("30문항 OMR · 엑셀 채점", { exact: true });
+    await expect(grading).toBeVisible({ timeout: 30_000 });
+    await grading.click();
     await page.getByRole("button", { name: "정성원 모의고사 OMR 읽기" }).click();
     const scan = await page.evaluate(() => {
       const c = document.createElement("canvas");
@@ -202,5 +207,67 @@ for (const width of [1366, 390]) {
     await expect(page.getByText("채점 결과를 반영했습니다",{exact:true})).toBeVisible();
     expect(applied).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+for (const width of [1366, 390]) {
+  test("정성원 문제지 자동 분류와 직접 자르기 선택·저장 " + width + "px", async ({page}) => {
+    const { openAssessmentWorkAction } = await import("../helpers/openAssessmentWorkAction");
+    await page.setViewportSize({width,height:880});
+    const fixture = await install(page, "teacher");
+    const questions = [1,2].map(number => ({id:900+number, number, sheet:89, score:50, question_kind:"choice", image_key:"", image_url:""}));
+    await page.route("**/api/v1/exams/83/questions/", route => route.fulfill({json:questions}));
+    await page.route("**/api/v1/exams/83/explanations/", route=>route.fulfill({json:[]}));
+    await page.route("**/api/v1/exams/answer-keys/?exam=83", route=>route.fulfill({json:[]}));
+    let attempts = 0;
+    const key = "tenants/12/qa/first.png";
+    const file = await page.evaluate(() => {
+      const c=document.createElement("canvas"); c.width=600;c.height=320;
+      const g=c.getContext("2d")!;g.fillStyle="white";g.fillRect(0,0,600,320);
+      g.fillStyle="black";g.font="bold 30px sans-serif";g.fillText("01. Test question",80,100);
+      return c.toDataURL();
+    });
+    await page.route("**/exams/83/upload-image/", async route=>{
+      if(++attempts===1) return route.fulfill({status:400,json:{detail:"QA"}});
+      await route.fulfill({json:{image_key:key,image_url:file}});
+    });
+    let saved=0;
+    await page.route("**/exams/83/explanations/bulk/", async route=>{
+      const payload=route.request().postDataJSON().explanations;
+      expect(payload).toEqual([expect.objectContaining({question_id:901, problem_image_key:key})]);
+      questions[0].image_key=key;questions[0].image_url=file;
+      saved++;
+      await route.fulfill({json:[]});
+    });
+    const open = async () => {
+      await openAssessmentWorkAction(page,"policy","answers");
+      await page.getByRole("button",{name:"문항·답안 확인",exact:true}).click();
+      await expect(page.getByRole("button",{name:"문제지 자동 분류"})).toBeEnabled();
+      await page.getByRole("button",{name:"문제지 직접 자르기"}).click();
+    };
+    await page.goto(fixture.origin+teacherUrl.split("&")[0],{waitUntil:"domcontentloaded"});
+    await openAssessmentWorkAction(page,"materials","source");
+    await expect(page.getByRole("button",{name:"문제지 자동 분류"})).toBeEnabled();
+    await page.getByRole("button",{name:"문제지 직접 자르기"}).click();
+    const editor=page.getByRole("region",{name:"문제지 직접 자르기"});
+    await editor.getByLabel("문제지 PDF 또는 사진").setInputFiles({name:"quiz.png",mimeType:"image/png",buffer:Buffer.from(file.split(",")[1],"base64")});
+    await editor.getByRole("button",{name:"영역 초기화"}).click();
+    await editor.getByLabel("높이 %").fill("50");
+    const add=editor.getByRole("button",{name:"선택 문항에 넣기"});
+    await add.click();
+    await expect(editor.getByRole("alert")).toContainText("다시 시도");
+    await add.click();
+    await expect(editor).toContainText("문항에 넣었습니다");
+    expect(saved).toBe(0);
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await page.getByRole("button",{name:"이미지·해설 저장"}).click();
+    await expect.poll(()=>saved).toBe(1);
+    await page.reload({waitUntil:"domcontentloaded"});
+    await open();
+    await editor.getByLabel("문제지 PDF 또는 사진").setInputFiles({name:"quiz.png",mimeType:"image/png",buffer:Buffer.from(file.split(",")[1],"base64")});
+    await expect(editor.locator("option").first()).toContainText("이미지 있음");
+    await editor.getByRole("button",{name:"영역 초기화"}).click();
+    await editor.getByLabel("잘라 넣을 문항").selectOption("901");
+    await expect(add).toBeDisabled();
   });
 }

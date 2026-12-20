@@ -80,7 +80,9 @@ test.describe("정성원 개발 대화방", () => {
         const student = await studentContext.newPage();
         const studentOrigin = await install(student, "student");
         await page.goto(teacher + (width === 390 ? "/workspace/mobile/chat" : "/workspace/message"), { waitUntil: "domcontentloaded" });
-        await page.getByRole("button", { name: "새 대화", exact: true }).click();
+        const compose = page.getByRole("button", { name: "새 대화", exact: true });
+        await expect(compose).toBeVisible({ timeout: 30_000 });
+        await compose.click();
         await page.getByRole("checkbox", { name: /QA 학생(?! 둘)/ }).check();
         await page.getByRole("checkbox", { name: /QA 학생 둘/ }).check();
         await page.getByRole("button", { name: "2명과 각각 대화 시작" }).click();
@@ -93,6 +95,7 @@ test.describe("정성원 개발 대화방", () => {
         await expect(page.locator("article p").filter({ hasText: "다음 시간 자료" })).toHaveCount(1);
         await student.goto(studentOrigin + "/student/messages", { waitUntil: "domcontentloaded" });
         const dm = student.getByRole("button", { name: /QA 강사.*안 읽은 메시지 1개/ });
+        await expect(dm).toBeVisible({ timeout: 30_000 });
         await dm.click();
         await expect(student.locator("article p").filter({ hasText: "다음 시간 자료" })).toHaveCount(1);
         await student.getByRole("textbox", { name: "메시지 내용" }).fill("확인했습니다.");

@@ -29,7 +29,7 @@ function Section({ title, children, tone }: { title: string; children: ReactNode
   return <section className={css.section} data-tone={tone}><h2>{title}</h2><div>{children}</div></section>;
 }
 function Comments({ text }: { text: string }) {
-  return <footer className={css.comments}><b>●  Comments</b><div>{text || " "}</div></footer>;
+  return <footer className={css.comments}><b>●&ensp;Comments</b><div>{text || " "}</div></footer>;
 }
 function Info({ data, name }: { data: WeeklyOmrReport | ReadyReport; name: string }) {
   return <Section title="학생 정보"><Grid labels={["성명","학교","학년","날짜"]}
@@ -40,13 +40,17 @@ function BreakdownRows({ rows, min, range = false }: { rows: Breakdown[]; min: n
   const fraction = (row: Breakdown) => 1 - row.correct / row.attempted;
   const personal = [...list].sort((a,b) => fraction(b) - fraction(a));
   const overall = list.filter(row => row.class_wrong_pct != null).sort((a,b) => b.class_wrong_pct! - a.class_wrong_pct!);
-  return <Grid min={min}
-    labels={range ? ["순위","전체 취약 범위","내 취약 범위","총 문항수","총 오답수","내 오답률","평균 오답률"] :
-      ["순위","취약 유형","총 문항수","총 오답수","내 오답률","평균 오답률"]}
-    rows={personal.map((r,i) => [
-      personal.findIndex(x => fraction(x) === fraction(r)) + 1,
-      ...(range ? [overall[i]?.question_type] : []),r.question_type || "미지정",
-      r.attempted,r.attempted-r.correct,pct(100*fraction(r)),pct(r.class_wrong_pct)])} />;
+  const details = personal.map(r => [
+    personal.findIndex(x => fraction(x) === fraction(r)) + 1, r.question_type || "미지정",
+    r.attempted, r.attempted - r.correct, pct(100 * fraction(r)), pct(r.class_wrong_pct),
+  ]);
+  const labels = ["순위", range ? "내 취약 범위" : "취약 유형", "총 문항수", "총 오답수", "내 오답률", "평균 오답률"];
+  if (!range) return <Grid min={min} labels={labels} rows={details} />;
+  return <div className={css.ranges}>
+    <Grid min={Math.max(min, details.length)} labels={["순위", "전체 취약 범위"]}
+      rows={overall.map(r => [overall.findIndex(x => x.class_wrong_pct === r.class_wrong_pct)+1, r.question_type])} />
+    <Grid min={min} labels={labels} rows={details} />
+  </div>;
 }
 
 export function WeeklyPrint({ data, name }: { data: WeeklyOmrReport; name?: string }) {
@@ -67,12 +71,15 @@ export function WeeklyPrint({ data, name }: { data: WeeklyOmrReport; name?: stri
 
 function Trend({ data }: { data: ReadyReport }) {
   const labels = data.trends;
-  const x = (i: number) => labels.length === 1 ? 245 : 24 + 446 * i / (labels.length - 1);
-  const y = (n: number) => 104 - Math.min(100,Math.max(0,n)) * .91;
-  return <svg viewBox="0 0 494 137" role="img" aria-label="회차별 내 득점률과 반 평균 득점률">
-    {[0,20,40,60,80,100].map(n => <g key={n}><path d={"M21 " + y(n) + "h460"} stroke="#d6d6d6" strokeWidth=".6"/><text x={2} y={y(n)+2}>{n}</text></g>)}
+  const x = (i: number) => labels.length === 1 ? 245 : 46 + 398 * i / (labels.length - 1);
+  const avg = (r: typeof labels[number]) => r.class.rate == null ? null : r.class.rate * r.max_score / 100;
+  const high = Math.max(10, ...labels.flatMap(r => [r.score, avg(r) ?? 0]));
+  const step = Math.max(5, Math.ceil(high / 50) * 10);
+  const y = (n: number) => 99 - Math.max(0,n) * 86 / (5 * step);
+  return <svg viewBox="0 0 494 137" role="img" aria-label="회차별 내 점수와 평균 점수">
+    {[0,1,2,3,4,5].map(i => i * step).map(n => <g key={n}><path d={"M21 " + y(n) + "h460"} stroke="#d6d6d6" strokeWidth=".6"/><text x={2} y={y(n)+2}>{n}</text></g>)}
     {["#969cb6","#e75879"].map((color,series) => {
-      const scores = labels.map(r => series ? r.class.rate : r.rate);
+      const scores = labels.map(r => series ? avg(r) : r.score);
       return <g key={color}>{scores.map((n,i) => {
         if (n == null) return null;
         const prev = scores[i-1];
@@ -83,13 +90,14 @@ function Trend({ data }: { data: ReadyReport }) {
         </g>;
       })}</g>;
     })}
-    {labels.map((r,i) => <text key={r.exam_id} textAnchor="middle" x={x(i)} y={119}>{r.round}회차</text>)}
-    <text x={193} y={134} fill="#646984">● 내 득점률</text><text x={253} y={134} fill="#b33953">● 반 평균 득점률</text>
+    {labels.map((r,i) => <text key={r.exam_id} textAnchor="middle" x={x(i)} y={111}>{r.round}회차
+      {r.date && labels.length <= 10 && <tspan x={x(i)} dy={9}>({r.date})</tspan>}</text>)}
+    <text x={193} y={134} fill="#646984">● 내 점수</text><text x={253} y={134} fill="#b33953">● 평균 점수</text>
   </svg>;
 }
 
 function Ranking({ title, scores }: {title: string; scores?: number[]}) {
-  return <div><h3>{title}</h3><Grid labels={["순위","점수"]} min={5}
+  return <div><h3>{title}</h3><Grid labels={["순위","점수"]} min={title.includes("누적") ? 5 : 10}
     rows={scores?.length ? scores.map(n => [scores.indexOf(n)+1, n]) : [[dash, "비공개"]]} /></div>;
 }
 
@@ -105,8 +113,8 @@ export function ExamPrint({ data }: { data: ReadyReport }) {
       <Section title="시험 정보"><Grid labels={["범위","구성"]} rows={[[data.exam,data.questions.length + "문항"]]} /></Section>
     </div>
     <Section title="회차별 성적 분석">
-      <Grid min={10} labels={["회차","문항 수","맞은 개수","내 점수","평균 점수","상위 30%"]}
-        rows={data.trends.map(t => [t.round+"회차 "+(t.date ?? ""),t.question_count,t.correct,t.score,classScore(t)?.toFixed(1),t.top30])}
+      <Grid min={10} labels={["모의고사","문항 수","맞은 개수","내 점수","평균 점수","상위 30%"]}
+        rows={data.trends.map(t => [String(t.round).padStart(2,"0")+"회차"+(t.date ? " ("+t.date+")" : ""),t.question_count,t.correct,t.score,classScore(t)?.toFixed(1),t.top30])}
         summary={["평균",mean(data.trends.map(t => t.question_count)),mean(data.trends.map(t => t.correct)),mean(data.trends.map(t => t.score)),mean(data.trends.map(classScore)),mean(data.trends.map(t=>t.top30))]} />
     </Section>
     <Section title="성적 추이 분석"><Trend data={data} /></Section>

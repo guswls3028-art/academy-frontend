@@ -701,6 +701,13 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       const actions = page.getByRole("region", { name: "자주 쓰는 일" });
       if (scenario.parent) {
         await expectAbove(page.getByRole("region", { name: "우리 아이 요약" }), learning);
+        await page.getByRole("button", {name:"학습 도우미에게 물어보기"}).click();
+        const bot = page.getByRole("dialog").filter({has: page.getByLabel("질문 입력")});
+        await expect(bot).toContainText("학생 11");
+        await bot.getByLabel("질문 입력").fill("주간지 코멘트를 보려면?");
+        await bot.getByRole("button",{name:"보내기"}).click();
+        await expect(bot.getByRole("link",{name:"주간지 보기"})).toHaveAttribute("href","/student/submit/assignment");
+        await bot.getByRole("button",{name:"닫기"}).click();
         await expect(actions).toHaveCount(0);
         const parentActions = page.getByRole("region", { name: "학부모 주요 확인" });
         await expect(parentActions.getByRole("link", { name: /일정/ }).filter({ hasText: "수업 일정" })).toHaveAttribute("href", "/student/sessions");

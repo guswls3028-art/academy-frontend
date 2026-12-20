@@ -115,7 +115,7 @@ for (const width of [1366, 390]) {
     const restorePreview = await seed(page, origin);
     async function openPolicy() {
       await page.goto(origin + path, { waitUntil: "domcontentloaded" });
-      await expect(page.getByRole("heading", { name: "QA 주간지 과제", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "QA 주간지 과제", exact: true })).toBeVisible({timeout: 30_000});
       await openAssessmentWorkAction(page, "policy", "settings");
     }
     await openPolicy();

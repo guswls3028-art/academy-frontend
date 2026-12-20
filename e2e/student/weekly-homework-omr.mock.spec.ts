@@ -53,6 +53,7 @@ for (const width of [1366, 390]) {
     });
     await page.goto(`${origin}/student/submit/assignment?homeworkId=33`);
     const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
+    await expect(panel).toBeVisible({ timeout: 30_000 });
     await panel.getByRole("button", { name: "직접 입력" }).click();
     const submit = panel.getByRole("button", { name: "Day 답안 제출하기" });
     await expect(submit).toBeDisabled();

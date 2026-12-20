@@ -51,6 +51,7 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onSaved?: () => void;
+  startCutting?: boolean;
   initialTab?: "answer" | "image" | "omr";
   flowStep?: "answer" | "print";
   examId: number;
@@ -290,6 +291,7 @@ export default function AnswerKeyRegisterModal({
   open,
   onClose,
   onSaved,
+  startCutting = false,
   initialTab = "answer",
   flowStep,
   examId,
@@ -427,7 +429,7 @@ export default function AnswerKeyRegisterModal({
 
   const resetLocalDraftState = useCallback(() => {
     setActiveTab(initialTab);
-    setCutOpen(false);
+    setCutOpen(startCutting);
     setDownloaded(false);
     setPdfModalOpen(false);
     setChoiceCount("");
@@ -451,7 +453,7 @@ export default function AnswerKeyRegisterModal({
     writtenScores.current = {};
     choiceBubbleRefs.current = [];
     essayInputRefs.current = [];
-  }, [initialTab]);
+  }, [initialTab, startCutting]);
 
   useEffect(() => {
     resetLocalDraftState();
