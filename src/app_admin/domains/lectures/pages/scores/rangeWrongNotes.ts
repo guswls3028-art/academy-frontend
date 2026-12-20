@@ -1,3 +1,4 @@
+import type { DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
 import api from "@/shared/api/axios";
 import { downloadPresignedUrl } from "@/shared/utils/safeDownload";
 
@@ -31,8 +32,8 @@ const root = "/results/wrong-notes";
 export async function loadRange(lectureId: number, range: Range) {
   return (await api.get<Catalog>(`${root}/range/`, { params: { lecture_id: lectureId, ...range } })).data;
 }
-export async function createBatch(lectureId: number, range: Range, students: Selection[]) {
-  return (await api.post<Batch>(`${root}/batches/`, { lecture_id: lectureId, ...range, students })).data;
+export async function createBatch(lectureId: number, range: Range, students: Selection[], document_options?: DocumentOptions) {
+  return (await api.post<Batch>(`${root}/batches/`, { lecture_id: lectureId, ...range, students, document_options })).data;
 }
 export async function loadBatch(id: number) {
   return (await api.get<Batch>(`${root}/batches/${id}/`)).data;

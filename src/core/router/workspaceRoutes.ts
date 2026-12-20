@@ -96,7 +96,7 @@ export function parseMobileWorkspaceReturnPath(candidate: string): string | null
   }
 
   const simplePatterns = [
-    /^\/workspace\/mobile\/(assistant|guide|classes|students|message-log|message-templates|messaging-settings|notifications|exams|videos|clinic|counseling|results|submissions|profile|settings|staff|my-records|billing|desktop-only|fees|storage|tools)$/,
+    /^\/workspace\/mobile\/(assistant|guide|classes|students|chat|message-log|message-templates|messaging-settings|notifications|exams|videos|clinic|counseling|results|submissions|profile|settings|staff|my-records|billing|desktop-only|fees|storage|tools)$/,
     /^\/workspace\/mobile\/(exams\/(templates|bundles)|clinic\/(reports|remote)|fees\/invoices|storage\/inventory|settings\/(organization|appearance)|tools\/(problem-solver|stopwatch)|developer\/(bug|feedback))$/,
     /^\/workspace\/mobile\/classes\/([1-9]\d*)$/,
     /^\/workspace\/mobile\/classes\/([1-9]\d*)\/sessions\/([1-9]\d*)$/,
@@ -196,6 +196,7 @@ export function resolveFullWorkspaceDestination(candidate: string): string | nul
   const staff = pathname.match(/^\/workspace\/mobile\/staff\/([1-9]\d*)$/);
   if (staff) return `/workspace/staff/${Number(staff[1])}`;
 
+  if (pathname === `${WORKSPACE_PATHS.mobile}/chat`) return "/workspace/message/chat";
   if (pathname === `${WORKSPACE_PATHS.mobile}/profile`) return "/workspace/settings/profile";
   if (pathname === `${WORKSPACE_PATHS.mobile}/my-records`) return "/workspace/profile/attendance";
 

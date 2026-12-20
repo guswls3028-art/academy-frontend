@@ -34,6 +34,12 @@ for (const width of [1366, 390]) {
       }
       return route.fulfill({ json: { has_published: false, count: 0, results: [] } });
     });
+    let landscapeLoaded = false;
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === "/tenants/parkhong/spring-morning.webp") {
+        landscapeLoaded = response.ok();
+      }
+    });
     await page.goto(`${BASE}/login/parkhong`, { waitUntil: "commit" });
     const username = page.getByTestId("login-username");
     const password = page.getByTestId("login-password");
@@ -42,15 +48,25 @@ for (const width of [1366, 390]) {
     await expect(username).toBeFocused({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(page.locator('[data-app="auth"]')).toHaveCSS("background-color", "rgb(246, 239, 223)");
+    await expect.poll(() => landscapeLoaded).toBe(true);
+    await expect(page.locator('[data-auth-part="brand-subtitle"]')).toHaveText("PARKHONG ACADEMY");
     await expect(logo).toHaveAttribute("src", "/tenants/parkhong/logo.png");
     await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     await expect(submit).toBeInViewport();
+    const card = (await page.locator('[data-auth-part="card"]').boundingBox())!;
+    if (width === 1366) expect(card.x).toBeGreaterThan(width / 2);
+    else expect(card.y).toBeGreaterThan(100);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: info.outputPath(`parkhong-login-${width}.png`), fullPage: true });
 
     await username.fill("synthetic-student");
     await password.fill("synthetic-input");
+    await page.getByRole("button", { name: "비밀번호 보기" }).click();
+    await expect(password).toHaveAttribute("type", "text");
+    await page.getByRole("button", { name: "비밀번호 숨기기" }).click();
+    await expect(password).toHaveAttribute("type", "password");
+    await expect(password).toHaveValue("synthetic-input");
     const buttonTop = (await submit.boundingBox())!.y;
     await password.press("Enter");
     await expect(page.getByRole("alert")).toHaveText("아이디 또는 비밀번호가 올바르지 않습니다.");

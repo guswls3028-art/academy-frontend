@@ -1,3 +1,4 @@
+import type { DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
 // PATH: src/app_admin/domains/results/api/wrongNotes.ts
 import api from "@/shared/api/axios";
 import type {
@@ -30,6 +31,7 @@ export async function fetchWrongNotes(params: {
 }
 
 export async function createWrongNotePDF(payload: {
+  document_options?: DocumentOptions;
   enrollment_id?: number;
   student_id?: number;
   source_selection?: WrongNoteSourceSelection[];

@@ -210,6 +210,9 @@ export default function LoginPage() {
             )}
             <div className={isHakwonplus ? styles.srOnly : styles.typography}>
               <h1 className={styles.title}>{title}</h1>
+              {themeAttr === "parkhong" && title === branding?.loginTitle && (
+                <span lang="en" data-auth-part="brand-subtitle">{branding?.loginSubtitle}</span>
+              )}
             </div>
           </PublicBrandLink>
           {isJeongseongwon && <span data-auth-part="domain">{branding?.loginSubtitle}</span>}

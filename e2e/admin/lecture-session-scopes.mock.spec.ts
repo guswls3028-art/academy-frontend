@@ -2577,3 +2577,59 @@ test("@policy-recovery 열린 워크북 업로드는 과제 조회 실패 뒤 �
   expect(state.homeworkPdfUploads).toBe(1);
   expect(state.homeworkSourceReads ?? 0).toBe(0);
 });
+
+for (const width of [390, 1366]) {
+  test(`@jsw-create 시험 설정에서 고른 원본을 기기에 두고 답안 저장 후 직접 자른다 ${width}`, async ({page}) => {
+    const { installPreviewOrigin } = await import("../helpers/jeongseongwonPreviewOrigin");
+    const { createLocalJwt } = await import("../helpers/localAuthApiStubs");
+    const code = "jeongseongwon-lab";
+    const token = createLocalJwt(code);
+    const origin = await installPreviewOrigin(page, BASE, undefined, {token, role:"teacher"});
+    await page.addInitScript(({token,code}) => {
+      localStorage.setItem("access",token); localStorage.setItem("tenant_code",code); localStorage.setItem("refresh",token);
+    }, {token,code});
+    const state: MockState = {
+      supplementTitle:"테스트", patchTitles:[], guidedExamFlow:true, guidedQuestionCount:3,
+      createdExamPayloads:[], examSessionEnrollmentRows:[], answerKeySaves:[], examPdfExtractRequests:0,
+    };
+    await installApi(page,state);
+    await page.route("**/api/v1/core/program/", route=>route.fulfill({json:{tenantCode:code,display_name:"QA",is_active:true,feature_flags:{}}}));
+    await page.route("**/api/v1/core/me/", route=>route.fulfill({json:{id:12,username:"qa",name:"QA",is_staff:true,tenantRole:"teacher",must_change_password:false}}));
+    await page.setViewportSize({width,height:880});
+    await page.goto(origin+`/workspace/lectures/${LECTURE_ID}/sessions/${REGULAR_SESSION_ID}/scores`,{waitUntil:"domcontentloaded"});
+    const addExam = page.getByRole("button",{name:"시험 추가",exact:true}).first();
+    await expect(addExam).toBeVisible({timeout:30000});
+    await addExam.click();
+    await page.getByText("시험 설정해서 만들기",{exact:true}).click();
+    await page.getByLabel("시험명").fill("QA 문제지");
+    await expect(page.getByRole("radio",{name:"자동 분류"})).toBeChecked();
+    await page.getByRole("radio",{name:"직접 자르기"}).check();
+    const submit=page.getByRole("button",{name:"시험 만들고 답안 등록"});
+    await submit.click();
+    await expect(page.getByText(/직접 자를 PDF/)).toBeVisible();
+    expect(state.createdExamPayloads).toHaveLength(0);
+    const paper=await page.evaluate(()=>{
+      const c=document.createElement("canvas");c.width=600;c.height=300;
+      const g=c.getContext("2d")!; g.fillStyle="white";g.fillRect(0,0,600,300);
+      g.fillStyle="black";g.fillText("01. Question",80,70);
+      return c.toDataURL();
+    });
+    await page.getByLabel("직접 자를 문제지").setInputFiles({name:"original.png",mimeType:"image/png",buffer:Buffer.from(paper.split(",")[1],"base64")});
+    await submit.click();
+    const answers=page.getByRole("dialog").filter({hasText:"2. 답안 등록"});
+    await answers.getByRole("spinbutton",{name:"전체 문항 수"}).fill("3");
+    await answers.getByRole("button",{name:"유형 저장"}).click();
+    await expect(answers.locator(".answer-key-row--choice")).toHaveCount(3);
+    for(const row of await answers.locator(".answer-key-row--choice").all()) await row.locator(".answer-key-omr-label").nth(1).click();
+    await answers.getByRole("button",{name:"만점에 맞게 균등 배점"}).click();
+    await answers.getByRole("button",{name:"답안 저장하고 다음"}).click();
+    const editor=page.getByRole("region",{name:"문제지 직접 자르기"});
+    await expect(editor).toContainText("original.png");
+    await expect(editor.getByRole("button",{name:"영역 초기화"})).toBeEnabled();
+    expect(state.examPdfExtractRequests).toBe(0);
+    expect(state.answerKeySaves).toHaveLength(1);
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await page.getByRole("button",{name:"OMR 답안지로",exact:true}).click();
+    await expect(page.getByText("3. OMR 답안지 다운로드")).toBeVisible();
+  });
+}
