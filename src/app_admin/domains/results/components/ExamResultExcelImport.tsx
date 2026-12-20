@@ -1,5 +1,4 @@
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
-import { useProgram } from "@/shared/program";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -39,7 +38,7 @@ export default function ExamResultExcelImport(props: Props) {
 }
 
 function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props) {
-  const jsw = isJeongseongwon(useProgram().program);
+  const jsw = useJeongseongwonProgram();
   const [scan, setScan] = useState(false);
   const [revision,setRevision] = useState<string | null>(null);
   const queryClient = useQueryClient();

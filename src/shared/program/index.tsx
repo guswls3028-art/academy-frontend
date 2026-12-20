@@ -189,6 +189,11 @@ export function ProgramProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Standalone shared tools have no program provider. Opt in only for the resolved tenant.
+export function useJeongseongwonProgram() {
+  return isJeongseongwon(useContext(ProgramContext)?.program ?? null);
+}
+
 export function useProgram() {
   const ctx = useContext(ProgramContext);
   if (!ctx) {

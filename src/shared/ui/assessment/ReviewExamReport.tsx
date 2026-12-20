@@ -8,7 +8,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import { useAuthContext } from "@/auth/context/AuthContext";
-import { useProgram } from "@/shared/program";
+import { useJeongseongwonProgram, useProgram } from "@/shared/program";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import styles from "./ReviewExamReport.module.css";
@@ -134,7 +134,13 @@ function SettingsEditor({ examId, onSaved }: { examId: number; onSaved: () => vo
 }
 
 type Roster = { enrollment_id: number; student_name: string | null };
-export function StaffReviewExamReport({ examId, rows }: { examId: number; rows: Roster[] }) {
+type StaffReportProps = { examId: number; rows: Roster[] };
+
+export function StaffReviewExamReport(props: StaffReportProps) {
+  return useJeongseongwonProgram() ? <AuthorizedStaffReport {...props} /> : null;
+}
+
+function AuthorizedStaffReport({ examId, rows }: StaffReportProps) {
   const allowed = useReviewHost("staff");
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(false);

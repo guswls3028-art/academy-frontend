@@ -1,13 +1,11 @@
-import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { useJeongseongwonProgram } from "@/shared/program";
 import type { DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
 import styles from "./WorkbookOptions.module.css";
 
 export default function WorkbookOptions({value, onChange, disabled}: {
   value?: DocumentOptions; onChange: (options?: DocumentOptions) => void; disabled: boolean;
 }) {
-  const { program } = useProgram();
-  if (!isJeongseongwon(program)) return null;
+  if (!useJeongseongwonProgram()) return null;
   return <fieldset className={styles.options} disabled={disabled}>
     <legend>오답노트 양식</legend>
     <label><input type="checkbox" checked={!!value} onChange={e=>onChange(e.target.checked

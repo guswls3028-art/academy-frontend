@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { useJeongseongwonProgram } from "@/shared/program";
 
 import { Badge, Button, EmptyState } from "@/shared/ui/ds";
 import formStyles from "@/shared/ui/assessment/AssessmentSetupForm.module.css";
@@ -20,8 +19,7 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
   const assetsQuery = useExamAssets(examId);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [cutOpen, setCutOpen] = useState(false);
-  const { program } = useProgram();
-  const jsw = isJeongseongwon(program);
+  const jsw = useJeongseongwonProgram();
 
   if (!exam) return null;
 

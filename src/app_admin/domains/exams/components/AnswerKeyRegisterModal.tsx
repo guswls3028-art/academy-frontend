@@ -3,8 +3,7 @@
  * 디자인 시스템: ds-tabs, ds-button, ds-input, modal-tabs-area, modal-footer.
  */
 
-import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -306,8 +305,7 @@ export default function AnswerKeyRegisterModal({
   const { data: exam, isError: examReadError, isFetching: examReadPending, refetch: refetchExam } = useAdminExam(examId);
   const navigate = useNavigate();
   const confirm = useConfirm();
-  const { program } = useProgram();
-  const jsw = isJeongseongwon(program);
+  const jsw = useJeongseongwonProgram();
   const [cutOpen,setCutOpen] = useState(false);
   const [cutBusy,setCutBusy] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
