@@ -3,6 +3,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
 import { getTenantBranding, getTenantIdFromCode, resolveTenantCode } from "@/shared/tenant";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import "@/shared/tenant/jeongseongwon.css";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 
 export type Program = {
@@ -167,6 +169,13 @@ export function ProgramProvider({ children }: { children: React.ReactNode }) {
       }
     })();
   }, [load]);
+
+  useEffect(() => {
+    if (!isJeongseongwon(program)) return;
+    const root = document.documentElement;
+    root.dataset.jswWorkspace = "true";
+    return () => { delete root.dataset.jswWorkspace; };
+  }, [program]);
 
   const value = useMemo<ProgramState>(
     () => ({ program, isLoading, error, refetch: load }),

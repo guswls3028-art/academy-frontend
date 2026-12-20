@@ -1,23 +1,25 @@
 [data-student-theme="jeongseongwon-lab"] {
-  --stu-bg: #f6f7f9;
+  --stu-border: #e7e9e4;
+  --stu-bg-pattern: none;
+  --stu-bg: #f1f2ee;
   --stu-surface: #ffffff;
-  --stu-surface-soft: #eef1f5;
+  --stu-surface-soft: #f6f7f4;
   --stu-surface-0: var(--stu-bg);
   --stu-surface-1: var(--stu-surface);
   --stu-surface-2: var(--stu-surface-soft);
-  --stu-text: #171b22;
-  --stu-text-muted: #475466;
-  --stu-text-subtle: #596778;
-  --stu-primary: #1a2f4e;
+  --stu-text: #14171a;
+  --stu-text-muted: #3f4540;
+  --stu-text-subtle: #636b62;
+  --stu-primary: #14171a;
   --stu-primary-hover: #101f35;
   --stu-primary-contrast: #ffffff;
-  --stu-gradient: linear-gradient(125deg, #142237, #2c405d);
+  --stu-gradient: linear-gradient(125deg, #142237, #3f4540);
   --stu-focus: rgb(26 47 78 / 30%);
-  --stu-brand-1: #1a2f4e;
-  --stu-brand-2: #2c405d;
-  --stu-brand-3: #171b22;
-  --stu-icon-1: #1a2f4e;
-  --stu-icon-2: #475466;
+  --stu-brand-1: #14171a;
+  --stu-brand-2: #3f4540;
+  --stu-brand-3: #14171a;
+  --stu-icon-1: #14171a;
+  --stu-icon-2: #3f4540;
   --stu-tab-indicator: var(--stu-primary);
 }
 

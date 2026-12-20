@@ -3,7 +3,9 @@
  * 디자인 시스템: ds-tabs, ds-button, ds-input, modal-tabs-area, modal-footer.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from "react";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter, MODAL_WIDTH } from "@/shared/ui/modal";
@@ -42,6 +44,8 @@ import "./AnswerKeyRegisterModal.type-map.css";
 import "./AnswerKeyRegisterModal.css";
 import "./AnswerKeyRegisterModal.bubbles.css";
 import "./AnswerKeyRegisterModal.mobile.css";
+
+const PaperCut = lazy(() => import("./PaperCut"));
 
 type Props = {
   open: boolean;
@@ -300,6 +304,10 @@ export default function AnswerKeyRegisterModal({
   const { data: exam, isError: examReadError, isFetching: examReadPending, refetch: refetchExam } = useAdminExam(examId);
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const { program } = useProgram();
+  const jsw = isJeongseongwon(program);
+  const [cutOpen,setCutOpen] = useState(false);
+  const [cutBusy,setCutBusy] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [ensuredExamId, setEnsuredExamId] = useState<number | null>(null);
   const [ensureAttemptedExamId, setEnsureAttemptedExamId] = useState<number | null>(null);
@@ -419,6 +427,7 @@ export default function AnswerKeyRegisterModal({
 
   const resetLocalDraftState = useCallback(() => {
     setActiveTab(initialTab);
+    setCutOpen(false);
     setDownloaded(false);
     setPdfModalOpen(false);
     setChoiceCount("");
@@ -965,7 +974,7 @@ export default function AnswerKeyRegisterModal({
     || (essayCountInput !== "" && essayCountInput !== essayCount)
     || (totalCountInput !== "" && totalCountInput !== sortedQuestions.length);
   const handleClose = async () => {
-    if (saveBusy || explanationSaveBusy || initMut.isPending) {
+    if (cutBusy || saveBusy || explanationSaveBusy || initMut.isPending) {
       feedback.info("저장 처리가 끝난 뒤 닫아 주세요.");
       return;
     }
@@ -1006,17 +1015,19 @@ export default function AnswerKeyRegisterModal({
                 { key: "image", label: "이미지 등록" },
                 { key: "omr", label: "OMR 답안지" },
               ]}
-              onChange={(key) => setActiveTab(key as "answer" | "image" | "omr")}
+              onChange={(key) => { if (!cutBusy) setActiveTab(key as "answer" | "image" | "omr"); }}
             />
             <Button
               intent="ghost"
               size="sm"
               onClick={() => setPdfModalOpen(true)}
-              disabled={!structureReady || readBlocked}
+              disabled={!structureReady || readBlocked || cutBusy}
               title="시험 자료 원본을 올리면 지원 형식은 AI가 문항을 자동 인식합니다"
             >
-              시험 자료 업로드
+              {jsw ? "문제지 자동 분류" : "시험 자료 업로드"}
             </Button>
+            {jsw && <Button size="sm" disabled={readBlocked || !structureReady || cutBusy}
+              onClick={() => { setActiveTab("image"); setCutOpen(true); }}>문제지 직접 자르기</Button>}
           </div>
         )}
         description={flowStep === "answer"
@@ -1426,6 +1437,15 @@ export default function AnswerKeyRegisterModal({
                 </div>
               ) : (
                 <>
+                {jsw && cutOpen && <Suspense fallback={<p role="status">자르기 도구 준비 중…</p>}>
+                  <PaperCut key={examId} examId={examId} busy={cutBusy || explanationSaveBusy || readBlocked} onBusy={setCutBusy}
+                    items={sortedQuestions.map(q=>({ id:q.id,label:questionLabel(q),existing:!!(explanationDraft[q.id]?.problemImageKey || explanationDraft[q.id]?.problemImageUrl) }))}
+                    onImage={(id,key,url) => setExplanationDraft(prev => {
+                      const before = prev[id];
+                      if (!before || before.problemImageKey || before.problemImageUrl) return prev;
+                      return { ...prev, [id]:{ ...before,problemImageKey:key,problemImageUrl:url,dirty:true } };
+                    })} />
+                </Suspense>}
                 <div className="answer-key-image-tab__note">
                   <strong>문제 이미지는 오답노트에 자동으로 들어갑니다.</strong>
                   <span>문항별로 잘라 올리면 학생의 틀린 문제만 모아 PDF로 만들 수 있습니다.</span>
@@ -1443,7 +1463,7 @@ export default function AnswerKeyRegisterModal({
                     <tbody>
                       {sortedQuestions.map((q) => (
                         <ExplanationRow
-                          readBlocked={readBlocked}
+                          readBlocked={readBlocked || cutBusy}
                           key={q.id}
                           displayLabel={questionLabel(q)}
                           examId={examId}
@@ -1505,7 +1525,7 @@ export default function AnswerKeyRegisterModal({
             {activeTab === "image" && sortedQuestions.length > 0 && (
               <Button
                 intent="primary"
-                disabled={explanationSaveBusy || readBlocked}
+                disabled={cutBusy || explanationSaveBusy || readBlocked}
                 loading={explanationSaveBusy}
                 onClick={handleSaveExplanations}
               >

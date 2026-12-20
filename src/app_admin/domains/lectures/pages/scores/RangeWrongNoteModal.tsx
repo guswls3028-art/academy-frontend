@@ -1,3 +1,5 @@
+import type { DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
+import WorkbookOptions from "@/shared/ui/assessment/WorkbookOptions";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRegularOrder } from "@/shared/product/sessions/sessionOrdering";
@@ -30,6 +32,7 @@ function restore(scope: string): Draft {
 export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClose }: {
   lectureId: number; sessionId: number; scope: string; onClose: () => void;
 }) {
+  const [options,setOptions] = useState<DocumentOptions>();
   const [draft, setDraft] = useState(() => restore(scope));
   const [storageFailed, setStorageFailed] = useState(false);
   const [activeKey, setActiveKey] = useState("");
@@ -65,7 +68,7 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
   ), [selection]);
   const source = catalog.data?.sources.find(s => sourceKey(s) === activeKey) ?? catalog.data?.sources[0];
   const create = useMutation({
-    mutationFn: (students: Selection[]) => createBatch(lectureId, range, students),
+    mutationFn: (students: Selection[]) => createBatch(lectureId, range, students, options),
     onSuccess: batch => {
       client.setQueryData(adminLectureQueryKeys.wrongNoteBatch(scope, batch.id), batch);
       setDraft(prev => ({ ...prev, range, batchId: batch.id }));
@@ -125,6 +128,7 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                     {orders.map(n => <option key={n} value={n}>{n}차시</option>)}
                   </select></label>
                 </fieldset>
+                <WorkbookOptions value={options} onChange={setOptions} disabled={create.isPending} />
                 {showCreateAction && catalog.data && <>
                     <label className={styles.material}>오답을 입력할 자료
                       <select value={sourceKey(source)} disabled={create.isPending} onChange={e => setActiveKey(e.target.value)}>
