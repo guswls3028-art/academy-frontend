@@ -330,6 +330,38 @@ test("known tenant teacher and student manifests use only that tenant's icons", 
   expect(JSON.stringify(studentManifest)).not.toContain("hakwonplus");
 });
 
+test("박홍단과학원 두 주소는 학원플러스와 별도인 상단바·공유 카드·설치 아이콘을 쓴다", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  try {
+    for (const host of ["parkhong.hakwonplus.com", "www.parkhong.hakwonplus.com"]) {
+      expect(getTenantCodeFromHostname(host)).toMatchObject({ code: "parkhong" });
+      const tenant = getTenantDefByHostname(host);
+      expect(tenant).toMatchObject({ id: 13, name: "박홍단과학원", loginPath: "/login/parkhong" });
+      expect(tenant?.branding.headerLogoUrl).toBe("/tenants/parkhong/icon.png");
+      expect(getTenantHeaderCssVars(tenant?.branding)).toMatchObject({
+        "--tenant-header-surface": "#f6efdf", "--tenant-header-foreground": "#243828",
+      });
+      const html = await (await documentRequest(host, "/login")).text();
+      expect(html).toContain("<title>박홍단과학원</title>");
+      expect(html).toContain('rel="icon" href="/tenants/parkhong/favicon.png"');
+      expect(html).toContain(`property="og:image" content="https://${host}/tenants/parkhong/og-image.png"`);
+      for (const role of ["teacher", "student"]) {
+        const manifest = await manifestRequest(host, `/${role}-manifest.json`);
+        expect(await manifest.json()).toMatchObject({
+          short_name: "박홍단과학원", theme_color: "#385039", background_color: "#f6efdf",
+          icons: [
+            { src: "/tenants/parkhong/pwa-192.png", sizes: "192x192" },
+            { src: "/tenants/parkhong/pwa-512.png", sizes: "512x512" },
+          ],
+        });
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("godmin host resolves its registry, PWA metadata, and committed icons", async ({ page }) => {
   const entryHtml = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
   const teacher = await manifestRequest("godmin.kr", "/teacher-manifest.json");

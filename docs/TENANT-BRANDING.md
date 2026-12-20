@@ -225,6 +225,30 @@ manifest, theme/background 색, 정적 에셋 존재를 함께 확인한다. 로
 집중 기능 검증 및 체험 기간은 백엔드의
 `docs/operations/tenants/jeongseongwon-lab.md`에서 관리한다.
 
+## 9. 박홍단과학원
+
+`parkhong.hakwonplus.com`과 `www.parkhong.hakwonplus.com`은 모두 박홍단과학원
+(`parkhong`) 전용 주소다. 도메인에서 `/`이나 `/login/<다른 코드>`로 들어오면
+미인증 사용자는 이 학원의 `/login`으로 이동한다. API 요청의 테넌트 코드와
+학생·학부모·교직원의 권한 판정은 기존 호스트 및 인증 규칙을 따른다.
+
+공개 로그인은 연한 베이지 바탕에 나무 그림과 학원명을 표시한다. 학원 정보가
+로드된 뒤 아이디와 비밀번호의 필드명을 표시하고 오류 안내 공간을 확보한다.
+입력 오류가 나면 해당 필드에서 바로 수정할 수 있고 학원 정보를 받지 못하면
+같은 주소에서 다시 시도한다. 학원명과 로그인 로고는 Program 설정을 우선하며
+미지정 시 레지스트리의 학원명과 `logo.png`를 쓴다. 업무·학생·학부모 상단에는
+라이트·다크 모두 전용 `icon.png`와 밝은 리본을 사용한다. 첫 업무 화면의
+강조색과 성적표 기본색은 짙은 올리브색이다. 개인 테마와 기존 성적표 설정을
+유지하며 학생의 다크 모드에서는 밝은 녹색을 강조색으로 쓴다.
+
+공유 카드와 설치 아이콘은 `public/tenants/parkhong/`에서 제공한다.
+`e2e/pwa-branding-contract.spec.ts`는 두 호스트의 레지스트리와 메타데이터
+조회 실패 시 공유 이미지·설치 매니페스트를 검증한다.
+`e2e/auth/parkhong-branding.mock.spec.ts`는 1366px와 390px에서 로그인 실패 후
+수정과 재시도, 학생 홈과 재접속 시 테넌트·로고 유지를 확인한다.
+`e2e/student/assignment-media-multiupload.mock.spec.ts`는 각 모드의 제출 버튼
+대비와 제출 결과를 확인한다.
+
 ## 공통 공개 랜딩 상단의 긴 학원명
 
 `src/landing/templates/shared.tsx`의 `LandingNavBar`를 사용하는 공개 페이지와

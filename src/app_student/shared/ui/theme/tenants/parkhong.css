@@ -1,0 +1,29 @@
+[data-student-theme="parkhong"] {
+  --stu-bg: #f6efdf;
+  --stu-surface: #fffdf7;
+  --stu-surface-soft: #f1ebda;
+  --stu-surface-0: var(--stu-bg);
+  --stu-surface-1: var(--stu-surface);
+  --stu-surface-2: var(--stu-surface-soft);
+  --stu-text: #243828;
+  --stu-text-muted: #4c5749;
+  --stu-text-subtle: #5d6456;
+  --stu-primary: #385039;
+  --stu-primary-hover: #263d2a;
+  --stu-primary-contrast: #fff;
+  --stu-gradient: linear-gradient(125deg, #2c442e, #52663e);
+  --stu-focus: rgb(56 80 57 / 30%);
+  --stu-brand-1: #385039;
+  --stu-brand-2: #68774d;
+  --stu-brand-3: #243828;
+  --stu-icon-1: #385039;
+  --stu-icon-2: #617046;
+  --stu-tab-indicator: var(--stu-primary);
+}
+
+[data-app="student"][data-student-dark="true"][data-student-theme="parkhong"] {
+  --stu-primary: #c7dbac;
+  --stu-primary-hover: #e1eccd;
+  --stu-icon-1: #c7dbac;
+  --stu-icon-2: #e1eccd;
+}
