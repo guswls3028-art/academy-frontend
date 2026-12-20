@@ -166,7 +166,7 @@ const FEATURES: DesktopFeature[] = [
   {
     icon: <Globe size={ICON.md} />,
     title: "홈페이지 편집",
-    desc: "학원 홈페이지의 섹션과 이미지를 편집합니다.",
+    desc: "홈페이지 템플릿을 고르고 사진, 메뉴와 게시물을 꾸밉니다.",
     path: "/workspace/settings/landing",
     category: "communication",
     access: "tenantAdmin",

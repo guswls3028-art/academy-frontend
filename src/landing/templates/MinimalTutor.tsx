@@ -16,12 +16,15 @@ import TestimonialsSticky from "../components/TestimonialsSticky";
 import LandingSectionTabs from "../components/LandingSectionTabs";
 import { Fragment, type CSSProperties } from "react";
 import { hexToRgb } from "./colorUtils";
+import StudioCover from "./StudioCover";
+import { hasStudioContent, isStudio } from "./studio";
 import "./MinimalTutor.css";
 
-export default function MinimalTutor({ config }: TemplateProps) {
+export default function MinimalTutor({ config, isPreview }: TemplateProps) {
+  const studio = isStudio(config.studio);
   const c = config.primary_color || "#2563EB";
   const rgb = hexToRgb(c);
-  const sections = getEnabledSections(config);
+  const sections = getEnabledSections(config).filter(s => !studio || hasStudioContent(s));
 
   const navTokens: NavBarTokens = {
     bg: "rgba(255,255,255,0.92)",
@@ -36,18 +39,22 @@ export default function MinimalTutor({ config }: TemplateProps) {
   };
 
   return (
-    <div style={{ fontFamily: "'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif", color: "#1a1a2e", background: "#ffffff", minHeight: "100vh" }}>
+    <div data-studio={studio ? config.studio?.layout : undefined} style={{ overflowWrap: "anywhere", fontFamily: "'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif", color: "#1a1a2e", background: "#ffffff", minHeight: "100vh" }}>
       <LandingNavBar
         config={config}
+        preview={isPreview}
         sections={sections}
         tokens={navTokens}
         brandMark={<LightBrandMark name={config.brand_name || "Brand"} color={c} />}
       />
-      <LandingSectionTabs sections={sections} tokens={navTokens} />
+      {!studio && <LandingSectionTabs sections={sections} tokens={navTokens} />}
 
       {sections.map((section) => {
         switch (section.type) {
+          case "hero_carousel":
+            return studio ? <HeroCarousel key={section.type} carouselItems={section.items as HeroCarouselItem[]} theme="light" grid /> : null;
           case "hero": {
+            if (studio) return <StudioCover key="hero" config={config} section={section} />;
             const carouselSection = sections.find((s) => s.type === "hero_carousel");
             const carouselItems = (carouselSection?.items as HeroCarouselItem[] | undefined) || undefined;
             const hitSection = sections.find((s) => s.type === "hit_reports");
@@ -218,7 +225,7 @@ export default function MinimalTutor({ config }: TemplateProps) {
               <section key="features" data-stype="features" style={{ padding: "80px 24px" }}>
                 <div style={{ maxWidth: 1120, margin: "0 auto" }}>
                   {section.title && <h2 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", margin: "0 0 48px" }}>{section.title}</h2>}
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 32 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))", gap: 32 }}>
                     {featureItems.map((item, i) => (
                       <div key={i} style={{ padding: 32, borderRadius: 16, background: "#f8fafc", border: "1px solid rgba(0,0,0,0.04)", transition: "box-shadow 0.2s, transform 0.2s" }}>
                         <div style={{ width: 48, height: 48, borderRadius: 12, background: `rgba(${rgb}, 0.1)`, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20, color: c }}>
@@ -260,8 +267,8 @@ export default function MinimalTutor({ config }: TemplateProps) {
             return (
               <section key="programs" data-stype="programs" style={{ padding: "80px 24px", background: "#f8fafc" }}>
                 <div style={{ maxWidth: 1120, margin: "0 auto" }}>
-                  <h2 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", margin: "0 0 48px" }}>프로그램</h2>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 24 }}>
+                  <h2 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", margin: "0 0 48px" }}>{section.title || "프로그램"}</h2>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))", gap: 24 }}>
                     {programItems.map((item, i) => (
                       <div key={i} style={{ padding: 32, borderRadius: 16, background: "#fff", border: "1px solid rgba(0,0,0,0.06)" }}>
                         {item.badge && (
@@ -286,7 +293,7 @@ export default function MinimalTutor({ config }: TemplateProps) {
             return (
               <section key="faq" data-stype="faq" style={{ padding: "80px 24px" }}>
                 <div style={{ maxWidth: 720, margin: "0 auto" }}>
-                  <h2 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", margin: "0 0 48px" }}>자주 묻는 질문</h2>
+                  <h2 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", margin: "0 0 48px" }}>{section.title || "자주 묻는 질문"}</h2>
                   <FaqAccordion items={faqItems} color={c} />
                 </div>
               </section>
@@ -297,6 +304,7 @@ export default function MinimalTutor({ config }: TemplateProps) {
             return (
               <section key="notice" data-stype="notice" style={{ padding: "48px 24px", background: `rgba(${rgb}, 0.04)` }}>
                 <div style={{ maxWidth: 720, margin: "0 auto", textAlign: "center" }}>
+                  {section.title && <h2>{section.title}</h2>}
                   <p style={{ fontSize: 15, color: "#64748b", margin: 0, lineHeight: 1.7 }}>{section.description}</p>
                 </div>
               </section>
@@ -348,7 +356,7 @@ export default function MinimalTutor({ config }: TemplateProps) {
                       {section.description}
                     </p>
                   )}
-                  <div style={{ display: "grid", gridTemplateColumns: ((section.items as InstructorProfileItem[] | undefined)?.length || 0) > 1 ? "repeat(auto-fit, minmax(320px, 1fr))" : "1fr", gap: 24, marginTop: 32 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: ((section.items as InstructorProfileItem[] | undefined)?.length || 0) > 1 ? "repeat(auto-fit, minmax(min(320px, 100%), 1fr))" : "1fr", gap: 24, marginTop: 32 }}>
                     {((section.items as InstructorProfileItem[]) || []).map((it, i) => (
                       <LightInstructorCard key={i} item={it} reportIds={reportIds} color={c} rgb={rgb} />
                     ))}
@@ -426,10 +434,10 @@ export default function MinimalTutor({ config }: TemplateProps) {
 
           case "contact":
             return (
-              <section key="contact" data-stype="contact" style={{ padding: "80px 24px", background: "#f8fafc" }}>
+              <section key="contact" id="contact" data-stype="contact" style={{ padding: "80px 24px", background: "#f8fafc" }}>
                 <div style={{ maxWidth: 1000, margin: "0 auto" }}>
-                  <h2 style={{ fontSize: 28, fontWeight: 700, margin: "0 0 36px", textAlign: "center" }}>문의</h2>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 32 }}>
+                  <h2 style={{ fontSize: 28, fontWeight: 700, margin: "0 0 36px", textAlign: "center" }}>{section.title || "문의"}</h2>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 32 }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                       {config.contact?.phone && (
                         <div style={{ padding: "20px 18px", background: "#fff", borderRadius: 12, border: "1px solid rgba(0,0,0,0.06)" }}>
@@ -439,7 +447,7 @@ export default function MinimalTutor({ config }: TemplateProps) {
                       )}
                       {config.contact?.email && (
                         <div style={{ padding: "20px 18px", background: "#fff", borderRadius: 12, border: "1px solid rgba(0,0,0,0.06)" }}>
-                          <p style={{ fontSize: 11, color: "#94a3b8", margin: "0 0 4px", letterSpacing: "0.06em", textTransform: "uppercase", fontWeight: 700 }}>문자</p>
+                          <p style={{ fontSize: 11, color: "#94a3b8", margin: "0 0 4px", letterSpacing: "0.06em", textTransform: "uppercase", fontWeight: 700 }}>이메일</p>
                           <p style={{ fontSize: 16, fontWeight: 700, margin: 0, color: "#0f172a" }}>{config.contact.email}</p>
                         </div>
                       )}
@@ -464,8 +472,8 @@ export default function MinimalTutor({ config }: TemplateProps) {
         }
       })}
 
-      <LandingCommunityShowcase theme="light" />
-      <LandingFooter config={config} sections={config.sections || []} tokens={FOOTER_TOKENS_LIGHT} />
+      {!studio && <LandingCommunityShowcase theme="light" />}
+      <LandingFooter config={config} sections={sections} tokens={FOOTER_TOKENS_LIGHT} />
     </div>
   );
 }
@@ -496,7 +504,7 @@ function LightTestimonialsSection({ sectionItems, c, rgb }: { sectionItems: Test
       <div style={{ maxWidth: 1120, margin: "0 auto" }}>
         <h2 style={{ fontSize: 28, fontWeight: 700, textAlign: "center", margin: "0 0 48px" }}>수강생 후기</h2>
         {merged.length > 0 && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 24 }}>
             {merged.map((item, i) => (
               <div key={i} style={{ padding: 32, borderRadius: 16, background: "#fff", border: "1px solid rgba(0,0,0,0.06)", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
                 <svg width="32" height="32" viewBox="0 0 24 24" fill={`rgba(${rgb}, 0.15)`}><path d="M4.583 17.321C3.553 16.227 3 15 3 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C9.591 11.692 11 13.166 11 15c0 1.933-1.567 3.5-3.5 3.5-1.07 0-2.038-.438-2.917-1.179zM14.583 17.321C13.553 16.227 13 15 13 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C19.591 11.692 21 13.166 21 15c0 1.933-1.567 3.5-3.5 3.5-1.07 0-2.038-.438-2.917-1.179z" /></svg>

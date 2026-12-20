@@ -8,8 +8,8 @@
 /* eslint-disable no-restricted-syntax */
 
 import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, Navigate } from "react-router";
+import { useEffect } from "react";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { usePublicLanding } from "../hooks/usePublicLanding";
 import { getTemplateComponent, type TemplateProps } from "../templates";
 import { showsPublicQnaTotal } from "../utils/publicQnaTotal";
@@ -21,7 +21,7 @@ import { setLandingMeta as setMeta } from "../utils/seoMeta";
 import { scrollToLandingSection } from "../utils/scrollToSection";
 import type { LandingConfig } from "../types";
 
-const LandingInlineEditorFab = lazy(() => import("../components/LandingInlineEditorFab"));
+
 
 export default function PublicLandingPage() {
   const { state, retry } = usePublicLanding(showsPublicQnaTotal());
@@ -98,7 +98,7 @@ export default function PublicLandingPage() {
   // 학원장이 어드민에서 입력한 LandingConfig가 SSOT. hostname 기반 override 없음.
   const baseConfig = state.data.config;
   const effectiveTemplateKey = state.data.template_key || "minimal_tutor";
-  const Template = getTemplateComponent(effectiveTemplateKey);
+  const Template = getTemplateComponent(effectiveTemplateKey, baseConfig);
   return (
     <PublicLandingContent
       template={Template}
@@ -177,8 +177,6 @@ function LandingConnectionError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** inline editor가 config을 partial merge로 update할 수 있게 state owner 분리.
- *  학원장 시점 우상단 톱니바퀴 → drawer 입력 시 즉시 Template re-render WYSIWYG. */
 function PublicLandingContent({ template: Template, initialConfig, qnaTotal, notice }: {
   template: React.ComponentType<TemplateProps>;
   qnaTotal?: number;
@@ -187,19 +185,22 @@ function PublicLandingContent({ template: Template, initialConfig, qnaTotal, not
 }) {
   const { user } = useAuth();
   const canEdit = isTenantAdminRole(user?.tenantRole);
-  const [config, setConfig] = useState<LandingConfig>(initialConfig);
-  const onConfigPreview = (partial: Partial<LandingConfig>) => {
-    setConfig((prev) => ({ ...prev, ...partial }));
-  };
+  const [params] = useSearchParams();
+  if (canEdit && params.get("edit") === "1") return <Navigate replace to="/workspace/settings/landing" />;
   return (
     <>
-      <Template config={config} qnaTotal={qnaTotal} />
+      <Template config={initialConfig} qnaTotal={qnaTotal} />
       <div className="flex justify-center py-4">
         <InstallAppButton />
       </div>
       <NoticePopup notice={notice as never} />
       <LandingRoleFab />
-      {canEdit && <Suspense fallback={null}><LandingInlineEditorFab config={config} onConfigPreview={onConfigPreview} /></Suspense>}
+      {canEdit && (
+        <Link data-testid="landing-inline-editor-fab" to="/workspace/settings/landing" aria-label="페이지 편집 (학원장)"
+          style={{ position: "fixed", top: 80, right: 16, zIndex: 40, padding: "10px 14px", background: "#162c46", color: "white", fontWeight: 700, fontSize: 14, borderRadius: 8 }}>
+          홈페이지 꾸미기
+        </Link>
+      )}
     </>
   );
 }

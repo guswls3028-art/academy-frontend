@@ -7,14 +7,16 @@ import { useState, useEffect, type FormEvent, type MouseEvent } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { cx } from "@/shared/utils/cx";
+import { studioMenu } from "../templates/studio";
 import { getTemplateComponent } from "../templates";
 import type { LandingConfig, TemplateKey } from "../types";
 import styles from "./LandingSamplesPage.module.css";
 
 const SAMPLE_CONFIGS: Record<TemplateKey, { meta: { name: string; mood: string; description: string }; config: LandingConfig }> = {
   minimal_tutor: {
-    meta: { name: "Minimal Tutor", mood: "밝음 · 정돈 · 안내", description: "밝은 배경과 넓은 여백으로 수업 정보를 정돈해 보여주는 형식입니다." },
+    meta: { name: "강사 소개형", mood: "밝음 · 정돈 · 안내", description: "밝은 배경과 넓은 여백으로 수업 정보를 정돈해 보여주는 형식입니다." },
     config: {
+      studio: { layout: "portrait", menu: studioMenu(undefined) },
       brand_name: "수학의 정석",
       tagline: "체계적인 수학 교육의 시작",
       subtitle: "15년 경력의 강사가 학생별 학습 상황을 확인합니다. 기초부터 심화까지 단계에 맞춰 수업합니다.",
@@ -45,8 +47,9 @@ const SAMPLE_CONFIGS: Record<TemplateKey, { meta: { name: string; mood: string; 
     },
   },
   premium_dark: {
-    meta: { name: "Premium Dark", mood: "차분 · 집중 · 전문", description: "네이비 배경과 절제된 색상으로 강의 정보와 상담 내용을 차분하게 보여줍니다." },
+    meta: { name: "수업 현장형", mood: "차분 · 집중 · 전문", description: "네이비 배경과 절제된 색상으로 강의 정보와 상담 내용을 차분하게 보여줍니다." },
     config: {
+      studio: { layout: "classroom", menu: studioMenu(undefined) },
       brand_name: "엘리트 영어",
       tagline: "목표에 맞춘 영어 수업",
       subtitle: "수능, 내신과 특목고 입시를 학생의 현재 수준과 목표에 맞춰 준비합니다.",
@@ -187,7 +190,7 @@ export default function LandingSamplesPage() {
   // 풀스크린 프리뷰 모드
   if (selectedKey) {
     const sample = SAMPLE_CONFIGS[selectedKey];
-    const Template = getTemplateComponent(selectedKey);
+    const Template = getTemplateComponent(selectedKey, sample.config);
     const currentIdx = TEMPLATE_KEYS.indexOf(selectedKey);
     const prevKey = currentIdx > 0 ? TEMPLATE_KEYS[currentIdx - 1] : null;
     const nextKey = currentIdx < TEMPLATE_KEYS.length - 1 ? TEMPLATE_KEYS[currentIdx + 1] : null;
@@ -288,7 +291,7 @@ export default function LandingSamplesPage() {
               >
                 <div className={cx(styles.cardThumbnail, key === "premium_dark" ? styles.thumbnailDark : styles.thumbnailLight)}>
                   <div className={styles.previewScaler}>
-                    {(() => { const T = getTemplateComponent(key); return <T config={sample.config} isPreview />; })()}
+                    {(() => { const T = getTemplateComponent(key, sample.config); return <T config={sample.config} isPreview />; })()}
                   </div>
                   <div className={cx(styles.thumbnailFade, key === "premium_dark" ? styles.thumbnailFadeDark : styles.thumbnailFadeLight)} />
                   <div className={styles.hoverOverlay}>
