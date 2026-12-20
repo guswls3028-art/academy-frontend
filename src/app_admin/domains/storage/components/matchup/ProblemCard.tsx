@@ -10,6 +10,7 @@ import { segmentationWarnings } from "@/shared/ui/assessment/segmentationWarning
 import type { MatchupProblem } from "../../api/matchup.api";
 import { getMatchupProblemPresignUrl } from "../../api/matchup.api";
 import { normalizeOcrTextPreview } from "../../utils/normalizeOcrText";
+import styles from "./ProblemGrid.module.css";
 
 type Props = {
   problem: MatchupProblem;
@@ -245,7 +246,13 @@ export default function ProblemCard({
               </Badge>
             )}
             {warnings.map((label) => (
-              <Badge key={label} tone="warning" size="xs" title="원본과 비교하고 필요하면 직접 자르기로 수정하세요.">
+              <Badge
+                key={label}
+                tone="warning"
+                size="xs"
+                className={styles.segmentationWarning}
+                title="원본과 비교하고 필요하면 직접 자르기로 수정하세요."
+              >
                 <AlertTriangle size={ICON_FOR_BADGE.xs} aria-hidden />
                 {label}
               </Badge>
