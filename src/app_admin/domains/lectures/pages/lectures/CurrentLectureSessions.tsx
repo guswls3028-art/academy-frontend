@@ -8,7 +8,7 @@ import { Button } from "@/shared/ui/ds";
 
 type Session = components["schemas"]["LectureSession"];
 type ActiveLecture = { id: number; title: string; start_date?: string | null; end_date?: string | null };
-type Slot = { start: number; end: number; time: string; title: string; detail: string; href: string };
+type Slot = { lectureId: number; start: number; end: number; time: string; title: string; detail: string; href: string };
 
 const kstDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
@@ -49,7 +49,7 @@ function daySlots(sessions: Session[], lectures: ActiveLecture[], date: string) 
       const labels = [session.section_label, session.title || session.display_label, entry.label].filter(Boolean);
       const scope = entry.id ? `?schedule=${entry.id}` : "";
       slots.push({
-        start, end, time: `${entry.start_time!.slice(0, 5)}–${entry.end_time!.slice(0, 5)}`,
+        lectureId: course.id, start, end, time: `${entry.start_time!.slice(0, 5)}–${entry.end_time!.slice(0, 5)}`,
         title: course.title || session.lecture_title, detail: [...new Set(labels)].join(" · "),
         href: `/workspace/lectures/${course.id}/sessions/${session.id}/attendance${scope}`,
       });
@@ -59,16 +59,21 @@ function daySlots(sessions: Session[], lectures: ActiveLecture[], date: string) 
   return { slots, unscheduled };
 }
 
-export default function CurrentLectureSessions({ lectures, loading }: { lectures: ActiveLecture[]; loading: boolean }) {
+export function useLectureDay(lectures: ActiveLecture[], enabled: boolean) {
   const [now, setNow] = useState(Date.now);
   const date = kstDate.format(now);
   const query = useQuery({
+    enabled,
     queryKey: assessmentKeys.sessions(date),
     queryFn: ({ signal }) => fetchDay(date, signal),
     staleTime: 60_000, refetchInterval: 300_000, retry: false,
   });
-  const { slots, unscheduled } = useMemo(() => daySlots(query.data ?? [], lectures, date), [query.data, lectures, date]);
+  const { slots, unscheduled } = useMemo(
+    () => enabled && query.isSuccess ? daySlots(query.data, lectures, date) : { slots: [], unscheduled: 0 },
+    [enabled, query.isSuccess, query.data, lectures, date],
+  );
   useEffect(() => {
+    if (!enabled) return;
     const tick = () => setNow(Date.now());
     let next = now - (now % 60_000) + 60_000;
     for (const { start, end } of slots) {
@@ -83,44 +88,66 @@ export default function CurrentLectureSessions({ lectures, loading }: { lectures
       window.removeEventListener("focus", tick);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [now, slots]);
+  }, [enabled, now, slots]);
+  // Reuse the daily schedule for the banner and rows. Never infer a time from the course label.
+  const markers = new Map<number, { live: boolean; text: string }>();
+  const upcoming = slots.filter(slot => slot.start > now).sort((a, b) => a.start - b.start);
   const current = slots.filter(slot => slot.start <= now && now < slot.end);
+  for (const slot of upcoming) {
+    if (!markers.has(slot.lectureId)) {
+      markers.set(slot.lectureId, { live: false, text: `오늘 ${slot.time.slice(0, 5)} 시작` });
+    }
+  }
+  for (const slot of current) markers.set(slot.lectureId, { live: true, text: "수업 중" });
+  return { query, current, upcoming: upcoming[0], markers, now, unscheduled };
+}
+
+export default function CurrentLectureSessions({ day, loading }: {
+  day: ReturnType<typeof useLectureDay>;
+  loading: boolean;
+}) {
+  const { query, current, upcoming, now, unscheduled } = day;
+  const unconfirmed = unscheduled > 0 ? ` · 시간 미확정 ${unscheduled}건` : "";
   return (
-    <section aria-label="현재 수업" className="min-w-0 rounded-lg border border-[var(--color-border)] p-4">
-      <h2 className="text-sm font-semibold">현재 수업</h2>
+    <section aria-label="현재 수업" className="jsw-schedule">
       {query.isError ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="jsw-schedule-note">
           <span role="alert">오늘 수업 일정을 불러오지 못했습니다.</span>
           <Button size="sm" intent="secondary" onClick={() => void query.refetch()}>오늘 일정 다시 불러오기</Button>
         </div>
       ) : query.isPending || loading ? (
-        <p role="status" className="mt-2 text-sm">오늘 수업 일정을 불러오는 중…</p>
+        <p role="status" className="jsw-schedule-note">오늘 수업 일정을 불러오는 중…</p>
       ) : current.length ? (
-        <ul className="mt-2 grid gap-3">
+        <ul>
           {current.map(slot => {
             const pct = Math.floor((now - slot.start) * 100 / (slot.end - slot.start));
             const minutes = Math.ceil((slot.end - now) / 60_000);
             return (
-              <li key={slot.href} className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-xs font-semibold text-[var(--color-primary)]">수업 중</span>
-                    <strong className="min-w-0 max-w-full [overflow-wrap:anywhere]">{slot.title}</strong>
+              <li key={slot.href}>
+                <Link to={slot.href} aria-label={`${slot.title} ${slot.detail} 수업 바로가기 · ${slot.time} · 종료까지 ${minutes}분`}>
+                  <span className="jsw-live-label" aria-hidden="true">LIVE</span>
+                  <div className="jsw-session-name">
+                    <strong>{slot.title}</strong>
+                    <span>{slot.time}{slot.detail && ` · ${slot.detail}`}</span>
                   </div>
-                  {slot.detail && <p className="text-sm [overflow-wrap:anywhere]">{slot.detail}</p>}
-                  <p className="text-xs tabular-nums text-[var(--color-text-muted)]">{slot.time} · 종료까지 {minutes}분</p>
-                  <progress className="mt-1 block h-1 w-full max-w-64" aria-label={`${slot.title} ${slot.detail} 진행률`} max={100} value={pct} />
-                </div>
-                <Link to={slot.href} aria-label={`${slot.title} ${slot.detail} 수업 바로가기`}
-                  className="inline-flex min-h-11 items-center justify-self-start text-sm font-semibold text-[var(--color-primary)] underline">
-                  수업 바로가기
+                  <div className="jsw-session-meter">
+                    <span>수업 중 · 종료까지 {minutes}분</span>
+                    <progress aria-label={`${slot.title} ${slot.detail} 진행률`} max={100} value={pct} />
+                    <span>수업 바로가기 →</span>
+                  </div>
                 </Link>
               </li>
             );
           })}
         </ul>
+      ) : upcoming ? (
+        <div className="jsw-schedule-note">
+          <span>다음 수업</span><strong>{upcoming.title}</strong>
+          <span>{upcoming.detail}{unconfirmed}</span>
+          <time dateTime={new Date(upcoming.start).toISOString()}>오늘 {upcoming.time.slice(0, 5)} 시작</time>
+        </div>
       ) : (
-        <p className="mt-2 text-sm text-[var(--color-text-muted)]">지금 진행 중인 수업이 없습니다.{unscheduled > 0 && ` · 시간 미확정 ${unscheduled}건`}</p>
+        <p className="jsw-schedule-note">지금 수업 중인 강의가 없습니다.{unconfirmed}</p>
       )}
     </section>
   );

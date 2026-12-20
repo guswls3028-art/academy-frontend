@@ -468,7 +468,7 @@ export default function DashboardPage() {
       <div className={todayStyles.todayHeading}>
         <div><h1>{reviewHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1>
           {reviewHome && !gradesQ.isError && !gradesQ.isPending && failedHomeworks.length > 0 ? (
-            <Link to={firstHref || "/student/grades?view=homework"} className={todayStyles.homeworkHint}>
+            <Link to={failedHomeworks.length === 1 && firstHref ? firstHref : "/student/grades?view=homework"} className={todayStyles.homeworkHint}>
               숙제 {failedHomeworks.length}개가 남았어요 <span aria-hidden="true">›</span>
             </Link>
           ) : <time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
@@ -633,21 +633,21 @@ export default function DashboardPage() {
               );
             })()}
           </div>
-        ) : todoDataError ? (
+        ) : todoDataError && !reviewHome ? (
           <div className={styles.heroDone} role="alert">
             <div>
               <div className={styles.heroDoneTitle}>할 일 조회를 완료하지 못했어요</div>
               <div className={styles.heroDoneText}>빈 상태로 단정하지 않고 다시 조회를 기다립니다.</div>
             </div>
           </div>
-        ) : todoDataPending ? (
+        ) : todoDataPending && !reviewHome ? (
           <div className={styles.heroDone} role="status">
             <div>
               <div className={styles.heroDoneTitle}>알림을 확인하고 있어요</div>
               <div className={styles.heroDoneText}>조회가 끝난 뒤 오늘 할 일을 정확히 보여 드립니다.</div>
             </div>
           </div>
-        ) : !firstHref && !submitted && !todoCount ? (
+        ) : !todoDataPending && !todoDataError && !firstHref && !submitted && !todoCount ? (
           <h2 className={todayStyles.quietState}>오늘은 급한 일이 없어요</h2>
         ) : null}
       </section>

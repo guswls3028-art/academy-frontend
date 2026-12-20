@@ -1,15 +1,16 @@
 // PATH: src/app_admin/domains/lectures/pages/lectures/LecturesPage.tsx
 // Design: docs/DESIGN_SSOT.md (강의 관리만 체크박스 없음 — 유일 예외)
 
-import { lazy, Suspense, useMemo, useState, useCallback, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useMemo, useState, useCallback, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
-import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, Plus, Search } from "lucide-react";
 
 import api from "@/shared/api/axios";
 import { useProgram } from "@/shared/program";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
-import { EmptyState, Button, ICON } from "@/shared/ui/ds";
+import DomainLayout from "@/shared/ui/layout/DomainLayout";
+import { EmptyState, Button, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { DomainListToolbar, DomainTable, ResizableTh, useTableColumnPrefs } from "@/shared/ui/domain";
 import type { TableColumnDef } from "@/shared/ui/domain";
 import LectureChip from "@/shared/ui/chips/LectureChip";
@@ -18,9 +19,9 @@ import LectureActionsMenu from "../../components/LectureActionsMenu";
 import { adminLectureQueryKeys } from "../../queryKeys";
 import { invalidateLectureStatusCaches } from "@/shared/ui/asyncStatus/asyncStatusQueryInvalidations";
 import { feedback } from "@/shared/ui/feedback/feedback";
+import CurrentLectureSessions, { useLectureDay } from "./CurrentLectureSessions";
 import "./LecturesPage.css";
-
-const CurrentLectureSessions = lazy(() => import("./CurrentLectureSessions"));
+import "./JeongseongwonLectures.css";
 
 /** 강의 목록 테이블 컬럼 정의 (useTableColumnPrefs SSOT) */
 const LECTURES_TABLE_COLUMN_DEFS: TableColumnDef[] = [
@@ -168,7 +169,7 @@ function LectureSortableTh({
 export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const navigate = useNavigate();
   const { program } = useProgram();
-  const layoutPreview = isJeongseongwon(program);
+  const academyLayout = isJeongseongwon(program);
   const [showModal, setShowModal] = useState(false);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("");
@@ -185,7 +186,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
         .filter((item): item is LectureItem => item != null);
     },
   });
-  const waitingForLectures = layoutPreview ? isPending : isLoading;
+  const waitingForLectures = academyLayout ? isPending : isLoading;
 
   const { activeLectures, pastLectures } = useMemo(() => {
     const active: LectureItem[] = [];
@@ -204,6 +205,8 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
     return { activeLectures: active, pastLectures: past };
   }, [data]);
 
+  const showSchedule = academyLayout && tab === "active" && !error;
+  const day = useLectureDay(activeLectures, showSchedule);
   const [editLectureId, setEditLectureId] = useState<number | null>(null);
   const qc = useQueryClient();
 
@@ -349,68 +352,63 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
     });
   }, []);
 
-  return (
+  const search = (
+    <input
+      data-guide="lectures-search"
+      placeholder={academyLayout ? "강의·과목·강사·기간" : "강의 검색 (강의명/과목/강사/기간)"}
+      aria-label="강의 검색"
+      value={q}
+      onChange={(event) => setQ(event.target.value)}
+      className="ds-input max-w-[360px]"
+    />
+  );
+  const addLecture = (
+    <Button data-guide="lectures-add-btn" intent="primary" onClick={() => setShowModal(true)}
+      leftIcon={academyLayout ? <Plus size={ICON_FOR_BUTTON.sm} aria-hidden /> : undefined}>
+      강의 추가
+    </Button>
+  );
+  const total = waitingForLectures ? "…" : isFetching ? "동기화 중…" : academyLayout && error
+    ? null : `강의 ${list.length}개 · 수강 등록 ${visibleEnrollmentCount}명`;
+  const orderHint = (
+    <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]" aria-live="polite">
+      <span>
+        {reorderMutation.isPending
+          ? "강의 순서를 저장하는 중입니다."
+          : hasDisplayTransform
+            ? "검색 또는 열 정렬 중에는 순서를 변경할 수 없습니다."
+            : "점 손잡이로 순서 변경 · 끌기, 누르기, 방향키"}
+      </span>
+      {sort && (
+        <Button size="sm" intent="secondary" onClick={() => setSort("")}>
+          기본 순서로 돌아가기
+        </Button>
+      )}
+    </div>
+  );
+  const content = (
     <>
       <div className="flex flex-col gap-4">
-        {layoutPreview && tab === "active" && !error && (
-          <Suspense fallback={null}>
-            <CurrentLectureSessions lectures={activeLectures} loading={isPending} />
-          </Suspense>
-        )}
-        {layoutPreview && (
-          <section aria-label="강의 현황" className="grid grid-cols-2 gap-2" aria-busy={isPending}>
-            <Link to="/workspace/lectures" aria-current={tab === "active" ? "page" : undefined}
-              className="min-w-0 rounded-lg border border-[var(--color-border)] p-3 hover:bg-[var(--color-bg-surface-hover)] focus-visible:outline">
-              <div className="text-sm text-[var(--color-text-muted)]">진행 중</div>
-              <div className="text-lg font-semibold tabular-nums">{isPending || error ? "—" : `${activeLectures.length}개`}</div>
-            </Link>
-            <Link to="/workspace/lectures/past" aria-current={tab === "past" ? "page" : undefined}
-              className="min-w-0 rounded-lg border border-[var(--color-border)] p-3 hover:bg-[var(--color-bg-surface-hover)] focus-visible:outline">
-              <div className="text-sm text-[var(--color-text-muted)]">지난 강의</div>
-              <div className="text-lg font-semibold tabular-nums">{isPending || error ? "—" : `${pastLectures.length}개`}</div>
-            </Link>
-          </section>
-        )}
-        <DomainListToolbar
-          totalLabel={
-            waitingForLectures
-              ? "…"
-              : isFetching
-                ? "동기화 중…"
-                : layoutPreview && error ? null : `강의 ${list.length}개 · 수강 등록 ${visibleEnrollmentCount}명`
-          }
-          searchSlot={
-            <input
-              data-guide="lectures-search"
-              placeholder="강의 검색 (강의명/과목/강사/기간)"
-              aria-label="강의 검색"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="ds-input max-w-[360px]"
-            />
-          }
-          primaryAction={
-            <Button data-guide="lectures-add-btn" intent="primary" onClick={() => setShowModal(true)}>
-              강의 추가
-            </Button>
-          }
-          belowSlot={
-            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]" aria-live="polite">
-              <span>
-                {reorderMutation.isPending
-                  ? "강의 순서를 저장하는 중입니다."
-                  : hasDisplayTransform
-                    ? "검색 또는 열 정렬 중에는 순서를 변경할 수 없습니다."
-                    : "점 손잡이로 순서 변경 · 끌기, 누르기, 방향키"}
-              </span>
-              {sort && (
-                <Button size="sm" intent="secondary" onClick={() => setSort("")}>
-                  기본 순서로 돌아가기
-                </Button>
-              )}
+        {showSchedule && <CurrentLectureSessions day={day} loading={isPending} />}
+        {academyLayout ? (
+          <div className="jsw-lecture-tools">
+            <section aria-label="강의 현황" aria-busy={isPending}>
+              <Link to="/workspace/lectures" aria-current={tab === "active" ? "page" : undefined}>
+                진행 중 <span>{isPending || error ? "—" : `${activeLectures.length}개`}</span>
+              </Link>
+              <Link to="/workspace/lectures/past" aria-current={tab === "past" ? "page" : undefined}>
+                지난 강의 <span>{isPending || error ? "—" : `${pastLectures.length}개`}</span>
+              </Link>
+            </section>
+            <div className="jsw-lecture-meta">
+              <span>{total}</span>
+              {list.length > 0 && <span className="jsw-lecture-swipe">옆으로 밀어 강사·기간·설정 보기</span>}
+              {!error && !waitingForLectures && (manualScopeList.length > 1 || sort) && orderHint}
             </div>
-          }
-        />
+          </div>
+        ) : (
+          <DomainListToolbar totalLabel={total} searchSlot={search} primaryAction={addLecture} belowSlot={orderHint} />
+        )}
 
         <div>
           {waitingForLectures ? (
@@ -422,6 +420,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
           ) : (
             <div className="lecture-list-table" data-guide="lectures-table">
               <DomainTable
+                scrollLabel={academyLayout ? "강의 목록과 설정" : undefined}
                 tableClassName="ds-table--flat ds-table--center ds-table--lectures"
                 tableStyle={{ tableLayout: "fixed", width: "100%", minWidth: contentWidth + CONTROL_COLUMNS_WIDTH }}
               >
@@ -586,9 +585,19 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                             lectureName={lec.title}
                             color={lec.color ?? undefined}
                             chipLabel={lec.chip_label}
-                            size={32}
+                            size={academyLayout ? 25 : 32}
                           />
-                          <span className="lecture-title-text" title={lec.title}>{lec.title}</span>
+                          {academyLayout ? (
+                            <span className="jsw-lecture-identity">
+                              <span className="lecture-title-text" title={lec.title}>{lec.title}</span>
+                              {day.markers.has(lec.id) && (
+                                <span className="jsw-lecture-marker" data-live={day.markers.get(lec.id)?.live}>
+                                  {day.markers.get(lec.id)?.text}
+                                </span>
+                              )}
+                              <small>{[lec.subject, lec.lecture_time].filter(Boolean).join(" · ")}</small>
+                            </span>
+                          ) : <span className="lecture-title-text" title={lec.title}>{lec.title}</span>}
                         </Link>
                       </td>
                       <td>
@@ -642,5 +651,20 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
       )}
 
     </>
+  );
+
+  if (!academyLayout) return content;
+  return (
+    <DomainLayout
+      className="jsw-lectures"
+      title="강의 관리"
+      description="강의 목록 · 지난 강의 · 수강생 · 출결 · 리포트"
+      headerActions={<>
+        <label className="jsw-lecture-search"><Search size={ICON.sm} aria-hidden />{search}</label>
+        {addLecture}
+      </>}
+    >
+      {content}
+    </DomainLayout>
   );
 }

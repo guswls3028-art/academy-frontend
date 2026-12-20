@@ -125,7 +125,7 @@ async function seedLectureAdmin(page: Page, options?: {
 
 test.describe("정성원영어 개발 강의 현황", () => {
   test.use({ serviceWorkers: "block" });
-  for (const width of [1366, 390]) {
+  for (const width of [1366, 1100, 390]) {
     test(`한국시간 현재 차시·분반·진행과 수업 바로가기 ${width}px @jsw-current-session`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await page.clock.install({ time: new Date("2026-08-02T15:10:00Z") });
@@ -169,6 +169,13 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await expect(card.getByRole("progressbar")).toHaveAttribute("value", /^5\d$/);
       expect(dates.every(day => day === date)).toBeTruthy();
       expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
+      await expect(card.getByText("LIVE", { exact: true })).toBeVisible();
+      const alpha = page.getByRole("link", { name: "Alpha 강의 열기" });
+      const beta = page.getByRole("link", { name: "Beta 강의 열기" });
+      await expect(alpha).toContainText("수업 중");
+      await expect(beta).toContainText("오늘 00:30 시작");
+      if (width === 390) await expect(alpha.getByText(/09:00~10:00/)).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`jsw-lecture-live-${width}.png`), animations: "disabled" });
       await card.screenshot({ path: testInfo.outputPath(`jsw-current-session-${width}.png`), animations: "disabled" });
       await active.click();
       await expect(page).toHaveURL(/\/workspace\/lectures\/101\/sessions\/201\/attendance\?schedule=77$/);
@@ -177,7 +184,12 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await page.clock.fastForward("00:10:01");
       await expect(card.getByRole("link")).toHaveCount(0);
       await expect(card).toContainText("시간 미확정 1건");
+      await expect(card).toContainText("다음 수업");
+      await expect(card).toContainText("오늘 00:30 시작");
+      await expect(alpha).not.toContainText("수업 중");
+      await expect(card.getByText("LIVE", { exact: true })).toHaveCount(0);
       await page.clock.fastForward("00:10:00");
+      await expect(beta).toContainText("수업 중");
       await expect(card.getByRole("link", { name: /Beta.*정규반/ })).toHaveAttribute("href", "/workspace/lectures/102/sessions/202/attendance");
     });
 
@@ -200,6 +212,18 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await expect(summary).toContainText(/진행 중\s*2개/);
       await expect(summary).toContainText(/지난 강의\s*1개/);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await expect(summary.locator('a[aria-current="page"]')).toContainText("진행 중");
+      await expect(page.getByRole("heading", { name: "강의 관리", exact: true })).toHaveCount(1);
+      await expect(page.locator("main .domain-header__tabs-wrap")).toHaveCount(0);
+      const row = page.getByRole("link", { name: "Alpha 강의 열기" });
+      await expect(row).toBeVisible();
+      if (width >= 1100) {
+        expect((await row.boundingBox())!.y).toBeLessThan(420);
+        const rail = page.locator("#admin-workspace-sidebar");
+        await expect(rail).toHaveCSS("width", "96px");
+        await expect(rail.getByRole("link", { name: "강의", exact: true })).toHaveAttribute("aria-current", "page");
+      }
+      await expect(page.getByRole("button", { name: "강의 추가", exact: true })).toBeInViewport();
       await page.screenshot({ path: testInfo.outputPath(`lecture-summary-${width}.png`) });
       const search = page.getByRole("textbox", { name: "강의 검색" });
       await search.fill("Beta");
@@ -209,6 +233,8 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await search.fill("");
       await page.getByRole("link", { name: "Alpha 강의 열기" }).click();
       await expect(page.getByRole("button", { name: "차시 설정", exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath(`jsw-lecture-detail-${width}.png`), animations: "disabled" });
       await page.goBack();
       await summary.getByRole("link", { name: /지난 강의/ }).click();
       await expect(page.getByRole("link", { name: "Gamma 강의 열기" })).toBeVisible();
@@ -217,6 +243,36 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await expect(summary).toContainText(/지난 강의\s*1개/);
     });
   }
+  test("강의 순서 저장 실패 복구·새로고침과 메뉴 열기 @jsw-current-session", async ({ page }, testInfo) => {
+    const origin = await installPreviewOrigin(page, BASE);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const { reorderPayloads } = await seedLectureAdmin(page, {
+      preview: { origin, tenantCode: "jeongseongwon-lab" }, failFirstReorder: true,
+    });
+    await page.goto(`${origin}/workspace/lectures`, { waitUntil: "domcontentloaded" });
+    const handle = page.getByRole("button", { name: "Alpha 순서 이동" });
+    await handle.press("ArrowDown");
+    await expect.poll(() => reorderPayloads.length).toBe(1);
+    await expect.poll(() => normalizedRowTitles(page)).toEqual(["Alpha", "Beta", "Gamma"]);
+    await handle.press("ArrowDown");
+    await expect.poll(() => reorderPayloads.length).toBe(2);
+    await expect(handle).toBeEnabled();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect.poll(() => normalizedRowTitles(page)).toEqual(["Beta", "Alpha", "Gamma"]);
+    const rail = page.locator("#admin-workspace-sidebar");
+    const toggle = rail.getByRole("button", { name: "학습·운영" });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(rail.locator("ul:not([hidden]) a").first()).toBeVisible();
+    expect(await rail.locator(".sidebar-scroll").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath("jsw-sidebar-open.png"), animations: "disabled" });
+    await toggle.click();
+    await page.getByRole("button", { name: "강의 이름 정렬" }).click();
+    await expect(handle).toBeDisabled();
+    await page.getByRole("button", { name: "기본 순서로 돌아가기" }).click();
+    await expect(handle).toBeEnabled();
+  });
+
   for (const wrong of ["host", "tenant"] as const) {
     test(`다른 ${wrong}에서 기본 강의 화면을 유지한다 @jsw-current-session`, async ({ page }) => {
       const origin = await installPreviewOrigin(page, BASE, wrong === "host" ? new URL(BASE).host : undefined);
@@ -231,6 +287,8 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toBeVisible();
       await expect(page.getByRole("region", { name: "강의 현황" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "현재 수업" })).toHaveCount(0);
+      await expect(page.locator("main .jsw-lectures")).toHaveCount(0);
+      await expect(page.locator("main .domain-header__tabs-wrap")).toBeVisible();
       expect(dayQueries).toEqual([]);
     });
   }

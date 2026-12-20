@@ -47,3 +47,47 @@ html[data-jsw-workspace] .session-block[aria-current="page"] :is(.session-block_
 @media (prefers-reduced-motion:reduce) {
   html[data-jsw-workspace] .session-block { transition: none; }
 }
+
+/* The authenticated workspace keeps its commands and each domain's own table controls. */
+html[data-jsw-workspace] [data-app="admin"] .app-header :is(.app-header__quickNavigationBtn, .app-header__userBtn, .app-header__iconBtn):not(:hover, :focus-visible, [aria-expanded="true"], [class*="--danger"], [class*="--warning"]) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-jsw-workspace] [data-app="admin"] .domain-layout:not(.jsw-lectures) {
+  background: var(--layout-page-bg);
+}
+html[data-jsw-workspace] [data-app="admin"] .domain-layout:not(.jsw-lectures) > .domain-layout__header {
+  background: transparent;
+  border-bottom: 0;
+  padding: 4px 0 16px;
+}
+html[data-jsw-workspace] [data-app="admin"] .domain-layout:not(.jsw-lectures) > .domain-layout__content {
+  border-radius: 16px;
+  border: 1px solid var(--color-border-divider);
+}
+html[data-jsw-workspace] .domain-layout[data-app="admin"][data-domain-density="default"]:not(.jsw-lectures) > .domain-layout__header .domain-layout__title {
+  font-size: clamp(22px, 2.1vw, 29px);
+  letter-spacing: -.04em;
+  font-weight: 700;
+}
+html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header > .domain-header__tabs-wrap {
+  border-top: 0;
+}
+html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .domain-header__tabs-wrap .ds-tabs {
+  min-width: 0;
+  padding: 4px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--color-text-primary) 5%, var(--layout-page-bg));
+}
+html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .domain-header__tabs-wrap .ds-tab {
+  border: 0;
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+}
+html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .domain-header__tabs-wrap .ds-tab.is-active {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 1px 3px #14171a12;
+  font-weight: 700;
+}
