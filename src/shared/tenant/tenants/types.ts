@@ -1,5 +1,5 @@
 // PATH: src/shared/tenant/tenants/types.ts
-export type TenantId = 1 | 2 | 3 | 4 | 8 | 9 | 10 | 11 | 12 | 9999;
+export type TenantId = 1 | 2 | 3 | 4 | 8 | 9 | 10 | 11 | 12 | 13 | 9999;
 
 export type TenantBranding = {
   loginTitle: string;

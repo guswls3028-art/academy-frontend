@@ -321,7 +321,7 @@ for (const width of [390, 1366]) {
         const style = getComputedStyle(element);
         return { background: style.backgroundColor, image: style.backgroundImage, color: style.color, filter: style.filter };
       });
-      const themes = ["common", "tchul", "hakwonplus", "limglish", "ymath", "sswe", "dnb", "movementhui", "godmin"];
+      const themes = ["common", "tchul", "hakwonplus", "limglish", "ymath", "sswe", "dnb", "movementhui", "godmin", "parkhong"];
       // Exercise presentation tokens on the real form; the authenticated API tenant stays unchanged.
       for (const theme of themes) {
         await app.evaluate((element, value) => element.setAttribute("data-student-theme", value), theme);

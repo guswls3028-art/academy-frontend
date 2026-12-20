@@ -15,6 +15,14 @@ import {
   jeongseongwonLab,
 } from "../src/shared/tenant/tenants/jeongseongwon-lab";
 
+import {
+  PARKHONG_ASSETS,
+  PARKHONG_DOMAIN,
+  PARKHONG_NAME,
+  PARKHONG_DESCRIPTION,
+  parkhong,
+} from "../src/shared/tenant/tenants/parkhong";
+
 interface Env {
   ASSETS: Fetcher;
 }
@@ -276,6 +284,8 @@ const TENANT_SEO: Record<string, TenantSeo> = {
   "www.movementhui.com": { domain: "movementhui.com",   entryPath: "/login/movementhui" },
   "godmin.kr":          { domain: "godmin.kr",          entryPath: "/landing" },
   "www.godmin.kr":      { domain: "godmin.kr",          entryPath: "/landing" },
+  [PARKHONG_DOMAIN]: { domain: PARKHONG_DOMAIN, entryPath: parkhong.loginPath },
+  [`www.${PARKHONG_DOMAIN}`]: { domain: PARKHONG_DOMAIN, entryPath: parkhong.loginPath },
   [JEONGSEONGWON_LAB_DOMAIN]: { domain: JEONGSEONGWON_LAB_DOMAIN, entryPath: jeongseongwonLab.loginPath },
   [`www.${JEONGSEONGWON_LAB_DOMAIN}`]: { domain: JEONGSEONGWON_LAB_DOMAIN, entryPath: jeongseongwonLab.loginPath },
 };
@@ -358,7 +368,19 @@ function generateRobots(host: string): string {
 }
 
 /** 하드코딩 폴백 — API 장애 시 사용. imageWidth/imageHeight는 카카오톡 크롤러 힌트용. */
+const parkhongMeta: TenantMeta = {
+  title: PARKHONG_NAME,
+  description: PARKHONG_DESCRIPTION,
+  favicon: parkhong.branding.faviconUrl,
+  image: parkhong.branding.ogImageUrl,
+  imageWidth: 1200,
+  imageHeight: 630,
+  appleTouchIcon: `${PARKHONG_ASSETS}/apple-touch-icon.png`,
+};
+
 const FALLBACK_META: Record<string, TenantMeta> = {
+  [PARKHONG_DOMAIN]: parkhongMeta,
+  [`www.${PARKHONG_DOMAIN}`]: parkhongMeta,
   "tchul.com":          { title: "박철 과학",  description: "박철 과학(tchul.com) – 대치동 과학 전문 학원. 생명과학·화학·물리·지구과학 학습 플랫폼", favicon: "/tenants/tchul/favicon.png", image: "/tenants/tchul/og-image.png", imageWidth: 800, imageHeight: 427 },
   "www.tchul.com":      { title: "박철 과학",  description: "박철 과학(tchul.com) – 대치동 과학 전문 학원. 생명과학·화학·물리·지구과학 학습 플랫폼", favicon: "/tenants/tchul/favicon.png", image: "/tenants/tchul/og-image.png", imageWidth: 800, imageHeight: 427 },
   "ymath.co.kr":        { title: "Y_math",     description: "Y_math 학습 플랫폼", favicon: "/tenants/ymath/favicon.png", image: "/tenants/ymath/og-image.png", imageWidth: 800, imageHeight: 420 },
@@ -380,7 +402,17 @@ const FALLBACK_META: Record<string, TenantMeta> = {
   [`www.${JEONGSEONGWON_LAB_DOMAIN}`]: { title: JEONGSEONGWON_LAB_NAME, description: JEONGSEONGWON_LAB_DESCRIPTION, favicon: `${JEONGSEONGWON_LAB_ASSETS}/favicon.png`, image: `${JEONGSEONGWON_LAB_ASSETS}/og-image.png`, imageWidth: 1200, imageHeight: 630 },
 };
 
+const parkhongPwa: TenantPwaMeta = {
+  title: PARKHONG_NAME,
+  icon: `${PARKHONG_ASSETS}/pwa-192.png`,
+  icon512: `${PARKHONG_ASSETS}/pwa-512.png`,
+  themeColor: parkhong.branding.workspaceAccent,
+  backgroundColor: "#f6efdf",
+};
+
 const FALLBACK_TEACHER_PWA: Record<string, TenantPwaMeta> = {
+  [PARKHONG_DOMAIN]: parkhongPwa,
+  [`www.${PARKHONG_DOMAIN}`]: parkhongPwa,
   "tchul.com":          { title: "박철 과학", icon: "/tenants/tchul/pwa-192.png", icon512: "/tenants/tchul/pwa-512.png" },
   "www.tchul.com":      { title: "박철 과학", icon: "/tenants/tchul/pwa-192.png", icon512: "/tenants/tchul/pwa-512.png" },
   "ymath.co.kr":        { title: "Y_math", icon: "/tenants/ymath/pwa-192.png", icon512: "/tenants/ymath/pwa-512.png" },

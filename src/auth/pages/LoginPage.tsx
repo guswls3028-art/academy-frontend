@@ -36,6 +36,7 @@ import "@/auth/themes/dnb.css";
 import "@/auth/themes/movementhui.css";
 import "@/auth/themes/godmin.css";
 import "@/auth/themes/jeongseongwon-lab.css";
+import "@/auth/themes/parkhong.css";
 import "@/auth/themes/clean-decorations.css";
 import styles from "./LoginPage.module.css";
 import {
@@ -135,7 +136,8 @@ export default function LoginPage() {
   const publicHome = isHakwonplus || tenantCode === "9999" ? "/promo"
     : hasLanding || tenantCode === "godmin" ? "/landing"
     : window.location.pathname;
-  const fieldLabelClass = isHakwonplus ? styles.fieldLabel : styles.srOnly;
+  const showFieldLabels = isHakwonplus || themeAttr === "parkhong";
+  const fieldLabelClass = showFieldLabels ? styles.fieldLabel : styles.srOnly;
   const hasBrandedScene = BRANDED_LOGIN_SCENES.has(themeAttr);
   const isJeongseongwon = themeAttr === "jeongseongwon-lab";
 
@@ -227,7 +229,7 @@ export default function LoginPage() {
               id="login-username"
               ref={usernameRef}
               className={styles.input}
-              placeholder={isHakwonplus ? undefined : "아이디 또는 학부모 휴대폰 번호"}
+              placeholder={showFieldLabels ? undefined : "아이디 또는 학부모 휴대폰 번호"}
               name="username"
               value={username}
               onChange={(e) => {
@@ -250,7 +252,7 @@ export default function LoginPage() {
                 ref={passwordRef}
                 className={styles.input}
                 type={showPassword ? "text" : "password"}
-                placeholder={isHakwonplus ? undefined : "비밀번호"}
+                placeholder={showFieldLabels ? undefined : "비밀번호"}
                 name="password"
                 value={password}
                 onChange={(e) => {
@@ -289,7 +291,7 @@ export default function LoginPage() {
                 세션이 만료되었습니다. 다시 로그인해 주세요.
               </div>
             )}
-            {(error || isHakwonplus) && (
+            {(error || showFieldLabels) && (
               <div id="login-feedback" data-auth-part="login-feedback" className={error ? styles.error : undefined} role={error ? "alert" : undefined}>
                 {error?.message}
               </div>
