@@ -299,3 +299,30 @@ for (const postType of ["qna", "notice", "board", "materials", "counsel"]) test(
     if (extension === "pdf") rejected(await exercise({ ...options, body: Buffer.alloc(body.length, 32) }), 1);
   }
 });
+
+test("landing editor PNG needs a matching authenticated upload and exact disposable tenant object", async () => {
+  const signature = new URLSearchParams(query);
+  signature.delete("response-content-type");
+  signature.set("X-Amz-Expires", "604800");
+  const key = "landing/352/assets/" + "b".repeat(32) + ".png";
+  const photo = origin + "/academy-development-artifacts/" + key + "?" + signature;
+  const defaults = { apiPath: "/api/v1/core/landing/upload-image/", apiMethod: "POST", registerUrl: photo,
+    payload: { key, url: photo, field: "asset" } };
+  const ok = await exercise(defaults);
+  ok.guard.assertClean();
+  assert.deepEqual(ok.fulfilled, [{ status: 200, headers: { "content-type": "image/png" }, body: png }]);
+  for (const options of [
+    { register: false }, { apiStatus: 403 }, { apiMethod: "GET" }, { apiHeaders: { authorization: "" } },
+    { apiHeaders: { "x-tenant-code": "qa-ymath-realuse-other" } },
+    { payload: { ...defaults.payload, field: "hero" } }, { payload: { ...defaults.payload, key: "other" } },
+    { apiMethod: "GET", apiPath: "/api/v1/core/landing/public/", payload: { has_landing: true, config: { hero_image_url: photo } } },
+    { apiPath: defaults.apiPath + "?extra=1" }, { headers: { authorization: "Bearer qa-token" } }, { status: 302 },
+    { body: Buffer.from("not an image") }, { boundary: { ...boundary, mode: "readonly" } },
+  ]) rejected(await exercise({ ...defaults, ...options }), options.status || options.body ? 1 : 0);
+  for (const invalid of [photo.replace("/352/", "/353/"), photo.replace("academy-development-artifacts", "academy-admin"),
+    photo.replace(origin, "https://foreign.invalid"), photo.replace("Expires=604800", "Expires=604801"),
+    photo.replace("/assets/", "/other/"), photo + "&extra=1", photo + "#fragment"]) {
+    rejected(await exercise({ ...defaults, registerUrl: invalid, payload: { ...defaults.payload,
+      key: new URL(invalid).pathname.split("/").slice(2).join("/"), url: invalid } }));
+  }
+});

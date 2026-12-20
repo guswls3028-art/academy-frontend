@@ -44,7 +44,7 @@
 커뮤니티 통계의 홈페이지 등록 링크와 기능 검색의 홈페이지 편집을 표시하지 않는다.
 `/workspace/settings/landing`을 직접 열면 비공개 설정을 요청하기 전에 프로필로 돌아간다.
 공개 홈페이지에서는 강사와 조교 모두 내 콘솔 메뉴에서 본인 보고서로 이동할 수 있다.
-기존 홈페이지 초안과 공개본은 보존한다. `landing-editor-sections.mock.spec.ts`와
+기존 홈페이지 초안과 공개본은 보존한다. 편집 동작은 [홈페이지 꾸미기](LANDING-STUDIO.md)를 따른다. `landing-editor-sections.mock.spec.ts`와
 `landing-router.spec.ts`에서 1366px와 390px의 직접 주소·메뉴 권한을 검증한다.
 
 모바일 메뉴의 **기능 찾기**는 현재 업무에 관계없이 목록으로 이동한다. 기존

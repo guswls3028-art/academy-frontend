@@ -64,6 +64,7 @@ export async function fetchLandingAdmin(): Promise<LandingAdminResponse> {
 
 /** Admin: draft 저장 */
 export async function updateLandingDraft(params: {
+  expected_updated_at?: string | null;
   template_key?: TemplateKey;
   draft_config?: LandingConfig;
 }): Promise<LandingAdminResponse> {
@@ -73,15 +74,15 @@ export async function updateLandingDraft(params: {
 }
 
 /** Admin: 게시 */
-export async function publishLanding(): Promise<{ is_published: boolean }> {
-  const { data } = await api.post("/core/landing/publish/");
+export async function publishLanding(revision?: string): Promise<{ is_published: boolean; updated_at: string }> {
+  const { data } = await api.post("/core/landing/publish/", { expected_updated_at: revision });
   clearLandingPublicCache();
   return data;
 }
 
 /** Admin: 게시 중단 */
-export async function unpublishLanding(): Promise<{ is_published: boolean }> {
-  const { data } = await api.post("/core/landing/unpublish/");
+export async function unpublishLanding(revision?: string): Promise<{ is_published: boolean; updated_at: string }> {
+  const { data } = await api.post("/core/landing/unpublish/", { expected_updated_at: revision });
   clearLandingPublicCache();
   return data;
 }
@@ -89,7 +90,7 @@ export async function unpublishLanding(): Promise<{ is_published: boolean }> {
 /** Admin: 이미지 업로드 (단일 hero / logo) */
 export async function uploadLandingImage(
   file: File,
-  field: "hero" | "logo"
+  field: "hero" | "logo" | "asset"
 ): Promise<{ key: string; url: string; field: string }> {
   const formData = new FormData();
   formData.append("file", file);

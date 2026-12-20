@@ -13,6 +13,7 @@ export const parkhong: TenantDef = {
   loginPath: "/login/parkhong",
   branding: {
     loginTitle: PARKHONG_NAME,
+    loginSubtitle: "PARKHONG ACADEMY",
     windowTitle: PARKHONG_NAME,
     logoUrl: `${PARKHONG_ASSETS}/logo.png`,
     headerLogoUrl: `${PARKHONG_ASSETS}/icon.png`,
