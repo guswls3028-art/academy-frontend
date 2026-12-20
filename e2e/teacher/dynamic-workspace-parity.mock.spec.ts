@@ -193,6 +193,7 @@ test("동적 모바일 경로는 현재 executable canonical route만 가리킨�
   const adminRouter = fs.readFileSync("src/app_admin/app/AdminRouter.tsx", "utf8");
   const teacherRouter = fs.readFileSync("src/app_teacher/app/TeacherRouter.tsx", "utf8");
   const mappings: Array<[string, string]> = [
+    ["/workspace/mobile/chat", "/workspace/message/chat"],
     ["/workspace/mobile/menu", "/workspace/dashboard"],
     ["/workspace/mobile/menu?group=classes", "/workspace/learning"],
     ["/workspace/mobile/menu?group=resources", "/workspace/learning"],
@@ -225,6 +226,8 @@ test("동적 모바일 경로는 현재 executable canonical route만 가리킨�
       `/workspace/staff-board/resource?q=${encodeURIComponent("가".repeat(100))}`],
   ];
   const rejected = [
+    "/workspace/mobile/chat?room=1",
+    "/workspace/mobile/chat/1",
     "/workspace/mobile/menu?group=unknown",
     "/workspace/mobile/menu?group=classes&group=help",
     "/workspace/mobile/menu?group=classes&next=/workspace/students",
