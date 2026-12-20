@@ -11,8 +11,8 @@ export type SectionType = "hero" | "hero_carousel" | "features" | "testimonials"
  *  - validator SECTION_TYPES set 동기화 필요 (backend 제약)
  */
 export const SECTION_META: Record<SectionType, { label: string; icon: string; tagline: string; defaultEnabled?: boolean }> = {
-  hero: { label: "히어로 (메인 배너)", icon: "star", tagline: "메인 배너 + 슬로건", defaultEnabled: true },
-  hero_carousel: { label: "히어로 캐러셀 (매치업 + 강조 카드)", icon: "target", tagline: "자동 회전 카드 — 매치업 + custom" },
+  hero: { label: "메인 배너", icon: "star", tagline: "메인 배너 + 슬로건", defaultEnabled: true },
+  hero_carousel: { label: "추천 게시물", icon: "target", tagline: "사진과 글, 적중 보고서" },
   features: { label: "특징 소개", icon: "check", tagline: "차별화 포인트 카드", defaultEnabled: true },
   instructor_profile: { label: "강사 프로필", icon: "users", tagline: "강사 사진 + 경력" },
   about: { label: "소개", icon: "book", tagline: "한 단락 소개글" },
@@ -115,7 +115,7 @@ export interface HeroPrimaryCta {
  *  학원장이 LandingEditor에서 자유 mix:
  *  - hit_report: 매치업 적중 보고서 (report_id) — 자동 적중률 표시
  *  - custom: title/subtitle/cta_label/cta_link/image_url 자유 입력
- *  - post(P3): 일반 게시글 (post_id) — 미구현, 별도 cycle
+ *  - post(P3): 일반 게시글 (post_id) — 공개 가능한 교직원 글
  */
 export type HeroCarouselItemKind = "hit_report" | "custom" | "post";
 export interface HeroCarouselItem {
@@ -163,7 +163,10 @@ export interface NoticePopupConfig {
   expire_at?: string;  // ISO datetime — 이후 자동 비노출
 }
 
+export type StudioLayout = "portrait" | "classroom";
+export type StudioLink = { key: string; label: string };
 export interface LandingConfig {
+  studio?: { layout: StudioLayout; menu: StudioLink[] };
   brand_name: string;
   tagline: string;
   subtitle: string;

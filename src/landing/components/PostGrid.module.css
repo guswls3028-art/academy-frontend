@@ -1,0 +1,10 @@
+.posts { max-width:1168px; margin:auto; padding:56px 24px; }
+.posts h2 { font-size:30px; letter-spacing:-.04em; font-weight:800; margin:0 0 24px; }
+.list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:28px; }
+.list article { min-width:0; overflow-wrap:anywhere; border-top:2px solid #16314c; }
+.list img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; }
+.list small { display:block; color:#325c89; margin:18px 0 8px; font-weight:700; font-size:14px; }
+.list h3 { font-size:22px; font-weight:800; line-height:1.38; margin:0; }
+.list p { color:#445266; font-size:16px; line-height:1.65; margin:8px 0; white-space:pre-line; }
+.list a, .posts button { display:inline-block; font-weight:700; color:#124f9d; padding:12px 0; text-decoration:underline; text-underline-offset:4px; }
+@media (prefers-reduced-motion: reduce) { :global([data-studio]) img { transition:none !important; } }

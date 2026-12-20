@@ -1,7 +1,8 @@
 // PATH: src/app_admin/domains/settings/SettingsLayout.tsx
 // Premium SaaS 설정 레이아웃 — 사이드바 네비게이션 + 콘텐츠 영역
 
-import { NavLink, Outlet, Link } from "react-router";
+import { useLayoutEffect, useRef } from "react";
+import { NavLink, Outlet, Link, useLocation } from "react-router";
 import { FiUser, FiHome, FiMonitor, FiCreditCard, FiGlobe, FiInbox } from "react-icons/fi";
 import styles from "./SettingsLayout.module.css";
 import useAuth from "@/auth/hooks/useAuth";
@@ -26,11 +27,22 @@ const NAV: NavItem[] = [
 export default function SettingsLayout() {
   const { user } = useAuth();
   const role = user?.tenantRole;
+  const { pathname } = useLocation();
+  const sidebar = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const nav = sidebar.current;
+    const link = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !link || nav.scrollWidth <= nav.clientWidth) return;
+    const { left, right } = link.getBoundingClientRect();
+    const bounds = nav.getBoundingClientRect();
+    if (left < bounds.left || right > bounds.right) nav.scrollLeft += (left + right - bounds.left - bounds.right) / 2;
+  }, [pathname, role]);
 
   return (
     <div className={styles.root}>
       {/* ── Sidebar ── */}
-      <nav className={styles.sidebar} aria-label="설정 메뉴">
+      <nav ref={sidebar} className={styles.sidebar} aria-label="설정 메뉴">
         <p className={styles.sidebarLabel}>Settings</p>
         {NAV.filter(
           (item) =>
