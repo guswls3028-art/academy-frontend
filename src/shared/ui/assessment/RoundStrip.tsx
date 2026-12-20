@@ -13,6 +13,6 @@ export default function RoundStrip({ rounds, weekly=false }: {
       const label = number + (weekly ? "주차" : "회차") + " · " + (complete ? action : "미"+action) + (recent ? " · 최근" : "");
       return <li key={number} aria-label={label} title={label} data-complete={complete} data-latest={recent}>{number}</li>;
     })}</ol>
-    <small>✓ {action}　·　점선 미{action}　·　진한 테두리 최근 {action}</small>
+    <small>✓ {action} · 점선 미{action} · 진한 테두리 최근 {action}</small>
   </section>;
 }

@@ -1,3 +1,4 @@
+import actions from "./QuickActions.module.css";
 /* eslint-disable no-restricted-syntax */
 /** 학생 홈은 오늘의 행동, 학부모 홈은 선택한 자녀의 현황을 보여 준다. */
 import { useState, useEffect, useMemo, useRef, memo } from "react";
@@ -167,23 +168,23 @@ function QuickAction({
     <Link
       to={to}
       state={state}
-      className={`${styles.quickAction} ${primary ? styles.quickActionPrimary : ""} ${wideOnMobile ? styles.quickActionWide : ""}`}
+      className={`${actions.quickAction} ${primary ? actions.quickActionPrimary : ""} ${wideOnMobile ? actions.quickActionWide : ""}`}
     >
-      <span className={styles.quickActionIcon}>
+      <span className={actions.quickActionIcon}>
         {icon}
       </span>
-      <span className={styles.quickActionBody}>
-        <span className={styles.quickActionLabel}>
-          <span className={styles.quickActionLabelText}>{label}</span>
+      <span className={actions.quickActionBody}>
+        <span className={actions.quickActionLabel}>
+          <span className={actions.quickActionLabelText}>{label}</span>
           {badge != null && badge > 0 && (
-            <Badge variant="solid" tone="primary" size="xs" className={styles.quickActionBadge}>
+            <Badge variant="solid" tone="primary" size="xs" className={actions.quickActionBadge}>
               {badge}
             </Badge>
           )}
         </span>
-        <span className={styles.quickActionDetail}>{detail}</span>
+        <span className={actions.quickActionDetail}>{detail}</span>
       </span>
-      <IconChevronRight className={styles.quickActionChevron} />
+      <IconChevronRight className={actions.quickActionChevron} />
     </Link>
   );
 }
@@ -502,7 +503,7 @@ export default function DashboardPage() {
           <ReviewAttendance exams={gradesQ.isError ? [] : grades?.exams ?? []} />
           {learningStatus}
           <section className={styles.quickSection} aria-label="자주 쓰는 일">
-            <div className={styles.reviewShortcuts}>
+            <div className={actions.reviewShortcuts}>
               <QuickAction to="/student/sessions" icon={<IconCalendar />} label="일정" detail="수업 일정 보기" />
               <QuickAction to="/student/qna" icon={<IconBoard />} label="질의응답" detail="질문과 답변 보기" />
               <QuickAction to="/student/clinic" icon={<IconClinic />} label="클리닉" detail="신청·예약 확인" />

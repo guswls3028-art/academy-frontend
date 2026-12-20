@@ -1,3 +1,4 @@
+import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import type { WeeklyOmrReport, WeeklyOmrStaffState } from "@/shared/api/contracts/weeklyOmr";
@@ -59,7 +60,7 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
   const mutation = useMutation({
     mutationFn: async ({ method, data }: { method: "put" | "patch"; data: Record<string, unknown> }) =>
       (await api.request<WeeklyOmrStaffState>({ method, url, data })).data,
-    onSuccess: (value) => { qc.setQueryData(key, value); void qc.invalidateQueries({ queryKey: ["weekly-omr-report", "staff"] }); },
+    onSuccess: (value) => { qc.setQueryData(key, value); void qc.invalidateQueries({ queryKey: assessmentKeys.weekly("staff") }); },
   });
   const payload = state.data;
   const day = payload?.day;

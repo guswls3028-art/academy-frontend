@@ -1,3 +1,4 @@
+import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useEffect, useState } from "react";
 import { ExamPrint } from "./AcademyPrint";
 import type { Breakdown } from "@/shared/api/contracts/weeklyOmr";
@@ -31,7 +32,7 @@ const messages = {
   ungraded: "확정된 응시 성적이 없습니다.",
   ambiguous_session: "회차가 정해지지 않았습니다. 이 강의에서 시험을 연결한 차시를 확인해 주세요.",
 };
-type Response = ReadyReport | { status: keyof typeof messages };
+type ExamReportState = ReadyReport | { status: keyof typeof messages };
 
 function useReviewHost(audience: "student" | "staff") {
   const { program } = useProgram();
@@ -84,7 +85,7 @@ function Report({ url }: { url: string }) {
     window.addEventListener("afterprint", end);
     return () => window.removeEventListener("afterprint", end);
   }, []);
-  const query = useQuery({ queryKey: ["review-exam-report", url, getParentStudentId()], queryFn: async () => (await api.get<Response>(url)).data, refetchOnMount: "always" });
+  const query = useQuery({ queryKey: assessmentKeys.exam(url, getParentStudentId()), queryFn: async () => (await api.get<ExamReportState>(url)).data, refetchOnMount: "always" });
   const refresh = <button type="button" onClick={() => void query.refetch()} disabled={query.isFetching}>분석표 다시 불러오기</button>;
   if (query.isError) return <div role="alert">실모 분석표를 불러오지 못했습니다. {refresh}</div>;
   if (!query.data) return <p role="status">실모 분석표를 불러오는 중…</p>;
@@ -99,7 +100,7 @@ function Report({ url }: { url: string }) {
 
 function SettingsEditor({ examId, onSaved }: { examId: number; onSaved: () => void }) {
   const url = `/results/admin/exams/${examId}/review-report/settings/`;
-  const query = useQuery({ queryKey: ["review-exam-settings", examId], queryFn: async () => (await api.get<Settings>(url)).data, refetchOnMount: "always" });
+  const query = useQuery({ queryKey: assessmentKeys.settings(examId), queryFn: async () => (await api.get<Settings>(url)).data, refetchOnMount: "always" });
   const [draft, setDraft] = useState<Settings | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);

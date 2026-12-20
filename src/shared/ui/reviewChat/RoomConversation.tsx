@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
-import { listMessages, markRead, messagesKey, roomLabel, roomsKey, sendMessage, type Room } from "./api";
+import { listMessages, markRead, messagePageKey, messagesKey, roomLabel, roomsKey, sendMessage, type Room } from "./api";
 import styles from "./ReviewChat.module.css";
 
 export type Draft = { text: string; clientId: string };
-const formatTime = new Intl.DateTimeFormat("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
+const messageClock = new Intl.DateTimeFormat("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
 
 export default function RoomConversation({ userId, room, draft, onDraft, onBack }: {
   userId: number; room: Room; draft?: Draft; onDraft: (draft?: Draft) => void; onBack: () => void;
@@ -15,7 +15,7 @@ export default function RoomConversation({ userId, room, draft, onDraft, onBack 
   const [history, setHistory] = useState<number[]>([]);
   const before = history[history.length - 1];
   const current = useQuery({
-    queryKey: [...messagesKey(userId, room.id), before ?? "latest"],
+    queryKey: messagePageKey(userId, room.id, before),
     queryFn: () => listMessages(room.id, before), refetchInterval: before ? false : 5000,
   });
   const latest = current.data?.messages[current.data.messages.length - 1]?.id;
@@ -78,7 +78,7 @@ export default function RoomConversation({ userId, room, draft, onDraft, onBack 
         }}>
           {!current.data.messages.length && <p>첫 메시지를 보내세요.</p>}
           {current.data.messages.map(message => <article key={message.id} className={message.mine ? styles.mine : styles.theirs}>
-            <small>{message.mine ? "나" : message.sender_name} · <time dateTime={message.created_at}>{formatTime.format(new Date(message.created_at))}</time></small>
+            <small>{message.mine ? "나" : message.sender_name} · <time dateTime={message.created_at}>{messageClock.format(new Date(message.created_at))}</time></small>
             <p>{message.body}</p></article>)}
           <div ref={lastLine} className={styles.tail} aria-hidden />
         </div>

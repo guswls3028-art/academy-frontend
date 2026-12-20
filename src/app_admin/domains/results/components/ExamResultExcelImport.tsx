@@ -80,7 +80,7 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
       releaseEditing.current = await beforeApply?.();
       if (!mounted.current) throw new Error("시험 화면이 바뀌어 엑셀 반영을 취소했습니다.");
       if (revision) {
-        const {currentSheetKey}=await import("./currentSheetKey");
+        const {currentSheetKey}=await import("@admin/domains/exams/public/currentSheetKey");
         if ((await currentSheetKey(examId)).revision !== revision) {
           throw new Error("정답이 변경됐습니다. 파일을 지우고 다시 대조하세요.");
         }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
-import { listContacts, openDirect, roleLabel, type Room } from "./api";
+import { contactsKey, listContacts, openDirect, roleLabel, type Room } from "./api";
 import styles from "./ReviewChat.module.css";
 
 export default function ContactPicker({ userId, staff, rooms, onOpen, onCancel }: {
@@ -13,7 +13,7 @@ export default function ContactPicker({ userId, staff, rooms, onOpen, onCancel }
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const contacts = useQuery({
-    queryKey: ["jsw-review-chat", userId, "contacts", audience, query.trim(), lecture, offset],
+    queryKey: contactsKey(userId, audience, query.trim(), lecture, offset),
     queryFn: () => listContacts(audience, query.trim(), lecture, offset),
   });
   const create = useMutation({ mutationFn: openDirect, onSuccess: onOpen });

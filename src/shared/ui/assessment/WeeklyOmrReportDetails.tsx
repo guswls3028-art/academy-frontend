@@ -1,3 +1,4 @@
+import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useEffect, useState } from "react";
 import { WeeklyPrint } from "./AcademyPrint";
 import RoundStrip from "./RoundStrip";
@@ -32,11 +33,11 @@ function SessionComment({ data, homeworkId }: { data: WeeklyOmrReport; homeworkI
       client.setQueryData(["weekly-omr-report", "staff", homeworkId, data.enrollment_id], updated);
       setDraft(null);
       setStatus("저장했습니다. 학생과 학부모가 이 차시의 코멘트를 볼 수 있습니다.");
-      void client.invalidateQueries({ queryKey: ["weekly-omr-report", "staff"] });
+      void client.invalidateQueries({ queryKey: assessmentKeys.weekly("staff") });
     } catch (error) {
       if ((error as {response?: {status:number}}).response?.status === 409) {
         setStatus("다른 선생님이 먼저 저장했습니다. 최신 내용을 확인해 주세요.");
-        void client.invalidateQueries({ queryKey: ["weekly-omr-report", "staff"] });
+        void client.invalidateQueries({ queryKey: assessmentKeys.weekly("staff") });
       } else setStatus("저장하지 못했습니다. 입력한 내용을 확인하고 다시 시도해 주세요.");
     } finally { setSaving(false); }
   }
@@ -63,7 +64,7 @@ function Report({ homeworkId, enrollmentId, viewer, name, load }: Props) {
     return () => window.removeEventListener("afterprint", finish);
   }, [printing]);
   const result = useQuery({
-    queryKey: ["weekly-omr-report", viewer, homeworkId, enrollmentId],
+    queryKey: assessmentKeys.report(viewer, homeworkId, enrollmentId),
     queryFn: load,
     refetchOnMount: "always",
   });

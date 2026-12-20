@@ -1,3 +1,4 @@
+import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -62,7 +63,7 @@ export default function CurrentLectureSessions({ lectures, loading }: { lectures
   const [now, setNow] = useState(Date.now);
   const date = kstDate.format(now);
   const query = useQuery({
-    queryKey: ["jsw-current-lecture-sessions", date],
+    queryKey: assessmentKeys.sessions(date),
     queryFn: ({ signal }) => fetchDay(date, signal),
     staleTime: 60_000, refetchInterval: 300_000, retry: false,
   });

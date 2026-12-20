@@ -1,3 +1,4 @@
+import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
@@ -20,7 +21,7 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
   const [existingId, setExistingId] = useState("");
   const [progress, setProgress] = useState(0);
   const media = useQuery({
-    queryKey: ["weekly-omr-media", day.homework_id, day.enrollment_id],
+    queryKey: assessmentKeys.media(day.homework_id, day.enrollment_id),
     queryFn: () => fetchHomeworkMedia(day.homework_id, day.enrollment_id),
     enabled: !readOnly && (!day.response || editing) && day.online && !day.teacher_locked && mode === "photo",
   });
@@ -51,7 +52,7 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
       }
       await studentApi.post(`/homeworks/${day.homework_id}/weekly-omr/submit/`, payload);
     },
-    onSuccess: async () => { setEditing(false); await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["weekly-omr-report", "student"] })]); },
+    onSuccess: async () => { setEditing(false); await Promise.all([refresh(), qc.invalidateQueries({ queryKey: assessmentKeys.weekly("student") })]); },
     onError: () => { void media.refetch(); void refresh(); },
   });
   if (day.response && !editing) {

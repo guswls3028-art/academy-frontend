@@ -1,5 +1,5 @@
-import { fetchQuestionsByExam } from "@admin/domains/exams/api/question.api";
-import { answerKeyRows, fetchAnswerKeyByExam } from "@admin/domains/exams/api/answerKey.api";
+import { fetchQuestionsByExam } from "../api/question.api";
+import { answerKeyRows, fetchAnswerKeyByExam } from "../api/answerKey.api";
 
 export async function currentSheetKey(examId: number) {
   const [questions, keys] = await Promise.all([fetchQuestionsByExam(examId), fetchAnswerKeyByExam(examId)]);

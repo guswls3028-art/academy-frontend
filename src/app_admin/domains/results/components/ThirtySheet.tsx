@@ -1,9 +1,10 @@
+import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import { Button } from "@/shared/ui/ds";
 import { readThirty } from "./readThirty";
-import { currentSheetKey } from "./currentSheetKey";
+import { currentSheetKey } from "@admin/domains/exams/public/currentSheetKey";
 import styles from "./ThirtySheet.module.css";
 
 async function loadStudents(examId:number){
@@ -50,7 +51,7 @@ export default function ThirtySheet({examId,disabled,onPrepare}:{
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const canvas=useRef<HTMLCanvasElement>(null);
-  const roster=useQuery({queryKey:["jsw-omr-roster",examId],queryFn:()=>loadStudents(examId),retry:false});
+  const roster=useQuery({queryKey:assessmentKeys.roster(examId),queryFn:()=>loadStudents(examId),retry:false});
   const student=roster.data?.find(r=>r.id===id);
   const identical=student && roster.data?.filter(r=>r.name===student.name).length !== 1;
   async function scan(file:File){

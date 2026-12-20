@@ -38,3 +38,8 @@ export function roomLabel(room: Room) {
   if (room.kind === "direct") return roleLabel(room.peer_role) + " · 1:1";
   return room.kind === "staff" ? "교직원 단체" : "반 단체";
 }
+
+export const contactsKey = (user: number, audience: string, q: string, lecture: string, offset: number) =>
+  ["jsw-review-chat", user, "contacts", audience, q, lecture, offset] as const;
+export const messagePageKey = (user: number, room: string, before?: string | number | null) =>
+  [...messagesKey(user, room), before ?? "latest"] as const;
