@@ -8,6 +8,8 @@ import { Outlet, useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import {
   getParentStudentId,
@@ -132,6 +134,8 @@ function StudentLayoutInner() {
     ? STUDENT_THEME_BY_TENANT[themeKey]
     : undefined;
   const { user } = useAuthContext();
+  const { program } = useProgram();
+  const academyStudent = user?.tenantRole === "student" && isJeongseongwon(program);
   const supportInfo = isStudentSupportWindow() ? getStudentSupportSessionInfo() : null;
   const [supportRemainingSeconds, setSupportRemainingSeconds] = useState<number | null>(null);
   const [supportClosing, setSupportClosing] = useState(false);
@@ -260,6 +264,7 @@ function StudentLayoutInner() {
       data-app="student"
       data-student-tenant={tenantCode || undefined}
       data-student-theme={studentTheme}
+      data-jsw-student={academyStudent || undefined}
       data-video-page={isVideoPage ? "true" : undefined}
       data-student-dark={isDark ? "true" : undefined}
     >
@@ -300,7 +305,7 @@ function StudentLayoutInner() {
         )}
         {studentContextReady && (
           <>
-            <StudentTopBar tenantCode={tenantCode} onMenuClick={openDrawer} />
+            <StudentTopBar tenantCode={tenantCode} onMenuClick={openDrawer} academyStudent={academyStudent} />
             {isParent && linkedStudentCount > 1 && (
               <ParentChildSwitcher
                 selectedStudentId={selectedParentStudentId}

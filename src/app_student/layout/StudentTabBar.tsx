@@ -3,6 +3,7 @@
  * 유튜브 모바일형, 아이콘 + 라벨
  */
 import type { ComponentType, SVGProps } from "react";
+import { Book, ClipboardList, House, MessageCircle, SquarePlay } from "lucide-react";
 import { Link, matchPath, useLocation } from "react-router";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import { useProgram } from "@/shared/program";
@@ -32,6 +33,7 @@ const tabs: StudentTabItem[] = [
   { to: "/student/community", label: "커뮤니티", Icon: IconBoard },
 ];
 
+const studentIcons = [House, SquarePlay, Book, ClipboardList, MessageCircle];
 const reviewTabs: StudentTabItem[] = [
   tabs[0], tabs[1],
   { to: "/student/community?tab=materials", label: "자료", Icon: IconFolder },
@@ -53,7 +55,8 @@ export default function StudentTabBar() {
       data-analytics-placement="student.bottom-tab"
     >
       <div className={styles.inner}>
-        {(review ? reviewTabs : tabs).map(({ to, label, Icon, badgeKey }) => {
+        {(review ? reviewTabs : tabs).map(({ to, label, Icon, badgeKey }, index) => {
+          const TabIcon = review && user?.tenantRole === "student" ? studentIcons[index] ?? Icon : Icon;
           const badgeCount = !isLoading && !isError && badgeKey && counts ? counts[badgeKey] : 0;
           const [path, search] = to.split("?");
           const active = Boolean(matchPath({ path, end: false }, location.pathname)) && (!search ||
@@ -77,7 +80,7 @@ export default function StudentTabBar() {
               className={cx("stu-tabbar__link", styles.link, active && styles.linkActive)}
             >
               <span className={styles.iconSlot} aria-hidden="true">
-                <Icon className={styles.icon} />
+                <TabIcon className={styles.icon} />
                 {badgeCount > 0 && <NotificationBadge count={badgeCount} />}
                 {badgeKey && isLoading && <span className={styles.badgeLoading} />}
                 {badgeKey && isError && <span className={styles.badgeError}>!</span>}

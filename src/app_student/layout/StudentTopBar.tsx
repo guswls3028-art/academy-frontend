@@ -9,6 +9,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Globe } from "lucide-react";
+import { JEONGSEONGWON_LAB_ASSETS, JEONGSEONGWON_LAB_NAME } from "@/shared/tenant/tenants/jeongseongwon-lab";
 import { getStudentTenantBranding } from "@student/shared/tenant/studentTenantBranding";
 import { fetchMyProfile } from "@student/domains/profile/api/profile.api";
 import api from "@/shared/api/axios";
@@ -29,7 +30,7 @@ import { GuideBookLauncher, getGuideBookPreset } from "@/shared/ui/guide";
 import { StudentHelp } from "@student/domains/guide/StudentHelp";
 import "@student/shared/ui/theme/student-topbar.css";
 
-type Props = { tenantCode: string | null; onMenuClick?: () => void };
+type Props = { academyStudent?: boolean; tenantCode: string | null; onMenuClick?: () => void };
 
 const STUDENT_GUIDE_BOOK = getGuideBookPreset("student");
 
@@ -101,7 +102,7 @@ function IconMoon({ style }: { style?: React.CSSProperties }) {
   );
 }
 
-export default function StudentTopBar({ tenantCode, onMenuClick }: Props) {
+export default function StudentTopBar({ tenantCode, onMenuClick, academyStudent }: Props) {
   const navigate = useNavigate();
   const { user } = useAuthContext();
   const { isDark, toggleMode } = useStudentTheme();
@@ -251,7 +252,17 @@ export default function StudentTopBar({ tenantCode, onMenuClick }: Props) {
             </svg>
           </button>
         )}
-        <Link
+        {academyStudent && <StudentHelp />}
+        {academyStudent ? (
+          <Link
+            to="/student/dashboard"
+            className="stu-topbar__home-link stu-topbar__wordmark"
+            data-testid="stu-topbar-brand-home"
+            aria-label={`${JEONGSEONGWON_LAB_NAME} 홈`}
+          >
+            <img src={`${JEONGSEONGWON_LAB_ASSETS}/logo.png`} alt={JEONGSEONGWON_LAB_NAME} />
+          </Link>
+        ) : <Link
           to="/student/dashboard"
           className="stu-topbar__home-link"
           data-tenant-header-brand={headerBrandStyle ? "" : undefined}
@@ -313,12 +324,12 @@ export default function StudentTopBar({ tenantCode, onMenuClick }: Props) {
           <span style={{ fontWeight: 700, fontSize: 15, letterSpacing: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {branding.title}
           </span>
-        </Link>
+        </Link>}
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
         <NotificationBell onClick={() => navigate("/student/notifications")} />
-        {user?.tenantRole === "student" ? <StudentHelp /> : <GuideBookLauncher
+        {user?.tenantRole === "student" ? (!academyStudent && <StudentHelp />) : <GuideBookLauncher
           preset={STUDENT_GUIDE_BOOK}
           tone="student"
           buttonClassName="stu-topbar__iconBtn stu-topbar__iconBtn--muted"

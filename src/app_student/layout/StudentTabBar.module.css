@@ -102,3 +102,27 @@
   font-weight: 600;
   letter-spacing: 0;
 }
+
+[data-jsw-student] .root {
+  box-shadow: none;
+  --stu-tab-indicator: transparent;
+}
+[data-jsw-student] .root .link {
+  gap: 3px;
+  padding-bottom: 6px;
+  color: var(--stu-text-subtle);
+}
+[data-jsw-student] .root .linkActive[aria-current="page"] {
+  color: var(--stu-primary);
+  transform: none;
+  background: transparent;
+}
+[data-jsw-student] .iconSlot { opacity: 1; }
+[data-jsw-student] .icon { width: 20px; height: 20px; stroke-width: 1.75; }
+[data-jsw-student] .linkActive .icon { stroke-width: 2.25; }
+[data-jsw-student] .label { font-weight: 500; }
+[data-jsw-student] .linkActive .label { font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-jsw-student] .root .link { transition: none; transform: none; }
+}

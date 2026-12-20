@@ -450,6 +450,7 @@ async function installStudentApi(
         exams: [{
           exam_id: 501,
           enrollment_id: 301,
+          session_id: options.programTenantCode === "jeongseongwon-lab" ? 24 : undefined,
           title: escapedHtml("중간고사", "strong"),
           total_score: 80,
           max_score: 100,
@@ -463,6 +464,7 @@ async function installStudentApi(
         homeworks: [{
           homework_id: 601,
           enrollment_id: 301,
+          session_id: options.programTenantCode === "jeongseongwon-lab" ? 24 : undefined,
           title: escapedHtml("과제 제목", "strong"),
           score: null,
           max_score: 100,
@@ -649,14 +651,31 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await expect(tabs.getByRole("link")).toHaveText(["홈", "영상", "자료", "숙제", "메시지"]);
       await expect(tabs.getByRole("link", { name: "숙제" })).toHaveAttribute("href", "/student/submit/assignment");
       await expectAbove(failure, urgent);
-      await expectAbove(urgent, learning);
-      await expectAbove(learning, actions);
+      const wordmark = page.getByTestId("stu-topbar-brand-home").getByRole("img", { name: "정성원영어" });
+      await expect(wordmark).toHaveAttribute("src", "/tenants/jeongseongwon-lab/logo.png");
+      await expect.poll(() => wordmark.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      const mark = await wordmark.boundingBox();
+      expect(Math.abs(mark!.x + mark!.width / 2 - width / 2)).toBeLessThanOrEqual(2);
+      await expect(page.getByRole("button", { name: "학생 사용 가이드" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "학습 도우미에게 물어보기" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "QR 출석" })).toBeVisible();
+      const today = page.getByRole("region", { name: "오늘 수업" });
+      await expect(today.getByRole("link", { name: /정규 수업.*18:00/ })).toHaveAttribute("href", "/student/sessions/24");
+      await expect(today).not.toContainText(/LIVE|진행 중|남은 시간/);
+      await expectAbove(urgent, today);
+      await expectAbove(today, attendance);
+      await expectAbove(attendance, actions);
       await expectAbove(actions, todo);
+      await expectAbove(todo, learning);
       gradesAvailable = true;
       await failure.getByRole("button", { name: "다시 시도" }).click();
       await expect(failure).toHaveCount(0);
       await expect(learning.getByRole("alert")).toHaveCount(0);
       await expect(learning.getByRole("link", { name: /시험 합격/ })).toContainText("100%");
+      await expect(attendance.getByRole("link", { name: /중간고사.*80점/ })).toHaveAttribute("href", "/student/exams/501/result");
+      const submission = "/student/submit/assignment?sessionId=24&homeworkId=601";
+      await expect(page.getByRole("link", { name: "숙제 1개가 남았어요" })).toHaveAttribute("href", submission);
+      await expect(todo.getByRole("link", { name: "사진 제출하기" })).toHaveAttribute("href", submission);
       await expect(actions.getByRole("link", { name: /질의응답/ })).toBeVisible();
       expect(await actions.getByRole("link").evaluateAll((links) => links.map(link => link.getAttribute("href")))).toEqual([
         "/student/sessions", "/student/qna", "/student/clinic",
@@ -676,7 +695,7 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect(page.getByText("내 일정", { exact: true }).first()).toBeVisible();
       await page.goBack();
-      await expectAbove(learning, actions);
+      await expectAbove(actions, learning);
       await tabs.getByRole("link", { name: "자료" }).click();
       await expect(page).toHaveURL(/\/student\/community\?tab=materials$/);
       await expect(tabs.getByRole("link", { name: "자료" })).toHaveAttribute("aria-current", "page");
@@ -699,6 +718,8 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await page.goto(`${origin}/student/dashboard`, { waitUntil: "domcontentloaded" });
       const learning = page.getByRole("region", { name: "학습 현황" });
       const actions = page.getByRole("region", { name: "자주 쓰는 일" });
+      await expect(page.getByTestId("stu-topbar-brand-home")).toBeVisible();
+      await expect(page.locator("[data-jsw-student]")).toHaveCount(0);
       if (scenario.parent) {
         await expectAbove(page.getByRole("region", { name: "우리 아이 요약" }), learning);
         await page.getByRole("button", {name:"학습 도우미에게 물어보기"}).click();

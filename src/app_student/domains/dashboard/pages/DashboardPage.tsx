@@ -1,4 +1,5 @@
 import actions from "./QuickActions.module.css";
+import { CalendarDays, MessageSquareText, UserRoundPlus } from "lucide-react";
 /* eslint-disable no-restricted-syntax */
 /** 학생 홈은 오늘의 행동, 학부모 홈은 선택한 자녀의 현황을 보여 준다. */
 import { useState, useEffect, useMemo, useRef, memo } from "react";
@@ -463,11 +464,17 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className={styles.page}>
+    <div className={reviewHome ? [styles.page, styles.academyHome, todayStyles.academyHome].join(" ") : styles.page}>
       <div className={todayStyles.todayHeading}>
-        <div><h1>{reviewHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1><time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
-          timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
-        }).format(now)}</time></div>
+        <div><h1>{reviewHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1>
+          {reviewHome && !gradesQ.isError && !gradesQ.isPending && failedHomeworks.length > 0 ? (
+            <Link to={firstHref || "/student/grades?view=homework"} className={todayStyles.homeworkHint}>
+              숙제 {failedHomeworks.length}개가 남았어요 <span aria-hidden="true">›</span>
+            </Link>
+          ) : <time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
+            timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
+          }).format(now)}</time>}
+        </div>
         {user?.tenantRole === "student" && !getStudentSupportSessionInfo() && (
           <StudentAssistant key={user.id} study={{
             userId: user.id,
@@ -500,13 +507,33 @@ export default function DashboardPage() {
 
       {reviewHome && (
         <>
-          <ReviewAttendance exams={gradesQ.isError ? [] : grades?.exams ?? []} />
-          {learningStatus}
+          {todaySessions.length > 0 ? (
+            <section className={todayStyles.todaySchedule} aria-label="오늘 수업">
+              {todaySessions.slice(0, 3).map(session => (
+                <Link key={session.id} to={session.type === "clinic" ? "/student/clinic" : `/student/sessions/${session.id}`}>
+                  <div>
+                    <Badge variant="solid" tone="danger" size="sm">
+                      {session.type === "clinic" ? "오늘 클리닉" : "오늘 수업"}
+                    </Badge>
+                    <strong>{session.title}</strong>
+                  </div>
+                  <span>{[
+                    session.schedule_configured && !session.date ? "수업일 미배정" : formatYmd(session.date ?? null),
+                    session.start_time?.slice(0, 5), session.schedule_label,
+                  ].filter(Boolean).join(" · ")}</span>
+                  <IconChevronRight aria-hidden="true" />
+                </Link>
+              ))}
+            </section>
+          ) : nextSession && <CountdownCard session={nextSession.session} dt={nextSession.dt} />}
+          <ReviewAttendance exams={gradesQ.isError ? [] : grades?.exams ?? []} today={today} />
           <section className={styles.quickSection} aria-label="자주 쓰는 일">
             <div className={actions.reviewShortcuts}>
-              <QuickAction to="/student/sessions" icon={<IconCalendar />} label="일정" detail="수업 일정 보기" />
-              <QuickAction to="/student/qna" icon={<IconBoard />} label="질의응답" detail="질문과 답변 보기" />
-              <QuickAction to="/student/clinic" icon={<IconClinic />} label="클리닉" detail="신청·예약 확인" />
+              <QuickAction to="/student/sessions" icon={<CalendarDays aria-hidden />} label="일정" detail="수업 일정 보기" />
+              <QuickAction to="/student/qna" icon={<MessageSquareText aria-hidden />} label="질의응답" detail="질문과 답변 보기"
+                badge={countsLoading || countsError ? undefined : notificationCounts?.qna} />
+              <QuickAction to="/student/clinic" icon={<UserRoundPlus aria-hidden />} label="클리닉" detail="신청·예약 확인"
+                badge={countsLoading || countsError ? undefined : notificationCounts?.clinic} />
             </div>
           </section>
         </>
@@ -624,12 +651,13 @@ export default function DashboardPage() {
           <h2 className={todayStyles.quietState}>오늘은 급한 일이 없어요</h2>
         ) : null}
       </section>
+      {reviewHome && learningStatus}
       {submittedToday && receipt}
       <HomeResumeVideo />
       {!submittedToday && receipt}
-      {!todaySessions.length && nextSession && <CountdownCard session={nextSession.session} dt={nextSession.dt} />}
+      {!reviewHome && !todaySessions.length && nextSession && <CountdownCard session={nextSession.session} dt={nextSession.dt} />}
 
-      {todaySessions.length > 0 && (
+      {!reviewHome && todaySessions.length > 0 && (
         <section className={styles.section}>
           <SectionLabel>오늘 수업</SectionLabel>
           <div className={styles.sessionList}>

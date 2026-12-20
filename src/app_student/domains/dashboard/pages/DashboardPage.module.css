@@ -852,3 +852,33 @@
   font-weight: 600;
   text-decoration: none;
 }
+
+.page.academyHome {
+  gap: 11px;
+  padding-top: 0;
+  --home-shadow: 0 2px 3px rgb(20 27 24 / 2%), 0 8px 16px rgb(20 27 24 / 3%);
+}
+
+.academyHome :is(.surface, .todoPanel, .sessionCard, .noticeStrip, .contactCard) {
+  border-radius: 20px;
+  box-shadow: var(--home-shadow);
+  border: 0;
+}
+.academyHome .surface { padding: 14px 16px; }
+.academyHome .surfaceHeader { margin-bottom: 6px; }
+.academyHome .surfaceEyebrow { font-size: 14px; font-weight: 700; color: var(--stu-text); }
+.academyHome .statLabel { font-size: 12px; font-weight: 600; }
+.academyHome .statScope { font-size: 11px; color: var(--stu-text-subtle); }
+.academyHome .urgentNotice { padding: 10px 14px; border-radius: 14px; }
+.academyHome .countdownCard {
+  border-radius: 20px;
+  background: #111417;
+  border: 0;
+  color: white;
+}
+.academyHome .countdownInner { padding: 17px; flex-wrap: wrap; }
+.academyHome .countdownIcon { background: rgb(255 255 255 / 12%); --stu-icon-paint: #fff; }
+.academyHome .countdownCopy { flex: 1 1 125px; }
+.academyHome .countdownTitle { color: white; white-space: normal; overflow-wrap: anywhere; }
+.academyHome .countdownValue { color: white; font-size: 14px; }
+.academyHome .countdownLabel, .academyHome .countdownTimeText { color: #d3d7da; }
