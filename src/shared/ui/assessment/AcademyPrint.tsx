@@ -75,7 +75,9 @@ function Trend({ data }: { data: ReadyReport }) {
   const avg = (r: typeof labels[number]) => r.class.rate == null ? null : r.class.rate * r.max_score / 100;
   const high = Math.max(10, ...labels.flatMap(r => [r.score, avg(r) ?? 0]));
   const step = Math.max(5, Math.ceil(high / 50) * 10);
-  const y = (n: number) => 99 - Math.max(0,n) * 86 / (5 * step);
+  const y = (n: number) => 95 - Math.max(0,n) * 81 / (5 * step);
+  const interval = Math.max(1, Math.ceil(labels.length / 12));
+  const showLabel = (i: number) => (labels.length - 1 - i) % interval === 0;
   return <svg viewBox="0 0 494 137" role="img" aria-label="회차별 내 점수와 평균 점수">
     {[0,1,2,3,4,5].map(i => i * step).map(n => <g key={n}><path d={"M21 " + y(n) + "h460"} stroke="#d6d6d6" strokeWidth=".6"/><text x={2} y={y(n)+2}>{n}</text></g>)}
     {["#969cb6","#e75879"].map((color,series) => {
@@ -83,16 +85,19 @@ function Trend({ data }: { data: ReadyReport }) {
       return <g key={color}>{scores.map((n,i) => {
         if (n == null) return null;
         const prev = scores[i-1];
+        const other = series ? labels[i].score : avg(labels[i]);
+        const above = other == null || n > other || (n === other && series === 0);
         return <g key={i}>
           {prev != null && <line x1={x(i-1)} y1={y(prev)} x2={x(i)} y2={y(n)} stroke={color} strokeWidth="1.8" />}
           <circle cx={x(i)} cy={y(n)} r={2.8} fill={color} />
-          <text textAnchor="middle" x={x(i)} y={y(n)+(series ? -4 : 9)}>{n.toFixed(1)}</text>
+          {showLabel(i) && <text textAnchor="middle" x={x(i)} y={y(n)+(above ? -5 : 10)}
+            paintOrder="stroke" stroke="#fff" strokeWidth="1.5" fill={series ? "#96344a" : "#454d67"}>{n.toFixed(1)}</text>}
         </g>;
       })}</g>;
     })}
-    {labels.map((r,i) => <text key={r.exam_id} textAnchor="middle" x={x(i)} y={111}>{r.round}회차
-      {r.date && labels.length <= 10 && <tspan x={x(i)} dy={9}>({r.date})</tspan>}</text>)}
-    <text x={193} y={134} fill="#646984">● 내 점수</text><text x={253} y={134} fill="#b33953">● 평균 점수</text>
+    {labels.map((r,i) => showLabel(i) && <text key={r.exam_id} textAnchor="middle" x={x(i)} y={115}>{r.round}회차
+      {r.date && labels.length <= 10 && <tspan x={x(i)} dy={8}>({r.date})</tspan>}</text>)}
+    <text x={193} y={135} fill="#646984">● 내 점수</text><text x={253} y={135} fill="#b33953">● 평균 점수</text>
   </svg>;
 }
 
