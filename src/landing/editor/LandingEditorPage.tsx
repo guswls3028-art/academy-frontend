@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouteLeaveGuard } from "@/shared/hooks/useRouteLeaveGuard";
+import { useSearchParams, type To } from "react-router";
 import { resolveTenantCode } from "@/shared/tenant";
 import { useConfirm } from "@/shared/ui/confirm";
 import { fetchLandingAdmin, publishLanding, unpublishLanding, updateLandingDraft } from "../api";
@@ -14,6 +15,11 @@ import styles from "./LandingEditorPage.module.css";
 
 const tabs = { design: "디자인", hero: "첫 화면", menu: "메뉴", hero_carousel: "게시물", popup: "팝업" };
 const classic = { minimal_tutor: "기본 소개", academic_trust: "학습 관리", program_promo: "강좌 안내", premium_dark: "전용 다크" };
+
+function staysInEditor(to: To) {
+  const target = typeof to === "string" ? new URL(to, window.location.href).pathname : to.pathname ?? window.location.pathname;
+  return target === "/workspace/settings/landing";
+}
 
 function normalize(config: LandingConfig): LandingConfig {
   return { ...config, studio: isStudio(config.studio) ? { ...config.studio, menu: studioMenu(config.studio) } : undefined };
@@ -60,6 +66,8 @@ export default function LandingEditorPage() {
   const previousMenu = useRef<NonNullable<LandingConfig["studio"]>["menu"] | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const confirm = useConfirm();
+  const approveLeave = useCallback(() => !busy && window.confirm("저장하지 않은 홈페이지 변경이 있습니다. 변경을 버리고 이동할까요?"), [busy]);
+  useRouteLeaveGuard(dirty || !!busy, staysInEditor, approveLeave);
   const tenant = resolveTenantCode();
   const dedicated = tenant.ok && ["godmin", "hakwonplus", "9999"].includes(tenant.code);
 

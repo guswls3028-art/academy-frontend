@@ -62,7 +62,7 @@ export function Photo({ label, src, set, uploading }: {
         {src ? <img src={src} alt="" /> : <span aria-hidden>＋</span>}
         {label} {busy ? "업로드 중…" : src ? "교체" : "추가"}
       </button>
-      {src && <button type="button" aria-label={label + " 빼기"} onClick={() => { set(""); setProblem(""); }}>빼기</button>}
+      {src && <button type="button" aria-label={label + " 빼기"} onClick={() => { setRetry(undefined); set(""); setProblem(""); }}>빼기</button>}
       {problem && <div role="alert">{problem} {retry && <button onClick={() => void upload(retry)}>재시도</button>}</div>}
     </div>
   );

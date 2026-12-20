@@ -189,18 +189,19 @@ function PublicLandingContent({ template: Template, initialConfig, qnaTotal, not
   if (canEdit && params.get("edit") === "1") return <Navigate replace to="/workspace/settings/landing" />;
   return (
     <>
+      {canEdit && params.get("preview") !== "public" && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "5px 20px", background: "#162c46", color: "white", fontSize: 13 }}>
+          <span>게시 중인 홈페이지</span>
+          <Link data-testid="landing-inline-editor-fab" to="/workspace/settings/landing"
+            style={{ color: "inherit", padding: "8px 0", fontWeight: 700 }}>홈페이지 꾸미기 ↗</Link>
+        </div>
+      )}
       <Template config={initialConfig} qnaTotal={qnaTotal} />
       <div className="flex justify-center py-4">
         <InstallAppButton />
       </div>
       <NoticePopup notice={notice as never} />
       <LandingRoleFab />
-      {canEdit && (
-        <Link data-testid="landing-inline-editor-fab" to="/workspace/settings/landing" aria-label="페이지 편집 (학원장)"
-          style={{ position: "fixed", top: 80, right: 16, zIndex: 40, padding: "10px 14px", background: "#162c46", color: "white", fontWeight: 700, fontSize: 14, borderRadius: 8 }}>
-          홈페이지 꾸미기
-        </Link>
-      )}
     </>
   );
 }

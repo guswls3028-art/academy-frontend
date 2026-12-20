@@ -351,8 +351,7 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
               <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: "-0.022em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{config.brand_name}</span>
             </PublicBrandLink>
           </div>
-          {/* 가로 메뉴 — 데스크탑/태블릿에서만 노출(애플식 minimal top nav).
-              모바일에선 햄버거 패널로 일임 (CSS .landing-nav-inline 미디어쿼리). */}
+          {/* 새 템플릿은 작은 화면에서도 바로가기를 별도 줄에 유지한다. */}
           <div
             className="landing-nav-inline"
             data-variant={resolvedTopNavVariant}
@@ -404,8 +403,7 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
           </div>
         </div>
         <style>{`
-          /* 데스크탑/태블릿: 가로 nav 노출, 모바일: 햄버거 only.
-             840px 이하는 inline nav가 잘릴 수 있어 햄버거로 일임. */
+          /* 긴 메뉴는 다음 줄에서 가로 스크롤한다. */
           .landing-nav-inline[data-shortcuts] .landing-nav-top-item { padding-inline:clamp(5px, .72vw, 12px) !important; min-width:0 !important; }
           @media (max-width: 1199px) {
             [data-studio-header] { height:auto !important; row-gap:0 !important; flex-wrap:wrap; }

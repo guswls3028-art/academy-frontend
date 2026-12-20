@@ -43,7 +43,7 @@ function landingResponse(sections = initialSections) {
   };
 }
 
-async function installLandingEditor(page: Page, role = "owner", superuser = false, scenario?: { failSave?: boolean; conflict?: boolean; failPublish?: boolean; published?: boolean }) {
+async function installLandingEditor(page: Page, role = "owner", superuser = false, scenario?: { failUpload?: boolean; failSave?: boolean; conflict?: boolean; failPublish?: boolean; published?: boolean }) {
   let current = landingResponse();
   let published = scenario?.published ? current.draft_config : undefined;
   let revision = 0;
@@ -125,6 +125,7 @@ async function installLandingEditor(page: Page, role = "owner", superuser = fals
     if (pathname === "/core/landing/public/") return json({ has_landing: !!published, template_key: current.template_key, config: published });
     if (pathname === "/core/landing/upload-image/") {
       expect(request.postDataBuffer()?.toString("latin1")).toContain("asset");
+      if (scenario?.failUpload) return json({ detail: "사진 업로드 실패" }, 400);
       return json({ url: "/studio-qa.png", key: "test", field: "asset" });
     }
     if (pathname === "/core/landing/has-published/") return json({ has_published: !!published });
@@ -287,6 +288,12 @@ for (const width of [1366, 1100, 390]) {
     await expect(page.getByText("겨울방학 수업 일정")).toBeVisible();
     await expect(page.locator('img[src*="/tenants/tchul/"],img[src*="/tenants/godmin/"]')).toHaveCount(0);
     await noOverflow();
+    const editLink = page.getByTestId("landing-inline-editor-fab");
+    await expect(editLink).toBeVisible();
+    await expect(editLink).toHaveAttribute("href", "/workspace/settings/landing");
+    const editRect = await editLink.boundingBox();
+    const menuRect = await page.getByTestId("landing-nav-top-board").boundingBox();
+    expect(editRect!.y + editRect!.height).toBeLessThanOrEqual(menuRect!.y);
     await page.screenshot({ path: "test-results/studio/public-" + width + ".png" });
     if (width < 1200) {
       await page.getByTestId("landing-nav-burger").click();
@@ -311,4 +318,45 @@ test("다른 관리자가 저장한 초안은 덮어쓰지 않는다", async ({ 
   await expect(page.getByText("다른 관리자가 수정했습니다.")).toBeVisible();
   await expect(page.getByLabel("한 줄 소개")).toHaveValue("내가 입력한 문장");
   await expect(page.getByRole("button", { name: "최신 초안 불러오기" })).toBeVisible();
+});
+
+test("사진 업로드 재시도와 이동 취소 후 게시물 사진·순서를 복구한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const scenario = { failUpload: true };
+  await installLandingEditor(page, "admin", false, scenario);
+  const btn = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto(BASE + "/workspace/settings/landing", { waitUntil: "domcontentloaded" });
+  const layout = page.getByRole("button", { name: /수업 현장형/ });
+  await expect(layout).toBeVisible({ timeout: 60_000 });
+  await layout.click();
+  await btn("게시물").click();
+  await btn("＋ 게시물 추가").click();
+  const titles = page.getByLabel("게시물 제목");
+  await titles.first().fill("실험 사진");
+  await page.locator('input[type="file"][aria-label="게시물 사진"]').setInputFiles({ name: "post.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByText(/사진을 올리지 못했습니다/)).toBeVisible();
+  scenario.failUpload = false;
+  await btn("재시도").click();
+  await expect(btn("게시물 사진 교체")).toBeVisible();
+  await btn("＋ 게시물 추가").click();
+  await titles.last().fill("개강 안내");
+  await btn("항목 2 위로 이동").click();
+  let warned = false;
+  page.once("dialog", async dialog => {
+    warned = dialog.message().includes("저장하지 않은 홈페이지");
+    await dialog.dismiss();
+  });
+  await page.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "테마" }).click();
+  await expect.poll(() => warned).toBe(true);
+  await expect(titles.first()).toHaveValue("개강 안내");
+  await btn("게시하기").click();
+  await expect(page.getByText(/게시했습니다\. 공개/)).toBeVisible();
+  await page.goto(BASE + "/landing", { waitUntil: "domcontentloaded" });
+  const posts = page.locator('section[data-stype="hero_carousel"] article');
+  await expect(posts.locator("h3")).toHaveText(["개강 안내", "실험 사진"]);
+  await expect(posts.last().locator("img")).toHaveAttribute("src", "/studio-qa.png");
+  await page.getByTestId("landing-inline-editor-fab").click();
+  await btn("게시물").click();
+  await expect(titles.last()).toHaveValue("실험 사진");
+  await expect(btn("게시물 사진 교체")).toBeVisible();
 });
