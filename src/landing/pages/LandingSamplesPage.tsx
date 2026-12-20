@@ -11,6 +11,8 @@ import { studioMenu } from "../templates/studio";
 import { getTemplateComponent } from "../templates";
 import type { LandingConfig, TemplateKey } from "../types";
 import styles from "./LandingSamplesPage.module.css";
+import instructor from "./samples/instructor.svg";
+import classroom from "./samples/classroom.svg";
 
 const SAMPLE_CONFIGS: Record<TemplateKey, { meta: { name: string; mood: string; description: string }; config: LandingConfig }> = {
   minimal_tutor: {
@@ -21,7 +23,7 @@ const SAMPLE_CONFIGS: Record<TemplateKey, { meta: { name: string; mood: string; 
       tagline: "체계적인 수학 교육의 시작",
       subtitle: "15년 경력의 강사가 학생별 학습 상황을 확인합니다. 기초부터 심화까지 단계에 맞춰 수업합니다.",
       primary_color: "#2563EB",
-      hero_image_url: "",
+      hero_image_url: instructor,
       logo_url: "",
       cta_text: "수업 시작하기",
       cta_link: "/login",
@@ -54,7 +56,7 @@ const SAMPLE_CONFIGS: Record<TemplateKey, { meta: { name: string; mood: string; 
       tagline: "목표에 맞춘 영어 수업",
       subtitle: "수능, 내신과 특목고 입시를 학생의 현재 수준과 목표에 맞춰 준비합니다.",
       primary_color: "#1E3A5F",
-      hero_image_url: "",
+      hero_image_url: classroom,
       logo_url: "",
       cta_text: "상담 신청",
       cta_link: "/login",

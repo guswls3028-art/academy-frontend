@@ -49,6 +49,7 @@ async function installLandingEditor(page: Page, role = "owner", superuser = fals
   let revision = 0;
   if (scenario) {
     current.is_published = !!published;
+    current.draft_config.sections.push({ type: "testimonials", enabled: true, order: 6, title: "수강 후기" });
     current.draft_config.sections.push({ type: "hero_carousel", enabled: false, order: 5, title: "추천 게시물" });
   }
   const saveBodies: Array<Record<string, unknown>> = [];

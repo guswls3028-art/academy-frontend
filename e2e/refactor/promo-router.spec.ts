@@ -339,10 +339,16 @@ test.describe("promo route navigation", () => {
       await waitForRenderSettled(page);
       expect(new URL(page.url()).pathname).toBe("/promo/landing-samples");
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await expect(canvas.locator('[data-layout="portrait"]')).toBeVisible();
+    await expect.poll(() => canvas.locator("[data-layout] img").first().evaluate((node: HTMLImageElement) => node.naturalWidth > 0)).toBe(true);
+    await fits();
     await page.getByRole("button", { name: "다음", exact: true }).click();
     await expect(canvas.locator('[data-layout="classroom"]')).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "주요 소식" })).toBeVisible();
+    await expect.poll(() => canvas.locator("[data-layout] img").first().evaluate((node: HTMLImageElement) => node.naturalWidth > 0)).toBe(true);
+    await fits();
     await canvas.getByTestId("landing-nav-top-board").click();
     expect(new URL(page.url()).pathname).toBe("/promo/landing-samples");
   });

@@ -871,17 +871,17 @@ export function TestimonialSubmitForm({ accent, dark = false }: { accent: string
   }
 
   return (
-    <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>
+    <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       <input type="text" name="website" value={hp} onChange={(e) => setHp(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden
         style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 10 }}>
         <input type="text" placeholder="이름" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={50} disabled={pending} required
-          style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+          style={{ minWidth: 0, width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
         <input type="text" placeholder="학년·관계 (예: 고1 학부모)" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} maxLength={80} disabled={pending}
-          style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+          style={{ minWidth: 0, width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
       </div>
       <textarea placeholder="후기를 자유롭게 남겨주세요 (10자 이상)" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} maxLength={1000} rows={3} disabled={pending} required
-        style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none", resize: "vertical" }} />
+        style={{ minWidth: 0, width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none", resize: "vertical" }} />
       {err && <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(220,38,38,0.1)", border: "1px solid rgba(220,38,38,0.25)", color: dark ? "#fca5a5" : "#b91c1c", fontSize: 12, fontWeight: 500 }}>{err}</div>}
       <button type="submit" disabled={pending} style={{
         padding: "10px 20px", borderRadius: 8, border: "none",

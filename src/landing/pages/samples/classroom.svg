@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="floor" x2="0" y2="1">
+      <stop stop-color="#c49669"/><stop offset="1" stop-color="#ffdfa4"/>
+    </linearGradient>
+    <linearGradient id="day" x2="0" y2="1">
+      <stop stop-color="#71bfeb"/><stop offset="1" stop-color="#d8faf9"/>
+    </linearGradient>
+    <linearGradient id="board" x2="1" y2=".4">
+      <stop stop-color="#236265"/><stop offset="1" stop-color="#15394b"/>
+    </linearGradient>
+    <g id="desk">
+      <path d="M-64 4v87M68 6v84" stroke="#203756" stroke-width="9"/>
+      <path d="M-79 0H81v16H-79z" fill="#a66341"/>
+      <path d="M-63-22H63L81 0H-79z" fill="#ffdc8e"/>
+      <path d="M-32 90V34h69v56" fill="none" stroke="#263655" stroke-width="8"/>
+      <rect x="-43" y="16" width="92" height="42" rx="9" fill="#994831"/>
+      <rect x="-43" y="13" width="92" height="39" rx="9" fill="#de7749"/>
+      <path d="M-10 23H16" stroke="#9c492f" stroke-width="6" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <path fill="#f3e4c4" d="M0 0h960v540H0z"/>
+  <path fill="#fffbdf" d="M0 0h960L815 72H216z"/>
+  <path fill="#a5b7c1" d="M815 72L960 0v540L815 371z"/>
+  <path fill="#6ea09a" d="M0 0l216 72v301L0 540z"/>
+  <path fill="url(#floor)" d="M0 440l216-75h599l145 75v100H0z"/>
+  <g stroke="#af7651" stroke-width="2" opacity=".5">
+    <path d="M0 447h960M0 508h960M0 410h960M0 380h960M481 370L469 540M370 365L177 540M705 370L960 532M600 370L762 540"/>
+  </g>
+  <path d="M216 335h599v33H216z" fill="#b5d2be"/>
+  <path d="M216 364h599M216 72h599" stroke="#426576" stroke-width="8"/>
+  <path fill="#9e704e" d="M281 127h466v191H281z"/>
+  <path fill="url(#board)" d="M291 138h446v168H291z"/>
+  <path d="M275 312h478" stroke="#c38a58" stroke-width="11"/>
+  <rect x="672" y="299" width="31" height="8" rx="1" fill="#fbd06c"/>
+  <g fill="#fff8df" transform="translate(335 193) rotate(-4)">
+    <text font-size="45" font-family="Georgia,serif" font-style="italic">Let’s talk!</text>
+    <path d="M-2 11q79-9 189-3" stroke="#f9cc56" stroke-width="4" fill="none"/>
+    <g font-family="sans-serif" font-size="16">
+      <text y="50">01. Read together</text>
+      <text y="78">02. Share your ideas</text>
+    </g>
+  </g>
+  <g fill="none" stroke="#fffae6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M569 201l125-38-51 94-18-41-56-15zm54 15 71-53-86 46-3 27 19-19"/>
+    <path d="M593 244q-79 55-48-4t-38 38" stroke-dasharray="5 9"/>
+  </g>
+  <circle cx="515" cy="99" r="22" fill="#faf9ee" stroke="#19344e" stroke-width="4"/>
+  <path d="M502 95l13 5 5-14" stroke="#19344e" stroke-width="3" fill="none"/>
+  <path d="M9 64l194 43v195L9 354z" fill="url(#day)"/>
+  <path d="M10 278l46-21v-36h32v26l41-13v-27h44v40l30-5v62L10 356z" fill="#8dbbcc"/>
+  <path d="M0 361q8-139 62-73 3-49 56-30 10-43 85 4v49z" fill="#72a96f"/>
+  <path d="M10 65l191 44v192L10 353zm73 14v253m68-233v213M10 187l192 2M0 366l206-56" stroke="#fffadd" stroke-width="10" fill="none"/>
+  <path d="M840 142l91-34v312l-91-39z" fill="#36566b"/>
+  <path d="M852 160l64-20v99l-64-1z" fill="#8fc5cd"/>
+  <path d="M922 296l-25-3" stroke="#f6cb81" stroke-width="6"/>
+  <path d="M235 9h513l-23 27H272z" fill="#e0d6b9"/>
+  <path d="M247 10h487l-14 15H271z" fill="white"/>
+  <g fill="#f2a443">
+    <path d="M242 211l24 3-2 30-23-3zM764 148l30-2 2 40-30 1z"/>
+    <path fill="#cb643e" d="M758 205l31 5-2 26-30-3z"/>
+  </g>
+  <g opacity=".25" fill="#fff3b5">
+    <path d="M9 64l76 16 811 460H454L9 345zm143 35 50 8 635 242-51 39z"/>
+  </g>
+  <path d="M362 324h133v64H362z" fill="#b56f44"/>
+  <path d="M352 316h155v14H352z" fill="#87543f"/>
+  <path d="M389 286h67l7 30h-68z" fill="#839ca7"/>
+  <circle cx="424" cy="301" r="4" fill="#d5e4e8"/>
+  <g>
+    <use href="#desk" transform="translate(186 385) scale(.84)"/>
+    <use href="#desk" transform="translate(365 385) scale(.84)"/>
+    <use href="#desk" transform="translate(640 385) scale(.84)"/>
+    <use href="#desk" transform="translate(820 385) scale(.84)"/>
+    <use href="#desk" transform="translate(82 457) scale(1.28)"/>
+    <use href="#desk" transform="translate(317 457) scale(1.28)"/>
+    <use href="#desk" transform="translate(695 457) scale(1.28)"/>
+    <use href="#desk" transform="translate(929 457) scale(1.28)"/>
+  </g>
+  <path d="M243 443l11-17h54l-7 17z" fill="#3a6687"/>
+  <path d="M245 440l9-14h55l-7 14z" fill="#fff9dd"/>
+  <path d="M717 442l-7-18h43l12 18z" fill="#f8f5e5"/>
+</svg>
