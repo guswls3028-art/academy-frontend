@@ -175,7 +175,14 @@ test.describe("정성원영어 개발 강의 현황", () => {
       const beta = page.getByRole("link", { name: "Beta 강의 열기" });
       await expect(alpha).toContainText("수업 중");
       await expect(beta).toContainText("오늘 00:30 시작");
-      if (width === 390) await expect(alpha.getByText(/09:00~10:00/)).toBeVisible();
+      if (width === 390) {
+        await expect(alpha.getByText(/기본 09:00~10:00/)).toBeVisible();
+      } else {
+        await expect(page.getByRole("columnheader", { name: /기본 시간/ })).toBeVisible();
+        await expect(card.getByText("00:00", { exact: true })).toBeVisible();
+        await expect(card.getByText("00:20", { exact: true })).toBeVisible();
+      }
+      await page.mouse.move(0, 0);
       await page.screenshot({ path: testInfo.outputPath(`jsw-lecture-live-${width}.png`), animations: "disabled" });
       await card.screenshot({ path: testInfo.outputPath(`jsw-current-session-${width}.png`), animations: "disabled" });
       await active.click();

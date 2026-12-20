@@ -33,7 +33,11 @@ export default function CurrentLectureSessions({ day, loading }: {
                   <div className="jsw-session-meter">
                     <span>수업 중 · 종료까지 {minutes}분</span>
                     <progress aria-label={`${slot.title} ${slot.detail} 진행률`} max={100} value={pct} />
-                    <span>수업 바로가기 →</span>
+                    <span className="jsw-session-range">
+                      <span aria-hidden="true">{slot.time.slice(0, 5)}</span>
+                      수업 바로가기 →
+                      <span aria-hidden="true">{slot.time.slice(-5)}</span>
+                    </span>
                   </div>
                 </Link>
               </li>

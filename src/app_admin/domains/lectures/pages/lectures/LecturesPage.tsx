@@ -476,7 +476,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                     />
                     <LectureSortableTh
                       colKey="lecture_time"
-                      label="강의 시간"
+                      label={academyLayout ? "기본 시간" : "강의 시간"}
                       widthKey="lecture_time"
                       width={columnWidths.lecture_time ?? 120}
                       sort={sort}
@@ -596,7 +596,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                                   {day.markers.get(lec.id)?.text}
                                 </span>
                               )}
-                              <small>{[lec.subject, lec.lecture_time].filter(Boolean).join(" · ")}</small>
+                              <small>{[lec.subject, lec.lecture_time && `기본 ${lec.lecture_time}`].filter(Boolean).join(" · ")}</small>
                             </span>
                           ) : <span className="lecture-title-text" title={lec.title}>{lec.title}</span>}
                         </Link>

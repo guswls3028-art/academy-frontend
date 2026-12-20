@@ -687,6 +687,8 @@ test.describe("정성원영어 검토본 학생 홈", () => {
         "/student/sessions", "/student/qna", "/student/clinic",
       ]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(todo).not.toContainText("할 일을 확인하고 있어요");
+      await expect(failure).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(`student-home-${width}.png`), animations: "disabled" });
       const schedule = actions.getByRole("link", { name: /일정.*수업 일정 보기/ });
       if (width === 1100) {
