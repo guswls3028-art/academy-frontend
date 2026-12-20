@@ -7,6 +7,7 @@ import styles from "./PaperCut.module.css";
 
 type Props = {
   examId: number;
+  initialFile?: File;
   items: { id: number; label: string; existing: boolean }[];
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -14,11 +15,11 @@ type Props = {
 };
 type Point = { x: number; y: number };
 
-export default function PaperCut({ examId, items, busy, onBusy, onImage }: Props) {
+export default function PaperCut({ examId, initialFile, items, busy, onBusy, onImage }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{start: Point; mode: DragMode; box: DraftBox} | null>(null);
-  const [file,setFile] = useState<File | null>(null);
+  const [file,setFile] = useState<File | null>(initialFile ?? null);
   const [page,setPage] = useState(1);
   const [count,setCount] = useState(0);
   const [ready,setReady] = useState(false);
@@ -99,6 +100,7 @@ export default function PaperCut({ examId, items, busy, onBusy, onImage }: Props
   return <section className={styles.editor} aria-label="문제지 직접 자르기">
     <label>문제지 PDF 또는 사진 <input disabled={busy} type="file" accept="application/pdf,image/png,image/jpeg"
       onChange={e=>{const next=e.target.files?.[0]; if(next){setPage(1); setCount(0); setFile(next);} e.target.value="";}} /></label>
+    {file && <p className="break-all">열린 파일 · {file.name}</p>}
     <p>문항을 선택하고 영역을 드래그하세요. 모서리로 크기를 조절하고 안쪽을 끌어 옮길 수 있습니다.</p>
     {file && <><div className={styles.tools}>
       <Button size="sm" disabled={busy||page===1} onClick={()=>setPage(page-1)}>이전 쪽</Button>

@@ -25,7 +25,7 @@ export default function ExamCreationFlow({
   lectureId,
 }: Props) {
   const createdExamIdRef = useRef<number | null>(null);
-  const [followUp, setFollowUp] = useState<{ examId: number; step: "answer" | "print" } | null>(null);
+  const [followUp, setFollowUp] = useState<{ examId: number; step: "answer" | "cut" | "print"; cutFile?: File } | null>(null);
   const examQuery = useAdminExam(followUp?.examId);
 
   const finish = (examId: number) => {
@@ -44,11 +44,11 @@ export default function ExamCreationFlow({
           }}
           sessionId={sessionId}
           lectureId={lectureId}
-          onCreated={(examId, nextStep) => {
+          onCreated={(examId, nextStep, cutFile) => {
             createdExamIdRef.current = examId;
             onCreated();
             if (nextStep === "answer-key") {
-              setFollowUp({ examId, step: "answer" });
+              setFollowUp({ examId, step: "answer", cutFile });
             } else {
               finish(examId);
             }
@@ -75,12 +75,16 @@ export default function ExamCreationFlow({
         <AnswerKeyRegisterModal
           key={`${followUp.examId}-${followUp.step}`}
           open
-          onClose={() => finish(followUp.examId)}
+          onClose={() => followUp.step === "cut"
+            ? setFollowUp({ examId: followUp.examId, step: "print" })
+            : finish(followUp.examId)}
+          cutFile={followUp.cutFile}
+          startCutting={followUp.step === "cut"}
           onSaved={followUp.step === "answer"
-            ? () => setFollowUp({ examId: followUp.examId, step: "print" })
+            ? () => setFollowUp({ ...followUp, step: followUp.cutFile ? "cut" : "print" })
             : undefined}
           flowStep={followUp.step}
-          initialTab={followUp.step === "print" ? "omr" : "answer"}
+          initialTab={followUp.step === "print" ? "omr" : followUp.step === "cut" ? "image" : "answer"}
           examId={followUp.examId}
           structureOwnerId={examQuery.data.structure_owner_id ?? followUp.examId}
           canEditQuestions={examQuery.data.can_edit_structure}
