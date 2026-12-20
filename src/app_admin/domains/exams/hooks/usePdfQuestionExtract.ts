@@ -211,7 +211,7 @@ export function usePdfQuestionExtract(examId: number) {
             qc.invalidateQueries({ queryKey: adminExamsQueryKeys.examQuestions(examId) });
             qc.invalidateQueries({ queryKey: adminExamsQueryKeys.adminExam(examId) });
             qc.invalidateQueries({ queryKey: adminExamsQueryKeys.examExplanations(examId) });
-            qc.invalidateQueries({ queryKey: ["exam-segmentation-review", examId] });
+            qc.invalidateQueries({ queryKey: adminExamsQueryKeys.segmentationReview(examId) });
           } else if (
             data.status === "FAILED" ||
             data.status === "REJECTED_BAD_INPUT"

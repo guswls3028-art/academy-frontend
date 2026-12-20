@@ -127,7 +127,7 @@ export default function ExamSegmentationReview({
   onApproved?: () => void;
 }) {
   const review = useQuery({
-    queryKey: ["exam-segmentation-review", examId],
+    queryKey: adminExamsQueryKeys.segmentationReview(examId),
     queryFn: () => fetchSegmentationReview(examId),
   });
   if (review.isLoading) {
@@ -234,7 +234,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
         queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.adminExam(examId) }),
         queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.examQuestions(examId) }),
         queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.examExplanations(examId) }),
-        queryClient.invalidateQueries({ queryKey: ["exam-segmentation-review", examId] }),
+        queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.segmentationReview(examId) }),
       ]);
       onApproved?.();
     },
