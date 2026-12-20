@@ -198,7 +198,7 @@ export function usePdfQuestionExtract(examId: number) {
 
             if (resultPayload.pairedSourceStatus === "partial") {
               feedback.warning(
-                `문항 ${resultPayload.totalQuestions}개를 찾았습니다. 인식되지 않은 정답·해설을 검수해 주세요.`,
+                `문항 ${resultPayload.totalQuestions}개를 찾았습니다. 검수 화면에서 원본과 대조할 항목을 확인해 주세요.`,
               );
             } else {
               feedback.success(
@@ -211,6 +211,7 @@ export function usePdfQuestionExtract(examId: number) {
             qc.invalidateQueries({ queryKey: adminExamsQueryKeys.examQuestions(examId) });
             qc.invalidateQueries({ queryKey: adminExamsQueryKeys.adminExam(examId) });
             qc.invalidateQueries({ queryKey: adminExamsQueryKeys.examExplanations(examId) });
+            qc.invalidateQueries({ queryKey: ["exam-segmentation-review", examId] });
           } else if (
             data.status === "FAILED" ||
             data.status === "REJECTED_BAD_INPUT"

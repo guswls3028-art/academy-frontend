@@ -50,7 +50,7 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
 
   const status = homework.source_status;
   const sourceExamId = homework.source_exam_id;
-  const canUpload = ["none", "failed", "conversion_required"].includes(status);
+  const canUpload = ["none", "failed", "conversion_required", "review_required"].includes(status);
   const badge = status === "ready"
     ? { tone: "success" as const, label: "문항 준비됨" }
     : status === "review_required"
