@@ -203,6 +203,18 @@ export async function assetAccess(request, manifest, options) {
     return status(404);
   const headers = new Headers(upstream.headers);
   for (const [key, value] of Object.entries(sensitive)) headers.set(key, value);
+  // Only the authorized document reader worker needs WebAssembly. Leave pages
+  // and every other asset on their existing policy.
+  if (
+    mask === 2 &&
+    /^\/assets\/workbookHangul\.worker-a1[\w-]+\.js$/.test(decoded) &&
+    /javascript/i.test(headers.get("Content-Type") || "")
+  ) {
+    headers.set(
+      "Content-Security-Policy",
+      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'",
+    );
+  }
   for (const key of [
     "ETag",
     "Last-Modified",

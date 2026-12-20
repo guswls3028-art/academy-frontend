@@ -23,6 +23,7 @@ type Catalog = Range & {
 };
 type Status = "PENDING" | "RUNNING" | "DONE" | "FAILED";
 export type Batch = {
+  output_format?: "pdf" | "hwpx";
   id: number;
   status: Status;
   students: { enrollment_id: number; name: string; status: Status; error_message?: string }[];
@@ -32,8 +33,8 @@ const root = "/results/wrong-notes";
 export async function loadRange(lectureId: number, range: Range) {
   return (await api.get<Catalog>(`${root}/range/`, { params: { lecture_id: lectureId, ...range } })).data;
 }
-export async function createBatch(lectureId: number, range: Range, students: Selection[], document_options?: DocumentOptions) {
-  return (await api.post<Batch>(`${root}/batches/`, { lecture_id: lectureId, ...range, students, document_options })).data;
+export async function createBatch(lectureId: number, range: Range, students: Selection[], document_options?: DocumentOptions, output_format?: "pdf" | "hwpx") {
+  return (await api.post<Batch>(`${root}/batches/`, { lecture_id: lectureId, ...range, students, document_options, output_format })).data;
 }
 export async function loadBatch(id: number) {
   return (await api.get<Batch>(`${root}/batches/${id}/`)).data;
@@ -41,8 +42,8 @@ export async function loadBatch(id: number) {
 export async function retryBatch(id: number) {
   return (await api.post<Batch>(`${root}/batches/${id}/retry/`)).data;
 }
-export async function downloadBatch(batch: Batch) {
-  const { data } = await api.get<{ url: string; filename: string }>(`${root}/batches/${batch.id}/download/`);
+export async function downloadBatch(batch: Batch, combined = false) {
+  const { data } = await api.get<{ url: string; filename: string }>(`${root}/batches/${batch.id}/download/${combined ? "?variant=combined" : ""}`);
   if (!data.filename || !data.url?.startsWith("https://")) throw new Error("다운로드 주소를 받지 못했습니다. 다시 시도해 주세요.");
   downloadPresignedUrl(data.url, data.filename);
 }
