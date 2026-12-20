@@ -142,6 +142,7 @@ export type MatchupProblemMeta = {
   manual?: boolean;
   manual_owner_pinned?: boolean;
   merge_suspect?: boolean;
+  segmentation_flags?: string[];
   is_partial?: boolean;
   number_mismatch?: { db: number; ocr: number };
   public_cleanup?: {

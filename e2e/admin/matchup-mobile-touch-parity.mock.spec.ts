@@ -73,7 +73,7 @@ const pageImage = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1120"><rect width="800" height="1120" fill="white"/><text x="60" y="120" font-size="42">1. mobile crop fixture</text><rect x="55" y="160" width="690" height="260" fill="none" stroke="black" stroke-width="3"/></svg>',
 )}`;
 
-async function installMocks(page: Page, options: { failFirstPages?: boolean; failPageReads?: boolean; delayFirstRead?: boolean; failedAnalysis?: boolean; multiplePages?: boolean; report?: boolean; firstSimilarity?: number; firstDisplaySimilarity?: number | null; missingActiveCandidate?: boolean } = {}) {
+async function installMocks(page: Page, options: { failFirstPages?: boolean; failPageReads?: boolean; delayFirstRead?: boolean; failedAnalysis?: boolean; multiplePages?: boolean; report?: boolean; firstSimilarity?: number; firstDisplaySimilarity?: number | null; missingActiveCandidate?: boolean; segmentationWarnings?: boolean } = {}) {
   const apiRequests: Array<{ method: string; path: string }> = [];
   let pageReads = 0;
   let pagePreparations = 0;
@@ -93,6 +93,10 @@ async function installMocks(page: Page, options: { failFirstPages?: boolean; fai
   const reportProblems = [1, 2].map((number) => ({ id: 700 + number, document_id: DOC_ID, number,
     text: `Synthetic question ${number}`, text_preview: `Synthetic question ${number}`,
     image_key: `qa/exam-${number}.png`, image_url: pageImage,
+    ...(options.segmentationWarnings ? {
+      meta: { segmentation_flags: number === 1
+        ? ["question_overlap", "figure_clipped", "choices_clipped", "image_missing"] : ["shared_context"] },
+    } : {}),
     candidates: number === 1 && options.missingActiveCandidate ? []
       : [{ ...candidate, similarity: number === 1 ? options.firstSimilarity ?? 0.95 : 0.35,
         display_similarity: number === 1 ? options.firstDisplaySimilarity : undefined }] }));
@@ -153,7 +157,10 @@ async function installMocks(page: Page, options: { failFirstPages?: boolean; fai
       });
     }
     if (path === "/matchup/documents/" && request.method() === "GET") {
-      return json(route, [{ ...documentPayload, status: options.failedAnalysis ? "failed" : "done", problem_count: options.report ? 2 : savedProblems.length }]);
+      return json(route, [{ ...documentPayload, status: options.failedAnalysis ? "failed" : "done",
+        meta: options.segmentationWarnings
+          ? { ...documentPayload.meta, processing_quality: "coarse_split" } : documentPayload.meta,
+        problem_count: options.report ? 2 : savedProblems.length }]);
     }
     if (path === "/matchup/problems/" && request.method() === "GET") {
       return json(route, options.report ? reportProblems : savedProblems);
@@ -239,6 +246,26 @@ async function installMocks(page: Page, options: { failFirstPages?: boolean; fai
 }
 
 for (const width of [1366, 390]) {
+  test(`${width}px 매치업 이미지 경고를 해당 카드에만 표시한다`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await installMocks(page, { report: true, segmentationWarnings: true });
+    await page.goto(`${BASE}/workspace/storage/matchup?docId=${DOC_ID}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("1개 문항의 이미지 확인이 필요합니다.")).toBeVisible();
+    const cards = page.getByTestId("matchup-problem-card");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toHaveAttribute("data-has-issue", "true");
+    for (const label of ["문항 겹침 의심", "그림 잘림 의심", "선택지 잘림 의심", "문제 이미지 누락"]) {
+      await expect(cards.first().getByText(label)).toBeVisible();
+    }
+    await expect(cards.last()).toHaveAttribute("data-has-issue", "false");
+    await expect(cards.last()).not.toContainText("shared_context");
+    await expect.poll(() => cards.first().evaluate((card) => card.scrollWidth - card.clientWidth)).toBe(0);
+    await expectNoDocumentOverflow(page);
+    await cards.first().screenshot({ path: testInfo.outputPath("coverage-warning.png") });
+    await page.getByTestId("matchup-doc-manual-crop-btn").click();
+    await expect(page.getByTestId("matchup-crop-canvas")).toBeVisible();
+  });
+
   test(`${width}px: AI 문항 0개에서도 선택 페이지 준비·자르기·재조회`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const { requestedPages } = await installMocks(page, { multiplePages: true, failedAnalysis: true });

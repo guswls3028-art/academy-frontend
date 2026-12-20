@@ -22,6 +22,7 @@ export type SegmentationReviewItem = {
   answer_source_image_url: string;
   answer_missing: boolean;
   explanation_missing: boolean;
+  quality_flags: string[];
 };
 
 export type SegmentationReview = {
@@ -30,10 +31,20 @@ export type SegmentationReview = {
   source_filename: string;
   paired_source_status: "" | "complete" | "partial";
   source_issues: string[];
+  missing_question_numbers: number[];
+  unmatched_answer_numbers: number[];
+  unmatched_teacher_explanation_numbers: number[];
+  requires_segmentation_acknowledgement: boolean;
   answer_source_requested: boolean;
   explanation_source_requested: boolean;
   items: SegmentationReviewItem[];
 };
+
+function questionNumbers(values: unknown): number[] {
+  if (!Array.isArray(values)) return [];
+  const numbers = values.filter((n): n is number => Number.isSafeInteger(n) && n > 0);
+  return [...new Set(numbers)].sort((a, b) => a - b);
+}
 
 export async function fetchSegmentationReview(examId: number) {
   const response = await api.get(`/exams/${examId}/segmentation-review/`);
@@ -53,6 +64,10 @@ export async function fetchSegmentationReview(examId: number) {
     source_issues: Array.isArray(data.source_issues)
       ? data.source_issues.filter((issue): issue is string => typeof issue === "string")
       : [],
+    missing_question_numbers: questionNumbers(data.missing_question_numbers),
+    unmatched_answer_numbers: questionNumbers(data.unmatched_answer_numbers),
+    unmatched_teacher_explanation_numbers: questionNumbers(data.unmatched_teacher_explanation_numbers),
+    requires_segmentation_acknowledgement: data.requires_segmentation_acknowledgement === true,
     answer_source_requested: data.answer_source_requested === true,
     explanation_source_requested: data.explanation_source_requested === true,
     items: (data.items ?? []).map((item) => ({
@@ -77,6 +92,9 @@ export async function fetchSegmentationReview(examId: number) {
       answer_source_image_url: String(item.answer_source_image_url ?? ""),
       answer_missing: item.answer_missing === true,
       explanation_missing: item.explanation_missing === true,
+      quality_flags: Array.isArray(item.quality_flags)
+        ? item.quality_flags.filter((code): code is string => typeof code === "string")
+        : [],
     })),
   } satisfies SegmentationReview;
 }
@@ -92,10 +110,11 @@ export async function approveSegmentationReview(
     answer?: string;
     include_explanation_text?: boolean;
   }>,
+  acknowledgeWarnings = false,
 ) {
   const response = await api.post(
     `/exams/${examId}/segmentation-review/approve/`,
-    { items },
+    acknowledgeWarnings ? { items, acknowledge_segmentation_warnings: true } : { items },
   );
   return response.data as { exam_id: number; status: string; total_questions: number };
 }
