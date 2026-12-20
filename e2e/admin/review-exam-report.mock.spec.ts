@@ -146,7 +146,9 @@ for (const width of [1366, 390]) {
   test("정성원 30문항 OMR 빈칸 수정·대조 후 확정 " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     const fixture = await install(page, "teacher");
-    const questions = Array.from({ length: 30 }, (_, i) => ({ id: i + 901, number: i + 1, question_kind: "choice", score: 3 }));
+    const questions = Array.from({ length: 30 }, (_, i) => ({ id: i + 901, number: i + 1, question_kind: width === 390 ? null : "choice", score: 3 }));
+    let choiceCount = 29;
+    await page.route("**/exams/83/omr/defaults/", route => route.fulfill({json:{mc_count:choiceCount}}));
     const answers = Object.fromEntries(questions.map(q => [q.id, "1"]));
     const { default: ExcelJS } = await import("exceljs");
     const roster = new ExcelJS.Workbook();
@@ -198,6 +200,12 @@ for (const width of [1366, 390]) {
     const preview = page.getByRole("button",{name:"대조 완료 · 채점 미리보기"});
     await expect(preview).toBeDisabled();
     await page.getByLabel(/^1번/).first().selectOption("2");
+    if (width === 390) {
+      await preview.click();
+      await expect(page.getByText("1~30번 객관식 문항과 정답을 먼저 등록하세요.")).toBeVisible();
+      expect(previews).toBe(0);
+      choiceCount = 30;
+    }
     await preview.click();
     const confirm = page.getByRole("button",{name:"1명 결과 반영"});
     await expect(confirm).toBeEnabled();
