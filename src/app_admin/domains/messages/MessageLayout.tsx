@@ -1,7 +1,8 @@
 // PATH: src/app_admin/domains/messages/MessageLayout.tsx
 // 메시지 — DomainLayout 탭 SSOT
 
-import { Outlet, Link, useNavigate } from "react-router";
+import { Outlet, Link, useLocation, useNavigate } from "react-router";
+import { useReviewChatAccess } from "@/shared/tenant/useReviewChatAccess";
 import { DomainLayout } from "@/shared/ui/layout";
 import type { DomainTab } from "@/shared/ui/domain";
 import { Button } from "@/shared/ui/ds";
@@ -17,6 +18,10 @@ const MESSAGE_TABS: DomainTab[] = [
 
 export default function MessageLayout() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { staff: reviewChat } = useReviewChatAccess();
+  const chatOpen = reviewChat && (pathname.endsWith("/chat") || pathname.endsWith("/message"));
+  const tabs = reviewChat ? [{ key: "chat", label: "대화방", path: "/workspace/message/chat" }, ...MESSAGE_TABS] : MESSAGE_TABS;
   const {
     data: info,
     isLoading,
@@ -38,10 +43,10 @@ export default function MessageLayout() {
   return (
     <DomainLayout
       title="메시지"
-      description="알림톡 문구 · 자동발송 · 발송 내역 · 설정"
-      tabs={MESSAGE_TABS}
+      description={reviewChat ? "학생·교직원 대화와 알림톡 관리" : "알림톡 문구 · 자동발송 · 발송 내역 · 설정"}
+      tabs={tabs}
       headerActions={
-        <Button
+        !chatOpen && <Button
           intent="primary"
           disabled={Boolean(actionDisabledReason)}
           title={actionDisabledReason}
@@ -51,7 +56,7 @@ export default function MessageLayout() {
         </Button>
       }
     >
-      {isError && (
+      {!chatOpen && isError && (
         <div className={styles.alimtalkNotice} role="alert">
           <span>알림톡 상태를 불러오지 못했습니다.</span>
           <Button intent="secondary" size="sm" onClick={() => void refetch()}>
@@ -59,7 +64,7 @@ export default function MessageLayout() {
           </Button>
         </div>
       )}
-      {!alimtalkAvailable && info && (
+      {!chatOpen && !alimtalkAvailable && info && (
         <div className={styles.alimtalkNotice}>
           <span>{info.messaging_disabled ? info.messaging_disabled_reason || "알림톡 발송이 운영 중지되었습니다" : "알림톡 발송 준비 상태를 확인해 주세요"}</span>
           <Link

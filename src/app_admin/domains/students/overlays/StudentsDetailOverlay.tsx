@@ -1,3 +1,5 @@
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 // PATH: src/app_admin/domains/students/overlays/StudentsDetailOverlay.tsx
 // 학생 상세 팝업 — URL/뒤로가기를 유지하면서 현재 업무 화면 위에 표시
 
@@ -126,6 +128,7 @@ function StudentDetailContent({
   onClose: closeOverride,
   layer = "workspace",
 }: StudentsDetailOverlayProps = {}) {
+  const retainRecords = isJeongseongwon(useProgram().program);
   const routeParams = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -742,7 +745,7 @@ function StudentDetailContent({
             onSuccess={() => {
               setDeleteConfirmOpen(false);
               qc.invalidateQueries({ queryKey: studentsQueryKey });
-              feedback.success("학생이 삭제되었습니다. 30일간 보관 후 자동 삭제됩니다.");
+              feedback.success(retainRecords ? "로그인을 정지했습니다. 학생 기록은 계속 보관됩니다." : "학생이 삭제되었습니다. 30일간 보관 후 자동 삭제됩니다.");
               onClose();
             }}
           />

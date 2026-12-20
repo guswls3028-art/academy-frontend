@@ -1,0 +1,281 @@
+import { expect, test, type Page } from "../fixtures/strictTest";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
+import { createLocalJwt } from "../helpers/localAuthApiStubs";
+
+const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
+const tenant = "jeongseongwon-lab";
+const studentUrl = "/student/exams/83/result";
+const teacherUrl = "/workspace/lectures/81/sessions/82/exams?examId=83&examTab=results";
+const exam = { id: 83, title: "QA 실전 시험", exam_type: "regular", grading_mode: "choice", max_score: 100, pass_score: 65,
+  total_questions: 2, is_active: true, sessions: [82], status: "OPEN", student_results_published: true };
+const session = { id: 82, lecture: 81, title: "QA 차시", order: 2, session_type: "REGULAR", date: "2026-12-01" };
+const lecture = { id: 81, title: "QA 강의", name: "QA", is_active: true, subject: "ENGLISH" };
+const cohort = { count: 4, rate: 75 };
+
+async function install(page: Page, role: "student" | "teacher", hostname?: string) {
+  const token = createLocalJwt(tenant);
+  const origin = await installPreviewOrigin(page, base, hostname, { token, role });
+  let version = 0, label = "", enabled = false, conflict = true, failRead = true;
+  let published = true, reports = 0;
+  await page.addInitScript(({ token, code }) => {
+    localStorage.setItem("access", token); localStorage.setItem("refresh", token); localStorage.setItem("tenant_code", code);
+  }, { token, code: tenant });
+  await page.route("**/api/v1/**", async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace("/api/v1", "");
+    const json = (data: unknown, status = 200) => route.fulfill({ json: data, status });
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "QA", is_active: true, ui_config: {}, feature_flags: {} });
+    if (path === "/core/me/") return json({ id: 12, username: "qa-viewer", name: "QA", tenantRole: role, linkedStudents: [], is_staff: role === "teacher", must_change_password: false });
+    if (path === "/student/me/") return json({ id: 12, name: "QA 학생", ps_number: "QA" });
+    if (path === "/student/results/me/exams/83/") return json({ exam_id: 83, student_results_published: published, total_score: 50, max_score: 100, is_pass: false, items: [], answers_visible: false });
+    if (path === "/lectures/lectures/81/") return json(lecture);
+    if (path === "/lectures/lectures/") return json([lecture]);
+    if (path === "/lectures/sessions/") return json([session]);
+    if (path === "/lectures/sessions/82/") return json(session);
+    if (path === "/lectures/sessions/82/schedules/") return json({ version: "qa", schedules: [], roster: [], unassigned_enrollment_ids: [] });
+    if (path === "/results/admin/sessions/82/exams/") return json([{ exam_id: exam.id, title: exam.title, allow_retake: false, max_attempts: 1 }]);
+    if (path === "/results/admin/sessions/82/exams/summary/") return json({ exams: [{ exam_id: exam.id, title: exam.title, max_score: 100, participant_count: 1 }] });
+    if (path === "/exams/") return json({ results: [exam], count: 1 });
+    if (path === "/exams/83/" || path === "/exams/83/structure/ensure/") return json({...exam, segmentation_status: "none", can_edit_structure:true, structure_owner_id:83});
+    if (path === "/exams/83/enrollments/") return json({ items: [], selected_ids: [84] });
+    if (path === "/exams/83/questions/" || path === "/exams/83/assets/") return json([]);
+    if (path === "/exams/83/lecture-assignments/") return json({ assignments: [], total_selected_count: 1 });
+    if (path === "/results/admin/exams/83/results/") return json([{ enrollment_id: 84, student_name: "QA 학생", final_score: 50, ranking_score: 50, result_status: "DONE" }]);
+    if (path === "/results/admin/exams/83/questions/") return json([]);
+    if (path === "/results/admin/exams/83/manual-grading/") return json({ exam_id: 83, grading_mode: "choice",
+      manual_grading_method: "score", questions: [{ id: 901, number: 1, kind: "choice", score: 10 }], rows: [] });
+    if (path === "/results/admin/exams/83/analysis-insights/") return json({ trends: [], score_summary: { distribution_counts: [0, 0, 1, 0, 0] }, scored_count: 0 });
+    if (path === "/results/admin/exams/83/review-report/settings/") {
+      expect(role).toBe("teacher");
+      if (req.method() === "PUT") {
+        const body = req.postDataJSON();
+        if (conflict) { conflict = false; version++; return json({ detail: "다른 곳에서 설정을 변경했습니다." }, 409); }
+        expect(body.version).toBe(version); label = body.questions[0].label; enabled = body.enabled; version++;
+      }
+      return json({ version, enabled, questions: [{ id: 901, number: 1, points: 10, label }] });
+    }
+    if (path.includes("/review-report/")) {
+      expect(path).toBe(role === "teacher" ? "/results/admin/exams/83/review-report/84/" : "/results/me/exams/83/review-report/");
+      reports++;
+      if (failRead) return json({ detail: "QA 조회 지연" }, 503);
+      return json({ status: "ready", student_name: "QA 학생", lecture: lecture.title, school: "QA 학교", exam: exam.title,
+        rounds: [{number:1,complete:false},{number:2,complete:true}], trends: [1, 2].map(n => ({ exam_id: n, round: n, title: `QA 시험 ${n}`, score: 50, max_score: 100, rate: 50, class: cohort, school: { count: null, rate: null } })),
+        questions: [{ number: 1, label: label || "어법", points: 10, correct: false, class: cohort, school: { count: null, rate: null } }],
+        types: [{ label: label || "어법", attempted: 1, correct: 0, cumulative_correct: 1, cumulative_attempted: 2 }] });
+    }
+    if (["/lectures/sections/", "/enrollments/", "/enrollments/session-enrollments/", "/staffs/currently-working/"].includes(path)) return json([]);
+    return json({ results: [], count: 0 });
+  });
+  return { origin, restore: () => { failRead = false; }, hide: () => { published = false; }, reports: () => reports };
+}
+
+test.use({ serviceWorkers: "block" });
+for (const width of [1366, 390]) {
+  for (const role of ["teacher", "student"] as const) {
+    test(`@jsw-real-exam-report ${role} 확정 회차·문항 분석과 인쇄 ${width}px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 850 });
+      const fixture = await install(page, role);
+      const url = fixture.origin + (role === "teacher" ? teacherUrl : studentUrl);
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      const panel = page.getByRole("region", { name: "실모 분석표" });
+      const open = async () => {
+        await expect(panel).toBeVisible({ timeout: 30_000 });
+        await panel.getByRole("button", { name: role === "teacher" ? "실모 분석표" : "내 실모 분석표", exact: true }).click();
+      };
+      await open();
+      if (role === "teacher") {
+        await panel.getByRole("button", { name: "문항 유형 설정" }).click();
+        const label = panel.getByLabel("1번 유형");
+        await label.fill("구문 해석");
+        await panel.getByRole("checkbox").check();
+        await panel.getByRole("button", { name: "유형 설정 저장" }).click();
+        await expect(panel.getByRole("alert")).toContainText("다른 곳에서");
+        await expect(label).toHaveValue("구문 해석");
+        await panel.getByRole("button", { name: "내 입력을 버리고 최신 설정 불러오기" }).click();
+        await expect(label).toHaveValue("");
+        await label.fill("구문 해석");
+        await panel.getByRole("checkbox").check();
+        await panel.getByRole("button", { name: "유형 설정 저장" }).click();
+        await expect(panel).toContainText("분석표 설정을 저장했습니다.");
+        await page.reload(); await open();
+        await panel.getByRole("button", { name: "문항 유형 설정" }).click();
+        await expect(panel.getByLabel("1번 유형")).toHaveValue("구문 해석");
+        await expect(panel.getByRole("checkbox")).toBeChecked();
+        await panel.getByLabel("분석할 학생").selectOption("84");
+      }
+      await expect(panel.getByRole("alert")).toContainText("실모 분석표를 불러오지 못했습니다.");
+      fixture.restore();
+      await panel.getByRole("button", { name: "분석표 다시 불러오기" }).click();
+      const report = panel.getByRole("article", { name: "개인 실모 분석표" });
+      await expect(report).toContainText("QA 학생 · QA 실전 시험");
+      await expect(report.getByLabel("1회차 · 미응시")).toBeVisible();
+      await expect(report.getByLabel("2회차 · 응시 · 최근")).toBeVisible();
+      await expect(report).toContainText(/집중 복습 유형.*누적 오답 1\/2문항/);
+      await expect(report.getByRole("row", { name: /2차시/ })).toContainText("75% (4명)");
+      await expect(report.getByRole("row", { name: /1번/ })).toContainText(role === "teacher" ? "구문 해석" : "어법");
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await page.evaluate(() => { window.print = () => {}; });
+      await panel.getByRole("button", { name: "실모 분석표 인쇄·PDF 저장" }).click();
+      await page.emulateMedia({ media: "print" });
+      await expect(page.getByRole("article", { name: "개인 실모 분석표" })).toHaveCount(1);
+      if (width === 1366) {
+        const pdf = await page.pdf({ format: "A4", printBackground: true, path: testInfo.outputPath("synthetic-exam-report.pdf") });
+        expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(2);
+      }
+      await page.emulateMedia({ media: "screen" });
+      await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+      if (role === "student") {
+        fixture.hide(); await page.reload();
+        await expect(page.getByText("성적 공개 전입니다.")).toBeVisible();
+        await expect(panel).toHaveCount(0);
+      }
+    });
+  }
+}
+
+test("@jsw-real-exam-report 일반 호스트에는 분석표와 추가 API가 없다", async ({ page }) => {
+  const fixture = await install(page, "student", new URL(base).host);
+  await page.goto(fixture.origin + studentUrl);
+  await expect(page.getByText("50 / 100점", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "실모 분석표" })).toHaveCount(0);
+  expect(fixture.reports()).toBe(0);
+});
+
+for (const width of [1366, 390]) {
+  test("정성원 30문항 OMR 빈칸 수정·대조 후 확정 " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    const fixture = await install(page, "teacher");
+    const questions = Array.from({ length: 30 }, (_, i) => ({ id: i + 901, number: i + 1, question_kind: width === 390 ? null : "choice", score: 3 }));
+    let choiceCount = 29;
+    await page.route("**/exams/83/omr/defaults/", route => route.fulfill({json:{mc_count:choiceCount}}));
+    const answers = Object.fromEntries(questions.map(q => [q.id, "1"]));
+    const { default: ExcelJS } = await import("exceljs");
+    const roster = new ExcelJS.Workbook();
+    roster.addWorksheet("QA").addRows([
+      ["수강등록ID", "학교", "이름", "학부모연락처", "학생연락처", "강의"],
+      [84, "QA 학교", "QA 학생", "", "", "QA 강의"],
+    ]);
+    const bytes = Buffer.from(await roster.xlsx.writeBuffer());
+    await page.route("**/exams/83/result-import/template/", route => route.fulfill({ body: bytes }));
+    await page.route("**/api/v1/exams/83/questions/", route => route.fulfill({ json: questions }));
+    await page.route("**/exams/answer-keys/?exam=83", route => route.fulfill({ json: [{ exam: 83, id: 1, answers, updated_at: "v1" }] }));
+    let applied = 0, previews = 0;
+    await page.route("**/exams/83/result-import/", async route => {
+      const req = route.request();
+      const data = await new Response(new Uint8Array(req.postDataBuffer()!), {
+        headers: { "content-type": req.headers()["content-type"] },
+      }).formData();
+      const file = data.get("file") as File;
+      const result = new ExcelJS.Workbook();
+      await result.xlsx.load(Buffer.from(await file.arrayBuffer()));
+      expect(result.worksheets[0].getRow(2).values).toEqual([undefined, 84, "응시", "X", ...Array(29).fill("O")]);
+      const apply = data.get("apply") === "true";
+      if (apply) applied++; else previews++;
+      await route.fulfill({json:{applied:apply, matched_count:1, question_count:30, errors:[], rows:[], worksheet_names:["QA"]}});
+    });
+    await page.goto(fixture.origin + teacherUrl, { waitUntil: "domcontentloaded" });
+    const grading = page.getByText("30문항 OMR · 엑셀 채점", { exact: true });
+    await expect(grading).toBeVisible({ timeout: 30_000 });
+    await grading.click();
+    await page.getByRole("button", { name: "정성원 모의고사 OMR 읽기" }).click();
+    const scan = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 940; c.height = 651;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "white"; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = "black";
+      for (const x of [35, 906]) for (const y of [27, 625]) {
+        const dx = x === 35 ? 1 : -1, dy = y === 27 ? 1 : -1;
+        g.fillRect(x,y,dx*20,dy*10); g.fillRect(x,y,dx*10,dy*20);
+      }
+      for (const x of [96,115,134,152,187,206,224,243,308,323,337,352,367,424,439,453,468,483]) g.fillRect(x-4,50,9,9);
+      for (let i=0;i<30;i++) g.fillRect(i<20 ? 303 : 419,137+23.637*(i%20),11,11);
+      g.fillRect(318,137,11,11);
+      return c.toDataURL().split(",")[1];
+    });
+    await page.getByLabel("30문항 OMR 스캔").setInputFiles({name:"qa.png", mimeType:"image/png",buffer:Buffer.from(scan,"base64")});
+    await expect(page.getByText("빈칸·중복 등 확인할 문항 1개")).toBeVisible();
+    await page.getByLabel("답안지의 학생").selectOption("84");
+    const preview = page.getByRole("button",{name:"대조 완료 · 채점 미리보기"});
+    await expect(preview).toBeDisabled();
+    await page.getByLabel(/^1번/).first().selectOption("2");
+    if (width === 390) {
+      await preview.click();
+      await expect(page.getByText("1~30번 객관식 문항과 정답을 먼저 등록하세요.")).toBeVisible();
+      expect(previews).toBe(0);
+      choiceCount = 30;
+    }
+    await preview.click();
+    const confirm = page.getByRole("button",{name:"1명 결과 반영"});
+    await expect(confirm).toBeEnabled();
+    expect(previews).toBe(1);
+    expect(applied).toBe(0);
+    await confirm.click();
+    await expect(page.getByText("채점 결과를 반영했습니다",{exact:true})).toBeVisible();
+    expect(applied).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+for (const width of [1366, 390]) {
+  test("정성원 문제지 자동 분류와 직접 자르기 선택·저장 " + width + "px", async ({page}) => {
+    const { openAssessmentWorkAction } = await import("../helpers/openAssessmentWorkAction");
+    await page.setViewportSize({width,height:880});
+    const fixture = await install(page, "teacher");
+    const questions = [1,2].map(number => ({id:900+number, number, sheet:89, score:50, question_kind:"choice", image_key:"", image_url:""}));
+    await page.route("**/api/v1/exams/83/questions/", route => route.fulfill({json:questions}));
+    await page.route("**/api/v1/exams/83/explanations/", route=>route.fulfill({json:[]}));
+    await page.route("**/api/v1/exams/answer-keys/?exam=83", route=>route.fulfill({json:[]}));
+    let attempts = 0;
+    const key = "tenants/12/qa/first.png";
+    const file = await page.evaluate(() => {
+      const c=document.createElement("canvas"); c.width=600;c.height=320;
+      const g=c.getContext("2d")!;g.fillStyle="white";g.fillRect(0,0,600,320);
+      g.fillStyle="black";g.font="bold 30px sans-serif";g.fillText("01. Test question",80,100);
+      return c.toDataURL();
+    });
+    await page.route("**/exams/83/upload-image/", async route=>{
+      if(++attempts===1) return route.fulfill({status:400,json:{detail:"QA"}});
+      await route.fulfill({json:{image_key:key,image_url:file}});
+    });
+    let saved=0;
+    await page.route("**/exams/83/explanations/bulk/", async route=>{
+      const payload=route.request().postDataJSON().explanations;
+      expect(payload).toEqual([expect.objectContaining({question_id:901, problem_image_key:key})]);
+      questions[0].image_key=key;questions[0].image_url=file;
+      saved++;
+      await route.fulfill({json:[]});
+    });
+    const open = async () => {
+      await openAssessmentWorkAction(page,"policy","answers");
+      await page.getByRole("button",{name:"문항·답안 확인",exact:true}).click();
+      await expect(page.getByRole("button",{name:"문제지 자동 분류"})).toBeEnabled();
+      await page.getByRole("button",{name:"문제지 직접 자르기"}).click();
+    };
+    await page.goto(fixture.origin+teacherUrl.split("&")[0],{waitUntil:"domcontentloaded"});
+    await openAssessmentWorkAction(page,"materials","source");
+    await expect(page.getByRole("button",{name:"문제지 자동 분류"})).toBeEnabled();
+    await page.getByRole("button",{name:"문제지 직접 자르기"}).click();
+    const editor=page.getByRole("region",{name:"문제지 직접 자르기"});
+    await editor.getByLabel("문제지 PDF 또는 사진").setInputFiles({name:"quiz.png",mimeType:"image/png",buffer:Buffer.from(file.split(",")[1],"base64")});
+    await editor.getByRole("button",{name:"영역 초기화"}).click();
+    await editor.getByLabel("높이 %").fill("50");
+    const add=editor.getByRole("button",{name:"선택 문항에 넣기"});
+    await add.click();
+    await expect(editor.getByRole("alert")).toContainText("다시 시도");
+    await add.click();
+    await expect(editor).toContainText("문항에 넣었습니다");
+    expect(saved).toBe(0);
+    expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await page.getByRole("button",{name:"이미지·해설 저장"}).click();
+    await expect.poll(()=>saved).toBe(1);
+    await page.reload({waitUntil:"domcontentloaded"});
+    await open();
+    await editor.getByLabel("문제지 PDF 또는 사진").setInputFiles({name:"quiz.png",mimeType:"image/png",buffer:Buffer.from(file.split(",")[1],"base64")});
+    await expect(editor.locator("option").first()).toContainText("이미지 있음");
+    await editor.getByRole("button",{name:"영역 초기화"}).click();
+    await editor.getByLabel("잘라 넣을 문항").selectOption("901");
+    await expect(add).toBeDisabled();
+  });
+}

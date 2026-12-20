@@ -1,3 +1,5 @@
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 // PATH: src/app_admin/domains/students/pages/StudentsHomePage.tsx
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
@@ -72,6 +74,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   const isMobile = useIsMobile();
   const { openSendMessageModal } = useSendMessageModal();
 
+  const retainRecords = isJeongseongwon(useProgram().program);
   const isDeletedTab = location.pathname.includes("/deleted");
   const isAlimtalkComposeEntry = useMemo(
     () => new URLSearchParams(location.search).get("compose") === "alimtalk",
@@ -284,8 +287,8 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
                 });
                 const msg =
                   parts.length > 0
-                    ? `${parts.join(", ")}\n\n위 ${visibleSelectedIds.length}명의 로그인을 30일간 정지하시겠습니까? 수강·학습 데이터와 삭제 전 수강 상태는 보존됩니다.`
-                    : `선택한 ${visibleSelectedIds.length}명의 로그인을 30일간 정지하시겠습니까? 수강·학습 데이터와 삭제 전 수강 상태는 보존됩니다.`;
+                    ? `${parts.join(", ")}\n\n위 ${visibleSelectedIds.length}명의 로그인을 ${retainRecords ? "복원할 때까지" : "30일간"} 정지하시겠습니까? 수강·학습 데이터와 삭제 전 수강 상태는 보존됩니다.`
+                    : `선택한 ${visibleSelectedIds.length}명의 로그인을 ${retainRecords ? "복원할 때까지" : "30일간"} 정지하시겠습니까? 수강·학습 데이터와 삭제 전 수강 상태는 보존됩니다.`;
                 if (!(await confirm({ title: "학생 삭제", message: msg, confirmText: "삭제", danger: true }))) return;
                 setDeleting(true);
                 try {
@@ -444,7 +447,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
                     </svg>
                   )}
                 </button>
-                <span>총 {totalCount}명 (30일 후 자동 삭제)</span>
+                <span>총 {totalCount}명 ({retainRecords ? "퇴원 기록 계속 보관" : "30일 후 자동 삭제"})</span>
               </span>
             ) : (
               `총 ${totalCount}명`
@@ -564,7 +567,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
               title={isDeletedTab ? "삭제된 학생이 없습니다" : "학생이 없습니다"}
               description={
                 isDeletedTab
-                  ? "삭제한 학생은 30일간 여기에 보관됩니다."
+                  ? (retainRecords ? "퇴원생의 기록은 여기에 보관되며 복원할 수 있습니다." : "삭제한 학생은 30일간 여기에 보관됩니다.")
                   : "학생을 등록하면 목록/검색/이력 관리가 가능합니다."
               }
               actions={

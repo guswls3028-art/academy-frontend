@@ -1,9 +1,12 @@
+import actions from "./QuickActions.module.css";
 /* eslint-disable no-restricted-syntax */
 /** 학생 홈은 오늘의 행동, 학부모 홈은 선택한 자녀의 현황을 보여 준다. */
 import { useState, useEffect, useMemo, useRef, memo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import HomeResumeVideo from "@student/domains/video/components/HomeResumeVideo";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import QrScanLink from "@student/shared/ui/attendance/QrScanLink";
 import { Badge, Button } from "@/shared/ui/ds";
@@ -32,6 +35,7 @@ import { useWrongCompletionDisplay } from "@/shared/scoring/assessmentStatusDisp
 import { learningDate, useLearningClock } from "@student/shared/hooks/useLearningClock";
 import styles from "./DashboardPage.module.css";
 import { StudentAssistant } from "../assistant/StudentAssistant";
+import ReviewAttendance from "./ReviewAttendance";
 import todayStyles from "./StudentToday.module.css";
 
 /* ============================================================================
@@ -164,23 +168,23 @@ function QuickAction({
     <Link
       to={to}
       state={state}
-      className={`${styles.quickAction} ${primary ? styles.quickActionPrimary : ""} ${wideOnMobile ? styles.quickActionWide : ""}`}
+      className={`${actions.quickAction} ${primary ? actions.quickActionPrimary : ""} ${wideOnMobile ? actions.quickActionWide : ""}`}
     >
-      <span className={styles.quickActionIcon}>
+      <span className={actions.quickActionIcon}>
         {icon}
       </span>
-      <span className={styles.quickActionBody}>
-        <span className={styles.quickActionLabel}>
-          <span className={styles.quickActionLabelText}>{label}</span>
+      <span className={actions.quickActionBody}>
+        <span className={actions.quickActionLabel}>
+          <span className={actions.quickActionLabelText}>{label}</span>
           {badge != null && badge > 0 && (
-            <Badge variant="solid" tone="primary" size="xs" className={styles.quickActionBadge}>
+            <Badge variant="solid" tone="primary" size="xs" className={actions.quickActionBadge}>
               {badge}
             </Badge>
           )}
         </span>
-        <span className={styles.quickActionDetail}>{detail}</span>
+        <span className={actions.quickActionDetail}>{detail}</span>
       </span>
-      <IconChevronRight className={styles.quickActionChevron} />
+      <IconChevronRight className={actions.quickActionChevron} />
     </Link>
   );
 }
@@ -192,6 +196,8 @@ function QuickAction({
 export default function DashboardPage() {
   const [search] = useSearchParams();
   const { user } = useAuthContext();
+  const { program } = useProgram();
+  const reviewHome = user?.tenantRole === "student" && isJeongseongwon(program);
   const wrongCompletionOnly = useWrongCompletionDisplay();
   const feesEnabled = useFeesEnabled();
   const dashboardQ = useStudentDashboard();
@@ -400,6 +406,9 @@ export default function DashboardPage() {
     return (
       <>
         {partialFailureBanner}
+      {isJeongseongwon(program) && selectedStudentId && !getStudentSupportSessionInfo() && (
+          <StudentAssistant key={selectedStudentId} parentName={childName} />
+        )}
       <ParentDashboardView
         childName={childName}
         todaySessions={todaySessions}
@@ -456,7 +465,7 @@ export default function DashboardPage() {
   return (
     <div className={styles.page}>
       <div className={todayStyles.todayHeading}>
-        <div><h1>오늘</h1><time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
+        <div><h1>{reviewHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1><time dateTime={today}>{new Intl.DateTimeFormat("ko-KR", {
           timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long",
         }).format(now)}</time></div>
         {user?.tenantRole === "student" && !getStudentSupportSessionInfo() && (
@@ -487,6 +496,20 @@ export default function DashboardPage() {
       {partialFailureBanner}
       {hasUrgentNotice && (
         <UrgentNotice notices={(dashboard?.notices ?? []).filter((n) => n.is_urgent)} />
+      )}
+
+      {reviewHome && (
+        <>
+          <ReviewAttendance exams={gradesQ.isError ? [] : grades?.exams ?? []} />
+          {learningStatus}
+          <section className={styles.quickSection} aria-label="자주 쓰는 일">
+            <div className={actions.reviewShortcuts}>
+              <QuickAction to="/student/sessions" icon={<IconCalendar />} label="일정" detail="수업 일정 보기" />
+              <QuickAction to="/student/qna" icon={<IconBoard />} label="질의응답" detail="질문과 답변 보기" />
+              <QuickAction to="/student/clinic" icon={<IconClinic />} label="클리닉" detail="신청·예약 확인" />
+            </div>
+          </section>
+        </>
       )}
 
       <section className={todayStyles.todayTasks} data-guide="dash-todo" aria-label="오늘 할 일">
@@ -642,7 +665,7 @@ export default function DashboardPage() {
         <NoticeStrip notices={dashboard?.notices ?? []} hasNotices={hasNotices} />
       </section>}
       <details className={todayStyles.otherActions}>
-        <summary>자주 쓰는 일</summary>
+        <summary>{reviewHome ? "전체 바로가기" : "자주 쓰는 일"}</summary>
         <div className={`${styles.quickGrid} ${todayStyles.shortcutGrid}`}>
           <QuickAction to="/student/submit/assignment" icon={<IconClipboard />} label="과제 사진 제출" detail="사진 찍기·앨범에서 선택" wideOnMobile />
           <QuickAction to="/student/submit" icon={<IconFolder />} label="자료 제출·확인" detail="과제·성적표·설문" wideOnMobile />

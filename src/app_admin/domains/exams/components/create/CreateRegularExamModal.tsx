@@ -10,6 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import api from "@/shared/api/axios";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { AssessmentNumberInput } from "@/shared/ui/assessment/AssessmentNumberInput";
 import { parseAssessmentNumber } from "@/shared/ui/assessment/parseAssessmentNumber";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter, MODAL_WIDTH } from "@/shared/ui/modal";
@@ -27,7 +28,7 @@ type Props = {
   onClose: () => void;
   sessionId: number;
   lectureId?: number;
-  onCreated: (examId: number, nextStep?: "answer-key") => void;
+  onCreated: (examId: number, nextStep?: "answer-key", cutFile?: File) => void;
 };
 
 type Stage = "choose" | "guided" | "new" | "import" | "copy";
@@ -65,6 +66,8 @@ export default function CreateRegularExamModal({
   const [manualGradingMethod, setManualGradingMethod] =
     useState<ManualGradingMethod>("correctness");
   const [choiceQuestionCount, setChoiceQuestionCount] = useState("");
+  const jsw = useJeongseongwonProgram();
+  const [manualCut, setManualCut] = useState(false);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const guidedSubmitLockRef = useRef(false);
 
@@ -90,6 +93,7 @@ export default function CreateRegularExamModal({
     setManualGradingMethod("correctness");
     setChoiceQuestionCount("");
     setSourceFile(null);
+    setManualCut(false);
     guidedSubmitLockRef.current = false;
     setTemplates([]);
     setTemplatesLoading(false);
@@ -204,6 +208,11 @@ export default function CreateRegularExamModal({
     }
 
     setError(null);
+    if (manualCut && (!jsw || !sourceFile || !/\.(pdf|jpe?g|png)$/i.test(sourceFile.name)
+      || sourceFile.size === 0 || sourceFile.size > 50 * 1024 * 1024)) {
+      setError("직접 자를 PDF, JPG 또는 PNG 파일을 선택하세요. 최대 50MB까지 열 수 있습니다.");
+      return;
+    }
     guidedSubmitLockRef.current = true;
     setSubmitting(true);
     let createdExamId = 0;
@@ -226,6 +235,13 @@ export default function CreateRegularExamModal({
       if (!createdExamId) throw new Error("생성 후 ID를 받지 못했습니다.");
 
       enrollResult = await autoEnroll(createdExamId);
+      if (manualCut && sourceFile) {
+        // Only cropped images may leave the browser in manual mode.
+        onCreated(createdExamId, "answer-key", sourceFile);
+        if (enrollResult.error) feedback.warning("시험을 만들었습니다. 시험 상세에서 응시 대상을 확인해 주세요.");
+        onClose();
+        return;
+      }
       if (!sourceFile) {
         onCreated(createdExamId, "answer-key");
         if (enrollResult.error) {
@@ -561,6 +577,7 @@ export default function CreateRegularExamModal({
           type="button"
           onClick={() => {
             setError(null);
+            if (stage === "guided") { setSourceFile(null); setManualCut(false); }
             setStage("choose");
           }}
           disabled={submitting}
@@ -806,25 +823,45 @@ export default function CreateRegularExamModal({
                 </label>
               )}
 
+              {jsw && (
+                <fieldset className="flex flex-wrap gap-3 text-sm" disabled={submitting}>
+                  <legend className="mb-2 font-semibold">문제지 처리 방식</legend>
+                  {(["auto", "cut"] as const).map(mode => (
+                    <label key={mode} className="inline-flex min-h-10 cursor-pointer items-center gap-2">
+                      <input type="radio" name="paper-mode" checked={manualCut === (mode === "cut")}
+                        onChange={() => { setError(null); setManualCut(mode === "cut"); }} />
+                      {mode === "cut" ? "직접 자르기" : "자동 분류"}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               <label className="grid gap-1.5 text-sm font-semibold">
-                시험지 원본 (선택)
+                {manualCut ? "직접 자를 문제지" : "시험지 원본 (선택)"}
                 <input
                   type="file"
                   className="ds-input"
-                  onChange={(event) => setSourceFile(event.target.files?.[0] ?? null)}
+                  disabled={submitting}
+                  accept={manualCut ? "application/pdf,image/jpeg,image/png" : undefined}
+                  onChange={(event) => { setError(null); setSourceFile(event.target.files?.[0] ?? null); }}
                 />
                 <span className="text-xs font-normal text-[var(--color-text-muted)]">
-                  모든 안전한 원본 형식 · 실행·스크립트 제외 · 50MB 이하
+                  {manualCut ? "PDF · JPG · PNG · 50MB 이하" : "모든 안전한 원본 형식 · 실행·스크립트 제외 · 50MB 이하"}
                 </span>
               </label>
 
               <div className="rounded-lg border border-[var(--color-border-divider)] bg-[var(--color-bg-surface-soft)] p-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
+                {manualCut ? <>
+                  <strong>답안 저장 후 선택한 문제지가 열립니다.</strong>
+                  <br />
+                  원본은 이 기기에서만 열고 잘라 넣은 문항 이미지만 올립니다. 도중에 닫으면 시험 자료에서 다시 선택하세요.
+                </> : <>
                 <strong className="text-[var(--color-text-primary)]">원본은 나중에 추가해도 됩니다</strong>
                 <br />
                 지금 원본이 없어도 시험을 먼저 만들 수 있습니다. 만든 뒤 시험 상세의
                 <strong className="text-[var(--color-text-primary)]"> 시험 자료 업로드</strong>에서
                 추가하세요. 지금 올리면 PDF·이미지·HWP/HWPX는 자동 문항 분리를 시도하고,
                 그 밖의 형식도 원본을 그대로 보관합니다.
+                </>}
               </div>
             </div>
           )}
@@ -1046,7 +1083,7 @@ export default function CreateRegularExamModal({
 
       <ModalFooter
         left={
-          stage === "guided" && !sourceFile ? (
+          stage === "guided" && !sourceFile && !manualCut ? (
             <span className="block text-xs text-[var(--color-text-muted)]">
               원본은 시험 상세에서 나중에 업로드할 수 있어요.
             </span>
@@ -1065,8 +1102,8 @@ export default function CreateRegularExamModal({
                 disabled={submitting || !guidedTitle.trim()}
               >
                 {submitting
-                  ? sourceFile ? "시험 자료 처리 중…" : "시험 만드는 중…"
-                  : sourceFile ? "시험 만들고 자료 올리기" : "시험 만들기"}
+                  ? sourceFile && !manualCut ? "시험 자료 처리 중…" : "시험 만드는 중…"
+                  : manualCut ? "시험 만들고 답안 등록" : sourceFile ? "시험 만들고 자료 올리기" : "시험 만들기"}
               </Button>
             )}
             {stage === "new" && (() => {

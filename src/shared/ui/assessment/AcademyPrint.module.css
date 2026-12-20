@@ -1,0 +1,63 @@
+.sheet {
+  --head:#ad495c; --accent:#713039; --rule:#afb7cc;
+  color:#191919; background:#fff; font:9pt/1.2 "Pretendard Variable","Malgun Gothic",sans-serif;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  padding:0; margin:auto; text-align:left; letter-spacing:-.015em;
+}
+.sheet[data-weekly] { --head:#978d7f; --accent:#454d59; padding:0 7mm; }
+.band { display:flex; position:relative; align-items:center; margin:6mm 0 11mm; height:14mm;
+  background:#f1f1f1; border-block:2pt solid var(--accent); }
+.band b { display:grid; place-items:center; align-self:stretch; background:var(--accent); color:white; width:30mm; }
+.band div { display:grid; place-items:center; position:relative; width:32mm; height:24mm;
+  border-inline:3pt solid var(--accent); border-radius:5mm; color:var(--accent); background:white; }
+.band strong { font-size:30pt; font-weight:500; line-height:1; }
+.band small { font-size:12pt; }
+.band h1 { flex:1; line-height:1.2; font-size:15pt; font-weight:600; margin:0; text-align:center; }
+.band span { color:var(--accent); }
+.band aside { position:absolute; right:1mm; bottom:calc(100% + 2mm); font-size:8pt; }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:4mm; }
+.section { display:grid; grid-template-columns:32mm minmax(0,1fr); gap:4mm; align-items:start; margin-bottom:6mm; break-inside:avoid; }
+.pair .section { grid-template-columns:23mm minmax(0,1fr); gap:2mm; }
+.section[data-tone="ink"] { --head:#454545; }
+.section[data-tone="blue"] { --head:#7c8ba1; }
+.section h2 { margin:0; border-left:1.8mm solid var(--head); border-bottom:.25mm solid var(--head);
+  font-size:8pt; padding:1.3mm 0; text-align:center; }
+.sheet table { width:100%; border-collapse:collapse; line-height:1.15; font-size:7.5pt; font-variant-numeric:tabular-nums; }
+.sheet tr { break-inside:avoid; height:4.3mm; }
+.sheet td,.sheet th { font:inherit; padding:.25mm .6mm; text-align:center; border:0; border-bottom:.25mm solid var(--rule); overflow-wrap:anywhere; }
+.sheet td+td { border-left:.25mm solid var(--rule); }
+.sheet th { background:var(--head); color:white; font-weight:600; border-right:.3mm solid white; }
+.sheet tbody tr:nth-child(even) td { background:#f1f1f1; }
+.sheet tfoot td { background:#f6d6ce; font-weight:bold; }
+.sheet .pair .section:first-child th, .sheet:not([data-weekly]) .pair th { background:#e8e8e8; color:#222; }
+.sheet svg { width:100%; max-height:43mm; border-left:2mm solid var(--head); font-size:7px; }
+.comments { padding:4mm 6mm; background:#e2e1d9; min-height:21mm; font-size:8pt; break-inside:avoid; }
+.comments div { margin:1mm 0 0 5mm; white-space:pre-wrap; overflow-wrap:anywhere; }
+.next { break-before:page; }
+.keys { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4mm; align-items:start; }
+.keys table { font-size:7pt; }
+.keys tr[data-wrong="true"] { color:#b31d31; font-weight:600; }
+.keys h3 { font-size:8pt; text-align:center; margin:1mm 0; }
+.keys div table { margin-bottom:4mm; }
+.sheet[data-weekly] .section { margin-bottom:7mm; }
+.sheet[data-weekly] tr { height:4.45mm; }
+
+.sheet .pair .section:first-child tbody tr, .sheet:not([data-weekly]) .pair tbody tr { height: 8.5mm; }
+.pair .section:first-child h2 { color: #555; border-color: var(--head); }
+.sheet:not([data-weekly]) .pair h2 { --head: #dc8593; }
+.sheet:not([data-weekly]) > .section { margin-bottom: 8mm; }
+.sheet:not([data-weekly]) .pair { margin-bottom: 1mm; }
+.sheet:not([data-weekly]) .section h2 { font-weight: 700; }
+.sheet:not([data-weekly]) > .section:first-of-type tbody td:first-child { color: #a3394a; }
+.sheet .ranges { display: grid; grid-template-columns: 30% minmax(0,1fr); gap: 4mm; align-items: start; }
+.ranges table { font-size: 7pt; }
+.ranges th:first-child { width: 8mm; }
+.ranges table:first-child tbody td { background: #fff; }
+.ranges table:last-child th:nth-child(2) { width: 34%; }
+.sheet .keys h3 { text-align: left; border-left: 1.8mm solid #454545; border-bottom: .25mm solid #454545; padding: 1mm 3mm; font-weight: 600; }
+.sheet .keys tr { height: 4.45mm; }
+.sheet .keys th:nth-child(3) { width: 37%; }
+.sheet .keys div { display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; }
+.sheet .keys div table { margin-bottom: 0; }
+.sheet .comments { position: relative; }
+.sheet > .comments::after { content: ""; display: block; position: absolute; inset: calc(100% + 2mm) 0 auto; height: 6mm; background: inherit; }

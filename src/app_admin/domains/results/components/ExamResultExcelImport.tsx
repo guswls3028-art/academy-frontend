@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useJeongseongwonProgram } from "@/shared/program";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -24,6 +25,8 @@ import { adminResultsQueryKeys } from "../queryKeys";
 import { AssessmentDisclosure } from "./AssessmentDisclosure";
 import styles from "./ExamResultExcelImport.module.css";
 
+const ThirtySheet = lazy(() => import("./ThirtySheet"));
+
 type Props = {
   examId: number;
   examTitle: string;
@@ -35,6 +38,9 @@ export default function ExamResultExcelImport(props: Props) {
 }
 
 function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props) {
+  const jsw = useJeongseongwonProgram();
+  const [scan, setScan] = useState(false);
+  const [revision,setRevision] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const importKey = adminResultsQueryKeys.examResultImport(examId);
   const importPending = useIsMutating({ mutationKey: importKey }) > 0;
@@ -72,6 +78,12 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
       if (!selectedFile) throw new Error("엑셀 파일을 다시 선택해 주세요.");
       releaseEditing.current = await beforeApply?.();
       if (!mounted.current) throw new Error("시험 화면이 바뀌어 엑셀 반영을 취소했습니다.");
+      if (revision) {
+        const {currentSheetKey}=await import("@admin/domains/exams/public/currentSheetKey");
+        if ((await currentSheetKey(examId)).revision !== revision) {
+          throw new Error("정답이 변경됐습니다. 파일을 지우고 다시 대조하세요.");
+        }
+      }
       return applyExamResultImport(examId, selectedFile);
     },
     onSuccess: async (result) => {
@@ -101,15 +113,17 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
   const clear = () => {
     if (requestLock.current) return;
     setSelectedFile(null);
+    setRevision(null);
     setPreview(null);
     setErrorPage(0);
     previewMutation.reset();
     applyMutation.reset();
   };
 
-  const handleFile = (file: File) => {
+  const handleFile = (file: File, key: string | null = null) => {
     if (requestLock.current || queryClient.isMutating({ mutationKey: importKey })) return;
     requestLock.current = true;
+    setRevision(key);
     setSelectedFile(file);
     setPreview(null);
     setErrorPage(0);
@@ -120,7 +134,7 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
   const hasErrors = Boolean(preview && preview.errors.length > 0);
   const isApplied = Boolean(preview?.applied);
 
-  const title = "엑셀로 채점 결과 넣기";
+  const title = jsw ? "30문항 OMR · 엑셀 채점" : "엑셀로 채점 결과 넣기";
   const summary = importPending ? "결과 반영 중…"
     : previewMutation.isPending ? "파일 확인 중…"
     : previewMutation.isError || applyMutation.isError || hasErrors ? "파일 확인 필요"
@@ -130,6 +144,13 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
 
   return (
     <AssessmentDisclosure title={title} summary={summary} contentClassName={styles.card}>
+      {jsw && <>
+        <Button size="sm" aria-expanded={scan} onClick={()=>setScan(!scan)}>정성원 모의고사 OMR 읽기</Button>
+        {scan && <Suspense fallback={<p role="status">판독기 준비 중…</p>}>
+          <ThirtySheet examId={examId} disabled={!!selectedFile || previewMutation.isPending || importPending} onPrepare={handleFile} />
+          {selectedFile && <p>새 답안을 대조하려면 아래에서 현재 파일을 지워 주세요.</p>}
+        </Suspense>}
+      </>}
       <div className={styles.header}>
         <Button
           className={styles.templateButton}
@@ -170,7 +191,7 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
         <div className={styles.stateLine} role="alert">
           <span>{extractApiError(previewMutation.error ?? applyMutation.error, "파일을 유지했습니다. 다시 시도해 주세요.")}</span>
           {previewMutation.isError && selectedFile && (
-            <Button intent="secondary" size="sm" onClick={() => handleFile(selectedFile)}>파일 확인 재시도</Button>
+            <Button intent="secondary" size="sm" onClick={() => handleFile(selectedFile,revision)}>파일 확인 재시도</Button>
           )}
         </div>
       )}
