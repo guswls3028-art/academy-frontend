@@ -6,6 +6,8 @@ export interface TenantPwaBrand {
 }
 
 const TENANT_APP_ICON_BY_HOST: Record<string, string> = {
+  "parkhong.hakwonplus.com": "/tenants/parkhong/apple-touch-icon.png",
+  "www.parkhong.hakwonplus.com": "/tenants/parkhong/apple-touch-icon.png",
   "tchul.com": "/tenants/tchul/apple-touch-icon.png",
   "www.tchul.com": "/tenants/tchul/apple-touch-icon.png",
   "ymath.co.kr": "/tenants/ymath/apple-touch-icon.png",

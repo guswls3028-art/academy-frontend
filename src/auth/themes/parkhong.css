@@ -1,0 +1,96 @@
+[data-app="auth"][data-tenant="parkhong"] {
+  --auth-text: #243828;
+  --auth-text-muted: #565e50;
+  --auth-accent: #385039;
+  --auth-bg: #f6efdf;
+  --auth-surface: #fffdf7;
+  --auth-border: #858573;
+  --auth-border-hover: #58674f;
+  --auth-focus: rgb(56 80 57 / 16%);
+  --auth-gradient: var(--auth-accent);
+  flex-direction: column;
+  padding: 2rem 1.5rem 0;
+}
+
+[data-tenant="parkhong"] [data-auth-part="card"] {
+  max-width: 24rem;
+  padding: 0;
+  margin: auto 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-tenant="parkhong"] [data-auth-part="brand-artwork"] {
+  display: inline-block;
+  margin-bottom: clamp(1.5rem, 4vh, 2.25rem);
+}
+
+[data-tenant="parkhong"] [data-auth-part="brand-artwork"]:focus-visible {
+  outline: 2px solid var(--auth-accent);
+  outline-offset: 6px;
+}
+
+[data-tenant="parkhong"] [data-auth-part="brand-artwork"] img {
+  width: auto;
+  height: clamp(5.5rem, 15vh, 8rem);
+  margin: 0 auto 0.75rem;
+}
+
+[data-tenant="parkhong"] [data-auth-part="brand-artwork"] div,
+[data-tenant="parkhong"] [data-auth-part="brand-artwork"] h1 {
+  margin: 0;
+}
+
+[data-tenant="parkhong"] [data-auth-part="brand-artwork"] h1 {
+  font-size: clamp(1.625rem, 5vw, 2rem);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+[data-tenant="parkhong"] [data-auth-part="login-panel"] input,
+[data-tenant="parkhong"] [data-auth-part="login-panel"] button[type="submit"] {
+  min-height: 3rem;
+  border-radius: 8px;
+  font-size: 1rem;
+}
+
+[data-tenant="parkhong"] [data-auth-part="login-panel"] button[type="submit"]:hover {
+  background: #263d2a;
+  box-shadow: none;
+  filter: none;
+}
+
+[data-tenant="parkhong"] [data-auth-part="login-feedback"] {
+  min-height: 1.25rem;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+[data-tenant="parkhong"] [data-auth-part="account-links"] {
+  gap: 0 0.5rem;
+  margin-top: 0.75rem;
+}
+
+[data-tenant="parkhong"] [data-auth-part="account-links"] > * {
+  min-height: 44px;
+}
+
+[data-tenant="parkhong"] [data-auth-part="account-links"] > :hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+[data-app="auth"][data-tenant="parkhong"] > footer {
+  position: static;
+  padding: 1.5rem 0 max(1rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tenant="parkhong"] [data-auth-part="login-panel"] button {
+    transition: none;
+    transform: none;
+  }
+}

@@ -86,6 +86,7 @@ const STUDENT_THEME_BY_TENANT: Readonly<Record<string, string>> = {
   movementhui: "movementhui",
   godmin: "godmin",
   "jeongseongwon-lab": "jeongseongwon-lab",
+  parkhong: "parkhong",
   "9999": "common",
   common: "common",
 };
