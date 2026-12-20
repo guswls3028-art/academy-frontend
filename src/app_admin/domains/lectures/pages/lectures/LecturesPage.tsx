@@ -19,7 +19,8 @@ import LectureActionsMenu from "../../components/LectureActionsMenu";
 import { adminLectureQueryKeys } from "../../queryKeys";
 import { invalidateLectureStatusCaches } from "@/shared/ui/asyncStatus/asyncStatusQueryInvalidations";
 import { feedback } from "@/shared/ui/feedback/feedback";
-import CurrentLectureSessions, { useLectureDay } from "./CurrentLectureSessions";
+import CurrentLectureSessions from "./CurrentLectureSessions";
+import { useLectureDay } from "./useLectureDay";
 import "./LecturesPage.css";
 import "./JeongseongwonLectures.css";
 

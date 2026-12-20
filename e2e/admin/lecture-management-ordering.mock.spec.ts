@@ -169,6 +169,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await expect(card.getByRole("progressbar")).toHaveAttribute("value", /^5\d$/);
       expect(dates.every(day => day === date)).toBeTruthy();
       expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
+      await expect(active).toHaveAccessibleName(/00:00–00:20.*종료까지 10분/);
       await expect(card.getByText("LIVE", { exact: true })).toBeVisible();
       const alpha = page.getByRole("link", { name: "Alpha 강의 열기" });
       const beta = page.getByRole("link", { name: "Beta 강의 열기" });

@@ -667,8 +667,14 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await expectAbove(attendance, actions);
       await expectAbove(actions, todo);
       await expectAbove(todo, learning);
-      gradesAvailable = true;
-      await failure.getByRole("button", { name: "다시 시도" }).click();
+      // A background retry must not recover this fixture before the user acts.
+      await page.exposeFunction("recoverMockGrades", () => { gradesAvailable = true; });
+      const retry = failure.getByRole("button", { name: "다시 시도" });
+      await retry.evaluate(button => button.addEventListener("click", () => {
+        void (window as Window & { recoverMockGrades(): Promise<void> }).recoverMockGrades();
+      }, { once: true, capture: true }));
+      await retry.click();
+      expect(gradesAvailable).toBe(true);
       await expect(failure).toHaveCount(0);
       await expect(learning.getByRole("alert")).toHaveCount(0);
       await expect(learning.getByRole("link", { name: /시험 합격/ })).toContainText("100%");
