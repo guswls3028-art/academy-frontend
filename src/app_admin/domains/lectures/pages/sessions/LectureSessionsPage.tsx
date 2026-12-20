@@ -9,7 +9,10 @@ import { adminLectureQueryKeys } from "../../queryKeys";
 import { EmptyState, Button } from "@/shared/ui/ds";
 import { DomainListToolbar, DomainTable, TABLE_COL, ResizableTh, useTableColumnPrefs } from "@/shared/ui/domain";
 import type { TableColumnDef } from "@/shared/ui/domain";
-import { formatSessionBlockLabel } from "@/shared/ui/session-block";
+import { isSupplementSession } from "@/shared/product/sessions/sessionOrdering";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { formatSessionBlockLabel, SessionBlockView } from "@/shared/ui/session-block";
 import styles from "./LectureSessionsPage.module.css";
 
 const LECTURE_SESSIONS_COLUMN_DEFS: TableColumnDef[] = [
@@ -20,6 +23,7 @@ const LECTURE_SESSIONS_COLUMN_DEFS: TableColumnDef[] = [
 ];
 
 export default function LectureSessionsPage() {
+  const { program } = useProgram();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { lectureId } = useParams<{ lectureId: string }>();
@@ -186,6 +190,14 @@ export default function LectureSessionsPage() {
           />
         ) : (
           <>
+            {isJeongseongwon(program) && (
+              <nav className={styles.rounds} aria-label="차시 바로가기">
+                {sessions.map(s => <SessionBlockView key={s.id} compact
+                  variant={isSupplementSession(s) ? "supplement" : "n1"}
+                  title={formatSessionBlockLabel(s)} desc={s.date || "날짜 미정"}
+                  to={`/workspace/lectures/${lectureId}/sessions/${s.id}`} />)}
+              </nav>
+            )}
             <DomainListToolbar
               totalLabel={`총 ${sessions.length}개`}
               searchSlot={null}

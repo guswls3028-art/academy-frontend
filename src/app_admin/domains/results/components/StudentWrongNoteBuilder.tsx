@@ -1,3 +1,5 @@
+import type { DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
+import WorkbookOptions from "@/shared/ui/assessment/WorkbookOptions";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -23,6 +25,7 @@ function sourceKey(source: WrongNoteSourceSelection): string {
 
 export default function StudentWrongNoteBuilder({ studentId }: { studentId: number }) {
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [options,setOptions] = useState<DocumentOptions>();
   const [outputFormat, setOutputFormat] = useState<"pdf" | "hwpx">("pdf");
   const [jobId, setJobId] = useState<number | null>(null);
   const sourcesQuery = useQuery({
@@ -42,7 +45,7 @@ export default function StudentWrongNoteBuilder({ studentId }: { studentId: numb
 
   useEffect(() => {
     setJobId(null);
-  }, [selectionToken, outputFormat]);
+  }, [selectionToken, outputFormat, options]);
 
   const preview = useQuery({
     queryKey: adminResultsQueryKeys.studentWrongNotePreview(studentId, selectionToken),
@@ -57,6 +60,7 @@ export default function StudentWrongNoteBuilder({ studentId }: { studentId: numb
       student_id: studentId,
       source_selection: selected,
       output_format: outputFormat,
+      document_options: options,
       source_fingerprint: preview.data?.source_fingerprint,
     }),
     onSuccess: (job) => setJobId(job.job_id),
@@ -216,6 +220,7 @@ export default function StudentWrongNoteBuilder({ studentId }: { studentId: numb
             )}
 
             <div className={styles.actions}>
+              <WorkbookOptions value={options} onChange={setOptions} disabled={create.isPending} />
               <div className={styles.formatChoice} role="group" aria-label="문서 형식">
                 <button type="button" data-active={outputFormat === "pdf"} onClick={() => setOutputFormat("pdf")}>PDF</button>
                 <button type="button" data-active={outputFormat === "hwpx"} onClick={() => setOutputFormat("hwpx")}>한글(HWPX)</button>

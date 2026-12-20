@@ -1,0 +1,49 @@
+/* 강사 초안의 종이색, 헤어라인, 흑연색. 어두운 화면의 명암 설정은 유지한다. */
+html[data-jsw-workspace]:not([data-theme="focus-dark"]):not([data-student-dark]) {
+  --scale-Neutral0: #fff;
+  --scale-Neutral50: #f4f5f2;
+  --scale-Neutral100: #eef0eb;
+  --scale-Neutral200: #e2e5df;
+  --scale-Neutral300: #c9cdc6;
+  --scale-Neutral400: #8a9095;
+  --scale-Neutral500: #656d70;
+  --scale-Neutral600: #4c5257;
+  --scale-Neutral700: #343a40;
+  --scale-Neutral800: #23272b;
+  --scale-Neutral900: #14171a;
+  --color-bg-canvas: #f4f5f2;
+  --color-bg-surface: #fff;
+  --color-text-primary: #14171a;
+  --color-text-secondary: #4c5257;
+  --color-border-divider: #e2e5df;
+  --layout-canvas-bg: #f4f5f2;
+  --layout-page-bg: #f4f5f2;
+  --layout-header-bg: #fff;
+  --sidebar-bg: #fff;
+  --sidebar-item-active-bg: #14171a;
+  --sidebar-item-active-text: #fff;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+  --theme-panel-shadow: none;
+}
+html[data-jsw-workspace] :is([data-app="admin"], [data-app="teacher"], [data-app="student"]) {
+  letter-spacing: -.011em;
+  font-variant-numeric: tabular-nums;
+}
+html[data-jsw-workspace] :is(.ds-table, .ds-panel) { border-radius: 16px; }
+html[data-jsw-workspace] .session-block {
+  border-radius: 14px;
+  transition: background-color .15s, transform .15s;
+}
+html[data-jsw-workspace]:not([data-theme="focus-dark"]) .session-block[aria-current="page"] {
+  background: #14171a; border-color: #14171a; color: #fff;
+}
+html[data-jsw-workspace] .session-block[aria-current="page"] :is(.session-block__title,.session-block__desc) { color: inherit; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  html[data-jsw-workspace] a.session-block:hover { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  html[data-jsw-workspace] .session-block { transition: none; }
+}

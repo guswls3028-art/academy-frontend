@@ -1,0 +1,9 @@
+.box { min-width:0; max-width:100%; padding:12px; background:var(--color-bg-surface); border:1px solid var(--color-border-divider); border-radius:12px; }
+.box legend { font-weight:700; }
+.box :is(input,select) { max-width:100%; min-height:36px; }
+.box p { font-size:13px; margin-block:8px; line-height:1.6; }
+.sheet { overflow:auto; max-height:50vh; margin:10px 0; }
+.sheet canvas { min-width:880px; width:100%; }
+.answers { display:grid; grid-template-columns:repeat(auto-fit,minmax(82px,1fr)); gap:6px; margin-bottom:10px; }
+.answers label { display:flex; justify-content:space-between; align-items:center; font-size:12px; padding-inline:4px; background:var(--color-bg-canvas); }
+.answers [data-missing="true"] { box-shadow:inset 0 0 0 1.5px #b3392a; }

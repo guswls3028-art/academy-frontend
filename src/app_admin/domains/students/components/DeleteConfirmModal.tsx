@@ -1,3 +1,5 @@
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 // PATH: src/app_admin/domains/students/components/DeleteConfirmModal.tsx
 import { useMemo, useState } from "react";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_DEFAULT_WIDTH } from "@/shared/ui/modal";
@@ -18,6 +20,7 @@ export default function DeleteConfirmModal({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const retainRecords = isJeongseongwon(useProgram().program);
   const [busy, setBusy] = useState(false);
 
   const title = useMemo(() => "학생 삭제", []);
@@ -41,7 +44,7 @@ export default function DeleteConfirmModal({
       <ModalHeader
         type="confirm"
         title={title}
-        description="30일간 계정 로그인을 정지한 뒤 자동 영구 삭제합니다."
+        description={retainRecords ? "로그인을 정지하고 수강·학습 기록을 계속 보관합니다." : "30일간 계정 로그인을 정지한 뒤 자동 영구 삭제합니다."}
       />
 
       <ModalBody>

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { useJeongseongwonProgram } from "@/shared/program";
 
 import { Badge, Button, EmptyState } from "@/shared/ui/ds";
 import formStyles from "@/shared/ui/assessment/AssessmentSetupForm.module.css";
@@ -11,10 +12,14 @@ import ExamPdfUploadModal from "../components/ExamPdfUploadModal";
 import ExamSegmentationReview from "../components/ExamSegmentationReview";
 import BlockReason from "../components/BlockReason";
 
+const AnswerKeyRegisterModal = lazy(() => import("../components/AnswerKeyRegisterModal"));
+
 export default function ExamAssetsPanel({ examId }: { examId: number }) {
   const { data: exam, isError, isFetching, refetch } = useAdminExam(examId);
   const assetsQuery = useExamAssets(examId);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [cutOpen, setCutOpen] = useState(false);
+  const jsw = useJeongseongwonProgram();
 
   if (!exam) return null;
 
@@ -74,7 +79,7 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
           </div>
           {(isTemplate || canUploadRegularSource) && (
             <Button type="button" intent="secondary" size="sm" onClick={() => setPdfModalOpen(true)}>
-              {status === "none"
+              {jsw && status === "none" ? "문제지 자동 분류" : status === "none"
                 ? "시험 자료 업로드"
                 : status === "review_required"
                   ? "정답·해설 보완 인식"
@@ -82,6 +87,15 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
             </Button>
           )}
         </div>
+
+        {jsw && status !== "processing" && (
+          <div className={formStyles.inlineStatus}>
+            <div><strong>직접 자르기</strong>
+              <p>PDF나 사진에서 문항을 잘라 오답노트에 사용합니다. 저장된 이미지는 유지됩니다.</p>
+            </div>
+            <Button size="sm" type="button" intent="secondary" onClick={() => setCutOpen(true)}>문제지 직접 자르기</Button>
+          </div>
+        )}
 
         {isTemplate && (
           <AssetUploadSection
@@ -96,6 +110,11 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
         )}
       </div>
 
+      {jsw && cutOpen && <Suspense fallback={<p role="status">자르기 도구 준비 중…</p>}>
+        <AnswerKeyRegisterModal open startCutting initialTab="image"
+          examId={examId} structureOwnerId={exam.structure_owner_id ?? exam.id}
+          canEditQuestions={exam.can_edit_structure} onClose={() => setCutOpen(false)} />
+      </Suspense>}
       <ExamPdfUploadModal
         readError={isError} readPending={isFetching} onRetryRead={() => void refetch()}
         open={pdfModalOpen}

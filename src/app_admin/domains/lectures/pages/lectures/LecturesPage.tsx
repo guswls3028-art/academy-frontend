@@ -1,12 +1,14 @@
 // PATH: src/app_admin/domains/lectures/pages/lectures/LecturesPage.tsx
 // Design: docs/DESIGN_SSOT.md (강의 관리만 체크박스 없음 — 유일 예외)
 
-import { useMemo, useState, useCallback, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { lazy, Suspense, useMemo, useState, useCallback, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
 
 import api from "@/shared/api/axios";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { EmptyState, Button, ICON } from "@/shared/ui/ds";
 import { DomainListToolbar, DomainTable, ResizableTh, useTableColumnPrefs } from "@/shared/ui/domain";
 import type { TableColumnDef } from "@/shared/ui/domain";
@@ -17,6 +19,8 @@ import { adminLectureQueryKeys } from "../../queryKeys";
 import { invalidateLectureStatusCaches } from "@/shared/ui/asyncStatus/asyncStatusQueryInvalidations";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import "./LecturesPage.css";
+
+const CurrentLectureSessions = lazy(() => import("./CurrentLectureSessions"));
 
 /** 강의 목록 테이블 컬럼 정의 (useTableColumnPrefs SSOT) */
 const LECTURES_TABLE_COLUMN_DEFS: TableColumnDef[] = [
@@ -163,6 +167,8 @@ function LectureSortableTh({
 
 export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const navigate = useNavigate();
+  const { program } = useProgram();
+  const layoutPreview = isJeongseongwon(program);
   const [showModal, setShowModal] = useState(false);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("");
@@ -170,7 +176,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const [dragOverLectureId, setDragOverLectureId] = useState<number | null>(null);
   const { columnWidths, setColumnWidth } = useTableColumnPrefs("lectures-v2-order", LECTURES_TABLE_COLUMN_DEFS);
 
-  const { data = [], isLoading, error, isFetching, refetch } = useQuery({
+  const { data = [], isPending, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: adminLectureQueryKeys.lectures,
     queryFn: async (): Promise<LectureItem[]> => {
       const res = await api.get("/lectures/lectures/");
@@ -179,6 +185,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
         .filter((item): item is LectureItem => item != null);
     },
   });
+  const waitingForLectures = layoutPreview ? isPending : isLoading;
 
   const { activeLectures, pastLectures } = useMemo(() => {
     const active: LectureItem[] = [];
@@ -345,13 +352,32 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   return (
     <>
       <div className="flex flex-col gap-4">
+        {layoutPreview && tab === "active" && !error && (
+          <Suspense fallback={null}>
+            <CurrentLectureSessions lectures={activeLectures} loading={isPending} />
+          </Suspense>
+        )}
+        {layoutPreview && (
+          <section aria-label="강의 현황" className="grid grid-cols-2 gap-2" aria-busy={isPending}>
+            <Link to="/workspace/lectures" aria-current={tab === "active" ? "page" : undefined}
+              className="min-w-0 rounded-lg border border-[var(--color-border)] p-3 hover:bg-[var(--color-bg-surface-hover)] focus-visible:outline">
+              <div className="text-sm text-[var(--color-text-muted)]">진행 중</div>
+              <div className="text-lg font-semibold tabular-nums">{isPending || error ? "—" : `${activeLectures.length}개`}</div>
+            </Link>
+            <Link to="/workspace/lectures/past" aria-current={tab === "past" ? "page" : undefined}
+              className="min-w-0 rounded-lg border border-[var(--color-border)] p-3 hover:bg-[var(--color-bg-surface-hover)] focus-visible:outline">
+              <div className="text-sm text-[var(--color-text-muted)]">지난 강의</div>
+              <div className="text-lg font-semibold tabular-nums">{isPending || error ? "—" : `${pastLectures.length}개`}</div>
+            </Link>
+          </section>
+        )}
         <DomainListToolbar
           totalLabel={
-            isLoading
+            waitingForLectures
               ? "…"
               : isFetching
                 ? "동기화 중…"
-                : `강의 ${list.length}개 · 수강 등록 ${visibleEnrollmentCount}명`
+                : layoutPreview && error ? null : `강의 ${list.length}개 · 수강 등록 ${visibleEnrollmentCount}명`
           }
           searchSlot={
             <input
@@ -387,8 +413,8 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
         />
 
         <div>
-          {isLoading ? (
-            <EmptyState scope="panel" tone="loading" title="불러오는 중…" />
+          {waitingForLectures ? (
+            <EmptyState scope="panel" tone="loading" title={isFetching ? "불러오는 중…" : "연결을 기다리는 중…"} />
           ) : error ? (
             <EmptyState scope="panel" tone="error" title="강의를 불러오지 못했습니다." actions={<Button intent="secondary" onClick={() => void refetch()}>다시 시도</Button>} />
           ) : list.length === 0 ? (
