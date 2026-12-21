@@ -827,6 +827,12 @@
   margin-top: 20px;
 }
 
+/* A blur check must not move the submit button between pointer-down and click. */
+.signupCheckSlot {
+  display: flow-root;
+  min-block-size: calc(1.125rem + 6px);
+}
+
 .signupValidationStatus {
   display: block;
   margin-top: 6px;

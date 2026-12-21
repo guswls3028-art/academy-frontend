@@ -538,7 +538,9 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                   onBlur={handleCheckUsername}
                   autoComplete="username"
                 />
-                {fieldError("username") || duplicateStatus("username")}
+                <div className={styles.signupCheckSlot}>
+                  {fieldError("username") || duplicateStatus("username")}
+                </div>
               </div>
               <div className={styles.signupInputRow}>
                 <label htmlFor="signup-pw" className={styles.signupInputLabel}>
@@ -608,7 +610,9 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                   inputClassName={styles.signupPhoneBlockInput}
                   aria-label="휴대전화"
                 />
-                {fieldError("phone") || duplicateStatus("phone")}
+                <div className={styles.signupCheckSlot}>
+                  {fieldError("phone") || duplicateStatus("phone")}
+                </div>
               </div>
               <div className={styles.signupPhoneRow}>
                 <span className={styles.signupInputLabel}>학부모 연락처 <span className={styles.signupRequired}>*</span></span>

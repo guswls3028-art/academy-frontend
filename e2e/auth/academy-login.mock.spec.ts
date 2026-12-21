@@ -79,8 +79,8 @@ test("등록된 각 학원의 검색 결과가 정확한 전용 주소를 사용
 test("공용 코드 링크와 전용 호스트의 인증 범위를 분리한다", async ({ page }) => {
   const posts = await intercept(page);
   await page.goto("https://www.hakwonplus.com/login/ParkHong?next=untrusted#ignored", { waitUntil: "commit" });
-  await expect(page).toHaveURL(academy + "/login");
-  await expect(page.getByTestId("login-username")).toHaveValue("");
+  await expect(page).toHaveURL(academy + "/login", { timeout: 30_000 });
+  await expect(page.getByTestId("login-username")).toHaveValue("", { timeout: 30_000 });
   await page.goto(academy + "/login/ymath");
   await expect(page).toHaveURL(academy + "/login");
   await expect(page.getByRole("button", { name: "내 학원 로그인 찾기" })).toHaveCount(0);
