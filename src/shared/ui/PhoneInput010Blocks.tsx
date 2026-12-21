@@ -22,6 +22,8 @@ type Props = {
   "data-invalid"?: boolean;
   "data-required"?: string;
   "aria-label"?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 };
 
 /**
@@ -55,6 +57,8 @@ export function PhoneInput010Blocks({
   "data-invalid": dataInvalid,
   "data-required": dataRequired,
   "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
 }: Props) {
   const firstInputRef = useRef<HTMLInputElement>(null);
   const secondInputRef = useRef<HTMLInputElement>(null);
@@ -254,6 +258,8 @@ export function PhoneInput010Blocks({
         className={cx(styles.input, inputClassName)}
         data-invalid={invalid ? "true" : undefined}
         data-required={dataRequired}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         aria-label={ariaLabel ? `${ariaLabel} 앞 4자리` : "전화번호 앞 4자리"}
       />
       <input
@@ -271,6 +277,8 @@ export function PhoneInput010Blocks({
         className={cx(styles.input, inputClassName)}
         data-invalid={invalid ? "true" : undefined}
         data-required={dataRequired}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         aria-label={ariaLabel ? `${ariaLabel} 뒤 4자리` : "전화번호 뒤 4자리"}
       />
     </div>

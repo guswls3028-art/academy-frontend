@@ -613,7 +613,7 @@
 .signupNameGenderRow {
   display: flex;
   gap: 16px;
-  align-items: flex-end;
+  align-items: flex-start;
   margin-bottom: 12px;
 }
 .signupNameGenderRow .signupInputRow {
@@ -844,7 +844,13 @@
 }
 
 .signupValidationBlocked {
-  color: var(--color-error, #dc2626);
+  color: #b91c1c;
+  overflow-wrap: anywhere;
+}
+
+.signupFields [aria-invalid="true"] {
+  outline: 2px solid #b91c1c;
+  outline-offset: -2px;
 }
 
 .signupHelperText {
