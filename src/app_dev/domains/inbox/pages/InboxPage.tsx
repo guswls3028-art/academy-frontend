@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   Building2,
   CheckCircle2,
   CircleDot,
+  ExternalLink,
   Inbox,
+  LayoutDashboard,
   Lightbulb,
   MessageSquareText,
   Paperclip,
@@ -14,8 +16,9 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { Badge, ICON } from "@/shared/ui/ds";
+import { Badge, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { createClientRequestKey } from "@/shared/api/contracts/community";
+import { designReference, isDesignRequest } from "@/shared/api/contracts/landingDesign";
 import { numericDateText, numericDateTimeText } from "@/shared/utils/displayText";
 import {
   getInboxAttachmentUrl,
@@ -40,10 +43,14 @@ type StatusFilter = InboxStatus | "all";
 
 export default function InboxPage() {
   const { toast } = useDevToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const designView = searchParams.get("view") === "landing-design";
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
+  const [statusChoice, setStatusChoice] = useState<StatusFilter | null>(null);
   const [searchDraft, setSearchDraft] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const activeType: TypeFilter = designView ? "feedback" : typeFilter;
+  const statusFilter = statusChoice ?? (designView ? "all" : "open");
   const [page, setPage] = useState(1);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -62,13 +69,14 @@ export default function InboxPage() {
 
   const filters = useMemo(
     () => ({
-      type: typeFilter,
+      type: activeType,
       status: statusFilter,
+      topic: designView ? "landing-design" as const : undefined,
       q: searchQuery,
       page,
       pageSize: PAGE_SIZE,
     }),
-    [page, searchQuery, statusFilter, typeFilter],
+    [page, designView, searchQuery, statusFilter, activeType],
   );
   const inboxQuery = useInboxItems(filters);
   const replyMutation = useCreateInboxReply();
@@ -99,7 +107,21 @@ export default function InboxPage() {
     if (inboxQuery.data && page > pageCount) setPage(pageCount);
   }, [inboxQuery.data, page, pageCount]);
 
+  function showDesignRequests(enabled: boolean) {
+    const next = new URLSearchParams(searchParams);
+    if (enabled) next.set("view", "landing-design");
+    else next.delete("view");
+    setSearchParams(next, { replace: true });
+    setTypeFilter("all");
+    setStatusChoice(null);
+    setSearchDraft("");
+    setSearchQuery("");
+    setPage(1);
+    setSelectedKey(null);
+  }
+
   function chooseType(next: TypeFilter) {
+    if (designView) showDesignRequests(false);
     setTypeFilter(next);
     setPage(1);
     setSelectedKey(null);
@@ -201,25 +223,25 @@ export default function InboxPage() {
         <div className={styles.workspace}>
           <section className={`${layout.card} ${styles.queuePane}`} aria-label="문의 목록">
             <div className={styles.queueToolbar}>
-              <label className={styles.searchBox}>
+              <div className={styles.searchBox}>
                 <Search size={ICON.sm} />
-                <span className={styles.srOnly}>문의 검색</span>
                 <input
                   value={searchDraft}
                   onChange={(event) => setSearchDraft(event.target.value)}
-                  placeholder="학원, 이름, 제목, 전화번호 검색"
+                  aria-label="문의 검색"
+                  placeholder={designView ? "디자인 요청에서 학원, 내용 검색" : "학원, 이름, 제목, 전화번호 검색"}
                 />
                 {searchDraft && (
                   <button type="button" onClick={() => setSearchDraft("")} aria-label="검색어 지우기">
                     <X size={ICON.xs} />
                   </button>
                 )}
-              </label>
+              </div>
               <select
                 className={styles.statusSelect}
                 value={statusFilter}
                 onChange={(event) => {
-                  setStatusFilter(event.target.value as StatusFilter);
+                  setStatusChoice(event.target.value as StatusFilter);
                   setPage(1);
                   setSelectedKey(null);
                 }}
@@ -242,8 +264,8 @@ export default function InboxPage() {
                   key={value}
                   type="button"
                   className={styles.typeFilter}
-                  data-active={typeFilter === value ? "true" : undefined}
-                  aria-pressed={typeFilter === value}
+                  data-active={activeType === value ? "true" : undefined}
+                  aria-pressed={activeType === value}
                   onClick={() => chooseType(value)}
                 >
                   {label}<span>{count ?? "—"}</span>
@@ -252,6 +274,17 @@ export default function InboxPage() {
             </div>
 
             <div className={styles.queueCount}>
+              <button
+                type="button"
+                className={styles.designSearch}
+                aria-pressed={designView}
+                onClick={() => showDesignRequests(!designView)}
+                title={designView ? "홈페이지 디자인 검색 해제" : "개선 의견에서 홈페이지 디자인 요청 검색"}
+              >
+                <LayoutDashboard size={ICON_FOR_BUTTON.sm} aria-hidden />
+                홈페이지 디자인
+                {designView && <X size={ICON.xs} aria-hidden />}
+              </button>
               <span>{inboxQuery.data?.count ?? 0}건</span>
               {inboxQuery.isFetching && !inboxQuery.isLoading && <span>업데이트 중</span>}
             </div>
@@ -271,7 +304,7 @@ export default function InboxPage() {
                 <StateMessage
                   icon={Inbox}
                   title={statusFilter === "open" ? "처리할 문의가 없습니다" : "조건에 맞는 문의가 없습니다"}
-                  description={searchQuery ? "검색어 또는 필터를 바꿔 보세요." : "새 문의가 들어오면 이곳에 표시됩니다."}
+                  description={searchQuery || designView ? "검색어 또는 필터를 바꿔 보세요." : "새 문의가 들어오면 이곳에 표시됩니다."}
                 />
               ) : (
                 items.map((item) => (
@@ -291,7 +324,7 @@ export default function InboxPage() {
                     }}
                   >
                     <div className={styles.itemTop}>
-                      <TypeBadge type={item.inquiry_type} />
+                      <TypeBadge item={item} />
                       <SourceBadge source={item.source} />
                       <span className={styles.itemTime}>{relativeTimeText(item.created_at)}</span>
                     </div>
@@ -384,11 +417,12 @@ function InboxDetail({
   onClose: () => void;
   onAttachment: (attachmentId: number) => void;
 }) {
+  const reference = isDesignRequest(item) ? designReference(item.content) : undefined;
   return (
     <div className={styles.detailShell} data-testid="inbox-detail">
       <header className={styles.detailHeader}>
         <div className={styles.detailBadges}>
-          <TypeBadge type={item.inquiry_type} />
+          <TypeBadge item={item} />
           <StatusBadge status={item.status} />
           <SourceBadge source={item.source} />
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="상세 닫기">
@@ -419,6 +453,11 @@ function InboxDetail({
         <section className={styles.detailSection}>
           <h3>문의 내용</h3>
           <div className={styles.messageBody}>{plainText(item.content) || "작성된 상세 내용이 없습니다."}</div>
+          {reference && (
+            <a className={styles.referenceLink} href={reference} target="_blank" rel="noopener noreferrer">
+              참고 사이트 열기 <ExternalLink size={ICON_FOR_BUTTON.sm} aria-hidden />
+            </a>
+          )}
         </section>
 
         {item.attachments.length > 0 && (
@@ -536,12 +575,15 @@ function SummaryCard({
   );
 }
 
-function TypeBadge({ type }: { type: InboxType }) {
+function TypeBadge({ item }: { item: InboxItem }) {
+  if (isDesignRequest(item)) {
+    return <Badge tone="primary" size="xs" shape="square">홈페이지 디자인</Badge>;
+  }
   const meta = {
     bug: { label: "버그", tone: "danger" as const },
     feedback: { label: "개선", tone: "primary" as const },
     contact: { label: "도입 문의", tone: "teal" as const },
-  }[type];
+  }[item.inquiry_type];
   return <Badge tone={meta.tone} size="xs" shape="square">{meta.label}</Badge>;
 }
 
@@ -596,6 +638,8 @@ function itemKey(item: Pick<InboxItem, "source" | "id">) {
 function plainText(value: string) {
   if (!value) return "";
   const documentValue = new DOMParser().parseFromString(value, "text/html");
+  documentValue.body.querySelectorAll("br").forEach((node) => node.replaceWith("\n"));
+  documentValue.body.querySelectorAll("p, div, li").forEach((node) => node.append("\n"));
   return (documentValue.body.textContent || "").trim();
 }
 

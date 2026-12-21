@@ -77,6 +77,127 @@ async function stubDevTenant(page: Page) {
 test.use({ serviceWorkers: "block" });
 test.skip(!isLocalBase(BASE), "Local route-mock spec. Set E2E_BASE_URL to localhost to run.");
 
+test.describe("개발자 문의 운영함의 홈페이지 디자인 요청", () => {
+  for (const width of [1366, 390]) {
+    test(`바로가기, 검색 해제, 참고 주소와 첨부 확인, 답변 등록 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await stubDevTenant(page);
+      const prefix = "[홈페이지 디자인 요청]";
+      const reference = "https://reference.example.com/page?theme=navy&cover=photo";
+      const created = "2026-12-18T12:00:00+09:00";
+      const filename = "수업-사진-위주-홈페이지-디자인-참고자료-첫화면-배치.png";
+      const replyBodies: Array<{ content: string; idempotency_key: string }> = [];
+      const searches: URLSearchParams[] = [];
+      const download = `${BASE}/__mock/design-attachment`;
+      await page.context().route(download, (route) => route.fulfill({ contentType: "text/plain", body: "mock file" }));
+      await page.route("**/api/v1/community/platform/inbox/**", (route) => {
+        const request = route.request();
+        const { pathname, searchParams } = new URL(request.url());
+        if (pathname.endsWith("/101/attachments/51/download/")) {
+          return route.fulfill({ json: { url: download, original_name: filename } });
+        }
+        if (pathname.endsWith("/101/replies/") && request.method() === "POST") {
+          replyBodies.push(request.postDataJSON());
+          return route.fulfill({ status: 201, json: { id: 73, content: replyBodies[0].content } });
+        }
+        if (!pathname.endsWith("/platform/inbox/") || request.method() !== "GET") {
+          return route.fulfill({ status: 404, json: {} });
+        }
+        searches.push(searchParams);
+        const replies = replyBodies.map(({ content }) => ({
+          id: 73, content, created_at: created, created_by_display: "디자인 담당자", is_platform_reply: true,
+        }));
+        const common = {
+          source: "support", inquiry_type: "feedback", source_label: "개선 의견", created_at: created,
+          tenant_name: "연습 학원", tenant_code: "qa-design", author_display_name: "담당 선생님",
+          status: "open", context: {}, replies: [], attachments: [],
+        };
+        const all = [
+          {
+            ...common, id: 101, subject: `${prefix} 강사 소개형`,
+            content: `참고 주소\n${reference.replace("&", "&amp;")}\n\n분위기와 색상\n차분한 남색\n\n메뉴와 기능\n수업 소개 &amp; 상담`,
+            attachments: [{ id: 51, original_name: filename, size_bytes: 1024, content_type: "image/png" }],
+            replies, status: replies.length ? "resolved" : "open",
+          },
+          { ...common, id: 102, subject: `${prefix} 메뉴 변경`, content: "참고 주소\njavascript:alert(1)" },
+          { ...common, id: 103, subject: "출석부 개선", content: "일반 의견" },
+        ];
+        const status = searchParams.get("status");
+        const query = searchParams.get("q") ?? "";
+        const results = all.filter((item) => (searchParams.get("topic") !== "landing-design" || item.subject.startsWith(prefix))
+          && (status === "all" || status === item.status)
+          && item.subject.includes(query));
+        return route.fulfill({ json: {
+          results, count: results.length, page: 1, page_size: 30,
+          summary: { total: 3, contacts: 0, feedbacks: 3, bugs: 0, open: 3 - replies.length, resolved: replies.length },
+        } });
+      });
+
+      await gotoAndSettle(page, `${BASE}/dev/inbox?view=landing-design`);
+      const shortcut = page.getByRole("button", { name: "홈페이지 디자인", exact: true });
+      const search = page.getByRole("textbox", { name: "문의 검색" });
+      const status = page.getByRole("combobox", { name: "처리 상태" });
+      const request = page.getByTestId("inbox-item-support-101");
+      const ordinary = page.getByTestId("inbox-item-support-103");
+      const detail = page.getByTestId("inbox-detail");
+      await expect(request).toBeVisible();
+      await expect(ordinary).toHaveCount(0);
+      await expect(shortcut).toHaveAttribute("aria-pressed", "true");
+      await expect(search).toHaveValue("");
+      expect(Object.fromEntries(searches[0])).toMatchObject({ type: "feedback", topic: "landing-design", status: "all", page: "1" });
+      await page.getByTestId("inbox-item-support-102").click();
+      await expect(detail).toContainText("메뉴 변경");
+      await expect(detail.getByRole("link")).toHaveCount(0);
+      await request.click();
+      await expect(detail).toContainText("연습 학원 · qa-design");
+      expect(await detail.textContent()).toContain("메뉴와 기능\n수업 소개 & 상담");
+      const link = detail.getByRole("link", { name: "참고 사이트 열기" });
+      await expect(link).toHaveAttribute("href", reference);
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath("design-inbox-" + width + ".png") });
+      const popup = page.waitForEvent("popup");
+      await detail.getByRole("button", { name: new RegExp(filename) }).click();
+      const attachment = await popup;
+      await expect(attachment).toHaveURL(download);
+      await attachment.close();
+
+      const answer = "첫 화면은 강사 소개 사진으로 구성하겠습니다.";
+      await detail.getByPlaceholder("문의자에게 보낼 답변을 입력하세요.").fill(answer);
+      await detail.getByRole("button", { name: "답변 등록" }).click();
+      await expect(detail).toContainText(answer);
+      await expect(detail).toContainText("처리 완료");
+      expect(replyBodies).toEqual([{ content: answer, idempotency_key: expect.stringMatching(/^[\w-]{16,80}$/) }]);
+      await status.selectOption("open");
+      await expect(request).toHaveCount(0);
+      await status.selectOption("resolved");
+      await expect(request).toBeVisible();
+      await request.click();
+      await expect(detail).toContainText(answer);
+
+      await search.fill("메뉴 변경");
+      await expect(request).toHaveCount(0);
+      await page.getByRole("button", { name: "검색어 지우기" }).click();
+      await expect(request).toBeVisible();
+      await shortcut.click();
+      await expect(ordinary).toBeVisible();
+      await expect(shortcut).toHaveAttribute("aria-pressed", "false");
+      await expect(search).toHaveValue("");
+      await expect(page).toHaveURL(`${BASE}/dev/inbox`);
+      await search.fill("출석부");
+      await expect.poll(() => searches.at(-1)?.get("q")).toBe("출석부");
+      await shortcut.click();
+      await expect(page).toHaveURL(`${BASE}/dev/inbox?view=landing-design`);
+      await expect(request).toBeVisible();
+      await expect(ordinary).toHaveCount(0);
+      await shortcut.click();
+      await expect(ordinary).toBeVisible();
+      await expect(search).toHaveValue("");
+    });
+  }
+});
+
 test.describe("개발자 콘솔 소유자 실패 안전", () => {
   test("기본 테넌트 생성과 소유자 등록을 분리해 부분 성공을 만들지 않는다", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });

@@ -46,9 +46,10 @@ export type SupportTicketListResponse = {
 export async function listSupportTickets(
   client: CommunityHttpClient,
   type: SupportTicketType | "all" = "all",
+  topic?: "landing-design",
 ): Promise<SupportTicketListResponse> {
   const response = await client.get<SupportTicketListResponse>("/community/support/", {
-    params: { type },
+    params: { type, topic },
   });
   return response.data;
 }

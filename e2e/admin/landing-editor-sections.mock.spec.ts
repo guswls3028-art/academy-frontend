@@ -146,6 +146,125 @@ async function activeTypes(page: Page): Promise<string[]> {
 
 test.use({ serviceWorkers: "block", navigationTimeout: 60_000 });
 
+for (const width of [1366, 1100, 390]) {
+  test("맞춤 디자인 요청, 중복 방지, 초안 유지와 답변 재조회 " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    const saves = await installLandingEditor(page, width === 390 ? "admin" : "owner");
+    const btn = (name: string) => page.getByRole("button", { name, exact: true });
+    const dialog = page.getByRole("dialog", { name: "맞춤 디자인 요청", exact: true });
+    const posts: { content: string; idempotency_key: string; subject: string; type: string }[] = [];
+    const uploads: string[] = [];
+    let answered = false;
+    let reads = 0;
+    const file = { name: "sample.png", mimeType: "image/png", buffer: png };
+    const ticket = () => ({
+      source: "support", inquiry_type: "feedback", id: 77, tenant_code: "dnb", subject: posts[0]?.subject,
+      content: posts[0]?.content, author_display_name: "선생님", created_at: "2026-12-18T12:00:00Z",
+      status: answered ? "resolved" : "open",
+      attachments: uploads.length ? [{ id: 8, original_name: file.name }] : [],
+      replies: answered ? [{ id: 9, content: "메뉴 구성을 확인했습니다.", is_platform_reply: true }] : [],
+    });
+    await page.route("**/api/v1/community/support/**", route => {
+      const req = route.request();
+      if (req.method() === "POST") {
+        posts.push(req.postDataJSON());
+        if (posts.length === 1) return route.fulfill({ status: 503, json: {} });
+        return route.fulfill({ json: ticket() });
+      }
+      const params = new URL(req.url()).searchParams;
+      expect(params.get("type")).toBe("feedback");
+      expect(params.get("topic")).toBe("landing-design");
+      if (++reads === 1) return route.fulfill({ status: 400, json: {} });
+      return route.fulfill({ json: { results: [
+        ticket(), { ...ticket(), id: 78, tenant_code: "other", content: "다른 학원의 요청" },
+        { ...ticket(), id: 79, subject: "일반 피드백", content: "일반 피드백 내용" },
+      ] } });
+    });
+    await page.route("**/api/v1/community/posts/77/attachments/", route => {
+      const data = route.request().postDataBuffer()?.toString("latin1") ?? "";
+      expect(data).toContain('filename="sample.png"');
+      uploads.push(data.match(/name="idempotency_key"\r\n\r\n([\w-]+)/)?.[1] ?? "");
+      if (uploads.length === 1) return route.fulfill({ status: 400, json: {} });
+      return route.fulfill({ json: [{ id: 8, original_name: file.name }] });
+    });
+    await page.goto(BASE + "/workspace/settings/landing", { waitUntil: "domcontentloaded" });
+    await expect(btn("맞춤 디자인 요청")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("link", { name: "아임웹" })).toHaveAttribute("href", "https://imweb.me/theme");
+    await btn("첫 화면").click();
+    await page.getByLabel("한 줄 소개").fill("편집 중인 초안");
+    await btn("맞춤 디자인 요청").click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("link")).toHaveCount(4);
+    for (const link of await dialog.getByRole("link").all()) {
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(link).toHaveAttribute("target", "_blank");
+    }
+    await expect(dialog.getByRole("link", { name: "Framer" })).toHaveAttribute("href", /framer\.com\/marketplace/);
+    await expect(btn("요청 보내기")).toBeInViewport();
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("design-form-" + width + ".png") });
+    await btn("요청 보내기").click();
+    await expect(dialog.getByRole("alert")).toContainText("하나 이상");
+    const link = dialog.getByLabel("참고 주소", { exact: true });
+    for (const invalid of ["javascript:alert(1)", "https://id:pw@example.com/"]) {
+      await link.fill(invalid);
+      await btn("요청 보내기").click();
+      await expect(dialog.getByRole("alert")).toContainText("http");
+    }
+    await link.fill("https://example.com/theme?one=1&two=2");
+    await dialog.getByLabel("분위기와 색상").fill("차분한 <남색>");
+    await dialog.getByLabel("메뉴와 기능").fill("시간표, 상담");
+    await dialog.getByLabel("추가 요청").fill("가장 먼저 수업을 보여 주세요.");
+    const input = dialog.locator('input[aria-label="참고 이미지"]');
+    await input.setInputFiles([file, file, file, file]);
+    await expect(dialog.getByRole("alert")).toContainText("최대 3장");
+    expect(posts).toHaveLength(0);
+    await input.setInputFiles(file);
+    await btn("sample.png 삭제").click();
+    await input.setInputFiles(file);
+    await btn("편집기로 돌아가기").click();
+    await expect(dialog).toBeHidden();
+    await btn("디자인 요청 이어 쓰기").click();
+    await expect(dialog.getByLabel("메뉴와 기능")).toHaveValue("시간표, 상담");
+    await btn("요청 보내기").click();
+    await expect(dialog.getByRole("alert")).toContainText("접수를 확인하지 못했습니다");
+    await btn("요청 보내기").click();
+    await expect(dialog.getByRole("alert")).toContainText("본문은 접수");
+    await expect(link).toBeDisabled();
+    await btn("이미지만 다시 보내기").click();
+    await expect(dialog.getByText(/디자인 요청을 접수했습니다/)).toBeVisible();
+    await expect(dialog.getByRole("alert")).toContainText("내역을 불러오지 못했습니다");
+    await btn("다시 시도").click();
+    await expect(dialog.getByText("답변 대기")).toBeVisible();
+    await expect(dialog).toContainText("차분한 <남색>");
+    await expect(dialog).not.toContainText("다른 학원의 요청");
+    await expect(dialog).not.toContainText("일반 피드백 내용");
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toEqual(posts[1]);
+    expect(posts[0]).toMatchObject({ type: "feedback", subject: "[홈페이지 디자인 요청]",
+      idempotency_key: expect.stringMatching(/^[\w-]{16,80}$/) });
+    expect(posts[0].content).toContain("참고 주소\nhttps://example.com/theme?one=1&amp;two=2");
+    expect(posts[0].content).toContain("차분한 &lt;남색&gt;");
+    expect(uploads).toEqual([expect.stringMatching(/^[\w-]{16,80}$/), uploads[0]]);
+    expect(uploads[0]).not.toBe(posts[0].idempotency_key);
+    await btn("편집기로 돌아가기").click();
+    await expect(dialog).toBeHidden();
+    expect(saves).toHaveLength(0);
+    await expect(page.getByLabel("한 줄 소개")).toHaveValue("편집 중인 초안");
+    await btn("초안 저장").click();
+    await expect(page.getByText(/초안이 저장되었습니다/)).toBeVisible();
+    expect(JSON.stringify(saves)).not.toContain("https://example.com/theme");
+    answered = true;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await btn("맞춤 디자인 요청").click();
+    await btn("요청 내역").click();
+    await expect(dialog.getByText("답변 완료")).toBeVisible();
+    await expect(dialog).toContainText("메뉴 구성을 확인했습니다.");
+    await expect(dialog).toContainText("sample.png");
+    await page.screenshot({ path: test.info().outputPath("design-history-" + width + ".png") });
+  });
+}
+
 test.describe("홈페이지 모듈 순서 편집", () => {
   for (const width of [1366, 390]) {
     test(`조교가 홈페이지 편집 주소를 직접 열어도 비공개 설정을 요청하지 않는다 ${width}px`, async ({ page }) => {
