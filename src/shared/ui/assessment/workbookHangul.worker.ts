@@ -1,9 +1,9 @@
 import init, { HwpDocument } from "@rhwp/core";
 
-type Request = { wasmUrl: string; file: File; page: number; convert: boolean };
+type Request = { wasmUrl: string; file: File; page: number; detectMarks: boolean; convert: boolean };
 
 // A one-shot worker keeps uploaded document parsing off the UI thread.
-self.onmessage = async ({ data: { file, page, convert, wasmUrl } }: MessageEvent<Request>) => {
+self.onmessage = async ({ data: { file, page, convert, wasmUrl, detectMarks } }: MessageEvent<Request>) => {
   let doc: HwpDocument | undefined;
   try {
     await init({ module_or_path: wasmUrl });
@@ -19,7 +19,9 @@ self.onmessage = async ({ data: { file, page, convert, wasmUrl } }: MessageEvent
     if (page < 1 || page > count) throw new Error();
     const svg = doc.renderPageSvg(page - 1);
     if (svg.length > 24 * 1024 * 1024) throw new Error();
-    self.postMessage({ count, svg, output });
+    // Search includes table cells, where many existing templates keep their slots.
+    const marked = detectMarks && JSON.parse(doc.searchAllText("{{문제}}", true, true)).length > 0;
+    self.postMessage({ count, svg, output, marked });
   } catch {
     self.postMessage({ error: true });
   } finally {
