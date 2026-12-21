@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { CircleHelp } from "lucide-react";
 import {
   submitRegistrationRequest,
@@ -38,6 +38,18 @@ const INITIAL_FORM = {
   memo: "",
 };
 
+type SignupField = keyof typeof INITIAL_FORM;
+type SignupErrors = Partial<Record<SignupField, string>>;
+
+const signupFields = new Map<string, SignupField>([
+  ["name", "name"], ["gender", "gender"], ["username", "username"], ["ps_number", "username"],
+  ["initial_password", "initialPassword"], ["password_confirmation", "passwordConfirmation"],
+  ["phone", "phone"], ["parent_phone", "parentPhone"], ["school_type", "schoolType"],
+  ["elementary_school", "elementarySchool"], ["middle_school", "middleSchool"], ["high_school", "highSchool"],
+  ["grade", "grade"], ["high_school_class", "highSchoolClass"], ["major", "major"],
+  ["origin_middle_school", "originMiddleSchool"], ["address", "address"],
+]);
+
 const cx = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" ");
 
 export default function SignupModal({ open, onClose }: SignupModalProps) {
@@ -46,6 +58,8 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
   const confirm = useConfirm();
   const [form, setForm] = useState<typeof INITIAL_FORM>({ ...INITIAL_FORM, schoolType: slm.defaultSchoolType });
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<SignupErrors>({});
+  const focusError = useRef(false);
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState<"approved" | "pending" | null>(null);
   const [duplicateInfo, setDuplicateInfo] = useState<{ phone: string; name: string } | null>(null);
@@ -63,30 +77,94 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
   const closingRef = useRef(false);
   const submissionRef = useRef(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const genderRef = useRef<HTMLDivElement>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
-  const passwordConfirmationRef = useRef<HTMLInputElement>(null);
-  const phoneRef = useRef<HTMLDivElement>(null);
-  const parentPhoneRef = useRef<HTMLDivElement>(null);
-  const elementarySchoolRef = useRef<HTMLInputElement>(null);
-  const middleSchoolRef = useRef<HTMLInputElement>(null);
-  const highSchoolRef = useRef<HTMLInputElement>(null);
-  const gradeRef = useRef<HTMLSelectElement>(null);
-  const originMiddleSchoolRef = useRef<HTMLInputElement>(null);
-  const addressRef = useRef<HTMLInputElement>(null);
+  const duplicateTitleRef = useRef<HTMLParagraphElement>(null);
+  const checks = {
+    username: { check: usernameCheck, checking: checkingUsername, failed: usernameCheckError, label: "아이디" },
+    phone: { check: phoneCheck, checking: checkingPhone, failed: phoneCheckError, label: "전화번호" },
+  };
 
-  function focusInvalid(message: string, targetRef: { current: HTMLElement | null }) {
+  useEffect(() => {
+    if (duplicateInfo) duplicateTitleRef.current?.focus();
+  }, [duplicateInfo]);
+
+  function showErrors(fields: SignupErrors, message = "") {
+    focusError.current = true;
+    setFieldErrors(fields);
     setError(message);
-    window.requestAnimationFrame(() => {
-      const target = targetRef.current;
-      if (!target) return;
-      target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      const focusTarget = target.matches("input, select, button, textarea")
-        ? target
-        : target.querySelector<HTMLElement>("input, select, button, textarea");
-      focusTarget?.focus({ preventScroll: true });
+  }
+
+  function focusInvalid(message: string, field: SignupField) {
+    showErrors({ [field]: message });
+  }
+
+  // Wait for the field messages to be mounted and the final confirmation to close.
+  useLayoutEffect(() => {
+    if (!focusError.current) return;
+    focusError.current = false;
+    let target = dialogRef.current?.querySelector<HTMLElement>(
+      '[aria-describedby^="signup-error-"], [data-signup-error]',
+    );
+    if (!target) return;
+    if (target instanceof HTMLInputElement && target.inputMode === "numeric" && target.value.length === 4) {
+      const last = target.nextElementSibling;
+      if (last instanceof HTMLInputElement && last.value.length < 4) target = last;
+    }
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [fieldErrors]);
+
+  function updateField<K extends SignupField>(field: K, value: typeof INITIAL_FORM[K]) {
+    setForm((f) => ({ ...f, [field]: value, ...(field === "schoolType" ? { grade: "" } : {}) }));
+    setFieldErrors((current) => {
+      if (!Object.keys(current).length) return current;
+      const next = { ...current };
+      delete next[field];
+      if (field === "initialPassword") delete next.passwordConfirmation;
+      if (field === "schoolType") {
+        delete next.grade;
+        delete next.highSchool;
+        delete next.middleSchool;
+        delete next.elementarySchool;
+        delete next.major;
+        delete next.originMiddleSchool;
+      }
+      return next;
     });
+  }
+
+  function validationProps(field: SignupField) {
+    if (fieldErrors[field]) return { "aria-invalid": true, "aria-describedby": "signup-error-" + field };
+    if (field === "passwordConfirmation" && form.passwordConfirmation) {
+      return { "aria-invalid": form.passwordConfirmation !== form.initialPassword, "aria-describedby": "signup-pw-confirm-status" };
+    }
+    if (field === "username" || field === "phone") {
+      const { check, checking, failed } = checks[field];
+      if (check && !checking && !failed) {
+        return { "aria-invalid": !check.available, "aria-describedby": "signup-check-" + field };
+      }
+    }
+    return {};
+  }
+
+  function fieldError(field: SignupField) {
+    return fieldErrors[field] && (
+      <span id={"signup-error-" + field} role="alert" className={cx(styles.signupValidationStatus, styles.signupValidationBlocked)}>
+        {fieldErrors[field]}
+      </span>
+    );
+  }
+
+  function duplicateStatus(field: "username" | "phone") {
+    const { check, checking, failed, label } = checks[field];
+    if (checking) return <span className={cx(styles.signupValidationStatus, styles.signupValidationMuted)}>확인 중...</span>;
+    if (failed) return <span role="status" className={styles.signupValidationStatus}>중복 확인을 마치지 못했습니다. 가입 신청 시 다시 확인합니다.</span>;
+    if (!check) return null;
+    return (
+      <span id={"signup-check-" + field} role="status" className={cx(styles.signupValidationStatus, check.available ? styles.signupValidationAvailable : styles.signupValidationBlocked)}>
+        {check.available ? "사용 가능한 " + label + "입니다." : check.reason || "사용할 수 없는 " + label + "입니다."}
+      </span>
+    );
   }
 
   const handleClose = useCallback(async () => {
@@ -107,6 +185,17 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
     }
   }, [onClose, pending, form, success, duplicateInfo, confirm]);
 
+  function resetDuplicateChecks() {
+    usernameRequest.current += 1;
+    phoneRequest.current += 1;
+    setCheckingUsername(false);
+    setCheckingPhone(false);
+    setUsernameCheck(null);
+    setPhoneCheck(null);
+    setUsernameCheckError(false);
+    setPhoneCheckError(false);
+  }
+
   // 모달 열릴 때 폼 초기화 (defaultSchoolType 반영)
   useEffect(() => {
     if (open) {
@@ -114,16 +203,10 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
       setError("");
       setSuccess(null);
       setDuplicateInfo(null);
+      setFieldErrors({});
       setCredentialsSent(false);
-      setUsernameCheck(null);
-      setPhoneCheck(null);
       setShowGuide(false);
-      usernameRequest.current += 1;
-      phoneRequest.current += 1;
-      setCheckingUsername(false);
-      setCheckingPhone(false);
-      setUsernameCheckError(false);
-      setPhoneCheckError(false);
+      resetDuplicateChecks();
       submissionRef.current = false;
     }
   }, [open, slm.defaultSchoolType]);
@@ -164,40 +247,41 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
     e.preventDefault();
     if (pending || submissionRef.current) return;
     setError("");
+    setFieldErrors({});
 
-    if (!form.name.trim()) { focusInvalid("이름을 입력해 주세요.", nameRef); return; }
-    if (!form.username.trim()) { focusInvalid("아이디를 입력해 주세요.", usernameRef); return; }
+    if (!form.name.trim()) { focusInvalid("이름을 입력해 주세요.", "name"); return; }
+    if (!form.gender.trim()) { focusInvalid("성별을 선택해 주세요.", "gender"); return; }
+    if (!form.username.trim()) { focusInvalid("아이디를 입력해 주세요.", "username"); return; }
     if (!form.initialPassword.trim() || form.initialPassword.length < 4) {
-      focusInvalid("초기 비밀번호를 4자 이상 입력해 주세요.", passwordRef); return;
+      focusInvalid("초기 비밀번호를 4자 이상 입력해 주세요.", "initialPassword"); return;
     }
     if (form.passwordConfirmation !== form.initialPassword) {
-      focusInvalid("비밀번호가 일치하지 않습니다.", passwordConfirmationRef); return;
-    }
-    const parentPhone = form.parentPhone.replace(/\D/g, "");
-    if (parentPhone.length !== 11 || !parentPhone.startsWith("010")) {
-      focusInvalid("학부모 전화번호를 010 뒤 8자리로 입력해 주세요.", parentPhoneRef); return;
+      focusInvalid("비밀번호가 일치하지 않습니다.", "passwordConfirmation"); return;
     }
     const phone = form.phone.replace(/\D/g, "");
     if (phone.length !== 11 || !phone.startsWith("010")) {
-      focusInvalid("휴대전화를 010 뒤 8자리로 입력해 주세요.", phoneRef); return;
+      focusInvalid("휴대전화를 010 뒤 8자리로 입력해 주세요.", "phone"); return;
     }
-    if (!form.gender.trim()) { focusInvalid("성별을 선택해 주세요.", genderRef); return; }
+    const parentPhone = form.parentPhone.replace(/\D/g, "");
+    if (parentPhone.length !== 11 || !parentPhone.startsWith("010")) {
+      focusInvalid("학부모 전화번호를 010 뒤 8자리로 입력해 주세요.", "parentPhone"); return;
+    }
     if (form.schoolType === "HIGH") {
-      if (!form.highSchool.trim()) { focusInvalid("고등학교명을 입력해 주세요.", highSchoolRef); return; }
-      if (slm.showOriginMiddleSchool("HIGH") && !form.originMiddleSchool.trim()) {
-        focusInvalid("출신중학교를 입력해 주세요.", originMiddleSchoolRef); return;
-      }
+      if (!form.highSchool.trim()) { focusInvalid("고등학교명을 입력해 주세요.", "highSchool"); return; }
     } else if (form.schoolType === "MIDDLE") {
-      if (!form.middleSchool.trim()) { focusInvalid("중학교명을 입력해 주세요.", middleSchoolRef); return; }
+      if (!form.middleSchool.trim()) { focusInvalid("중학교명을 입력해 주세요.", "middleSchool"); return; }
     } else if (form.schoolType === "ELEMENTARY") {
-      if (!form.elementarySchool.trim()) { focusInvalid("초등학교명을 입력해 주세요.", elementarySchoolRef); return; }
+      if (!form.elementarySchool.trim()) { focusInvalid("초등학교명을 입력해 주세요.", "elementarySchool"); return; }
     }
     const allowedGrades = slm.gradeRange(form.schoolType);
     const gradeNum = form.grade.trim() ? Number(form.grade) : NaN;
     if (!form.grade.trim() || isNaN(gradeNum) || !allowedGrades.includes(gradeNum)) {
-      focusInvalid(`학년을 입력해 주세요. (1~${allowedGrades[allowedGrades.length - 1]})`, gradeRef); return;
+      focusInvalid(`학년을 입력해 주세요. (1~${allowedGrades[allowedGrades.length - 1]})`, "grade"); return;
     }
-    if (!form.address.trim()) { focusInvalid("주소를 입력해 주세요.", addressRef); return; }
+    if (slm.showOriginMiddleSchool(form.schoolType) && !form.originMiddleSchool.trim()) {
+      focusInvalid("출신중학교를 입력해 주세요.", "originMiddleSchool"); return;
+    }
+    if (!form.address.trim()) { focusInvalid("주소를 입력해 주세요.", "address"); return; }
 
     submissionRef.current = true;
     setPending(true);
@@ -235,6 +319,8 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
 
       // 409: 이미 등록된 학생
       if (status === 409 && data?.code === "already_registered") {
+        // Final registration takes precedence over earlier availability checks.
+        resetDuplicateChecks();
         setDuplicateInfo({
           phone: String(data.student_phone ?? form.phone ?? ""),
           name: String(data.student_name ?? form.name ?? ""),
@@ -243,34 +329,30 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
         return;
       }
 
-      let msg: string;
-      if (data && typeof data === "object") {
-        if (typeof data.detail === "string") {
-          msg = data.detail;
-        } else if (typeof data.error === "string") {
-          msg = data.error;
-        } else if (Array.isArray(data.detail)) {
-          msg = (data.detail as string[]).join(". ");
-        } else if (data.detail && typeof data.detail === "object") {
-          const parts: string[] = [];
-          for (const [k, v] of Object.entries(data.detail)) {
-            const s = Array.isArray(v) ? v.join(", ") : String(v);
-            parts.push(s ? `${k}: ${s}` : k);
-          }
-          msg = parts.join(". ");
-        } else {
-          const parts: string[] = [];
-          for (const [k, v] of Object.entries(data)) {
-            if (k === "detail" || k === "error") continue;
-            const s = Array.isArray(v) ? (v as string[]).join(", ") : String(v);
-            if (s) parts.push(`${k}: ${s}`);
-          }
-          msg = parts.length ? parts.join(". ") : (status === 400 ? "입력값을 확인해 주세요." : "제출에 실패했습니다.");
+      const details = data?.detail && typeof data.detail === "object" && !Array.isArray(data.detail)
+        ? data.detail : data;
+      const fields: SignupErrors = {};
+      const messages: string[] = [];
+      for (const [key, value] of Object.entries(details ?? {})) {
+        const message = Array.isArray(value) ? value.filter((v) => typeof v === "string").join(" ") : value;
+        if (typeof message !== "string" || !message) continue;
+        const field = signupFields.get(key);
+        if (field && (field !== "originMiddleSchool" || slm.showOriginMiddleSchool(form.schoolType))
+          && (field !== "major" || slm.showTrack(form.schoolType))
+          && (field !== "highSchool" || form.schoolType === "HIGH")
+          && (field !== "middleSchool" || form.schoolType === "MIDDLE")
+          && (field !== "elementarySchool" || form.schoolType === "ELEMENTARY")) {
+          fields[field] = message;
+        } else if (field || key === "detail" || key === "non_field_errors" || key === "parent_initial_password" || key === "parent_initial_password_mode") {
+          messages.push(message);
         }
-      } else {
-        msg = err instanceof Error ? err.message : "제출에 실패했습니다.";
       }
-      setError(msg);
+      if (!messages.length && !Object.keys(fields).length) {
+        messages.push(typeof data?.error === "string" ? data.error
+          : !data && err instanceof Error ? err.message
+          : status === 400 ? "입력값을 확인해 주세요." : "제출에 실패했습니다.");
+      }
+      showErrors(fields, messages.join(" "));
     } finally {
       submissionRef.current = false;
       setPending(false);
@@ -320,7 +402,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
         )}
         {duplicateInfo ? (
           <div className={styles.signupDuplicatePanel}>
-            <p className={styles.signupDuplicateTitle}>
+            <p ref={duplicateTitleRef} tabIndex={-1} className={styles.signupDuplicateTitle}>
               이미 가입된 아이디입니다.
             </p>
             <p className={styles.signupDuplicateDescription}>
@@ -335,7 +417,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
               </p>
             ) : (
               <>
-                {error && <div role="alert" className={`${styles.error} ${styles.signupDuplicateError}`}>{error}</div>}
+                {error && <div role="alert" data-signup-error tabIndex={-1} className={`${styles.error} ${styles.signupDuplicateError}`}>{error}</div>}
                 <button
                   type="button"
                   className={`${styles.signupBtnSubmit} ${styles.signupFullWidthAction} ${styles.signupDuplicateSendButton}`}
@@ -351,7 +433,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                       setCredentialsSent(true);
                     } catch (e: unknown) {
                       const errObj = e as { response?: { data?: { detail?: string } }; message?: string };
-                      setError(errObj?.response?.data?.detail || errObj?.message || "발송에 실패했습니다.");
+                      showErrors({}, errObj?.response?.data?.detail || errObj?.message || "발송에 실패했습니다.");
                     } finally {
                       setPending(false);
                     }
@@ -368,12 +450,14 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                 styles.signupFullWidthAction,
                 credentialsSent && styles.signupDuplicateReturnButtonSpaced,
               )}
+              disabled={pending}
               onClick={() => {
                 if (credentialsSent) {
                   handleClose();
                 } else {
                   setDuplicateInfo(null);
                   setError("");
+                  requestAnimationFrame(() => usernameRef.current?.focus());
                 }
               }}
             >
@@ -408,16 +492,18 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                   <input
                     id="signup-name"
                     ref={nameRef}
+                    {...validationProps("name")}
                     className={styles.signupInput}
                     placeholder="홍길동"
                     value={form.name}
-                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                    onChange={(e) => updateField("name", e.target.value)}
                     aria-required
                   />
+                  {fieldError("name")}
                 </div>
                 <div className={styles.signupInputRow}>
                   <span className={styles.signupInputLabel}>성별 <span className={styles.signupRequired}>*</span></span>
-                  <div ref={genderRef} className={styles.signupSegmentWrap} role="group" aria-label="성별">
+                  <div className={styles.signupSegmentWrap} role="group" aria-label="성별">
                     {[
                       { key: "M", label: "남" },
                       { key: "F", label: "여" },
@@ -426,13 +512,15 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                         key={g.key}
                         type="button"
                         className={`${styles.signupSegmentBtn} ${form.gender === g.key ? styles.isSelected : ""}`}
+                        {...validationProps("gender")}
                         aria-pressed={form.gender === g.key}
-                        onClick={() => setForm((f) => ({ ...f, gender: g.key }))}
+                        onClick={() => updateField("gender", g.key)}
                       >
                         {g.label}
                       </button>
                     ))}
                   </div>
+                  {fieldError("gender")}
                 </div>
               </div>
               <div className={styles.signupInputRow}>
@@ -442,20 +530,17 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                 <input
                   id="signup-username"
                   ref={usernameRef}
+                  {...validationProps("username")}
                   className={styles.signupInput}
                   placeholder="영문·숫자 조합"
                   value={form.username}
-                  onChange={(e) => { usernameRequest.current += 1; setCheckingUsername(false); setUsernameCheckError(false); setForm((f) => ({ ...f, username: e.target.value })); setUsernameCheck(null); }}
+                  onChange={(e) => { usernameRequest.current += 1; setCheckingUsername(false); setUsernameCheckError(false); updateField("username", e.target.value); setUsernameCheck(null); }}
                   onBlur={handleCheckUsername}
                   autoComplete="username"
                 />
-                {checkingUsername && <span className={`${styles.signupValidationStatus} ${styles.signupValidationMuted}`}>확인 중...</span>}
-                {usernameCheckError && <span role="status" className={styles.signupValidationStatus}>중복 확인을 마치지 못했습니다. 가입 신청 시 다시 확인합니다.</span>}
-                {usernameCheck && !checkingUsername && (
-                  <span className={`${styles.signupValidationStatus} ${usernameCheck.available ? styles.signupValidationAvailable : styles.signupValidationBlocked}`}>
-                    {usernameCheck.available ? "사용 가능한 아이디입니다." : usernameCheck.reason}
-                  </span>
-                )}
+                <div className={styles.signupCheckSlot}>
+                  {fieldError("username") || duplicateStatus("username")}
+                </div>
               </div>
               <div className={styles.signupInputRow}>
                 <label htmlFor="signup-pw" className={styles.signupInputLabel}>
@@ -463,15 +548,16 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                 </label>
                 <input
                   id="signup-pw"
-                  ref={passwordRef}
+                  {...validationProps("initialPassword")}
                   className={styles.signupInput}
                   type="password"
                   placeholder="4자리 이상"
                   value={form.initialPassword}
-                  onChange={(e) => setForm((f) => ({ ...f, initialPassword: e.target.value }))}
+                  onChange={(e) => updateField("initialPassword", e.target.value)}
                   aria-required
                   autoComplete="new-password"
                 />
+                {fieldError("initialPassword")}
                 <span className={`${styles.signupInputLabel} ${styles.signupHelperText}`}>숫자 또는 영문 사용 가능</span>
               </div>
               <div className={styles.signupInputRow}>
@@ -480,18 +566,16 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                 </label>
                 <input
                   id="signup-pw-confirm"
-                  ref={passwordConfirmationRef}
+                  {...validationProps("passwordConfirmation")}
                   className={styles.signupInput}
                   type="password"
                   placeholder="비밀번호를 한 번 더 입력"
                   value={form.passwordConfirmation}
-                  onChange={(e) => setForm((f) => ({ ...f, passwordConfirmation: e.target.value }))}
+                  onChange={(e) => updateField("passwordConfirmation", e.target.value)}
                   aria-required
-                  aria-invalid={Boolean(form.passwordConfirmation) && form.passwordConfirmation !== form.initialPassword}
-                  aria-describedby="signup-pw-confirm-status"
                   autoComplete="new-password"
                 />
-                {form.passwordConfirmation && (
+                {fieldError("passwordConfirmation") || (form.passwordConfirmation && (
                   <span
                     id="signup-pw-confirm-status"
                     role="status"
@@ -506,43 +590,42 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                       ? "비밀번호가 일치합니다."
                       : "비밀번호가 일치하지 않습니다."}
                   </span>
-                )}
+                ))}
               </div>
             </section>
 
             {/* 연락처 */}
             <section className={styles.signupSection} aria-labelledby="signup-contact">
               <h3 id="signup-contact" className={styles.signupSectionTitle}>연락처</h3>
-              <div ref={phoneRef} className={styles.signupPhoneRow} onBlur={(e) => {
+              <div className={styles.signupPhoneRow} onBlur={(e) => {
                 // 포커스가 이 row 밖으로 나갈 때만 검사
                 if (!e.currentTarget.contains(e.relatedTarget as Node)) handleCheckPhone();
               }}>
                 <span className={styles.signupInputLabel}>휴대전화 <span className={styles.signupRequired}>*</span></span>
                 <PhoneInput010Blocks
+                  {...validationProps("phone")}
                   value={form.phone}
-                  onChange={(v) => { phoneRequest.current += 1; setCheckingPhone(false); setPhoneCheckError(false); setForm((f) => ({ ...f, phone: v })); setPhoneCheck(null); }}
+                  onChange={(v) => { phoneRequest.current += 1; setCheckingPhone(false); setPhoneCheckError(false); updateField("phone", v); setPhoneCheck(null); }}
                   blockClassName={styles.signupPhoneBlock}
                   inputClassName={styles.signupPhoneBlockInput}
                   aria-label="휴대전화"
                 />
-                {checkingPhone && <span className={`${styles.signupValidationStatus} ${styles.signupValidationMuted}`}>확인 중...</span>}
-                {phoneCheckError && <span role="status" className={styles.signupValidationStatus}>중복 확인을 마치지 못했습니다. 가입 신청 시 다시 확인합니다.</span>}
-                {phoneCheck && !checkingPhone && (
-                  <span className={`${styles.signupValidationStatus} ${phoneCheck.available ? styles.signupValidationAvailable : styles.signupValidationBlocked}`}>
-                    {phoneCheck.available ? "사용 가능한 전화번호입니다." : phoneCheck.reason}
-                  </span>
-                )}
+                <div className={styles.signupCheckSlot}>
+                  {fieldError("phone") || duplicateStatus("phone")}
+                </div>
               </div>
-              <div ref={parentPhoneRef} className={styles.signupPhoneRow}>
+              <div className={styles.signupPhoneRow}>
                 <span className={styles.signupInputLabel}>학부모 연락처 <span className={styles.signupRequired}>*</span></span>
                 <PhoneInput010Blocks
+                  {...validationProps("parentPhone")}
                   value={form.parentPhone}
-                  onChange={(v) => setForm((f) => ({ ...f, parentPhone: v }))}
+                  onChange={(v) => updateField("parentPhone", v)}
                   blockClassName={styles.signupPhoneBlock}
                   inputClassName={styles.signupPhoneBlockInput}
                   data-invalid={form.parentPhone.replace(/\D/g, "").length !== 11 && form.parentPhone.length > 0}
                   aria-label="학부모 연락처"
                 />
+                {fieldError("parentPhone")}
               </div>
             </section>
 
@@ -557,37 +640,42 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                     key={st}
                     type="button"
                     className={`${styles.signupSegmentBtn} ${form.schoolType === st ? styles.isSelected : ""}`}
+                    {...validationProps("schoolType")}
                     aria-pressed={form.schoolType === st}
-                    onClick={() => setForm((f) => ({ ...f, schoolType: st, grade: "" }))}
+                    onClick={() => updateField("schoolType", st)}
                   >
                     {slm.labels[st]}
                   </button>
                 ))}
               </div>
+              {fieldError("schoolType")}
               {form.schoolType === "ELEMENTARY" && (
                 <div className={styles.signupGrid2}>
                   <div className={styles.signupGrid2Full}>
                     <label htmlFor="signup-elementary" className={styles.signupInputLabel}>초등학교명 <span className={styles.signupRequired}>*</span></label>
-                    <input id="signup-elementary" ref={elementarySchoolRef} className={styles.signupInput} placeholder="학교명 입력" value={form.elementarySchool} onChange={(e) => setForm((f) => ({ ...f, elementarySchool: e.target.value }))} />
+                    <input id="signup-elementary" {...validationProps("elementarySchool")} className={styles.signupInput} placeholder="학교명 입력" value={form.elementarySchool} onChange={(e) => updateField("elementarySchool", e.target.value)} />
+                    {fieldError("elementarySchool")}
                   </div>
                   <div>
                     <label htmlFor="signup-grade-elem" className={styles.signupInputLabel}>학년 <span className={styles.signupRequired}>*</span></label>
                     <select
                       id="signup-grade-elem"
-                      ref={gradeRef}
+                      {...validationProps("grade")}
                       className={styles.signupInput}
                       value={form.grade}
-                      onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))}
+                      onChange={(e) => updateField("grade", e.target.value)}
                     >
                       <option value="">학년 선택</option>
                       {slm.gradeRange("ELEMENTARY").map((g) => (
                         <option key={g} value={String(g)}>{g}학년</option>
                       ))}
                     </select>
+                    {fieldError("grade")}
                   </div>
                   <div>
                     <label htmlFor="signup-class-elem" className={styles.signupInputLabel}>반</label>
-                    <input id="signup-class-elem" className={styles.signupInput} placeholder="선택" value={form.highSchoolClass} onChange={(e) => setForm((f) => ({ ...f, highSchoolClass: e.target.value }))} />
+                    <input id="signup-class-elem" className={styles.signupInput} placeholder="선택" {...validationProps("highSchoolClass")} value={form.highSchoolClass} onChange={(e) => updateField("highSchoolClass", e.target.value)} />
+                    {fieldError("highSchoolClass")}
                   </div>
                 </div>
               )}
@@ -595,26 +683,29 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                 <div className={styles.signupGrid2}>
                   <div className={styles.signupGrid2Full}>
                     <label htmlFor="signup-middle" className={styles.signupInputLabel}>중학교명 <span className={styles.signupRequired}>*</span></label>
-                    <input id="signup-middle" ref={middleSchoolRef} className={styles.signupInput} placeholder="학교명 입력" value={form.middleSchool} onChange={(e) => setForm((f) => ({ ...f, middleSchool: e.target.value }))} />
+                    <input id="signup-middle" {...validationProps("middleSchool")} className={styles.signupInput} placeholder="학교명 입력" value={form.middleSchool} onChange={(e) => updateField("middleSchool", e.target.value)} />
+                    {fieldError("middleSchool")}
                   </div>
                   <div>
                     <label htmlFor="signup-grade-middle" className={styles.signupInputLabel}>학년 <span className={styles.signupRequired}>*</span></label>
                     <select
                       id="signup-grade-middle"
-                      ref={gradeRef}
+                      {...validationProps("grade")}
                       className={styles.signupInput}
                       value={form.grade}
-                      onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))}
+                      onChange={(e) => updateField("grade", e.target.value)}
                     >
                       <option value="">학년 선택</option>
                       {slm.gradeRange("MIDDLE").map((g) => (
                         <option key={g} value={String(g)}>{g}학년</option>
                       ))}
                     </select>
+                    {fieldError("grade")}
                   </div>
                   <div>
                     <label htmlFor="signup-class-middle" className={styles.signupInputLabel}>반</label>
-                    <input id="signup-class-middle" className={styles.signupInput} placeholder="선택" value={form.highSchoolClass} onChange={(e) => setForm((f) => ({ ...f, highSchoolClass: e.target.value }))} />
+                    <input id="signup-class-middle" className={styles.signupInput} placeholder="선택" {...validationProps("highSchoolClass")} value={form.highSchoolClass} onChange={(e) => updateField("highSchoolClass", e.target.value)} />
+                    {fieldError("highSchoolClass")}
                   </div>
                 </div>
               )}
@@ -622,31 +713,35 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                 <div className={styles.signupGrid2}>
                   <div className={styles.signupGrid2Full}>
                     <label htmlFor="signup-high" className={styles.signupInputLabel}>고등학교명 <span className={styles.signupRequired}>*</span></label>
-                    <input id="signup-high" ref={highSchoolRef} className={styles.signupInput} placeholder="학교명 입력" value={form.highSchool} onChange={(e) => setForm((f) => ({ ...f, highSchool: e.target.value }))} />
+                    <input id="signup-high" {...validationProps("highSchool")} className={styles.signupInput} placeholder="학교명 입력" value={form.highSchool} onChange={(e) => updateField("highSchool", e.target.value)} />
+                    {fieldError("highSchool")}
                   </div>
                   <div>
                     <label htmlFor="signup-grade" className={styles.signupInputLabel}>학년 <span className={styles.signupRequired}>*</span></label>
                     <select
                       id="signup-grade"
-                      ref={gradeRef}
+                      {...validationProps("grade")}
                       className={styles.signupInput}
                       value={form.grade}
-                      onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))}
+                      onChange={(e) => updateField("grade", e.target.value)}
                     >
                       <option value="">학년 선택</option>
                       {slm.gradeRange("HIGH").map((g) => (
                         <option key={g} value={String(g)}>{g}학년</option>
                       ))}
                     </select>
+                    {fieldError("grade")}
                   </div>
                   <div>
                     <label htmlFor="signup-class" className={styles.signupInputLabel}>반</label>
-                    <input id="signup-class" className={styles.signupInput} placeholder="선택" value={form.highSchoolClass} onChange={(e) => setForm((f) => ({ ...f, highSchoolClass: e.target.value }))} />
+                    <input id="signup-class" className={styles.signupInput} placeholder="선택" {...validationProps("highSchoolClass")} value={form.highSchoolClass} onChange={(e) => updateField("highSchoolClass", e.target.value)} />
+                    {fieldError("highSchoolClass")}
                   </div>
                   {slm.showTrack("HIGH") && (
                     <div className={styles.signupGrid2Full}>
                       <label htmlFor="signup-major" className={styles.signupInputLabel}>계열</label>
-                      <input id="signup-major" className={styles.signupInput} placeholder="선택" value={form.major} onChange={(e) => setForm((f) => ({ ...f, major: e.target.value }))} />
+                      <input id="signup-major" className={styles.signupInput} placeholder="선택" {...validationProps("major")} value={form.major} onChange={(e) => updateField("major", e.target.value)} />
+                      {fieldError("major")}
                     </div>
                   )}
                 </div>
@@ -659,12 +754,14 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
               {slm.showOriginMiddleSchool(form.schoolType) && (
                 <div className={styles.signupInputRow}>
                   <label htmlFor="signup-origin" className={styles.signupInputLabel}>출신중학교 <span className={styles.signupRequired}>*</span></label>
-                  <input id="signup-origin" ref={originMiddleSchoolRef} className={styles.signupInput} placeholder="출신 중학교명 입력" value={form.originMiddleSchool} onChange={(e) => setForm((f) => ({ ...f, originMiddleSchool: e.target.value }))} />
+                  <input id="signup-origin" {...validationProps("originMiddleSchool")} className={styles.signupInput} placeholder="출신 중학교명 입력" value={form.originMiddleSchool} onChange={(e) => updateField("originMiddleSchool", e.target.value)} />
+                  {fieldError("originMiddleSchool")}
                 </div>
               )}
               <div className={styles.signupInputRow}>
                 <label htmlFor="signup-address" className={styles.signupInputLabel}>주소 <span className={styles.signupRequired}>*</span></label>
-                <input id="signup-address" ref={addressRef} className={styles.signupInput} placeholder="주소 입력" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} />
+                <input id="signup-address" {...validationProps("address")} className={styles.signupInput} placeholder="주소 입력" value={form.address} onChange={(e) => updateField("address", e.target.value)} />
+                {fieldError("address")}
               </div>
             </section>
 
@@ -680,7 +777,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
               <br />
               만 14세 미만 학생은 보호자(학부모)의 동의가 필요하며, 학원을 통해 등록해 주세요.
             </p>
-            {error && <div role="alert" className={styles.error}>{error}</div>}
+            {error && <div role="alert" data-signup-error tabIndex={-1} className={styles.error}>{error}</div>}
             <div className={styles.signupActions}>
               <button type="button" className={styles.signupBtnCancel} onClick={handleClose}>취소</button>
               <button type="submit" className={styles.signupBtnSubmit} disabled={pending}>
