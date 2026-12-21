@@ -214,7 +214,9 @@ test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 �
   await expect(row.getByRole("textbox")).toHaveValue(combined);
   expect(state.writes).toBe(0);
   await row.getByRole("button", { name: "학부모에게 공개" }).click();
-  await expect(row.getByRole("status")).toHaveText("학부모에게 공개했습니다.");
+  // Saving refetches the roster. Wait for its second, temporary status to clear.
+  await expect(row.getByRole("status")).toHaveText(["학부모에게 공개했습니다."]);
+  await expect(button).toBeEnabled();
   expect(state.comment).toMatchObject({ text: combined, version: 3 });
   await page.reload({ waitUntil: "domcontentloaded" });
   await open();
