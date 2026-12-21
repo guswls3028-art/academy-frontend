@@ -915,6 +915,7 @@ type InstallApiOptions = {
   segmentationEngine?: string;
   segmentationCropAdjustable?: boolean;
   segmentationWarnings?: { id: number; approved: boolean };
+  previewUnavailable?: boolean;
   sheetSize?: {
     students: number;
     questions: number;
@@ -1406,12 +1407,17 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
       const sourceAttachmentSvg = encodeURIComponent(
         '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"><rect width="800" height="1200" fill="white"/><text x="60" y="100" font-size="48">삽입 그림 원본</text><text x="60" y="220" font-size="36" fill="#dc2626">교직원 직접 확인</text></svg>',
       );
+      const mixedPair = options.segmentationWarnings?.id === 3004;
       await json({
         exam_id: EXAM_ID,
         status: "review_required",
         source_filename: "ymath-teacher.hwp",
         paired_source_status: "partial",
         ...(options.segmentationWarnings ? {
+          grading_mode: options.segmentationWarnings.id >= 3003 ? "mixed"
+            : options.segmentationWarnings.id === 3002 ? "choice" : "written",
+          choice_question_count: mixedPair ? 2 : 1,
+          ambiguous_question_numbers: [3, 3],
           source_issues: ["missing_question_numbers", "unmatched_answer_numbers",
             "unmatched_teacher_explanation_numbers", "question_image_quality"],
           missing_question_numbers: [2, 1, 2],
@@ -1421,23 +1427,23 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
         } : { source_issues: ["answer_coverage_incomplete"] }),
         answer_source_requested: true,
         explanation_source_requested: true,
-        items: [{
-          id: options.segmentationWarnings?.id ?? 3001,
+        items: (mixedPair ? [1, 2] : [3]).map((number, index) => ({
+          id: (options.segmentationWarnings?.id ?? 3001) + index,
           ...(options.segmentationWarnings ? {
             quality_flags: options.segmentationWarnings.id === 3001
               ? ["question_overlap", "figure_clipped", "choices_clipped"] : ["image_missing"],
           } : {}),
-          position: 1,
-          number: 3,
-          detected_number: 3,
+          position: index + 1,
+          number,
+          detected_number: number,
           page_index: 2,
           included: true,
           engine: options.segmentationEngine ?? "hwp_endnote",
-          problem_crop_ratio: options.segmentationCropAdjustable === false ? 1 : 0.3,
+          problem_crop_ratio: mixedPair || options.segmentationCropAdjustable === false ? 1 : 0.3,
           crop_adjustable: options.segmentationCropAdjustable ?? true,
           problem_image_url: `data:image/svg+xml,${previewSvg}`,
           explanation_text: "",
-          explanation_image_url: `data:image/svg+xml,${previewSvg}`,
+          explanation_image_url: options.previewUnavailable ? "" : `data:image/svg+xml,${previewSvg}`,
           source_render_mode: "source_content_reconstruction",
           source_attachment_image_url: `data:image/svg+xml,${sourceAttachmentSvg}`,
           source_attachment_requires_review: true,
@@ -1446,7 +1452,7 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
           answer_source_image_url: `data:image/svg+xml,${sourceAttachmentSvg}`,
           answer_missing: false,
           explanation_missing: false,
-        }],
+        })),
       });
       return;
     }
@@ -2729,6 +2735,57 @@ test.describe("문항별 직접 채점", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`${width}px 혼합형의 선택형 수는 명시적으로만 변경하며 원본 높이를 보존한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const scenario = { id: 3004, approved: false };
+      await installApi(page, { segmentationStatus: "review_required", segmentationWarnings: scenario });
+      const writes: Array<{ items: Array<Record<string, unknown>> }> = [];
+      await page.route(`**/exams/${EXAM_ID}/segmentation-review/approve/`, (route) => {
+        writes.push(route.request().postDataJSON());
+        scenario.approved = true;
+        return route.fulfill({ json: { exam_id: EXAM_ID, status: "ready", total_questions: 2 } });
+      });
+      await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`, {
+        waitUntil: "domcontentloaded",
+      });
+      await openAssessmentWorkAction(page, "materials", "source");
+      const region = page.getByRole("region", { name: "문항·정답·해설 맞춤 확인" });
+      const confirm = region.getByRole("checkbox", { name: /원본과 대조해/ });
+      const count = region.getByRole("spinbutton", { name: "선택형 문항 수" });
+      const approve = region.getByRole("button", { name: "2개 문항 확정" });
+      await expect(count).toHaveValue("2");
+      await confirm.check();
+      await expect(approve).toBeDisabled();
+      await count.fill("1");
+      await expect(confirm).not.toBeChecked();
+      await expect(region.getByText(/선택형 문항 수가 2개에서 1개로/)).toBeVisible();
+      await expect(region.getByText("답변형 문항 번호", { exact: true })).toBeVisible();
+      await expect.poll(() => region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+      await confirm.check();
+      await approve.click();
+      await expect.poll(() => writes.length).toBe(1);
+      expect(writes[0]).toMatchObject({ reviewed_grading_mode: "mixed", reviewed_choice_count: 2, mixed_choice_count: 1 });
+      for (const item of writes[0].items) expect(item).not.toHaveProperty("problem_crop_ratio");
+    });
+
+    test(`${width}px 혼합형에서 한 문항만 남으면 보완 방법을 안내한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await installApi(page, {
+        segmentationStatus: "review_required",
+        segmentationWarnings: { id: 3003, approved: false },
+      });
+      await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`, {
+        waitUntil: "domcontentloaded",
+      });
+      await openAssessmentWorkAction(page, "materials", "source");
+      const region = page.getByRole("region", { name: "문항·정답·해설 맞춤 확인" });
+      await region.getByRole("checkbox", { name: /원본과 대조해/ }).check();
+      await expect(region.getByText(/혼합형은 선택형과 답변형을 각각/)).toBeVisible();
+      await expect(region.getByRole("button", { name: "1개 문항 확정" })).toBeDisabled();
+      await expect(region.getByRole("button", { name: "수록 번호 정리" })).toHaveCount(0);
+      await expect.poll(() => region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    });
+
     test(`${width}px 문항 누락 경고와 원본 대조 확인을 검수 후보별로 적용한다`, async ({ page }, testInfo) => {
       const scenario = { id: 3001, approved: false };
       const writes: Array<{ items: Array<{ answer: string; id: number }>; acknowledge_segmentation_warnings?: boolean }> = [];
@@ -2760,6 +2817,8 @@ test.describe("문항별 직접 채점", () => {
       await expect(region.getByText("누락이 의심되는 문항 1, 2번")).toBeVisible();
       await expect(region.getByText("연결되지 않은 정답 4번")).toBeVisible();
       await expect(region.getByText("연결되지 않은 해설 5번")).toBeVisible();
+      await expect(region.getByText("중복되거나 대응이 불확실한 원번호 3번")).toBeVisible();
+      await expect(region.getByText("원본 3쪽 · 3번")).toBeVisible();
       await expect(region.getByText("문항 겹침 의심 · 그림 잘림 의심 · 선택지 잘림 의심")).toBeVisible();
       await expect(region).not.toContainText("question_overlap");
       await expect(approve).toBeDisabled();
@@ -2785,8 +2844,19 @@ test.describe("문항별 직접 채점", () => {
       await dialog.getByRole("button", { name: "확인", exact: true }).click();
       await expect(region.getByText("문제 이미지 누락")).toBeVisible();
       await expect(confirm).not.toBeChecked();
-      const answer = region.getByRole("textbox", { name: "3번 정답" });
+      await expect(region.getByRole("textbox", { name: "3번 정답" })).toHaveValue("4");
+      await confirm.check();
+      await expect(approve).toBeDisabled();
+      await expect.poll(() => region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+      await region.getByRole("button", { name: "수록 번호 정리" }).click();
+      await expect(confirm).not.toBeChecked();
+      await expect(region.getByText("원본 3쪽 · 3번")).toBeVisible();
+      const answer = region.getByRole("textbox", { name: "1번 정답" });
       await expect(answer).toHaveValue("4");
+      await answer.clear();
+      await expect(region.getByText("선택형 1번 정답을 입력해 주세요.")).toBeVisible();
+      await confirm.check();
+      await expect(approve).toBeDisabled();
       await answer.fill("2");
       await confirm.check();
       await region.locator("footer").screenshot({ path: testInfo.outputPath("approval.png") });
@@ -2799,13 +2869,35 @@ test.describe("문항별 직접 채점", () => {
       expect(writes).toHaveLength(2);
       expect(writes[0]).toEqual(writes[1]);
       expect(writes[1].acknowledge_segmentation_warnings).toBe(true);
-      expect(writes[1].items[0]).toMatchObject({ id: 3002, answer: "2" });
+      expect(writes[1].items[0]).toMatchObject({ id: 3002, number: 1, answer: "2" });
       await page.reload({ waitUntil: "domcontentloaded" });
       await openAssessmentWorkAction(page, "materials", "source");
       await expect(page.getByText("시험지 원본 준비 완료", { exact: true })).toBeVisible();
       await expect(region).toHaveCount(0);
     });
   }
+
+  test("한글 조절용 이미지 로드 실패 후 검수 입력을 보존해 복구한다", async ({ page }) => {
+    const options = { segmentationStatus: "review_required" as const, previewUnavailable: true };
+    await installApi(page, options);
+    await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await openAssessmentWorkAction(page, "materials", "source");
+    const region = page.getByRole("region", { name: "문항·정답·해설 맞춤 확인" });
+    const answer = region.getByRole("textbox", { name: "3번 정답" });
+    await answer.fill("2");
+    await expect(region.getByText(/조절용 원본을 불러오지 못해/)).toBeVisible();
+    await expect(region.getByRole("slider")).toHaveCount(0);
+    options.previewUnavailable = false;
+    await region.getByRole("button", { name: "미리보기 다시 불러오기" }).click();
+    const slider = region.getByRole("slider", { name: "3번 문제 영역 높이" });
+    await expect(slider).toHaveValue("30");
+    await expect(answer).toHaveValue("2");
+    await slider.fill("54");
+    await region.getByRole("button", { name: "처음 높이로 되돌리기" }).click();
+    await expect(slider).toHaveValue("30");
+  });
 
   test("단일 HWP 문항은 문제 영역을 원본 해설 위에서 직접 조절한다", async ({ page }) => {
     await installApi(page, { segmentationStatus: "review_required" });
@@ -2832,6 +2924,7 @@ test.describe("문항별 직접 채점", () => {
     await page.getByRole("button", { name: "1개 문항 확정" }).click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]).not.toHaveProperty("acknowledge_segmentation_warnings");
+    expect(writes[0]).toMatchObject({ items: [{ problem_crop_ratio: 0.42 }] });
   });
 
   test("한글 본문 문제와 미주 해설을 구조로 분리한 후보를 표시한다", async ({ page }) => {
