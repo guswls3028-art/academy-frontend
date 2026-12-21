@@ -38,6 +38,7 @@ function getLoginUrl(tenantCode: string): string {
 }
 
 async function stubLoginBootstrap(page: Page, tenantCode = "hakwonplus") {
+  await page.route("**/api/v1/auth/owner-recovery/**", (route) => route.fulfill({ json: { available: false } }));
   await page.route("**/api/v1/core/program/**", async (route) => {
     await route.fulfill({
       status: 200,
@@ -87,7 +88,7 @@ async function fillRecoveryForm(page: Page, name = "테스트학생") {
 }
 
 async function expectRecoveryScopeNotice(dialog: ReturnType<Page["getByRole"]>) {
-  await expect(dialog.getByText("학생·학부모 계정만 찾을 수 있습니다.")).toBeVisible();
+  await expect(dialog.getByText("학생·학부모 계정을 찾을 수 있습니다.")).toBeVisible();
   await expect(dialog.getByText("등록된 정보가 확인되면 카카오 알림톡으로 보내드립니다.")).toBeVisible();
   await expect(dialog.getByText("선생님·조교 계정은 학원 대표에게 문의해 주세요.")).toBeVisible();
 }

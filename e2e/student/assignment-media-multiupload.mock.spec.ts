@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import { createHash } from "node:crypto";
 
 import { expect, test } from "../fixtures/strictTest";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import { guideRecording } from "../helpers/guideRecording";
 import { applyHomeworkPreviewCsp, homeworkHeic, installHomeworkHeicPreview } from "../helpers/homeworkHeicFixture";
 import { contrast } from "../../src/shared/theme/accent";
@@ -46,11 +47,11 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
 
 test.use({ serviceWorkers: "block" });
 
-function fakeJwt(): string {
+function fakeJwt(tenantCode = "hakwonplus"): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${encode({ alg: "none" })}.${encode({
     exp: Math.floor(Date.now() / 1000) + 3600,
-    tenant_code: "hakwonplus",
+    tenant_code: tenantCode,
     user_id: 72,
   })}.sig`;
 }
@@ -74,12 +75,14 @@ async function installApi(
   reviewLockOnFirstUpload: boolean | number = false,
   backgroundMediaReadDelayMs = 0,
   positionRaceUploadAttempts: readonly number[] = [],
+  academy?: { tenantCode: string; token: string },
 ) {
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE),
     "과제 다건 업로드 route-mock 검증은 로컬 dev 서버 전용",
   );
-  const token = fakeJwt();
+  const programTenantCode = academy?.tenantCode ?? "hakwonplus";
+  const token = academy?.token ?? fakeJwt();
   const files: Media[] = [{
     id: "801",
     legacy: true,
@@ -116,12 +119,12 @@ async function installApi(
   let previewUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII=";
   const previewRequests: string[] = [];
 
-  await page.addInitScript((jwt) => {
+  await page.addInitScript(({ jwt, tenant }) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-    localStorage.setItem("tenant_code", "hakwonplus");
-    sessionStorage.setItem("tenantCode", "hakwonplus");
-  }, token);
+    localStorage.setItem("tenant_code", tenant);
+    sessionStorage.setItem("tenantCode", tenant);
+  }, { jwt: token, tenant: programTenantCode });
 
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
@@ -130,7 +133,7 @@ async function installApi(
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
     if (path.endsWith("/token/refresh/")) return json({ access: token, refresh: `${token}-refresh` });
     if (path.endsWith("/core/program/")) {
-      return json({ tenantCode: "hakwonplus", display_name: "학원플러스", is_active: true, feature_flags: {}, ui_config: {} });
+      return json({ tenantCode: programTenantCode, display_name: programTenantCode === "jeongseongwon-lab" ? "정성원영어" : "학원플러스", is_active: true, feature_flags: {}, ui_config: {} });
     }
     if (path.endsWith("/core/me/")) {
       return json(viewer === "parent"
@@ -155,6 +158,7 @@ async function installApi(
         isParentReadOnly: viewer === "parent",
       });
     }
+    if (path.endsWith("/homeworks/weekly-omr/mine/")) return json([]);
     if (path.endsWith("/student/grades/")) {
       studentScopedHeaders.push(request.headers()["x-student-id"]);
       return json({
@@ -1268,3 +1272,154 @@ test("390px에서 20초 넘는 사진 업로드도 다건 제출과 새로고침
   await expect(restored.getByText("다음-사진.png", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
+
+for (const width of [1366, 390]) {
+  test(`정성원영어 숙제 선택·일부 실패·재시도·재접속 ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const academy = { tenantCode: "jeongseongwon-lab", token: fakeJwt("jeongseongwon-lab") };
+    const origin = await installPreviewOrigin(page, BASE, undefined, { token: academy.token, role: "student" });
+    const state = await installApi(page, 50, "student", {
+      title: "Unit 4 · 본문 해석과 어법 문제 풀이", lecture_title: "고2 영어 독해 심화반", session_title: "4차시",
+    }, false, 0, [], academy);
+    const capture = async (name: string) => {
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: info.outputPath(`assignment-${name}-${width}.png`), animations: "disabled", fullPage: true });
+    };
+    await page.goto(`${origin}/student/submit/assignment`, { waitUntil: "domcontentloaded" });
+    const target = page.getByRole("button", { name: /Unit 4/ });
+    await expect(target).toBeVisible();
+    await capture("list");
+    await target.click();
+    const saved = page.getByRole("region", { name: "이미 제출한 파일" });
+    await expect(saved.getByText("기존 제출.jpg")).toBeVisible();
+    const pick = page.getByRole("button", { name: /사진·동영상 여러 개 선택/ });
+    await expect(pick).toBeEnabled();
+    await expect(target).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "새 파일을 선택해 주세요" })).toHaveCount(0);
+    await capture("ready");
+    const sheet = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 300;
+      canvas.height = 380;
+      const pen = canvas.getContext("2d")!;
+      pen.fillStyle = "#fbf8f0";
+      pen.fillRect(0, 0, 300, 380);
+      pen.fillStyle = "#26425d";
+      pen.font = "bold 24px sans-serif";
+      pen.fillText("UNIT 04", 24, 52);
+      pen.font = "18px sans-serif";
+      for (const [n, word] of ["compare", "translate", "return", "prepare", "complete"].entries()) {
+        pen.fillText((n + 1) + ".  " + word, 28, 105 + 52 * n);
+        pen.fillRect(24, 118 + 52 * n, 252, 1);
+      }
+      return canvas.toDataURL().split(",")[1];
+    });
+    const chooser = page.waitForEvent("filechooser");
+    await pick.click();
+    await (await chooser).setFiles([
+      { name: "본문-01.png", mimeType: "image/png", buffer: Buffer.from(sheet, "base64") },
+      { name: "풀이-02.mp4", mimeType: "video/mp4", buffer: Buffer.from("video-two") },
+    ]);
+    const submit = page.getByRole("button", { name: "파일 2개 제출하기" });
+    await expect(submit).toBeEnabled();
+    await expect(page.getByText(/아직 제출 전이에요/)).toBeVisible();
+    const pending = page.getByRole("region", { name: "이번에 제출할 파일" });
+    const tabBar = page.getByRole("navigation", { name: "하단 메뉴" });
+    const assertSubmissionVisible = async () => {
+      const action = page.locator('[data-guide="submit-btn"]');
+      await expect(action).toBeInViewport({ ratio: 1 });
+      const box = (await action.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.y + box.height).toBeLessThanOrEqual((await tabBar.boundingBox())!.y);
+      expect((await pending.boundingBox())!.width).toBeGreaterThanOrEqual(320);
+    };
+    await expect(pending.getByRole("button", { name: "미리보기 재시도" })).toBeVisible();
+    await assertSubmissionVisible();
+    if (width === 390) {
+      const cta = (await submit.boundingBox())!;
+      expect((await tabBar.boundingBox())!.y - cta.y - cta.height).toBeLessThan(30);
+    }
+    const previewRetry = pending.getByRole("button", { name: "미리보기 재시도" });
+    const aboveBar = async () => {
+      const preview = (await previewRetry.boundingBox())!;
+      return preview.y + preview.height <= (await page.locator('[data-guide="submit-btn"]').boundingBox())!.y - 8;
+    };
+    await expect.poll(aboveBar).toBe(true);
+    await capture("files");
+    await submit.click();
+    const retry = page.getByRole("button", { name: "실패한 파일 1개 다시 제출" });
+    await expect(retry).toBeEnabled();
+    await expect(saved.getByText("본문-01.png")).toBeVisible();
+    await expect(pending).not.toContainText("본문-01.png");
+    await expect(page.getByRole("alert").filter({ hasText: "1개는 제출됐고 1개는 실패" })).toBeInViewport();
+    await assertSubmissionVisible();
+    await expect.poll(aboveBar).toBe(true);
+    await capture("retry");
+    await page.getByRole("button", { name: "제출한 파일 보기" }).click();
+    await expect(saved).toBeFocused();
+    await expect(saved.getByText("본문-01.png")).toBeInViewport();
+    await retry.click();
+    await expect(page.getByText("선택한 파일을 모두 제출했습니다.")).toBeVisible();
+    await expect(saved.getByText("풀이-02.mp4")).toBeVisible();
+    await capture("complete");
+    expect(state.getUploadAttempts()).toBe(3);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await target.click();
+    await expect(saved.getByText("본문-01.png")).toHaveCount(1);
+    await expect(saved.getByText("풀이-02.mp4")).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "이번에 제출할 파일" })).toHaveCount(0);
+  });
+}
+
+test("정성원영어 홈 지정 과제·다른 항목 선택·임시 파일 구분 (390px)", async ({ page }, info) => {
+  const academy = { tenantCode: "jeongseongwon-lab", token: fakeJwt("jeongseongwon-lab") };
+  const origin = await installPreviewOrigin(page, BASE, undefined, { token: academy.token, role: "student" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("hakwonplus:student-theme-mode", "dark"));
+  await installApi(page, 0, "student", {}, false, 0, [], academy);
+  await page.route("**/api/v1/student/sessions/8701/", route => route.fulfill({ json: { id: 8701, title: "영어 4차시", exam_ids: [] } }));
+  const base = { session_id: 8701, enrollment_id: ENROLLMENT_ID, passed: false, achievement: "NOT_SUBMITTED", lecture_title: "영어" };
+  await page.route("**/api/v1/student/grades/**", route => route.request().method() === "OPTIONS" ? route.fulfill({ status: 204 }) : route.fulfill({ json: {
+    exams: [], homeworks: [
+      { ...base, homework_id: HOMEWORK_ID, title: "영어 독해 본문 해석 및 필수 어휘 정리와 예문 작성하기" },
+      { ...base, homework_id: 8502, title: "추가 어법 연습" },
+    ],
+  } }));
+  await page.route("**/api/v1/submissions/submissions/homework/8502/media/**", route => route.fulfill({ json: { files: [] } }));
+  await page.goto(`${origin}/student/submit/assignment?sessionId=8701&homeworkId=8501`, { waitUntil: "domcontentloaded" });
+  const first = page.getByRole("button", { name: /영어 독해 본문/ });
+  await expect(page.locator("[data-jsw-student]")).toHaveAttribute("data-student-dark", "true");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("기존 제출.jpg")).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({ name: "독해.png", mimeType: "image/png", buffer: RESTORE_RACE_PNG });
+  await expect(page.getByText(/아직 제출 전이에요/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("assignment-dark-390.png"), animations: "disabled" });
+  const toggle = page.getByRole("button", { name: "다른 항목 보기" });
+  await toggle.click();
+  const other = page.getByRole("button", { name: /추가 어법/ });
+  await other.focus();
+  await page.keyboard.press("Enter");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("독해.png")).toHaveCount(0);
+  await expect(page.getByText("기존 제출.jpg")).toHaveCount(0);
+  await toggle.click();
+  await first.click();
+  await expect(page.getByText("독해.png")).toBeVisible();
+  await page.getByRole("button", { name: "선택 취소" }).click();
+  await expect(page.locator('[data-guide="submit-btn"]')).toHaveCount(0);
+});
+
+for (const viewer of ["student", "parent"] as const) {
+  test(`정성원영어 외부 학원 학생·정성원 학부모의 원래 제출 화면 유지 (${viewer})`, async ({ page }) => {
+    const tenantCode = viewer === "student" ? "hakwonplus" : "jeongseongwon-lab";
+    const academy = { tenantCode, token: fakeJwt(tenantCode) };
+    const origin = await installPreviewOrigin(page, BASE, undefined, { token: academy.token, role: "student" });
+    await installApi(page, 0, viewer, {}, false, 0, [], academy);
+    await page.goto(`${origin}/student/submit/assignment`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("1. 제출 대상 선택")).toBeVisible();
+    await page.getByRole("button", { name: /도형 풀이 인증/ }).click();
+    await expect(page.getByText("2. 사진·동영상 준비")).toBeVisible();
+    await expect(page.locator('[data-guide="submit-btn"]')).toBeDisabled();
+  });
+}

@@ -49,7 +49,7 @@ async function staffLogin(page: Page) {
   await acknowledgeInitialAccountPromptsIfVisible(page);
 }
 
-async function openRegistration(page: Page, row: ReturnType<typeof fixture>, withPhone = true) {
+async function openRegistration(page: Page, row: ReturnType<typeof fixture>, withPhone = true, loginId = withPhone ? "" : row.username) {
   await gotoAndSettle(page, `${QA_BASE}/workspace/students/home`);
   await page.getByRole("button", { name: "학생 추가", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "학생 등록" });
@@ -57,7 +57,7 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
   await dialog.getByPlaceholder("이름", { exact: true }).fill(row.name);
   await dialog.getByLabel("학부모 전화 앞 4자리").fill(row.parentPhone.slice(3));
   if (withPhone) await dialog.getByLabel("학생 전화 앞 4자리").fill(row.phone.slice(3));
-  else await dialog.getByPlaceholder("로그인 아이디 (선택·비우면 학생 전화번호 사용)").fill(row.username);
+  if (loginId) await dialog.getByPlaceholder("로그인 아이디 (선택·비우면 학생 전화번호 사용)").fill(loginId);
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirmation).toBeVisible();
@@ -83,7 +83,14 @@ async function saveRegistration(page: Page, confirmation: Locator, row: ReturnTy
     parentPassword: parentPassword ?? (kind === "random" ? "" : kind === "phone_last4" ? row.parentPhone.slice(-4) : direct),
     students: [{ ...student, password: kind === "random" ? "" : kind === "phone_last4" ? row.phone.slice(-4) : direct }] });
   expect(student.name).toBe(row.name);
-  expect(student.ps_number === (withPhone ? row.phone : row.username)).toBe(true);
+  if (withPhone && row.phone === row.parentPhone) {
+    expect(student.phone).toBeFalsy();
+    expect(student.ps_number).toBeTruthy();
+    expect(student.ps_number).not.toBe(row.parentPhone);
+  } else {
+    expect(student.ps_number === (withPhone ? row.phone : row.username)).toBe(true);
+  }
+  await expect(page.getByText("학생 계정 등록·ID 확인 완료", { exact: true })).toBeVisible();
   await expect(confirmation).not.toBeVisible();
   // The local account probe performs a synchronous SSM document check on the
   // same server that issues the page grant. Let the protected screen reopen first.
@@ -198,7 +205,9 @@ test("SSOT: role-only setting PATCH persists and does not preselect registration
 test("direct: exact initial values work for Student and Parent after save and reload", async ({ page, request }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   const row = fixture("fixed");
-  const confirmation = await openRegistration(page, row);
+  const formattedId = `010-${row.phone.slice(3, 7)}-${row.phone.slice(7)}`;
+  const confirmation = await openRegistration(page, row, true, formattedId);
+  await expect(confirmation.getByText(row.phone, { exact: true })).toBeVisible();
   await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
   await proveFamily(page, request, await saveRegistration(page, confirmation, row, "fixed"), 1366);
 });
@@ -215,11 +224,16 @@ test("own phone: Student and Parent use their respective different last four dig
 
 test("random: both generated six-digit credentials authenticate without resetting them", async ({ page, request }) => {
   const row = fixture("random");
+  row.phone = row.parentPhone;
   const confirmation = await openRegistration(page, row);
+  await expect(confirmation.getByText("자동 부여", { exact: true })).toBeVisible();
+  await expect(confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByLabel("전화번호 뒤 4자리")).toBeDisabled();
   await choose(confirmation, "학생", "random"); await choose(confirmation, "학부모", "random");
   const family = await saveRegistration(page, confirmation, row, "random");
   const stored = await expectApi<QaStudent>(request, "GET", `/students/${family.students[0].id}/`, admin);
   expect(stored.name).toBe(row.name);
+  expect(stored.phone).toBeFalsy();
+  expect(stored.ps_number).toBe(family.students[0].ps_number);
   await probe(stored.id, "verify", "random");
 });
 
