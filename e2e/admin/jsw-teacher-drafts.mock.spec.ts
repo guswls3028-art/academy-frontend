@@ -72,7 +72,7 @@ async function install(page: Page, task: Task, width: number) {
       expect(path).toBe(jobs + id + "/");
       expect(jobIds.has(id)).toBe(true);
       const data = task === "clinic"
-        ? { text: "영어실 90분 8명", date: nextDay, start_time: "17:30", duration_minutes: 90, location: "영어실", capacity: 8 }
+        ? { text: `${nextDay} 17:30 · 영어실 · 90분 · 정원 8명`, date: nextDay, start_time: "17:30", duration_minutes: 90, location: "영어실", capacity: 8 }
         : task === "feedback" ? { text: "과거형 철자를 연습해 보세요." }
         : jobIds.get(id) === 1 ? { text: "사진을 확인해 주세요.", score: null, transcript: "", confidence: "low" }
         : { text: "시제는 맞지만 불규칙 변화에 주의해 주세요.", score: 10, transcript: "I goed home.", confidence: "high" };
@@ -172,9 +172,18 @@ async function generate(page: Page) {
 }
 
 async function fits(page: Page) {
-  const width = page.viewportSize()?.width;
-  await page.screenshot({ path: test.info().outputPath(`teacher-ai-${width}.png`), animations: "disabled" });
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  const original = page.viewportSize()!;
+  const dialog = page.getByRole("dialog", { name: /^AI .*Beta/ });
+  await expect(dialog).toHaveCSS("opacity", "1");
+  const action = dialog.getByRole("button", { name: /^(초안 만들기|점수 저장하기|입력란에 적용)$/ });
+  for (const width of [original.width, original.width === 390 ? 1366 : 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: test.info().outputPath(`teacher-ai-${original.width}-${width}.png`) });
+  }
+  await page.setViewportSize(original);
 }
 
 test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 명시적 공개", async ({ page }) => {
@@ -251,6 +260,11 @@ test("AI 서술형 채점 1100px · 판독 실패 후 재검토하고 원본 답
   await generate(page);
   const reviewed = page.getByLabel(/^확인한 점수/);
   await expect(reviewed).toHaveValue("10");
+  const preview = page.getByRole("group", { name: "답안 사진 미리보기" });
+  await page.getByRole("button", { name: "사진 확대", exact: true }).click();
+  await expect.poll(() => preview.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(100);
+  await page.getByRole("button", { name: "사진 축소", exact: true }).click();
+  await expect.poll(() => preview.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await reviewed.fill("21");
   await expect(save).toBeDisabled();
   await reviewed.fill("12");

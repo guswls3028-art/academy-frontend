@@ -36,6 +36,7 @@ export default function TeacherDraftDialog(props: Props) {
   const [question, setQuestion] = useState("");
   const [photo, setPhoto] = useState<File>();
   const [preview, setPreview] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [posting, setPosting] = useState(false);
@@ -161,7 +162,19 @@ export default function TeacherDraftDialog(props: Props) {
           <p>창을 닫아도 같은 브라우저 탭에서 이 작업을 다시 열면 결과를 확인할 수 있습니다.</p>
           {error && <Button size="sm" onClick={() => { setError(""); setRefresh(n => n + 1); }}>결과 다시 확인</Button>}
         </div>}
-        {grading && preview && <img className={styles.photo} src={preview} alt="제출할 손글씨 답안" />}
+        {grading && preview && <div className={styles.photo}>
+          <div className={styles.photoBar}>
+            <strong>원본 답안</strong>
+            <Button type="button" size="sm" onClick={() => setExpanded(value => !value)}>
+              {expanded ? "사진 축소" : "사진 확대"}
+            </Button>
+          </div>
+          <div className={expanded ? styles.enlarged : styles.thumbnail}
+            tabIndex={expanded ? 0 : undefined} role="group" aria-label="답안 사진 미리보기">
+            <img src={preview} alt="선택한 손글씨 답안" />
+          </div>
+        </div>}
+        {grading && draft && !preview && <p>창을 닫으면 사진은 남지 않습니다. 원본을 따로 열어 판독문과 대조해 주세요.</p>}
         {draft ? <div className={styles.review}>
           {grading && <>
             <strong>판독한 답안</strong>
@@ -186,6 +199,7 @@ export default function TeacherDraftDialog(props: Props) {
                 const selected = event.target.files?.[0];
                 setConsent(false);
                 const valid = selected && selected.size <= 8 * 1024 * 1024 && ["image/png", "image/jpeg", "image/webp"].includes(selected.type);
+                setExpanded(false);
                 setPhoto(valid ? selected : undefined);
                 setPreview("");
                 setError(selected && !valid ? "8MB 이하의 JPG, PNG, WEBP 사진을 선택해 주세요." : "");

@@ -58,7 +58,19 @@
 }
 .stage button { justify-self: start; }
 .main .transcript { color: inherit; font-size: 16px; }
-.photo { max-width: 100%; max-height: 185px; object-fit: contain; justify-self: center; }
+.photo { min-width: 0; }
+.photoBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.thumbnail, .enlarged {
+  background: var(--color-bg-surface-soft);
+  border: 1px solid var(--color-border-divider);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: min(40dvh, 380px);
+}
+.photo img { display: block; height: auto; margin-inline: auto; }
+.thumbnail img { max-width: 100%; max-height: 185px; object-fit: contain; }
+.enlarged img { width: max(185%, 760px); max-width: none; }
+.enlarged:focus-visible { outline: 2px solid var(--color-brand-primary); }
 @media (max-width: 540px) {
   .main :is(input, textarea) { font-size: 16px; }
   .main, .review { gap: 10px; }
