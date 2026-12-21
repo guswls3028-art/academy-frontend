@@ -51,6 +51,7 @@ import ClinicTimePolicyFields, {
   ClinicCreateAssignmentFields,
 } from "./ClinicTimePolicyFields";
 import ClinicCreateSubmitButton from "./ClinicCreateSubmitButton";
+import ClinicDraftAction from "./ClinicDraftAction";
 import { useClinicBookingPolicy, useClinicDraftAssignment } from "../hooks/useClinicBookingPolicy";
 import { ClinicBookingModeChoice, ClinicBookingModeSummary }
   from "@/shared/ui/clinic/ClinicBookingModeChoice";
@@ -612,6 +613,15 @@ export default function ClinicCreatePanel({
   const formFields = (
     <>
       <ClinicBookingModeSummary mode={bookingMode} onChange={sourceSession ? undefined : resetBookingModeChoice} />
+      {!sourceSession && !hideDatePicker && (
+        <ClinicDraftAction currentDate={selectedDate.format("YYYY-MM-DD")} selectedCount={selectedCount}
+          interval={bookingMode === "time_range" ? bookingIntervalMinutes : undefined} disabled={isSaving}
+          onApply={next => {
+            setSelectedDate(dayjs(next.date)); onDateChange?.(next.date);
+            setTimeRange(next.range); setRoom(next.room);
+            if (next.capacity != null) setMaxParticipants(next.capacity);
+          }} />
+      )}
       {/* 날짜 */}
       {!hideDatePicker && (
         <div className="clinic-create__field">

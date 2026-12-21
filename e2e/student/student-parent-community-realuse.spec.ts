@@ -457,7 +457,26 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
       await expect(adminPage.locator(".qna-inbox__thread-title")).toHaveText(studentQuestionTitle);
       await adminPage.getByRole("button", { name: "답변하기", exact: true }).click();
       const editor = adminPage.locator(".qna-inbox__composer .ProseMirror");
-      await editor.fill(answerContent);
+      await test.step("교사의 답변 초안은 적용 전 비공개이고 원문은 다시 확인할 수 있다", async () => {
+        const openDraft = adminPage.getByRole("button", { name: /AI 답변.*Beta/ });
+        await openDraft.click();
+        const question = adminPage.getByLabel("학생 질문", { exact: true });
+        await expect(question).toHaveValue(/학생이 화면에서 등록한 학습 질문/);
+        const submit = adminPage.getByRole("button", { name: "초안 만들기", exact: true });
+        await expect(submit).toBeDisabled();
+        await adminPage.getByRole("checkbox", { name: /개인정보/ }).check();
+        const submitted = adminPage.waitForResponse(response => response.request().method() === "POST"
+          && new URL(response.url()).pathname === "/api/v1/tools/teacher-drafts/jobs/");
+        await submit.click();
+        expect((await submitted).status()).toBe(202);
+        const draft = adminPage.getByLabel("검토할 초안", { exact: true });
+        await expect(draft).toHaveValue(answerContent, { timeout: 90_000 });
+        await expect(editor).not.toContainText(answerContent);
+        await assertNoHorizontalOverflow(adminPage);
+        await adminPage.getByRole("button", { name: "입력란에 적용" }).click();
+        await expect(editor).toContainText(answerContent);
+        await expect(totals).toHaveText(displayCounts(before.pending + 1, before.resolved));
+      });
       await adminPage.locator('.qna-inbox__composer input[type="file"][accept="image/*"]').setInputFiles({
         name: "qa-답변-선택.png", mimeType: "image/png", buffer: Buffer.from(answerPng, "base64"),
       });
