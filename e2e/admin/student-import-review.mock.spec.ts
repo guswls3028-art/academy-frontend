@@ -42,6 +42,7 @@ async function installStudentPage(
   options: {
     importResult?: Record<string, unknown>;
     onCreateStudent?: (payload: Record<string, unknown>) => void;
+    savedLoginId?: string;
     createStudentError?: { status: number; body: Record<string, unknown> };
   } = {},
 ): Promise<void> {
@@ -80,7 +81,7 @@ async function installStudentPage(
       if (options.createStudentError) {
         return json(options.createStudentError.body, options.createStudentError.status);
       }
-      return json({ id: 101, ...payload });
+      return json({ id: 101, ...payload, ps_number: options.savedLoginId ?? payload.ps_number }, 201);
     }
     if (path === "/students/bulk_create_from_excel/" && request.method() === "POST") {
       return json({ job_id: "synthetic-student-import", status: "PENDING" }, 202);
@@ -390,6 +391,60 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
     await expect(page.getByText("학생 계정 등록·ID 확인 완료", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "학생 화면 바로 검수" })).toBeVisible();
   });
+
+  for (const scenario of [
+    { name: "학부모와 번호가 같으면 ID 자동 부여", entered: "", expected: "", saved: "A12345", width: 390 },
+    { name: "학부모와 번호가 같아도 별도 ID 유지", entered: "qa.01-02", expected: "qa.01-02", saved: "qa.01-02", width: 1366 },
+    { name: "직접 입력한 휴대폰 ID의 하이픈 제거", entered: "010-8000-1111", expected: "01080001111", saved: "01080001111", width: 390 },
+    { name: "저장된 ID가 실제로 다르면 경고", entered: "qa-100", expected: "qa-100", saved: "qa-101", width: 1366 },
+  ]) {
+    test(`학생 단건 등록 · ${scenario.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: scenario.width, height: 900 });
+      const requests: Record<string, unknown>[] = [];
+      await installStudentPage(page, {
+        onCreateStudent: (payload) => requests.push(payload),
+        savedLoginId: scenario.saved,
+      });
+      await page.goto(`${BASE}/workspace/students/home`, { waitUntil: "commit" });
+      await page.getByRole("button", { name: "학생 추가" }).first().click({ timeout: 60_000 });
+      const dialog = page.getByRole("dialog", { name: "학생 등록" });
+      await dialog.getByText("1명만 등록", { exact: true }).click();
+      await dialog.getByPlaceholder("이름").fill("공유번호 학생");
+      if (scenario.entered) await dialog.getByPlaceholder(/로그인 아이디/).fill(scenario.entered);
+      await dialog.getByLabel("학부모 전화 앞 4자리").fill("70001111");
+      await dialog.getByLabel("학생 전화 앞 4자리").fill("70001111");
+      await dialog.getByRole("button", { name: "등록", exact: true }).click();
+
+      const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
+      await expect(confirmation.getByText(scenario.expected || "자동 부여", { exact: true })).toBeVisible();
+      await expect(confirmation.getByText("없음 (학부모와 동일)", { exact: true })).toBeVisible();
+      expect(await confirmation.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      const student = confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true });
+      const parent = confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true });
+      await expect(student.getByLabel("전화번호 뒤 4자리")).toBeDisabled();
+      await student.getByLabel("랜덤 번호").check();
+      await parent.getByLabel("전화번호 뒤 4자리").check();
+      await confirmation.getByRole("button", { name: "확인하고 등록" }).click();
+
+      await expect.poll(() => requests.length).toBe(1);
+      expect(requests[0]).toMatchObject({
+        parent_phone: "01070001111", no_phone: true,
+        initial_password_mode: "random", parent_initial_password_mode: "phone_last4",
+      });
+      expect(requests[0]).not.toHaveProperty("phone");
+      if (scenario.expected) expect(requests[0].ps_number).toBe(scenario.expected);
+      else expect(requests[0]).not.toHaveProperty("ps_number");
+
+      if (scenario.expected && scenario.saved !== scenario.expected) {
+        const warning = page.getByRole("alertdialog", { name: /로그인 ID 불일치/ });
+        await expect(warning).toContainText(scenario.expected);
+        await expect(warning).toContainText(scenario.saved);
+      } else {
+        await expect(page.getByText("학생 계정 등록·ID 확인 완료", { exact: true })).toBeVisible();
+        await expect(page.getByText(`로그인 ID: ${scenario.saved}`)).toBeVisible();
+      }
+    });
+  }
 
   test("로그인 ID 충돌 오류는 등록 화면 안에 남아 즉시 확인할 수 있다", async ({ page }) => {
     await installStudentPage(page, {

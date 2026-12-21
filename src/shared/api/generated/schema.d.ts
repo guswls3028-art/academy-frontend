@@ -1864,6 +1864,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/review-chat/contacts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_review_chat_contacts_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/review-chat/direct/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_review_chat_direct_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/review-chat/rooms/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_review_chat_rooms_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/review-chat/rooms/{room_id}/messages/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_review_chat_rooms_messages_retrieve"];
+        put?: never;
+        post: operations["community_review_chat_rooms_messages_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/review-chat/rooms/{room_id}/read/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_review_chat_rooms_read_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/scope-nodes/": {
         parameters: {
             query?: never;
@@ -4506,6 +4586,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/homeworks/{homework_id}/weekly-omr/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["homeworks_weekly_omr_retrieve"];
+        put: operations["homeworks_weekly_omr_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["homeworks_weekly_omr_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/homeworks/{homework_id}/weekly-omr/report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["homeworks_weekly_omr_report_retrieve"];
+        put: operations["homeworks_weekly_omr_report_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/homeworks/{homework_id}/weekly-omr/submit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["homeworks_weekly_omr_submit_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/homeworks/{id}/": {
         parameters: {
             query?: never;
@@ -4568,6 +4696,22 @@ export interface paths {
          *     과제 불러오기 UI용 템플릿 목록 + 사용 중인 강의(used_lectures).
          */
         get: operations["homeworks_templates_with_usage_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/homeworks/weekly-omr/mine/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["homeworks_weekly_omr_mine_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9034,6 +9178,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/admin/exams/{exam_id}/review-report/{enrollment_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_exams_review_report_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/exams/{exam_id}/review-report/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_exams_review_report_settings_retrieve"];
+        put: operations["results_admin_exams_review_report_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/admin/exams/{exam_id}/summary/": {
         parameters: {
             query?: never;
@@ -9571,6 +9747,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/me/exams/{exam_id}/review-report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_me_exams_review_report_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/me/weekly-guides/{session_id}/": {
         parameters: {
             query?: never;
@@ -9820,6 +10012,71 @@ export interface paths {
          *     - 교사/관리자: 현재 테넌트의 job만 조회 가능
          */
         get: operations["results_wrong_notes_documents_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/wrong-notes/forms/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_wrong_notes_forms_list"];
+        put?: never;
+        post: operations["results_wrong_notes_forms_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/wrong-notes/forms/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["results_wrong_notes_forms_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/wrong-notes/forms/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Preview the very same completed file without requiring a public/CORS-enabled bucket. */
+        get: operations["results_wrong_notes_forms_preview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/wrong-notes/forms/sample/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_wrong_notes_forms_sample_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14081,14 +14338,18 @@ export interface components {
             url: string;
         };
         BatchInputRequest: {
+            document_options?: components["schemas"]["WrongNoteDocumentOptionsRequest"] | null;
             from_session_order: number;
             lecture_id: number;
+            /** @default pdf */
+            output_format: string;
             students: components["schemas"]["StudentSelectionRequest"][];
             to_session_order: number;
         };
         BatchResponse: {
             detail: string;
             id: number;
+            output_format: string;
             status: components["schemas"]["WrongNoteDocumentStatus"];
             students: components["schemas"]["BatchStudentStatus"][];
         };
@@ -15721,6 +15982,27 @@ export interface components {
          * @enum {string}
          */
         FieldTypeEnum: "text" | "number" | "date" | "select";
+        FormInfo: {
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly id: number;
+            kind: components["schemas"]["FormInfoKindEnum"];
+            name: string;
+            settings?: unknown;
+        };
+        /**
+         * @description * `design` - 기본 양식
+         *     * `pdf` - PDF
+         *     * `hwpx` - 한글
+         * @enum {string}
+         */
+        FormInfoKindEnum: "design" | "pdf" | "hwpx";
+        FormInputRequest: {
+            /** Format: binary */
+            file?: string;
+            name: string;
+            settings?: unknown;
+        };
         /**
          * @description * `M` - 남
          *     * `F` - 여
@@ -16275,6 +16557,12 @@ export interface components {
          * @enum {string}
          */
         ItemTypeEnum: "exam" | "homework";
+        /**
+         * @description * `journal` - journal
+         *     * `compact` - compact
+         * @enum {string}
+         */
+        LayoutEnum: "journal" | "compact";
         Lecture: {
             readonly active_enrollment_count: number;
             /** @description 강의딱지 2글자 (미입력 시 제목 앞 2자 사용) */
@@ -18922,6 +19210,12 @@ export interface components {
             hero_video_id?: string | null;
             title?: string;
         };
+        PatchedWeeklyOmrPhotoGradeRequest: {
+            choices?: string;
+            day_revision?: string;
+            enrollment_id?: number;
+            revision?: string;
+        };
         PayrollSnapshot: {
             readonly approved_expense_amount: number;
             /** Format: date-time */
@@ -20112,6 +20406,118 @@ export interface components {
          * @enum {string}
          */
         ResultStatusEnum: "NOT_SUBMITTED" | "PROCESSING" | "PARTIAL" | "DONE" | "FAILED";
+        ReviewBenchmark: {
+            count: number | null;
+            /** Format: double */
+            rate: number | null;
+        };
+        ReviewChatContact: {
+            member_id: number;
+            name: string;
+            role: string;
+        };
+        ReviewChatContactList: {
+            contacts: components["schemas"]["ReviewChatContact"][];
+            has_more: boolean;
+        };
+        ReviewChatDirectInputRequest: {
+            member_ids: number[];
+        };
+        ReviewChatMessageData: {
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            id: number;
+            mine: boolean;
+            sender_name: string;
+            sender_role: string;
+        };
+        ReviewChatMessageInputRequest: {
+            body: string;
+            /** Format: uuid */
+            client_id: string;
+        };
+        ReviewChatMessageList: {
+            has_more: boolean;
+            messages: components["schemas"]["ReviewChatMessageData"][];
+        };
+        ReviewChatReadInputRequest: {
+            /** Format: int64 */
+            message_id: number;
+        };
+        ReviewChatReadResult: {
+            last_read_id: number;
+        };
+        ReviewChatRoomData: {
+            id: string;
+            kind: components["schemas"]["ReviewChatRoomDataKindEnum"];
+            last_message: components["schemas"]["ReviewChatMessageData"] | null;
+            lecture_id: number | null;
+            peer_role: string | null;
+            title: string;
+            unread_count: number;
+        };
+        /**
+         * @description * `direct` - direct
+         *     * `lecture` - lecture
+         *     * `section` - section
+         *     * `staff` - staff
+         * @enum {string}
+         */
+        ReviewChatRoomDataKindEnum: "direct" | "lecture" | "section" | "staff";
+        ReviewChatRoomList: {
+            rooms: components["schemas"]["ReviewChatRoomData"][];
+        };
+        ReviewExamReport: {
+            cumulative_leaders?: number[];
+            /** Format: date */
+            date?: string | null;
+            exam?: string;
+            grade?: number | null;
+            leaders?: number[];
+            lecture?: string;
+            percentiles?: {
+                [key: string]: number | null;
+            };
+            questions?: components["schemas"]["ReviewItem"][];
+            rounds?: components["schemas"]["ReviewRound"][];
+            school?: string;
+            sources?: components["schemas"]["ReviewSourceTotals"][];
+            status: components["schemas"]["ReviewExamReportStatusEnum"];
+            student_name?: string;
+            trends?: components["schemas"]["ReviewTrend"][];
+            types?: components["schemas"]["ReviewTypeTotals"][];
+        };
+        /**
+         * @description * `ready` - ready
+         *     * `unconfigured` - unconfigured
+         *     * `unpublished` - unpublished
+         *     * `ungraded` - ungraded
+         *     * `ambiguous_session` - ambiguous_session
+         * @enum {string}
+         */
+        ReviewExamReportStatusEnum: "ready" | "unconfigured" | "unpublished" | "ungraded" | "ambiguous_session";
+        ReviewItem: {
+            class: components["schemas"]["ReviewBenchmark"];
+            correct: boolean | null;
+            label: string;
+            number: number;
+            /** Format: double */
+            points: number;
+            school: components["schemas"]["ReviewBenchmark"];
+            source: string;
+        };
+        ReviewQuestionSetting: {
+            id: number;
+            label: string;
+            number: number;
+            /** Format: double */
+            points: number;
+        };
+        ReviewQuestionTypeRequest: {
+            id: number;
+            label: string;
+        };
         ReviewReport: {
             duration: number | null;
             enabled: boolean;
@@ -20120,6 +20526,20 @@ export interface components {
             threshold_ms: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        ReviewRound: {
+            complete: boolean;
+            number: number;
+        };
+        ReviewSettingsInputRequest: {
+            enabled: boolean;
+            questions: components["schemas"]["ReviewQuestionTypeRequest"][];
+            version: number;
+        };
+        ReviewSettingsOutput: {
+            enabled: boolean;
+            questions: components["schemas"]["ReviewQuestionSetting"][];
+            version: number;
         };
         ReviewSignalRequest: {
             enrollment?: number;
@@ -20136,6 +20556,15 @@ export interface components {
             sequence: number;
             /** Format: uuid */
             stream: string;
+        };
+        ReviewSourceTotals: {
+            attempted: number;
+            /** Format: double */
+            class_wrong_pct: number | null;
+            correct: number;
+            /** Format: double */
+            personal_pct: number;
+            question_type: string;
         };
         ReviewState: {
             remaining_ms: number | null;
@@ -20158,6 +20587,34 @@ export interface components {
             student_id: number;
             student_name: string;
             used_ms: number;
+        };
+        ReviewTrend: {
+            class: components["schemas"]["ReviewBenchmark"];
+            correct: number | null;
+            /** Format: date */
+            date: string | null;
+            exam_id: number;
+            /** Format: double */
+            max_score: number;
+            question_count: number;
+            /** Format: double */
+            rate: number;
+            round: number;
+            school: components["schemas"]["ReviewBenchmark"];
+            /** Format: double */
+            score: number;
+            title: string;
+            /** Format: double */
+            top30: number | null;
+        };
+        ReviewTypeTotals: {
+            attempted: number;
+            /** Format: double */
+            class_wrong_pct: number | null;
+            correct: number;
+            cumulative_attempted: number;
+            cumulative_correct: number;
+            label: string;
         };
         ReviewWatchSummary: {
             applicable: boolean;
@@ -23240,6 +23697,166 @@ export interface components {
          * @enum {string}
          */
         WaiveMissingExamResponseResolutionTypeEnum: "WAIVED";
+        WeeklyOmrAnswerInputRequest: {
+            choices?: string;
+            enrollment_id: number;
+            photo_id?: number;
+            previous_revision?: string;
+            revision: string;
+        };
+        WeeklyOmrCommentInputRequest: {
+            comment: string;
+            comment_version: number;
+            /** Format: int64 */
+            enrollment_id: number;
+        };
+        WeeklyOmrDayInputRequest: {
+            answer_key: string;
+            day: number;
+            first_number: number;
+            online: boolean;
+            question_types?: string[];
+            revision: string | null;
+            threshold: number;
+            week: number;
+        };
+        WeeklyOmrGrade: {
+            achieved: boolean | null;
+            attempt: number;
+            choices: string;
+            correct: number | null;
+            /** Format: date-time */
+            first_submitted_at: string;
+            late: boolean;
+            mode: components["schemas"]["WeeklyOmrGradeModeEnum"];
+            photo_id: number | null;
+            /** Format: date-time */
+            revision: string;
+            /** Format: date-time */
+            submitted_at: string;
+        };
+        /**
+         * @description * `manual` - manual
+         *     * `photo` - photo
+         * @enum {string}
+         */
+        WeeklyOmrGradeModeEnum: "manual" | "photo";
+        WeeklyOmrQuestion: {
+            /** Format: double */
+            class_correct_pct: number | null;
+            correct: boolean;
+            day: number;
+            homework_id: number;
+            number: number;
+            question_type: string;
+            source: string;
+        };
+        WeeklyOmrReport: {
+            comment: string;
+            comment_version: number;
+            cumulative_sources: components["schemas"]["WeeklyOmrTypeResult"][];
+            cumulative_types: components["schemas"]["WeeklyOmrTypeResult"][];
+            /** Format: date */
+            date: string | null;
+            days: components["schemas"]["WeeklyOmrReportDay"][];
+            enrollment_id: number;
+            grade: number | null;
+            lecture: string;
+            lecture_id: number;
+            questions: components["schemas"]["WeeklyOmrQuestion"][];
+            rounds: components["schemas"]["WeeklyOmrWeekStatus"][];
+            school: string;
+            session_id: number;
+            sources: components["schemas"]["WeeklyOmrTypeResult"][];
+            student_name: string;
+            types: components["schemas"]["WeeklyOmrTypeResult"][];
+            weak_types: string[];
+            week: number;
+            wrong: components["schemas"]["WeeklyOmrWrongQuestion"][];
+        };
+        WeeklyOmrReportDay: {
+            achieved: boolean | null;
+            /** Format: double */
+            class_average_pct: number | null;
+            class_graded: number;
+            correct: number | null;
+            count: number;
+            day: number;
+            homework_id: number;
+            /** Format: double */
+            personal_pct: number | null;
+            title: string;
+        };
+        WeeklyOmrRosterRow: {
+            enrollment_id: number;
+            response: components["schemas"]["WeeklyOmrGrade"] | null;
+            student_name: string;
+        };
+        WeeklyOmrStaffDay: {
+            answer_key: string;
+            count: number;
+            day: number;
+            /** Format: date */
+            due_date: string | null;
+            first_number: number;
+            homework_id: number;
+            online: boolean;
+            past_due: boolean;
+            question_types: string[];
+            /** Format: date-time */
+            revision: string;
+            threshold: number;
+            title: string;
+            week: number;
+        };
+        WeeklyOmrStaffState: {
+            day: components["schemas"]["WeeklyOmrStaffDay"] | null;
+            distribution: number[][];
+            rows: components["schemas"]["WeeklyOmrRosterRow"][];
+        };
+        WeeklyOmrStudentDay: {
+            class_assigned: number;
+            class_late: number;
+            class_submitted: number;
+            count: number;
+            day: number;
+            /** Format: date */
+            due_date: string | null;
+            enrollment_id: number;
+            first_number: number;
+            homework_id: number;
+            lecture: string;
+            online: boolean;
+            past_due: boolean;
+            response: components["schemas"]["WeeklyOmrGrade"] | null;
+            /** Format: date-time */
+            revision: string;
+            session_id: number;
+            teacher_locked: boolean;
+            threshold: number;
+            title: string;
+            week: number;
+        };
+        WeeklyOmrTypeResult: {
+            attempted: number;
+            /** Format: double */
+            class_wrong_pct: number | null;
+            correct: number;
+            /** Format: double */
+            personal_pct: number;
+            question_type: string;
+        };
+        WeeklyOmrWeekStatus: {
+            complete: boolean;
+            number: number;
+        };
+        WeeklyOmrWrongQuestion: {
+            day: number;
+            homework_id: number;
+            number: number;
+            question_type: string;
+            source: string;
+        };
         WorkMonthLock: {
             /** Format: date-time */
             readonly created_at: string;
@@ -23261,6 +23878,36 @@ export interface components {
             staff: number;
             /** Format: int64 */
             year: number;
+        };
+        WrongNoteDocumentCreated: {
+            job_id: number;
+            output_format: string;
+            source_fingerprint: string;
+            status: string;
+            /** Format: uri */
+            status_url: string;
+        };
+        WrongNoteDocumentOptionsRequest: {
+            accent?: string;
+            layout?: components["schemas"]["LayoutEnum"];
+            prompt?: string;
+            template_id?: number;
+            title?: string;
+            writing_space_mm?: number;
+        };
+        WrongNoteDocumentRequestRequest: {
+            document_options?: components["schemas"]["WrongNoteDocumentOptionsRequest"] | null;
+            enrollment_id?: number;
+            exam_id?: number;
+            from_session_order?: number;
+            lecture_id?: number;
+            output_format?: string;
+            source_fingerprint?: string;
+            source_selection?: {
+                [key: string]: unknown;
+            }[];
+            student_id?: number;
+            to_session_order?: number | null;
         };
         /**
          * @description * `PENDING` - Pending
@@ -26324,6 +26971,164 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostEntity"];
+                };
+            };
+        };
+    };
+    community_review_chat_contacts_retrieve: {
+        parameters: {
+            query?: {
+                /**
+                 * @description * `student` - student
+                 *     * `staff` - staff
+                 *     * `parent` - parent
+                 */
+                audience?: "student" | "staff" | "parent";
+                lecture_id?: number;
+                offset?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatContactList"];
+                };
+            };
+        };
+    };
+    community_review_chat_direct_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewChatDirectInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatDirectInputRequest"];
+                "multipart/form-data": components["schemas"]["ReviewChatDirectInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatRoomList"];
+                };
+            };
+        };
+    };
+    community_review_chat_rooms_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatRoomList"];
+                };
+            };
+        };
+    };
+    community_review_chat_rooms_messages_retrieve: {
+        parameters: {
+            query?: {
+                before?: number;
+            };
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatMessageList"];
+                };
+            };
+        };
+    };
+    community_review_chat_rooms_messages_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewChatMessageInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatMessageInputRequest"];
+                "multipart/form-data": components["schemas"]["ReviewChatMessageInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatMessageData"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatMessageData"];
+                };
+            };
+        };
+    };
+    community_review_chat_rooms_read_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewChatReadInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatReadInputRequest"];
+                "multipart/form-data": components["schemas"]["ReviewChatReadInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatReadResult"];
                 };
             };
         };
@@ -30725,6 +31530,166 @@ export interface operations {
             };
         };
     };
+    homeworks_weekly_omr_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrStaffState"];
+                };
+            };
+        };
+    };
+    homeworks_weekly_omr_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklyOmrDayInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WeeklyOmrDayInputRequest"];
+                "multipart/form-data": components["schemas"]["WeeklyOmrDayInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrStaffState"];
+                };
+            };
+        };
+    };
+    homeworks_weekly_omr_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedWeeklyOmrPhotoGradeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedWeeklyOmrPhotoGradeRequest"];
+                "multipart/form-data": components["schemas"]["PatchedWeeklyOmrPhotoGradeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrStaffState"];
+                };
+            };
+        };
+    };
+    homeworks_weekly_omr_report_retrieve: {
+        parameters: {
+            query: {
+                enrollment_id: number;
+            };
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrReport"];
+                };
+            };
+        };
+    };
+    homeworks_weekly_omr_report_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklyOmrCommentInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WeeklyOmrCommentInputRequest"];
+                "multipart/form-data": components["schemas"]["WeeklyOmrCommentInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrReport"];
+                };
+            };
+        };
+    };
+    homeworks_weekly_omr_submit_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklyOmrAnswerInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WeeklyOmrAnswerInputRequest"];
+                "multipart/form-data": components["schemas"]["WeeklyOmrAnswerInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrGrade"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrGrade"];
+                };
+            };
+        };
+    };
     homeworks_retrieve: {
         parameters: {
             query?: never;
@@ -30889,6 +31854,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    homeworks_weekly_omr_mine_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOmrStudentDay"][];
+                };
             };
         };
     };
@@ -38237,6 +39221,76 @@ export interface operations {
             };
         };
     };
+    results_admin_exams_review_report_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: number;
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewExamReport"];
+                };
+            };
+        };
+    };
+    results_admin_exams_review_report_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSettingsOutput"];
+                };
+            };
+        };
+    };
+    results_admin_exams_review_report_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewSettingsInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewSettingsInputRequest"];
+                "multipart/form-data": components["schemas"]["ReviewSettingsInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSettingsOutput"];
+                };
+            };
+        };
+    };
     results_admin_exams_summary_retrieve: {
         parameters: {
             query?: never;
@@ -39146,6 +40200,27 @@ export interface operations {
             };
         };
     };
+    results_me_exams_review_report_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewExamReport"];
+                };
+            };
+        };
+    };
     results_me_weekly_guides_retrieve: {
         parameters: {
             query?: never;
@@ -39468,7 +40543,9 @@ export interface operations {
     };
     results_wrong_notes_batches_download_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                variant?: "combined";
+            };
             header?: never;
             path: {
                 batch_id: number;
@@ -39515,14 +40592,21 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WrongNoteDocumentRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WrongNoteDocumentRequestRequest"];
+                "multipart/form-data": components["schemas"]["WrongNoteDocumentRequestRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WrongNoteDocumentCreated"];
+                };
             };
         };
     };
@@ -39546,7 +40630,7 @@ export interface operations {
             };
         };
     };
-    results_wrong_notes_pdf_create: {
+    results_wrong_notes_forms_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -39555,12 +40639,126 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["FormInfo"][];
+                };
+            };
+        };
+    };
+    results_wrong_notes_forms_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormInputRequest"];
+                "multipart/form-data": components["schemas"]["FormInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormInfo"];
+                };
+            };
+        };
+    };
+    results_wrong_notes_forms_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content?: never;
+            };
+        };
+    };
+    results_wrong_notes_forms_preview_retrieve: {
+        parameters: {
+            query?: {
+                batch_id?: number;
+                job_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    results_wrong_notes_forms_sample_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 영역을 지정하는 빈 한글 양식 */
+                variant?: "blank";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.hancom.hwpx": string;
+                };
+            };
+        };
+    };
+    results_wrong_notes_pdf_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WrongNoteDocumentRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WrongNoteDocumentRequestRequest"];
+                "multipart/form-data": components["schemas"]["WrongNoteDocumentRequestRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WrongNoteDocumentCreated"];
+                };
             };
         };
     };

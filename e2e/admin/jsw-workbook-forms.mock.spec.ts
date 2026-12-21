@@ -22,11 +22,10 @@ const selections = [
   { enrollment_id: 22, sources: [{ type: "exam", id: exam.id, numbers: [3] }] },
 ];
 const hwpxType = "application/vnd.hancom.hwpx";
-const missingField = "편집 가능한 한 구역짜리 HWPX에 {{문제}}를 별도 문단으로 한 번 넣어 주세요.";
 const attachments = "https://example.test/workbook/";
 const files = { separate: "학생별 오답노트.zip", combined: "오답노트 합본.hwpx" };
 type BatchInput = { output_format: string; document_options: Record<string, unknown>; students: typeof selections };
-type Design = { id: number; name: string; settings: Record<string, unknown>; kind: "design"; created_at: string };
+type StoredForm = { id: number; name: string; settings: Record<string, unknown>; kind: "design" | "hwpx" | "pdf"; created_at: string };
 
 async function setup(page: Page, width: 1366 | 390) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -39,7 +38,7 @@ async function setup(page: Page, width: 1366 | 390) {
   }, { token, tenant });
 
   const hwpx = await readFile(new URL("../fixtures/documents/public-resource-report.hwpx", import.meta.url));
-  const forms: Design[] = [];
+  const forms: StoredForm[] = [];
   const positions: Record<string, number[]>[] = [];
   const uploads: { name: string; filename: string; data: Buffer }[] = [];
   const batches: BatchInput[] = [];
@@ -84,16 +83,18 @@ async function setup(page: Page, width: 1366 | 390) {
         }).formData();
         const file = form.get("file") as File;
         uploads.push({ name: String(form.get("name")), filename: file.name, data: Buffer.from(await file.arrayBuffer()) });
-        if (file.name.endsWith(".pdf")) {
-          const settings = JSON.parse(String(form.get("settings")));
-          positions.push(settings.boxes);
-          return json({ id: 92, name: form.get("name"), kind: "pdf", settings, created_at: "2026-12-20T00:00:00Z" }, 201);
-        }
-        // The real fixture exercises conversion but lacks the required question placeholder.
-        return json({ detail: missingField }, 400);
+        const name = String(form.get("name"));
+        if (name === "중복") return json({ detail: "이미 사용 중인 이름입니다." }, 400);
+        const settings = JSON.parse(String(form.get("settings")));
+        if (settings.boxes) positions.push(settings.boxes);
+        const pdf = file.name.endsWith(".pdf");
+        const row: StoredForm = { id: pdf ? 92 : 93, name, kind: pdf ? "pdf" : "hwpx",
+          settings: settings.boxes ? settings : { fields: ["문제"] }, created_at: "2026-12-20T00:00:00Z" };
+        forms.push(row);
+        return json(row, 201);
       }
       const { name, settings } = request.postDataJSON();
-      const form: Design = { id: 81, name, kind: "design", settings, created_at: "2026-12-20T00:00:00Z" };
+      const form: StoredForm = { id: 81, name, kind: "design", settings, created_at: "2026-12-20T00:00:00Z" };
       forms.push(form);
       return json(form, 201);
     }
@@ -121,6 +122,9 @@ async function setup(page: Page, width: 1366 | 390) {
       lecture_id: lecture.id, from_session_order: 1, to_session_order: 1, students, sources: [exam],
     });
     if (path === "/results/wrong-notes/forms/") return json(forms);
+    if (path === "/results/wrong-notes/forms/sample/" && searchParams.get("variant") === "blank") {
+      return route.fulfill({ contentType: hwpxType, body: hwpx });
+    }
     if (path === "/results/wrong-notes/forms/preview/") {
       previews.push(searchParams.get("batch_id") ?? "");
       return route.fulfill({ contentType: hwpxType, body: hwpx, headers: { "cache-control": "private, no-store" } });
@@ -217,33 +221,102 @@ for (const width of [1366, 390] as const) {
   });
 }
 
-test("@jsw-workbook 한글 원본을 HWPX로 변환해 등록하고 누락 표시 안내 후 다른 파일을 다시 선택한다", async ({ page }) => {
+async function drawBox(page: Page, x: number, y: number, w: number, h: number) {
+  const sheet = page.getByLabel("한글 영역 편집");
+  await sheet.scrollIntoViewIfNeeded();
+  const bounds = (await sheet.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width * x, bounds.y + bounds.height * y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * (x + w), bounds.y + bounds.height * (y + h), { steps: 6 });
+  await page.mouse.up();
+}
+
+for (const width of [1366, 1100, 390] as const) {
+  test("@jsw-workbook 한글 원본에 문제와 해설을 직접 배치하고 공용 양식으로 재사용 " + width, async ({ page }) => {
+    const api = await setup(page, width === 390 ? 390 : 1366);
+    if (width === 1100) await page.setViewportSize({ width, height: 770 });
+    await api.dialog.getByLabel("가온 오답 번호").fill("1");
+    const editor = api.dialog.getByRole("button", { name: "양식 편집", exact: true });
+    await editor.click();
+    await page.getByRole("button", { name: "파일 가져오기", exact: true }).click();
+    const file = page.getByLabel("빈 양식 파일");
+    const save = page.getByRole("button", { name: "공용으로 저장", exact: true });
+    const convert = width === 1366;
+    const buffer = await readFile(new URL(convert ? "../fixtures/documents/public-resource-equation.hwp" :
+      "../fixtures/documents/public-resource-report.hwpx", import.meta.url));
+    await file.setInputFiles({ name: convert ? "연습.hwp" : "연습.hwpx", mimeType: "application/octet-stream", buffer });
+    const sheet = page.getByLabel("한글 영역 편집");
+    await expect(sheet.getByRole("img")).toBeVisible({ timeout: 30_000 });
+    await expect(save).toBeDisabled();
+    await drawBox(page, .15, .25, .7, .25);
+    await expect(save).toBeEnabled();
+    await page.getByRole("button", { name: /^해설 선택/ }).click();
+    await drawBox(page, .85, .84, -.7, -.22);
+    await page.getByRole("button", { name: "해설 영역 지우기" }).click();
+    await expect(sheet.getByText("해설")).toHaveCount(0);
+    await drawBox(page, .15, .62, .7, .22);
+    await expect(sheet.getByText("문제")).toBeVisible();
+    await expect(sheet.getByText("해설")).toBeVisible();
+    await checkScreen(page, "hangul");
+    if (width === 1366) {
+      await page.getByLabel("양식 이름").fill("중복");
+      await save.click();
+      await expect(page.getByText("이미 사용 중인 이름입니다.")).toBeVisible();
+      await expect(sheet.getByText("해설")).toBeVisible();
+      await page.getByLabel("양식 이름").fill("연습");
+    }
+    await save.click();
+    await expect(page.getByText("연습 양식을 학원에 저장했습니다.")).toBeVisible();
+    const last = api.uploads.at(-1)!;
+    expect(last.filename).toMatch(/\.hwpx$/i);
+    const uploaded = await JSZip.loadAsync(last.data);
+    expect(await uploaded.file("mimetype")?.async("string")).toContain("application/hwp+zip");
+    expect(await uploaded.file("Contents/section0.xml")?.async("string")).not.toContain("{{문제}}");
+    if (!convert) expect(last.data.equals(buffer)).toBe(true);
+    expect(api.positions).toHaveLength(1);
+    const [fields] = api.positions;
+    expect(Object.keys(fields).sort()).toEqual(["문제", "해설"]);
+    for (const [key, expected] of Object.entries({ 문제: [.15, .25, .7, .25], 해설: [.15, .62, .7, .22] })) {
+      expected.forEach((v, i) => expect(fields[key][i]).toBeCloseTo(v, 1));
+    }
+    await page.getByRole("dialog").last().getByRole("button", { name: "닫기", exact: true }).last().click();
+    await editor.click();
+    await page.getByRole("button", { name: "학원 공용", exact: true }).click();
+    await page.getByRole("button", { name: /연습 한글.*문제.*해설/ }).click();
+    await page.getByRole("button", { name: "적용하기", exact: true }).click();
+    await expect(api.dialog.getByRole("button", { name: "한글(HWPX)", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await api.dialog.getByRole("button", { name: "오답노트 만들기", exact: true }).click();
+    await expect.poll(() => api.batches).toMatchObject([{ output_format: "hwpx", document_options: { template_id: 93 } }]);
+    expect(api.unexpected).toEqual([]);
+  });
+}
+
+test("@jsw-workbook 여러 쪽인 한글을 교체하고 표 안의 기존 문제 표시를 자동으로 인식한다", async ({ page }) => {
   const api = await setup(page, 1366);
   await api.dialog.getByRole("button", { name: "양식 편집", exact: true }).click();
   await page.getByRole("button", { name: "파일 가져오기", exact: true }).click();
   const file = page.getByLabel("빈 양식 파일");
   const save = page.getByRole("button", { name: "공용으로 저장", exact: true });
-  await file.setInputFiles({ name: "연습.hwp", mimeType: "application/octet-stream",
-    buffer: await readFile(new URL("../fixtures/documents/public-resource-equation.hwp", import.meta.url)) });
-  await expect(page.getByLabel("양식 이름")).not.toHaveValue("");
-  await expect(save).toBeEnabled({ timeout: 30_000 });
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "한글 빈 양식 받기" }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe("오답노트_빈_양식.hwpx");
+  const zip = await JSZip.loadAsync(await readFile((await download.path())!));
+  const section = "Contents/section0.xml";
+  const xml = await zip.file(section)!.async("string");
+  const i = xml.lastIndexOf('pageBreak="0"');
+  zip.file(section, xml.slice(0, i) + xml.slice(i).replace('pageBreak="0"', 'pageBreak="1"'));
+  await file.setInputFiles({ name: "여러쪽.hwpx", mimeType: hwpxType, buffer: await zip.generateAsync({ type: "nodebuffer" }) });
+  await expect(page.getByText(/한 쪽만 남겨/)).toBeVisible({ timeout: 30_000 });
+  await expect(save).toBeDisabled();
+  zip.file(section, xml.replace("산화와 환원", "{{문제}}"));
+  await file.setInputFiles({ name: "기존.hwpx", mimeType: hwpxType, buffer: await zip.generateAsync({ type: "nodebuffer" }) });
+  await expect(page.getByText(/기존 한글 양식의 문제 표시/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("한글 영역 편집")).toHaveCount(0);
   await save.click();
-  await expect(page.getByText(missingField, { exact: false }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("기존 양식을 학원에 저장했습니다.")).toBeVisible();
+  expect(api.positions).toEqual([]);
   expect(api.uploads).toHaveLength(1);
-  expect(api.uploads[0].name.trim()).toBeTruthy();
-  expect(api.uploads[0].filename).toMatch(/\.hwpx$/i);
-  const converted = await JSZip.loadAsync(api.uploads[0].data);
-  expect(await converted.file("mimetype")?.async("string")).toContain("application/hwp+zip");
-  expect(converted.file("Contents/section0.xml")).toBeTruthy();
-  await expect(file).toBeEnabled();
-  const replacement = await readFile(new URL("../fixtures/documents/public-resource-report.hwpx", import.meta.url));
-  await file.setInputFiles({ name: "대체.hwpx", mimeType: hwpxType, buffer: replacement });
-  await expect(save).toBeEnabled({ timeout: 30_000 });
-  await save.click();
-  await expect.poll(() => api.uploads.length).toBe(2);
-  expect(api.uploads[1].data.equals(replacement)).toBe(true);
-  expect(api.forms).toEqual([]);
-  expect(api.batches).toEqual([]);
   expect(api.unexpected).toEqual([]);
 });
 
@@ -260,8 +333,9 @@ test("@jsw-workbook PDF 원본 위에 선택한 좌표만 저장하고 출력 �
   const sheet = page.getByLabel("PDF 영역 편집");
   await expect(sheet.getByRole("img")).toBeVisible({ timeout: 30000 });
   await page.getByLabel("배치할 항목").selectOption("학생명");
+  await page.getByText("학생명 위치와 크기 직접 입력").click();
   await page.getByLabel("왼쪽 %").fill("20");
-  await page.getByLabel("배치할 항목").selectOption("문제");
+  await page.getByRole("button", { name: /^문제 지정됨/ }).click();
   await sheet.scrollIntoViewIfNeeded();
   const rect = (await sheet.boundingBox())!;
   await page.mouse.move(rect.x + rect.width * .1, rect.y + rect.height * .3);
