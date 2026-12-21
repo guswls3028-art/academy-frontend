@@ -97,7 +97,7 @@ async function install(page: Page, task: Task, width: number) {
     if (task === "grading" && method === "PATCH" && path === detail + "items/102/") {
       expect(state.lease).toBe(true);
       expect(req.headers()["x-score-session-id"]).toBe("9002");
-      expect(req.postDataJSON()).toEqual({ answer: original, score: 12 });
+      expect(req.postDataJSON()).toEqual({ score: 12 });
       state.score = req.postDataJSON().score;
       state.writes++;
       return json({ score: state.score });
@@ -115,6 +115,7 @@ async function install(page: Page, task: Task, width: number) {
 
     if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} });
     if (path.startsWith("/core/og-meta/")) return json({ title: "정성원영어" });
+    if (path === "/core/tenant-info/") return json({ id: 12, code: tenant, name: "정성원영어", pass_label: "통과", fail_label: "미통과" });
     if (path === "/core/me/") return json({ id: 12, username: "qa-teacher", name: "시험교사", tenantRole: "teacher",
       is_staff: true, linkedStudents: [], must_change_password: false });
     if (path === "/clinic/settings/") return json({ booking_mode: "fixed_slot", booking_interval_minutes: 60,
@@ -171,6 +172,8 @@ async function generate(page: Page) {
 }
 
 async function fits(page: Page) {
+  const width = page.viewportSize()?.width;
+  await page.screenshot({ path: test.info().outputPath(`teacher-ai-${width}.png`), animations: "disabled" });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 }
 
@@ -188,13 +191,13 @@ test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 �
   const button = row.getByRole("button", { name: /AI 피드백/ });
   await expect(button).toContainText(/Beta/i);
   await button.click();
-  const summary = page.getByLabel("성적 요약", { exact: true });
+  const summary = page.getByRole("textbox", { name: "성적 요약", exact: true });
   await expect(summary).toHaveValue(/어법.*응답 2.*정답 2/);
   await expect(summary).not.toHaveValue(/가상학생|개인출처|학생 원문|goed|기존 관찰|010-/);
   await fits(page);
   expect(state.jobs).toBe(0);
   await generate(page);
-  const review = page.getByLabel("검토할 초안", { exact: true });
+  const review = page.getByRole("textbox", { name: "검토할 초안", exact: true });
   await expect(review).toHaveValue("과거형 철자를 연습해 보세요.");
   await review.fill("틀린 동사의 과거형을 두 번씩 써 봅시다.");
   await page.getByRole("button", { name: "입력란에 적용" }).click();

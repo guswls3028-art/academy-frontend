@@ -1,7 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { useAuthContext } from "@/auth/context/AuthContext";
-import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { useCanDraft } from "./useCanDraft";
 import { Button } from "@/shared/ui/ds";
 import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
 import type { TeacherTask, TeacherDraft } from "@/shared/api/teacherDraft";
@@ -20,13 +19,6 @@ export type TeacherDraftProps = {
   disabled?: boolean;
   onApply: (result: TeacherDraft) => void;
 };
-
-export function useCanDraft() {
-  const { program } = useProgram();
-  const { user } = useAuthContext();
-  const sandbox = program?.tenantCode.startsWith("qa-ymath-realuse-fe-") && program.feature_flags?.teacher_drafts_qa === true;
-  return (isJeongseongwon(program) || sandbox) && ["owner", "admin", "staff", "teacher"].includes(user?.tenantRole ?? "");
-}
 
 export function TeacherDraftButton(props: TeacherDraftProps) {
   const { user } = useAuthContext();

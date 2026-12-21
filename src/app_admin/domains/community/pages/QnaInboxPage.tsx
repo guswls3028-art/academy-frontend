@@ -28,7 +28,7 @@ import { useConfirm } from "@/shared/ui/confirm";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { numberText } from "@/shared/utils/displayText";
 import { resolveTenantCodeString } from "@/shared/tenant";
-import { useCanDraft } from "@/shared/ui/teacherDraft/TeacherDraftButton";
+import { useCanDraft } from "@/shared/ui/teacherDraft/useCanDraft";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import type { OperationalNotificationCountsResult } from "@/shared/api/contracts/notifications";

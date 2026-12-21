@@ -47,7 +47,7 @@ export default function StudentResultAnswerEditor({ sessionId, examId, enrollmen
   const [answers, setAnswers] = useState<Record<number, string>>(() => {
     const init: Record<number, string> = {};
     for (const it of allItems) init[it.question_id] = it.answer ?? "";
-    for (const row of queue.restored) init[row.questionId] = row.answer ?? "";
+    for (const row of queue.restored) if (row.answer != null) init[row.questionId] = row.answer;
     return init;
   });
   const [scores, setScores] = useState<Record<number, number>>(() => {
@@ -206,14 +206,14 @@ export default function StudentResultAnswerEditor({ sessionId, examId, enrollmen
                         answerKey={correct || it.correct_answer}
                         disabled={isFinishing || Boolean(queue.error)}
                         onApply={({ score: approved }) => {
-                          if (isFinishing || queue.isSaving || queue.error) {
+                          if (isFinishing || queue.hasPending() || queue.error) {
                             throw new Error("현재 입력한 답안을 저장한 뒤 다시 시도해 주세요.");
                           }
                           if (approved == null || !Number.isFinite(approved) || approved < 0 || approved > it.max_score) {
                             throw new Error("배점 안에서 점수를 확인해 주세요.");
                           }
                           setScores(prev => ({ ...prev, [qid]: approved }));
-                          enqueueSave({ questionId: qid, score: approved, answer });
+                          enqueueSave({ questionId: qid, score: approved });
                         }}
                       />
                     )}

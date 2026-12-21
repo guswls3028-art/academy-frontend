@@ -28,7 +28,7 @@ export async function checkTeacherDraft(task: TeacherTask, id: string, signal: A
     jobs + encodeURIComponent(id) + "/", { signal },
   );
   if (data.job_id !== id) return "failed";
-  if (["PENDING", "RUNNING", "QUEUED", "RETRYING"].includes(data.status)) return "waiting";
+  if (["PENDING", "VALIDATING", "RUNNING", "QUEUED", "RETRYING"].includes(data.status)) return "waiting";
   const result = data.result;
   if (data.status !== "DONE" || result?.task !== task || result.review_status !== "teacher_review_required"
     || typeof result.text !== "string" || !result.text.trim()) return "failed";
