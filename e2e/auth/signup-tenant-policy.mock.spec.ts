@@ -214,6 +214,84 @@ async function openFilledSignup(page: Page) {
 }
 
 for (const width of [390, 1366]) {
+  test(`가입 오류를 해당 입력 옆에서 고치고 중복 계정 안내에서 돌아올 수 있다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    let submissions = 0;
+    await page.route("**/api/v1/students/registration_requests/", (route) => {
+      submissions += 1;
+      const fields = { username: ["이미 사용 중인 아이디입니다."], phone: ["휴대전화 번호를 확인해 주세요."] };
+      if (submissions === 1) return route.fulfill({ status: 400, json: width === 390 ? { detail: fields } : fields });
+      if (submissions === 2) return route.fulfill({ status: 409, json: { code: "already_registered" } });
+      return route.fulfill({ status: 201, json: { id: 915, status: "pending" } });
+    });
+    const dialog = await openFilledSignup(page);
+    const submit = dialog.getByRole("button", { name: "가입 신청", exact: true });
+    const name = dialog.locator("#signup-name");
+    const username = dialog.locator("#signup-username");
+    const phone = dialog.getByLabel("휴대전화 앞 4자리");
+    const parent = dialog.getByLabel("학부모 연락처 앞 4자리");
+    const send = async () => {
+      await submit.click();
+      const confirmation = page.getByRole("alertdialog", { name: "가입 신청 최종 확인" });
+      await confirmation.getByRole("radio", { name: "전화번호 뒤 4자리", exact: true }).check();
+      await confirmation.getByRole("button", { name: "가입 신청", exact: true }).click();
+    };
+
+    await page.route("**/api/v1/students/registration_requests/check_duplicate/", (route) => {
+      if (route.request().postDataJSON()?.username !== "reserved-signup") return route.fallback();
+      return route.fulfill({ json: { username: { available: false, reason: "승인 대기 중인 아이디입니다." } } });
+    });
+    await username.fill("reserved-signup");
+    await username.blur();
+    await expect(username).toHaveAccessibleDescription("승인 대기 중인 아이디입니다.");
+    await username.fill("signup-feedback-mock");
+    await expect(dialog.getByText("승인 대기 중인 아이디입니다.")).toHaveCount(0);
+
+    await name.clear();
+    await submit.click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toHaveAccessibleDescription("이름을 입력해 주세요.");
+    await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await name.fill("입력검증 학생");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+
+    await dialog.getByLabel("학부모 연락처 뒤 4자리").fill("12");
+    await submit.click();
+    await expect(dialog.getByLabel("학부모 연락처 뒤 4자리")).toBeFocused();
+    await expect(parent).toHaveAccessibleDescription("학부모 전화번호를 010 뒤 8자리로 입력해 주세요.");
+    await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await dialog.getByLabel("학부모 연락처 뒤 4자리").fill("0914");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    expect(submissions).toBe(0);
+
+    await send();
+    await expect(username).toBeFocused();
+    await expect(username).toHaveAccessibleDescription("이미 사용 중인 아이디입니다.");
+    await expect(dialog.getByText("이미 사용 중인 아이디입니다.")).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText("사용 가능한 아이디입니다.")).toHaveCount(0);
+    await username.fill("edited-signup-id");
+    await expect(dialog.getByText("이미 사용 중인 아이디입니다.")).toHaveCount(0);
+    await expect(phone).toHaveAccessibleDescription("휴대전화 번호를 확인해 주세요.");
+    await expect(dialog.getByLabel("휴대전화 뒤 4자리")).toHaveAttribute("aria-invalid", "true");
+    await dialog.getByLabel("휴대전화 뒤 4자리").fill("0915");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+
+    await send();
+    await expect(dialog.getByText("이미 가입된 아이디입니다.")).toBeFocused();
+    await dialog.getByRole("button", { name: "돌아가기" }).click();
+    await expect(username).toBeFocused();
+    await expect(username).toHaveValue("edited-signup-id");
+    await expect(dialog.locator("#signup-address")).toHaveValue("로컬 모의 검증 주소");
+    await username.fill("new-signup-id");
+    await send();
+    await expect(dialog.getByText("신청이 완료되었습니다. 승인 후 로그인해 주세요.")).toBeVisible();
+    expect(submissions).toBe(3);
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
+}
+
+for (const width of [390, 1366]) {
   for (const outcome of ["approved", "pending"] as const) {
     test(`가입 결과 ${outcome} 안내와 로그인 복귀를 구분한다 (${width}px)`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -351,6 +429,8 @@ for (const response of [
       await passwordChoice.getByRole("button", { name: "가입 신청", exact: true }).click();
     })();
     await expect(dialog.getByRole("alert")).toContainText(response.error);
+    await expect(dialog.getByRole("alert")).toBeFocused();
+    await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
     await expect(dialog.getByText(/완료되었습니다/)).toHaveCount(0);
     await expect(dialog.locator("#signup-username")).toHaveValue("signup-feedback-mock");
     await expect(dialog.locator("#signup-high")).toHaveValue("검증고등학교");

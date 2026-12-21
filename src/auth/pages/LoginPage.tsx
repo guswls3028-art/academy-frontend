@@ -24,6 +24,9 @@ import {
 import CommonLogoIcon from "@/auth/assets/CommonLogoIcon";
 import { fetchLandingHasPublished } from "@/landing/api";
 import { useFavicon } from "@/shared/hooks/useFavicon";
+import { isSharedLoginHost } from "@/auth/academyLogin";
+import { AcademyFinder, SharedLoginLink } from "./AcademyLogin";
+import academyStyles from "./AcademyLogin.module.css";
 import SignupModal from "./SignupModal";
 import AccountRecoveryModal from "./AccountRecoveryModal";
 import TenantRequiredPage from "./TenantRequiredPage";
@@ -86,6 +89,11 @@ export default function LoginPage() {
       .then((has) => setHasLanding(has))
       .catch(() => {});
   }, [isLoading, program]);
+
+  const isSharedHost = isSharedLoginHost();
+  if (isSharedHost && paramCode && paramCode.toLowerCase() !== "hakwonplus") {
+    return <SharedLoginLink code={paramCode} />;
+  }
 
   // program 로딩 중이면 아무것도 렌더하지 않음 (기본값→실제값 플래시 방지)
   if (isLoading) return null;
@@ -211,7 +219,9 @@ export default function LoginPage() {
             <div className={isHakwonplus ? styles.srOnly : styles.typography}>
               <h1 className={styles.title}>{title}</h1>
               {themeAttr === "parkhong" && title === branding?.loginTitle && (
-                <span lang="en" data-auth-part="brand-subtitle">{branding?.loginSubtitle}</span>
+                <span lang="en" data-auth-part="brand-subtitle">
+                  {error?.field === "credentials" ? getTenantDefById(tenantId!)?.hostnames[0] : branding?.loginSubtitle}
+                </span>
               )}
             </div>
           </PublicBrandLink>
@@ -224,6 +234,7 @@ export default function LoginPage() {
               {hasBrandedScene && !isHakwonplus && <p>아이디와 비밀번호를 입력해주세요.</p>}
             </div>
           )}
+          {isSharedHost && <AcademyFinder disabled={pending} />}
           <form onSubmit={onSubmit} noValidate className={styles.form} aria-label="로그인 폼">
             <label htmlFor="login-username" className={fieldLabelClass}>
               아이디 또는 학부모 휴대폰 번호
@@ -321,6 +332,11 @@ export default function LoginPage() {
               </button>
             </div>
           </form>
+          {isSharedHost && error?.field === "credentials" && (
+            <p className={academyStyles.assist} role="status">
+              다른 학원 계정이라면 위의 ‘내 학원 로그인 찾기’를 눌러 주세요.
+            </p>
+          )}
         </section>
       </main>
 
@@ -331,6 +347,14 @@ export default function LoginPage() {
       <AccountRecoveryModal
         open={showRecovery}
         initialMode={recoveryMode}
+        onRecovered={(id) => {
+          setUsername(id);
+          setPassword("");
+          setShowPassword(false);
+          setError(null);
+          setShowRecovery(false);
+          window.requestAnimationFrame(() => passwordRef.current?.focus());
+        }}
         onClose={() => setShowRecovery(false)}
       />
 
