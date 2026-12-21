@@ -95,7 +95,8 @@ async function installMocks(page: Page, options: { failFirstPages?: boolean; fai
     image_key: `qa/exam-${number}.png`, image_url: pageImage,
     ...(options.segmentationWarnings ? {
       meta: { segmentation_flags: number === 1
-        ? ["question_overlap", "figure_clipped", "choices_clipped", "image_missing"] : ["shared_context"] },
+        ? ["question_overlap", "figure_clipped", "choices_clipped", "image_missing",
+          "number_unverified", "continued_choices", "continuation_uncertain"] : ["shared_context"] },
     } : {}),
     candidates: number === 1 && options.missingActiveCandidate ? []
       : [{ ...candidate, similarity: number === 1 ? options.firstSimilarity ?? 0.95 : 0.35,
@@ -254,7 +255,8 @@ for (const width of [1366, 390]) {
     const cards = page.getByTestId("matchup-problem-card");
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toHaveAttribute("data-has-issue", "true");
-    for (const label of ["문항 겹침 의심", "그림 잘림 의심", "선택지 잘림 의심", "문제 이미지 누락"]) {
+    for (const label of ["문항 겹침 의심", "그림 잘림 의심", "선택지 잘림 의심", "문제 이미지 누락",
+      "원본 번호 확인 필요", "다음 쪽 선택지 연결 확인", "앞뒤 쪽 선택지 대조 필요"]) {
       const badge = cards.first().getByText(label);
       await expect(badge).toBeVisible();
       await expectReadableReportControl(badge);

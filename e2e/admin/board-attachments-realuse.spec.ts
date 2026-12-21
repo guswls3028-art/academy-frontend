@@ -1,9 +1,10 @@
 /** Photo actions use the exact release bundle and disposable development tenants. */
 import { expect, test } from "../fixtures/strictTest";
 import { api, assertQaStudentParentRuntime, expectApi, installQaStudentParentBoundary,
-  loginAdmin, loginApi, QA_BASE, QA_STUDENT_PASSWORD, seedBrowserAuth, STUDENT_PARENT_REALUSE_ENABLED } from "../helpers/qaStudentParentScenario";
+  loginAdmin, loginApi, QA_BASE, QA_STUDENT_PASSWORD, QA_TENANT, seedBrowserAuth, STUDENT_PARENT_REALUSE_ENABLED } from "../helpers/qaStudentParentScenario";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 import type { Page } from "@playwright/test";
+import type { SupportTicketListResponse } from "../../src/shared/api/contracts/supportTickets";
 import { writeFile } from "node:fs/promises";
 import { verifyStaffBoard } from "../helpers/staffBoardRoundtrip";
 
@@ -13,7 +14,8 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const photo = (name: string) => ({ name, mimeType: "image/png", buffer: png });
 const isCreate = (path: string) => (response: { url(): string; request(): { method(): string } }) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/v1${path}`;
 
-type BoardSurface = "admin-board" | "admin-materials" | "mobile-notice" | "admin-notice" | "landing-community" | "public-board-created" | "public-board-edited" | "public-review";
+type BoardSurface = "admin-board" | "admin-materials" | "mobile-notice" | "admin-notice" | "landing-community"
+  | "landing-design-form" | "landing-design-history" | "public-board-created" | "public-board-edited" | "public-review";
 
 async function assertBoardLayout(page: Page, surface: BoardSurface) {
   // Record the same instantaneous width assertion before any screenshot waits.
@@ -136,6 +138,60 @@ test.describe("[real-use] board attachment persistence", () => {
 
       await expectApi(request, "PUT", "/core/landing/admin/", admin.access, {});
       await expectApi(request, "POST", "/core/landing/publish/", admin.access, {});
+      await test.step("맞춤 디자인 요청과 첨부를 다시 열고 학원·학생의 접근 범위를 확인", async () => {
+        const reference = "https://example.com/qa-landing-design";
+        const style = "차분한 남색과 넓은 여백이 있는 수업 사진 중심 구성";
+        const menu = "수업 소개와 상담 신청 메뉴";
+        const notes = "첫 화면에는 수업 사진 한 장을 크게 보여 주세요.";
+        const filename = "qa-design-reference.png";
+        const openRequest = page.getByRole("button", { name: "맞춤 디자인 요청", exact: true });
+        const dialog = page.getByRole("dialog", { name: "맞춤 디자인 요청", exact: true });
+        await page.setViewportSize({ width: 1366, height: 900 });
+        await page.goto(QA_BASE + "/workspace/settings/landing");
+        await acknowledgeInitialAccountPromptsIfVisible(page);
+        await openRequest.click();
+        await dialog.getByLabel("참고 주소", { exact: true }).fill(reference);
+        await dialog.getByLabel("분위기와 색상", { exact: true }).fill(style);
+        await dialog.getByLabel("메뉴와 기능", { exact: true }).fill(menu);
+        await dialog.getByLabel("추가 요청", { exact: true }).fill(notes);
+        await dialog.locator('input[type="file"][aria-label="참고 이미지"]').setInputFiles(photo(filename));
+        await assertBoardLayout(page, "landing-design-form");
+        const [createdTicket] = await Promise.all([
+          page.waitForResponse(isCreate("/community/support/")),
+          dialog.getByRole("button", { name: "요청 보내기", exact: true }).click(),
+        ]);
+        expect([200, 201]).toContain(createdTicket.status());
+        const ticketId = Number((await createdTicket.json()).id);
+        await expect(page.getByText("디자인 요청을 접수했습니다.")).toBeVisible({ timeout: 30_000 });
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await openRequest.click();
+        await dialog.getByText("요청 내역", { exact: true }).click();
+        await expect(dialog.getByText(style)).toBeVisible();
+        await expect(dialog.getByText(filename)).toBeVisible();
+        await assertBoardLayout(page, "landing-design-history");
+        await dialog.getByRole("button", { name: "편집기로 돌아가기", exact: true }).click();
+        await expect(dialog).toBeHidden();
+
+        // Support records are immutable. The owned QA tenant cleanup removes this ticket and its files.
+        const history = await expectApi<SupportTicketListResponse>(request, "GET", "/community/support/?type=feedback&topic=landing-design", admin.access);
+        const ticket = history.results.find((item) => item.id === ticketId);
+        expect(ticket).toMatchObject({
+          source: "support", inquiry_type: "feedback", status: "open", tenant_code: QA_TENANT,
+          subject: expect.stringMatching(/^\[홈페이지 디자인 요청\]/),
+          attachments: [{ original_name: filename, content_type: "image/png" }],
+        });
+        for (const value of [reference, style, menu, notes]) expect(ticket?.content).toContain(value);
+        const fileId = ticket!.attachments[0].id;
+        expect((await api(request, "GET", "/community/support/?type=feedback", student.access)).status).toBe(403);
+        expect((await api(request, "GET", `/community/posts/${ticketId}/`, student.access)).status).toBe(404);
+        expect((await api(request, "GET", `/community/posts/${ticketId}/attachments/${fileId}/download/`, student.access)).status).toBe(404);
+        for (const token of [admin.access, student.access]) {
+          expect((await api(request, "GET", "/community/platform/inbox/?type=feedback", token)).status).toBe(403);
+          expect((await api(request, "GET", `/community/platform/inbox/${ticketId}/attachments/${fileId}/download/`, token)).status).toBe(403);
+        }
+      });
       await test.step("홈페이지 꾸미기에서 자체 사진을 저장하고 공개본과 다시 대조", async () => {
         const initial = await expectApi<{ draft_config: Record<string, unknown>; template_key: string }>(request, "GET", "/core/landing/admin/", admin.access);
         const headline = "수업에서 만나는 과학 " + Date.now();

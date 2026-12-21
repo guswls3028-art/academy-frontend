@@ -28,9 +28,12 @@ export type SegmentationReviewItem = {
 export type SegmentationReview = {
   exam_id: number;
   status: string;
+  grading_mode: string;
+  choice_question_count: number;
   source_filename: string;
   paired_source_status: "" | "complete" | "partial";
   source_issues: string[];
+  ambiguous_question_numbers: number[];
   missing_question_numbers: number[];
   unmatched_answer_numbers: number[];
   unmatched_teacher_explanation_numbers: number[];
@@ -55,6 +58,8 @@ export async function fetchSegmentationReview(examId: number) {
     ...data,
     exam_id: Number(data.exam_id ?? examId),
     status: String(data.status ?? ""),
+    grading_mode: String(data.grading_mode ?? ""),
+    choice_question_count: Math.max(0, Number(data.choice_question_count) || 0),
     source_filename: String(data.source_filename ?? ""),
     paired_source_status: data.paired_source_status === "partial"
       ? "partial"
@@ -64,6 +69,7 @@ export async function fetchSegmentationReview(examId: number) {
     source_issues: Array.isArray(data.source_issues)
       ? data.source_issues.filter((issue): issue is string => typeof issue === "string")
       : [],
+    ambiguous_question_numbers: questionNumbers(data.ambiguous_question_numbers),
     missing_question_numbers: questionNumbers(data.missing_question_numbers),
     unmatched_answer_numbers: questionNumbers(data.unmatched_answer_numbers),
     unmatched_teacher_explanation_numbers: questionNumbers(data.unmatched_teacher_explanation_numbers),
@@ -111,10 +117,15 @@ export async function approveSegmentationReview(
     include_explanation_text?: boolean;
   }>,
   acknowledgeWarnings = false,
+  grading?: {
+    reviewed_grading_mode: string;
+    reviewed_choice_count: number;
+    mixed_choice_count?: number;
+  },
 ) {
   const response = await api.post(
     `/exams/${examId}/segmentation-review/approve/`,
-    acknowledgeWarnings ? { items, acknowledge_segmentation_warnings: true } : { items },
+    { items, ...grading, ...(acknowledgeWarnings ? { acknowledge_segmentation_warnings: true } : {}) },
   );
   return response.data as { exam_id: number; status: string; total_questions: number };
 }
