@@ -188,7 +188,12 @@ export default defineConfig(({ mode }) => {
     // so its final minifier cannot reintroduce optional chaining either.
     rolldownOptions: {
       transform: { target: "safari10.1" },
-      output: { entryFileNames: "assets/[name]-a1[hash].js" },
+      // Match the main graph so a worker's default WASM URL and the caller's
+      // explicit URL share the same content-addressed file and access policy.
+      output: {
+        entryFileNames: "assets/[name]-a1[hash].js",
+        assetFileNames: "assets/[name]-a1[hash][extname]",
+      },
     },
   },
 

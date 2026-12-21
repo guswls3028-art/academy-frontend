@@ -1,4 +1,5 @@
-import type { DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
+import { useJeongseongwonProgram } from "@/shared/program";
+import { journalDefaults, type DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
 import WorkbookOptions from "@/shared/ui/assessment/WorkbookOptions";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { createBatch, fieldKey, loadRange, prepareSelection, sourceKey, type Ran
 import WrongNoteBatchResult from "./WrongNoteBatchResult";
 import styles from "./RangeWrongNoteModal.module.css";
 
-type Draft = { range: Range | null; values: Record<string, string>; batchId: number | null };
+type Draft = { options?: DocumentOptions; format?: "pdf" | "hwpx"; range: Range | null; values: Record<string, string>; batchId: number | null };
 const empty: Draft = { range: null, values: {}, batchId: null };
 const positive = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 
@@ -25,15 +26,24 @@ function restore(scope: string): Draft {
       || data.range.from_session_order > data.range.to_session_order
       || !data.values || typeof data.values !== "object" || Array.isArray(data.values)
       || !Object.entries(data.values).every(([k, v]) => /^\d+:(exam|homework):\d+$/.test(k) && typeof v === "string")) return empty;
-    return { range: data.range, values: data.values, batchId: positive(data.batchId) ? data.batchId : null };
+    const o = data.options;
+    const options = o && typeof o.title === "string" && typeof o.prompt === "string"
+      && /^#[0-9a-f]{6}$/i.test(o.accent) && Number.isInteger(o.writing_space_mm)
+      && (o.layout === "compact" || o.layout === "journal") ? o : undefined;
+    return { options, format: data.format === "hwpx" ? "hwpx" : "pdf",
+      range: data.range, values: data.values, batchId: positive(data.batchId) ? data.batchId : null };
   } catch { return empty; }
 }
 
 export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClose }: {
   lectureId: number; sessionId: number; scope: string; onClose: () => void;
 }) {
-  const [options,setOptions] = useState<DocumentOptions>();
+  const jsw = useJeongseongwonProgram();
   const [draft, setDraft] = useState(() => restore(scope));
+  const options = jsw ? draft.options ?? journalDefaults : undefined;
+  const outputFormat = jsw ? draft.format ?? "pdf" : "pdf";
+  const setOptions = (value: DocumentOptions) => setDraft(prev => ({ ...prev, options: value, range }));
+  const setOutputFormat = (format: "pdf" | "hwpx") => setDraft(prev => ({ ...prev, format, range }));
   const [storageFailed, setStorageFailed] = useState(false);
   const [activeKey, setActiveKey] = useState("");
   const roster = useRef<HTMLDivElement>(null);
@@ -68,7 +78,7 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
   ), [selection]);
   const source = catalog.data?.sources.find(s => sourceKey(s) === activeKey) ?? catalog.data?.sources[0];
   const create = useMutation({
-    mutationFn: (students: Selection[]) => createBatch(lectureId, range, students, options),
+    mutationFn: (students: Selection[]) => createBatch(lectureId, range, students, options, jsw ? outputFormat : undefined),
     onSuccess: batch => {
       client.setQueryData(adminLectureQueryKeys.wrongNoteBatch(scope, batch.id), batch);
       setDraft(prev => ({ ...prev, range, batchId: batch.id }));
@@ -81,7 +91,7 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
       message: "현재 입력한 오답 번호를 지우고 새 범위의 자료를 불러옵니다.",
       confirmText: "범위 변경",
     })) return;
-    setDraft({ ...empty, range: next });
+    setDraft({ ...empty, range: next, options: draft.options, format: draft.format });
     setActiveKey("");
     create.reset();
   };
@@ -101,7 +111,9 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
 
   return (
     <AdminModal open size={draft.batchId ? "wide" : "full"} onClose={onClose} closeDisabled={create.isPending} noMinimize trapFocus>
-      <ModalHeader title="차시별 오답노트" description="시험·과제에서 틀린 번호를 입력하면 학생마다 문제와 정답을 한 PDF로 묶습니다." noIcon />
+      <ModalHeader title="차시별 오답노트" description={jsw
+        ? "학생별로 오답 번호를 입력하고 한 명의 결과를 먼저 확인하세요. 두 명부터 학생별 ZIP과 한글 합본을 만들 수 있습니다."
+        : "시험·과제에서 틀린 번호를 입력하면 학생마다 문제와 정답을 한 PDF로 묶습니다."} noIcon />
       <ModalBody>
         <div className={styles.workspace}>
           {storageFailed && <p role="alert" className={styles.error}>이 탭에 입력을 보관하지 못했습니다. 문서를 받을 때까지 창을 열어 두세요.</p>}
@@ -128,7 +140,8 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                     {orders.map(n => <option key={n} value={n}>{n}차시</option>)}
                   </select></label>
                 </fieldset>
-                <WorkbookOptions value={options} onChange={setOptions} disabled={create.isPending} />
+                <WorkbookOptions value={options} onChange={setOptions} format={outputFormat}
+                  onFormat={setOutputFormat} disabled={create.isPending} />
                 {showCreateAction && catalog.data && <>
                     <label className={styles.material}>오답을 입력할 자료
                       <select value={sourceKey(source)} disabled={create.isPending} onChange={e => setActiveKey(e.target.value)}>
@@ -181,8 +194,8 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                               }} />
                             {error && <p id={`wrong-note-${id}`} className={styles.error}>{error}</p>}
                           </> : <span className={styles.muted}>이 자료 미배정</span>}</div>
-                          <Button size="sm" disabled={!individual || hasError || create.isPending} aria-label={`${student.name} 개인 PDF 만들기`}
-                            onClick={() => individual && create.mutate([individual])}>개인 PDF</Button>
+                          <Button size="sm" disabled={!individual || hasError || create.isPending} aria-label={`${student.name} ${jsw ? "미리보기" : "개인 PDF 만들기"}`}
+                            onClick={() => individual && create.mutate([individual])}>{jsw ? "미리보기" : "개인 PDF"}</Button>
                         </div>;
                       })}
                     </div>

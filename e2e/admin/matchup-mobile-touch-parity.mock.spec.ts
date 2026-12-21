@@ -255,7 +255,9 @@ for (const width of [1366, 390]) {
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toHaveAttribute("data-has-issue", "true");
     for (const label of ["문항 겹침 의심", "그림 잘림 의심", "선택지 잘림 의심", "문제 이미지 누락"]) {
-      await expect(cards.first().getByText(label)).toBeVisible();
+      const badge = cards.first().getByText(label);
+      await expect(badge).toBeVisible();
+      await expectReadableReportControl(badge);
     }
     await expect(cards.last()).toHaveAttribute("data-has-issue", "false");
     await expect(cards.last()).not.toContainText("shared_context");
