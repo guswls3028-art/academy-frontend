@@ -190,6 +190,7 @@ for (const width of [1366, 1100, 390]) {
     await page.goto(BASE + "/workspace/settings/landing", { waitUntil: "domcontentloaded" });
     await expect(btn("맞춤 디자인 요청")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("link", { name: "아임웹" })).toHaveAttribute("href", "https://imweb.me/theme");
+    await page.screenshot({ path: test.info().outputPath("design-settings-" + width + ".png") });
     await btn("첫 화면").click();
     await page.getByLabel("한 줄 소개").fill("편집 중인 초안");
     await btn("맞춤 디자인 요청").click();
@@ -201,6 +202,8 @@ for (const width of [1366, 1100, 390]) {
     }
     await expect(dialog.getByRole("link", { name: "Framer" })).toHaveAttribute("href", /framer\.com\/marketplace/);
     await expect(btn("요청 보내기")).toBeInViewport();
+    await expect(dialog.getByText(/같은 학원 교직원/)).toBeInViewport();
+    await expect(dialog.getByRole("button", { name: /이미지 추가/ })).toBeInViewport();
     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     await page.screenshot({ path: test.info().outputPath("design-form-" + width + ".png") });
     await btn("요청 보내기").click();

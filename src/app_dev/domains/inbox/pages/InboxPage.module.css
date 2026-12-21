@@ -141,7 +141,7 @@
   display: grid;
   gap: 14px;
   grid-template-columns: minmax(330px, 390px) minmax(0, 1fr);
-  height: calc(100dvh - 246px);
+  height: calc(100dvh - 304px);
   min-height: 540px;
 }
 
@@ -807,6 +807,15 @@
   .queuePane,
   .detailPane {
     min-height: 520px;
+  }
+
+  .detailPane {
+    scroll-margin-top: calc(var(--dev-mobile-topbar-h, 60px) + 8px);
+    height: calc(100dvh - var(--dev-mobile-topbar-h, 60px) - var(--dev-mobile-tabbar-h, 62px) - 24px);
+  }
+
+  .composer textarea {
+    font-size: 16px;
   }
 }
 

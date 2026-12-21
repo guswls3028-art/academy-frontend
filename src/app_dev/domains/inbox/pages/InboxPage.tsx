@@ -319,7 +319,8 @@ export default function InboxPage() {
                       setSelectedKey(itemKey(item));
                       setReplyText("");
                       if (window.matchMedia("(max-width: 900px)").matches) {
-                        window.setTimeout(() => detailPaneRef.current?.scrollIntoView({ behavior: "smooth" }), 0);
+                        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                        window.setTimeout(() => detailPaneRef.current?.scrollIntoView({ behavior: reduced ? "instant" : "smooth" }), 0);
                       }
                     }}
                   >

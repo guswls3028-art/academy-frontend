@@ -165,7 +165,7 @@ export default function DesignRequest({ open, close, tenant, onState }: Props) {
   };
 
   return <AdminModal open={open} noMinimize trapFocus closeDisabled={busy} size="wide" onClose={close}>
-    <ModalHeader title="맞춤 디자인 요청" description="개발팀이 보내 주신 자료를 검토하고 답변드립니다. 홈페이지는 자동으로 바뀌지 않습니다." />
+    <ModalHeader title="맞춤 디자인 요청" description="같은 학원 교직원과 개발팀이 볼 수 있습니다. 개인정보나 비공개 접속 정보는 제외해 주세요." />
     <ModalBody>
       <div className={styles.body}>
         <div className={styles.switcher}>
@@ -178,30 +178,30 @@ export default function DesignRequest({ open, close, tenant, onState }: Props) {
         </> : <div className={styles.write}>
           <section className={styles.samples}>
             <strong>참고할 템플릿 찾기</strong>
-            <p>마음에 드는 디자인을 새 탭에서 열고 주소를 복사해 주세요. 글이나 사진만 보내셔도 됩니다.</p>
+            <p>마음에 드는 디자인의 주소를 복사해 주세요. 글이나 사진만 보내셔도 됩니다.</p>
             <TemplateLinks />
           </section>
           <fieldset disabled={busy || partial} className={styles.fields}>
             <label>참고 주소<input value={brief.url} inputMode="url" autoComplete="off" maxLength={2048} placeholder="https://" onChange={e => update("url", e.target.value)} /></label>
-            <div className={styles.columns}>
-              <label>분위기와 색상<input value={brief.style} maxLength={300} placeholder="예) 차분한 남색에 흰 배경" onChange={e => update("style", e.target.value)} /></label>
-              <label>메뉴와 기능<input value={brief.menu} maxLength={500} placeholder="예) 강사 소개, 시간표, 상담 예약" onChange={e => update("menu", e.target.value)} /></label>
-            </div>
-            <label>추가 요청<textarea rows={3} maxLength={2000} value={brief.notes} placeholder="예) 첫 화면에 강사 사진과 수업 일정을 나란히 보여 주세요." onChange={e => update("notes", e.target.value)} /></label>
             <div className={styles.drop} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); add(e.dataTransfer.files); }}>
               <input hidden type="file" ref={fileInput} aria-label="참고 이미지" accept="image/jpeg,image/png,image/webp" multiple
                 onChange={e => { if (e.target.files) add(e.target.files); e.target.value = ""; }} />
               <div className={styles.line}>
                 <Button leftIcon={<ImagePlus size={ICON_FOR_BUTTON.sm} />} onClick={() => fileInput.current?.click()}>이미지 추가 ({files.length}/3)</Button>
-                <small>사진을 끌어다 놓아도 됩니다. 장당 5MB 이하 JPG, PNG, WebP</small>
+                <small><span className={styles.dropTip}>여기에 사진을 끌어다 놓아도 됩니다. </span>장당 5MB 이하 JPG, PNG, WebP</small>
               </div>
               {files.map((file, index) => <Photo key={index} file={file} remove={() => {
                 setFiles(files.filter((_, i) => i !== index));
                 setError("");
               }} />)}
             </div>
+            <div className={styles.columns}>
+              <label>분위기와 색상<input value={brief.style} maxLength={300} placeholder="예) 차분한 남색에 흰 배경" onChange={e => update("style", e.target.value)} /></label>
+              <label>메뉴와 기능<input value={brief.menu} maxLength={500} placeholder="예) 강사 소개, 시간표, 상담 예약" onChange={e => update("menu", e.target.value)} /></label>
+            </div>
+            <label>추가 요청<textarea rows={3} maxLength={2000} value={brief.notes} placeholder="예) 첫 화면에 강사 사진과 수업 일정을 나란히 보여 주세요." onChange={e => update("notes", e.target.value)} /></label>
           </fieldset>
-          <p>같은 학원 교직원과 학원플러스 개발팀이 볼 수 있습니다. 학생 개인정보나 비공개 접속 정보는 제외해 주세요.</p>
+          <p>개발팀이 검토한 뒤 요청 내역에 답변을 남깁니다. 홈페이지는 자동으로 바뀌지 않습니다.</p>
           {error && <div role="alert" className={styles.problem} ref={alert}>{error}
             {partial && <Button size="sm" onClick={() => {
               if (window.confirm("접수된 요청은 남습니다. 보내지 못한 이미지 첨부를 중단할까요?")) { reset(); setHistory(true); }

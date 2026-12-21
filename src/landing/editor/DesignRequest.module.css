@@ -11,7 +11,7 @@
   overflow-wrap:anywhere;
 }
 .body p,.body fieldset { margin:0; padding:0; border:0; min-width:0; }
-.body p,.body small { font-size:13px; color:var(--muted); }
+.body p,.body small { font-size:13px; color:var(--muted); word-break:keep-all; }
 .switcher { display:flex; gap:22px; border-bottom:1px solid var(--divider); margin-bottom:16px; }
 .switcher button {
   border:0; border-bottom:2px solid transparent; padding:4px 2px 11px;
@@ -62,7 +62,8 @@
   .fields :is(input:not([type=file]),textarea) { font-size:16px; }
   .galleries a,.photo button { min-height:44px; }
   .photo button { min-width:44px; }
-  .samples { padding:12px; }
+  .samples { padding:12px 12px 6px; }
+  .dropTip { display:none; }
 }
 @media(prefers-reduced-motion:reduce) {
   .write,.fields,.history { animation:none; }
