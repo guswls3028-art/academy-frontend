@@ -18,7 +18,7 @@ for (const width of [1366, 390]) {
     const day = {
       homework_id: 33, enrollment_id: 71, session_id: 51, lecture: "QA 영어", title: "QA 주간지",
       week: 1, day: 2, first_number: 4, count: 3, threshold: 60, online: true, revision: "q1", due_date: "2026-12-05",
-      class_assigned: 2, class_submitted: 0,
+      class_assigned: 2, class_submitted: 0, class_late: 0, past_due: width === 390,
     };
     let submitted = false;
     let failOnce = true;
@@ -54,12 +54,19 @@ for (const width of [1366, 390]) {
     await page.goto(`${origin}/student/submit/assignment?homeworkId=33`);
     const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
     await expect(panel).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByLabel(/답안지 전체 사진/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`omr-photo-${width}.png`), animations: "disabled" });
+    await panel.getByLabel(/답안지 전체 사진/).setInputFiles({
+      name: "이번-주-답안.jpg", mimeType: "image/jpeg", buffer: Buffer.from("mock answer"),
+    });
+    await expect(panel.getByText("이번-주-답안.jpg")).toBeVisible();
     await panel.getByRole("button", { name: "직접 입력" }).click();
-    const submit = panel.getByRole("button", { name: "Day 답안 제출하기" });
+    const submit = panel.getByRole("button", { name: width === 390 ? "Day 답안 지각 제출하기" : "Day 답안 제출하기" });
     await expect(submit).toBeDisabled();
     for (const [q, answer] of [[4,1],[5,2],[6,5]]) {
       await panel.getByRole("group", { name: `${q}번`, exact: true }).getByRole("button", { name: String(answer), exact: true }).click();
     }
+    await page.screenshot({ path: testInfo.outputPath(`omr-answer-${width}.png`), animations: "disabled" });
     await submit.click();
     await expect(panel.getByRole("alert")).toContainText("다시 제출");
     await submit.click();
