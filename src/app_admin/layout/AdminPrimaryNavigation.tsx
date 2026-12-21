@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ChevronDown } from "lucide-react";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { Badge, ICON } from "@/shared/ui/ds";
 import { WORKSPACE_SECTIONS, workspaceSectionForPath } from "@/core/navigation/workspaceSections";
 import { useOperationalNotificationCounts } from "@/shared/hooks/useOperationalNotificationCounts";
@@ -25,6 +27,8 @@ export default function AdminPrimaryNavigation({ compact = false, onExpandSideba
   onNavigate?: () => void;
 }) {
   const id = useId();
+  const { program } = useProgram();
+  const showRailIcons = !onNavigate && isJeongseongwon(program);
   const { pathname } = useLocation();
   const { groups, permissionsPending, permissionsError, retryPermissions } = useAdminNavigationState();
   const { counts } = useOperationalNotificationCounts();
@@ -69,7 +73,7 @@ export default function AdminPrimaryNavigation({ compact = false, onExpandSideba
                 if (compact) onExpandSidebar?.();
                 setExpanded(current => ({ ...current, [section.id]: !open }));
               }}>
-              {compact && <span className={styles.iconSlot} aria-hidden="true"><NavIcon d={section.iconPath} /></span>}
+              {(compact || showRailIcons) && <span className={styles.iconSlot} aria-hidden="true"><NavIcon d={section.iconPath} /></span>}
               <span className={compact ? "sr-only" : styles.label}>{section.title}</span>
               <PendingAnswers count={count} />
               {!compact && <ChevronDown size={ICON.sm} className={styles.chevron} aria-hidden="true" />}

@@ -160,25 +160,129 @@
   }
 }
 
-.reviewAttendance {
-  padding: var(--stu-space-4);
-  background: var(--stu-surface-1);
-  border: 1px solid var(--stu-border);
-  border-radius: var(--stu-radius-lg);
+.academyHome .todayHeading {
+  gap: 4px;
+  padding-inline: 4px;
 }
 
+.academyHome .todayHeading > div {
+  min-width: 0;
+  flex: 1 1 128px;
+  overflow-wrap: anywhere;
+}
+.academyHome .todayHeading h1 {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.academyHome .todayHeading time, .homeworkHint {
+  font-size: 12px;
+  color: var(--stu-text-subtle);
+  line-height: 1.45;
+}
+.homeworkHint { display: inline-block; text-decoration: none; }
+.homeworkHint:hover { text-decoration: underline; }
+.academyHome .todayHeading > :is(button, a) {
+  background: transparent;
+  border: 0;
+  padding: 0 5px;
+  gap: 4px;
+  color: var(--stu-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.academyHome .todayHeading > :is(button, a):hover { background: var(--stu-surface-1); }
+
+.todaySchedule {
+  padding: 0 17px;
+  background: #111417;
+  color: white;
+  border-radius: 20px;
+}
+.todaySchedule a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 18px;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.todaySchedule a + a { border-top: 1px solid rgb(255 255 255 / 18%); }
+.todaySchedule a:focus-visible { outline-color: #fff; }
+.todaySchedule a > div { display: flex; align-items: center; gap: 9px; }
+.todaySchedule strong { font-size: 16px; line-height: 1.4; letter-spacing: -.02em; }
+.todaySchedule a > span { color: #d3d7da; font-size: 13px; }
+.todaySchedule a > svg {
+  grid-area: 1 / 2 / 3 / 3;
+  width: 17px;
+  height: 17px;
+  --stu-icon-paint: #d3d7da;
+}
+
+.reviewAttendance {
+  padding: 6px 16px 9px;
+  background: var(--stu-surface-1);
+  border-radius: 20px;
+  box-shadow: var(--home-shadow);
+}
 .reviewAttendance header, .reviewAttendance li {
   display: flex;
-  gap: var(--stu-space-3);
-  align-items: baseline;
+  align-items: center;
+  gap: 10px;
+  min-height: 47px;
   justify-content: space-between;
 }
-
-.reviewAttendance h2 { margin: 0; font-size: 1rem; }
+.reviewAttendance header { min-height: 42px; }
+.reviewAttendance h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.reviewAttendance a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  text-decoration: none;
+  color: inherit;
+}
+.reviewAttendance a:hover { text-decoration: underline; }
+.reviewAttendance header a { font-size: 12px; color: var(--stu-text-subtle); }
+.reviewAttendance header a::after { content: "›"; margin-left: 4px; }
 .reviewAttendance ul { padding: 0; margin: 0; list-style: none; }
-.reviewAttendance li { padding: 0.65rem 0; border-bottom: 1px solid var(--stu-border); }
-.reviewAttendance li:last-child { border-bottom: 0; }
+.reviewAttendance li {
+  padding-block: 6px;
+  border-top: 1px solid var(--stu-border);
+  font-size: 13px;
+  font-weight: 600;
+}
 .reviewAttendance li > div { min-width: 0; overflow-wrap: anywhere; }
 .reviewAttendance li > div:nth-child(2) { flex: 1; }
-.reviewAttendance li a, .reviewAttendance small { display: block; }
-.reviewAttendance small { color: var(--stu-text-muted); }
+.reviewAttendance small {
+  margin-left: 8px;
+  color: var(--stu-text-subtle);
+  font-size: 11px;
+  font-weight: 400;
+}
+.attendanceScores {
+  display: grid;
+  max-width: 42%;
+  font-size: 12px;
+}
+.attendanceScores a { justify-content: end; gap: 5px; }
+.attendanceScores strong { color: var(--stu-success-text); white-space: nowrap; }
+.reviewAttendance p, .reviewAttendance [role="alert"] {
+  margin: 0;
+  padding-block: 8px;
+  color: var(--stu-text-muted);
+  font-size: 13px;
+}
+.reviewAttendance [role="alert"] button {
+  min-height: 44px;
+  padding-inline: 10px;
+  font-weight: 600;
+  color: var(--stu-primary);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .todaySchedule a > svg { transition: transform .16s ease; }
+  .todaySchedule a:is(:hover, :focus-visible) > svg { transform: translateX(3px); }
+}

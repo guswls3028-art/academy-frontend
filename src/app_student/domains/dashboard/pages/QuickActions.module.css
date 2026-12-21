@@ -130,18 +130,48 @@
 .reviewShortcuts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(6px, 1.5vw, 16px);
+  padding: 6px 4px;
+  border-radius: 20px;
+  background: var(--stu-surface-1);
+  box-shadow: var(--home-shadow);
 }
 .reviewShortcuts .quickAction {
-  min-width: 0;
-  min-height: 64px;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  min-height: 82px;
+  border: 0;
+  background: transparent;
+  border-radius: 16px;
 }
+.reviewShortcuts .quickAction:hover { background: var(--stu-tint-primary); }
 .reviewShortcuts .quickActionChevron { display: none; }
-.reviewShortcuts .quickActionIcon { color: var(--stu-primary); }
-.reviewShortcuts .quickAction:nth-child(2) .quickActionIcon { color: var(--stu-success-text); }
+.reviewShortcuts .quickActionIcon {
+  background: transparent;
+  color: #6397c7;
+}
+.reviewShortcuts .quickActionIcon svg {
+  width: 30px;
+  height: 30px;
+  fill: #b4d6fa;
+  stroke-width: 1.65;
+}
+.reviewShortcuts .quickAction:nth-child(2) svg { fill: #8bbef3; stroke: #3f76ac; }
+.reviewShortcuts .quickAction:nth-child(3) svg { fill: #a1c7ed; }
+.reviewShortcuts .quickActionBody { flex: none; text-align: center; }
+.reviewShortcuts .quickActionLabel { font-size: 12px; }
+.reviewShortcuts .quickActionBadge {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 8px);
+  background: var(--stu-danger);
+  color: white;
+  box-shadow: 0 0 0 2px var(--stu-surface-1);
+}
+
 @media (max-width: 520px) {
-  .reviewShortcuts .quickAction { flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; }
-  .reviewShortcuts .quickActionBody { flex: none; text-align: center; }
   .reviewShortcuts .quickActionDetail { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

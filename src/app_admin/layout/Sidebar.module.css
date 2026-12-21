@@ -158,3 +158,74 @@
   padding-inline: 4px;
   font-size: 9px;
 }
+
+@media (min-width: 1024px) {
+  :global(html[data-jsw-workspace]) .shell { border-radius: 0; min-height: 0; }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell {
+    --workspace-nav-row-height: 56px;
+    --workspace-nav-heading-height: 56px;
+  }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .scroll {
+    padding: 14px 9px;
+    scrollbar-width: thin;
+  }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .group {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .groupTitle { display: none; }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell :global(.nav) :is(a,button[aria-expanded]) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    min-height: 58px;
+    margin-block: 3px;
+    padding: 8px 2px;
+    font-size: 12px;
+    line-height: 1.35;
+    font-weight: 550;
+    text-align: center;
+    word-break: keep-all;
+    border-radius: 13px;
+    color: var(--color-text-secondary);
+    transition: color .16s, background-color .16s;
+  }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .label {
+    font-size: 12px;
+    line-height: 1.4;
+    flex: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .iconSlot,
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .iconSlot svg { width: 20px; height: 20px; }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .chevron { position: absolute; top: 8px; right: 5px; }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell .navBadge + .chevron { left: 5px; right: auto; }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell :is(.navBadge, a[aria-label] > span:last-child) {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell :global(.nav) :is(a,button[aria-expanded]):hover {
+    color: var(--color-text-primary);
+    background: var(--color-bg-surface-hover);
+  }
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell :global(.nav) :global(.nav-item.active) {
+    color: var(--sidebar-item-active-text);
+    background: var(--sidebar-item-active-bg);
+  }
+  :global(html[data-jsw-workspace]) .shell :global(.nav-item.active)::before { display: none; }
+  :global(html[data-jsw-workspace]) .shell .submenu:not([hidden]) {
+    border-radius: 12px;
+    background: var(--layout-page-bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .shell :global(.nav) :is(a,button[aria-expanded]) { transition: none; }
+}

@@ -72,3 +72,12 @@
     padding-bottom: calc(56px + env(safe-area-inset-bottom, 0) + var(--space-4));
   }
 }
+
+@media (min-width: 1024px) {
+  :global(html[data-jsw-workspace][data-sidebar="expanded"]) .root {
+    --sidebar-width: 96px;
+  }
+  :global(html[data-jsw-workspace]) .content:has(:global(.jsw-lectures)) {
+    padding: 24px clamp(20px, 2.65vw, 40px);
+  }
+}

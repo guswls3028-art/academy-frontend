@@ -190,3 +190,35 @@ html[data-color-mix="unsupported"] .student-layout {
   --video-line: var(--stu-border);
   --video-line-strong: var(--stu-border-strong);
 }
+
+/* A centered wordmark between two pairs of controls. Keep 44px hit areas. */
+.student-layout[data-jsw-student] {
+  --stu-header-h: 48px;
+  --stu-tabbar-h: 68px;
+}
+
+[data-jsw-student] .stu-topbar { position: relative; }
+[data-jsw-student] .stu-topbar__wordmark {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(116px, 100% - 208px);
+  justify-content: center;
+}
+
+[data-jsw-student] .stu-topbar__wordmark img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: brightness(.45) saturate(.25);
+}
+
+[data-jsw-student][data-student-dark] .stu-topbar__wordmark img {
+  filter: brightness(0) invert(1);
+}
+
+[data-jsw-student] .stu-topbar__profileBtn {
+  min-width: 44px;
+  padding: 0;
+  justify-content: center;
+}
