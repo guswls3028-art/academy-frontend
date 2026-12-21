@@ -12,6 +12,7 @@ import { Button, EmptyState } from "@/shared/ui/ds";
 import { useConfirm } from "@/shared/ui/confirm";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import RichTextEditor from "@/shared/ui/editor/RichTextEditor";
+import { TeacherDraftButton } from "@/shared/ui/teacherDraft/TeacherDraftButton";
 import { ReplyPhotoDraft, ReplyPhotos } from "@/shared/ui/content/ReplyPhotos";
 import { useReplyPhotoDraft } from "@/shared/hooks/useReplyPhotoDraft";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -51,6 +52,7 @@ interface PostThreadViewProps {
   mode?: ThreadMode;
   /** 답변 등록 가능 여부 (예: 삭제된 학생 글) */
   allowReply?: boolean;
+  draftQuestion?: string;
   enableReplyPhotos?: boolean;
   mobileAnswer?: boolean;
   /** 등록 후 추가 invalidation */
@@ -71,6 +73,7 @@ export default function PostThreadView({
   postId,
   mode = "comment",
   allowReply = true,
+  draftQuestion,
   enableReplyPhotos = false,
   mobileAnswer = false,
   invalidateKeys = [],
@@ -104,6 +107,7 @@ export default function PostThreadView({
           postId={postId}
           mode={mode}
           allowReply={allowReply}
+          draftQuestion={draftQuestion}
           enableReplyPhotos={enableReplyPhotos}
           mobileAnswer={mobileAnswer}
           invalidateKeys={invalidateKeys}
@@ -300,6 +304,7 @@ function ThreadComposer({
   postId,
   mode,
   allowReply,
+  draftQuestion,
   enableReplyPhotos,
   mobileAnswer,
   invalidateKeys,
@@ -309,6 +314,7 @@ function ThreadComposer({
   postId: number;
   mode: ThreadMode;
   allowReply: boolean;
+  draftQuestion?: string;
   enableReplyPhotos: boolean;
   mobileAnswer: boolean;
   invalidateKeys: readonly (readonly unknown[])[];
@@ -392,7 +398,7 @@ function ThreadComposer({
             {extractApiError(createMut.error, "답변을 등록하지 못했습니다. 다시 시도해 주세요.")}
           </p>
         )}
-        <div className="qna-inbox__composer-footer">
+        <div className={draftQuestion == null ? "qna-inbox__composer-footer" : "qna-inbox__composer-footer flex-wrap gap-2"}>
           {mobileAnswer ? (
             <Button
               intent="ghost"
@@ -413,6 +419,23 @@ function ThreadComposer({
               <kbd>Ctrl</kbd>
               <kbd>Enter</kbd> 빠른 등록
             </span>
+          )}
+          {mode === "answer" && draftQuestion != null && (
+            <TeacherDraftButton
+              task="reply"
+              source={`reply:${postId}`}
+              initialText={draftQuestion}
+              disabled={createMut.isPending || photos.locked}
+              onApply={({ text }) => {
+                if (createMut.isPending || photos.locked) throw new Error("등록 상태를 먼저 확인해 주세요.");
+                const html = text.split(/\r?\n/).map(line => {
+                  const paragraph = document.createElement("p");
+                  paragraph.textContent = line;
+                  return paragraph.outerHTML;
+                }).join("");
+                setContent(current => (current.trim() === "<p></p>" ? "" : current) + html);
+              }}
+            />
           )}
           <Button
             intent="primary"

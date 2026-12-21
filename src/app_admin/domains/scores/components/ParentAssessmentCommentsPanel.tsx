@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { assessmentCommentQueryKeys, fetchAdminParentComments, saveParentComment, type AdminParentComment, type AssessmentKind } from "@/shared/api/assessmentComments";
 import { AdminModal, ModalHeader, ModalBody, MODAL_WIDTH } from "@/shared/ui/modal";
 import { Button } from "@/shared/ui/ds";
+import { TeacherDraftButton } from "@/shared/ui/teacherDraft/TeacherDraftButton";
+import { loadExamFeedback } from "@admin/domains/results/public/examFeedback";
 import { useConfirm } from "@/shared/ui/confirm";
 import { readActiveAuthGenerationSafely } from "@/shared/auth/tokenSession";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
@@ -113,6 +115,11 @@ function CommentEditor({ row, sessionId, assessmentKind, assessmentId, onSaved, 
     setText(row.text); setSavedText(row.text); setVersion(row.version);
     setHistory(row.history); setConflict(false); setMessage("");
   }, [row, busy, text, savedText, version]);
+  function edit(next: string) {
+    latestText.current = next;
+    setText(next);
+    onDraft(next !== savedText ? { row, text: next, savedText, version, history } : null);
+  }
   async function save() {
     if (!assigned || pending.current) return;
     pending.current = true;
@@ -145,8 +152,27 @@ function CommentEditor({ row, sessionId, assessmentKind, assessmentId, onSaved, 
   return <div className="parent-comment-row">
     <label className="block font-medium" htmlFor={`parent-comment-${row.enrollment_id}`}>{row.student_name}</label>
     <div className="parent-comment-editor">
-    <textarea id={`parent-comment-${row.enrollment_id}`} value={text} maxLength={2000} disabled={busy} onChange={e => { setText(e.target.value); onDraft(e.target.value !== savedText ? { row, text: e.target.value, savedText, version, history } : null); }} rows={3} placeholder="관찰한 사실과 가정에서 도울 행동을 적어 주세요." />
-    <div className="parent-comment-actions"><span>{text.length}/2000</span><Button size="sm" intent="primary" disabled={busy || refreshing || !assigned || conflict || text === savedText} onClick={() => void save()}>{busy ? "공개 중…" : text.trim() ? "학부모에게 공개" : "코멘트 비우기"}</Button>{conflict && <Button size="sm" disabled={refreshing} onClick={() => void reload()}>{refreshing ? "최신 내용 확인 중…" : "최신 내용 확인"}</Button>}</div>
+    <textarea id={`parent-comment-${row.enrollment_id}`} value={text} maxLength={2000} disabled={busy} onChange={e => edit(e.target.value)} rows={3} placeholder="관찰한 사실과 가정에서 도울 행동을 적어 주세요." />
+    <div className="parent-comment-actions">
+      <span>{text.length}/2000</span>
+      {assessmentKind === "exam" && (
+        <TeacherDraftButton
+          task="feedback"
+          source={`feedback:${sessionId}:${assessmentId}:${row.enrollment_id}`}
+          disabled={busy || refreshing || !assigned || conflict}
+          loadText={() => loadExamFeedback(assessmentId, row.enrollment_id)}
+          onApply={draft => {
+            if (pending.current || !assigned || conflict) throw new Error("배정과 최신 코멘트를 먼저 확인해 주세요.");
+            const next = [latestText.current, draft.text].filter(Boolean).join("\n\n");
+            if (next.length > 2000) throw new Error("기존 코멘트와 합쳐 2,000자를 넘습니다. 초안을 줄여 주세요.");
+            edit(next);
+            setMessage("초안을 덧붙였습니다. 내용을 확인한 뒤 학부모에게 공개해 주세요.");
+          }}
+        />
+      )}
+      <Button size="sm" intent="primary" disabled={busy || refreshing || !assigned || conflict || text === savedText} onClick={() => void save()}>{busy ? "공개 중…" : text.trim() ? "학부모에게 공개" : "코멘트 비우기"}</Button>
+      {conflict && <Button size="sm" disabled={refreshing} onClick={() => void reload()}>{refreshing ? "최신 내용 확인 중…" : "최신 내용 확인"}</Button>}
+    </div>
     {!assigned && <div role="status" className="text-sm">
       {assignmentState === "checking" ? "현재 배정을 확인하고 있습니다. 입력은 유지됩니다." : assignmentState === "error" ? "현재 배정을 확인하지 못했습니다. 입력은 유지되며 확인 후 공개할 수 있습니다." : "이 평가의 배정이 해제되어 공개할 수 없습니다. 입력은 유지됩니다. 내용을 편집·복사하거나 배정을 복구한 후 공개할 수 있습니다."}
       <Button size="sm" disabled={busy || refreshing || assignmentState === "checking"} onClick={onRecheck}>{assignmentState === "checking" ? "배정 확인 중…" : "배정 다시 확인"}</Button>

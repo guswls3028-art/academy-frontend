@@ -1,0 +1,84 @@
+.beta {
+  margin-inline-start: 4px;
+  font-size: 11px;
+  color: var(--color-brand-primary);
+  font-weight: 650;
+}
+.main, .review, .stage {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+.main label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 600;
+}
+.main :is(textarea,input:not([type="checkbox"])) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  background: var(--color-bg-surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 8px;
+  resize: vertical;
+}
+.main :is(textarea,input):focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
+}
+.main p { margin: 0; color: var(--color-text-muted); white-space: pre-wrap; }
+.main .error { color: var(--color-error); }
+.main .consent, .stage, .transcript {
+  background: var(--color-bg-surface-soft);
+  padding: 12px 14px;
+  border-radius: 8px;
+}
+.main .consent {
+  grid-template-columns: auto 1fr;
+  cursor: pointer;
+  align-items: start;
+  font-weight: 500;
+  gap: 10px;
+}
+.consent input {
+  margin: 2px 0 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--color-brand-primary);
+}
+.stage button { justify-self: start; }
+.main .transcript { color: inherit; font-size: 16px; }
+.photo { min-width: 0; }
+.photoBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.thumbnail, .enlarged {
+  background: var(--color-bg-surface-soft);
+  border: 1px solid var(--color-border-divider);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: min(40dvh, 380px);
+}
+.photo img { display: block; height: auto; margin-inline: auto; }
+.thumbnail img { max-width: 100%; max-height: 185px; object-fit: contain; }
+.enlarged img { width: max(185%, 760px); max-width: none; }
+.enlarged:focus-visible { outline: 2px solid var(--color-brand-primary); }
+@media (max-width: 540px) {
+  .main :is(input, textarea) { font-size: 16px; }
+  .main, .review { gap: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .review, .stage { animation: enter 160ms ease-out both; }
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

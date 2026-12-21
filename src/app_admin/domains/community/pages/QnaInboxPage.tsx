@@ -28,6 +28,7 @@ import { useConfirm } from "@/shared/ui/confirm";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { numberText } from "@/shared/utils/displayText";
 import { resolveTenantCodeString } from "@/shared/tenant";
+import { useCanDraft } from "@/shared/ui/teacherDraft/useCanDraft";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import type { OperationalNotificationCountsResult } from "@/shared/api/contracts/notifications";
@@ -47,6 +48,7 @@ import {
   communityAuthorContextQueryKey,
   formatFileSize,
   normalizeStudentName,
+  stripHtml,
   timeAgo,
   toLectureChips,
 } from "../utils/communityHelpers";
@@ -325,6 +327,7 @@ function ThreadView({
   const [rotation, setRotation] = useState(0);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const writing = narrow && mobilePane === "answer";
+  const canDraft = useCanDraft();
   useEffect(() => listenMediaQuery(window.matchMedia("(max-width: 760px)"), (event) => setNarrow(event.matches)), []);
   const {
     data: post,
@@ -353,6 +356,14 @@ function ThreadView({
     },
   });
 
+  const draftQuestion = useMemo(() => {
+    if (!canDraft || post?.post_type !== "qna" || post.created_by_deleted) return undefined;
+    const name = post.created_by_display?.trim();
+    const question = [post.title, stripHtml(post.content)].filter(Boolean).join("\n");
+    return (name ? question.split(name).join("학생") : question)
+      .replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|\d{2,3}[ .-]?\d{3,4}[ .-]?\d{4}/gi, "[생략]")
+      .slice(0, 4000);
+  }, [canDraft, post]);
   const dialogOpen = writing && Boolean(post) && !isError;
   useVisualViewport(surfaceRef, dialogOpen);
   useDialogSurface(dialogOpen, surfaceRef, () => setMobilePane("reference"));
@@ -681,6 +692,7 @@ function ThreadView({
           <PostThreadView
             postId={postId}
             mode="answer"
+            draftQuestion={draftQuestion}
             enableReplyPhotos
             mobileAnswer={writing}
             allowReply={!post.created_by_deleted}
