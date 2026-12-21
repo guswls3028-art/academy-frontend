@@ -1,9 +1,9 @@
 import wasmUrl from "@rhwp/core/rhwp_bg.wasm?url";
 import { openLocalPdf } from "./manualPdfCrop";
 
-export type PageImage = { picture: Blob; count: number; file: File };
+export type PageImage = { picture: Blob; count: number; file: File; marked?: boolean };
 
-export function readWorkbook(file: File, page: number, signal: AbortSignal): Promise<PageImage> {
+export function readWorkbook(file: File, page: number, signal: AbortSignal, detectMarks = false): Promise<PageImage> {
   if (file.name.toLowerCase().endsWith(".pdf")) return readPdf(file, page, signal);
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./workbookHangul.worker.ts", import.meta.url), { type: "module" });
@@ -26,9 +26,9 @@ export function readWorkbook(file: File, page: number, signal: AbortSignal): Pro
       // The SVG is an isolated image resource. Never mount document markup in the app.
       const picture = new Blob([data.svg], { type: "image/svg+xml" });
       const original = data.output ? new File([data.output], file.name + "x", { type: "application/vnd.hancom.hwpx" }) : file;
-      resolve({ picture, count: data.count, file: original });
+      resolve({ picture, count: data.count, file: original, marked: data.marked });
     };
-    worker.postMessage({ file, page, wasmUrl, convert: /\.hwp$/i.test(file.name) });
+    worker.postMessage({ file, page, wasmUrl, detectMarks, convert: /\.hwp$/i.test(file.name) });
   });
 }
 
