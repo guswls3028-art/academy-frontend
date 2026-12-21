@@ -11,6 +11,7 @@ import { PhoneInput010Blocks } from "@/shared/ui/PhoneInput010Blocks";
 import ExcelUploadZone from "@/shared/ui/excel/ExcelUploadZone";
 import {
   createStudent,
+  studentCreationIdentity,
   uploadStudentBulkFromExcel,
   bulkResolveConflicts,
   getStudentDetail,
@@ -31,7 +32,7 @@ import { useConfirm } from "@/shared/ui/confirm";
 import { formatPhone } from "@/shared/utils/formatPhone";
 import { useRegistrationPasswordConfirmation, type RegistrationPasswordChoice } from "@/shared/product/students/RegistrationPasswordConfirmation";
 import StudentCustomFieldsForm from "./StudentCustomFieldsForm";
-import { plannedStudentLoginId, presentStudentLoginReadback } from "./studentLoginReadback";
+import { presentStudentLoginReadback } from "./studentLoginReadback";
 import styles from "./StudentCreateModal.module.css";
 
 interface Props {
@@ -245,6 +246,8 @@ export default function StudentCreateModal({
     }
     setSubmitError("");
 
+    const identity = studentCreationIdentity(form);
+    const { studentPhone, parentPhone, psNumber } = identity;
     const schoolSummary = [
       String(form.school || "").trim(),
       form.grade ? `${form.grade}학년` : "",
@@ -253,17 +256,20 @@ export default function StudentCreateModal({
     const passwordChoice = await confirmPasswords({
       title: "학생 등록 최종 확인",
       message: "계정과 연락처를 확인하고 학생·학부모 비밀번호 방식을 선택해 주세요.",
-      studentPhone: String(form.studentPhone || "").trim(),
-      parentPhone: String(form.parentPhone || "").trim(),
+      studentPhone,
+      parentPhone,
       studentPassword: form.initialPassword,
       parentPassword: form.parentInitialPassword,
       review: {
         eyebrow: "학생 명부 등록 검토",
         items: [
           { label: "학생", value: String(form.name || "").trim(), tone: "accent" },
-          { label: "로그인 ID", value: plannedStudentLoginId(form.psNumber, form.studentPhone) || "자동 부여" },
-          { label: "학부모 연락처", value: formatPhone(String(form.parentPhone || "").trim()) },
-          { label: "학생 연락처", value: String(form.studentPhone || "").trim() ? formatPhone(String(form.studentPhone).trim()) : "미입력" },
+          { label: "로그인 ID", value: psNumber || "자동 부여" },
+          { label: "학부모 연락처", value: formatPhone(parentPhone) },
+          {
+            label: "학생 연락처",
+            value: studentPhone ? formatPhone(studentPhone) : form.studentPhone ? "없음 (학부모와 동일)" : "미입력",
+          },
           { label: "학교·학년", value: schoolSummary },
         ],
         note: "지금은 학생 명부와 계정만 준비합니다. 강의 수강과 계정 안내 알림톡은 아직 발생하지 않습니다.",
@@ -274,20 +280,15 @@ export default function StudentCreateModal({
     confirmationInFlightRef.current = false;
     if (!passwordChoice || busy) return;
 
+    const registration = { ...form, ...identity, ...passwordChoice };
     setBusy(true);
     try {
-      const student = await createStudent({
-        ...form,
-        ...passwordChoice,
-        noPhone: !String(form.studentPhone || "").trim() || String(form.studentPhone || "").trim().length < 11,
-      });
-      const expectedLoginId = plannedStudentLoginId(form.psNumber, form.studentPhone);
+      const student = await createStudent(registration);
       const loginId = String(student?.psNumber || "").trim();
-      const parentPhone = String(form.parentPhone || "").trim();
       const readbackError = await presentStudentLoginReadback({
         confirm,
         studentId: student.id,
-        expectedLoginId,
+        expectedLoginId: psNumber || null,
         loginId,
         parentPhone,
       });
@@ -299,7 +300,7 @@ export default function StudentCreateModal({
       if (err?.response?.status === 409 && err.response.data?.code === "deleted_student_exists" && err.response.data?.deleted_student) {
         setDeletedStudentConflict({
           student: mapStudent(err.response.data.deleted_student),
-          formData: { ...form, ...passwordChoice },
+          formData: registration,
         });
         setBusy(false);
         return;
@@ -414,10 +415,7 @@ export default function StudentCreateModal({
       await presentStudentLoginReadback({
         confirm,
         studentId: student.id,
-        expectedLoginId: plannedStudentLoginId(
-          deletedStudentConflict.formData.psNumber,
-          deletedStudentConflict.formData.studentPhone,
-        ),
+        expectedLoginId: deletedStudentConflict.formData.psNumber || null,
         loginId,
         parentPhone,
       });
@@ -702,7 +700,7 @@ export default function StudentCreateModal({
           <div className="modal-form-group modal-form-group--neutral">
             <div className="modal-phone-row">
               <span className="modal-phone-label">학생 전화번호 (선택)</span>
-              <span className="modal-phone-desc">입력하면 학생 로그인 ID로 사용합니다. 비우면 ID를 자동 부여합니다.</span>
+              <span className="modal-phone-desc">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다. 별도 ID가 없으면 학생 본인 번호를 쓰고, 본인 번호도 없으면 ID를 자동 부여합니다.</span>
               <PhoneInput010Blocks
                 value={form.studentPhone ?? ""}
                 onChange={(v) => setForm((p) => ({ ...p, studentPhone: v }))}

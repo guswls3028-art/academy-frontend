@@ -1,5 +1,6 @@
 // PATH: src/shared/api/contracts/students.ts
 import { normalizePhone } from "./publicRegistration";
+import { normalizeLoginIdentifier } from "@/shared/auth/loginIdentifier";
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
 import type { components, paths } from "@/shared/api/generated/schema";
 import type { StudentInitialPasswordSettings } from "@/shared/product/students/initialPassword";
@@ -561,16 +562,20 @@ export async function deactivateStudentCustomField(id: number): Promise<void> {
  * CREATE
  * =============================== */
 
+/** 단건 등록 확인과 요청에서 학부모 번호를 학생 개인 번호로 사용하지 않는다. */
+export function studentCreationIdentity(form: Pick<StudentFormInput, "studentPhone" | "parentPhone" | "psNumber">) {
+  const parentPhone = normalizePhone(form.parentPhone);
+  const enteredPhone = normalizePhone(form.studentPhone);
+  const studentPhone = enteredPhone === parentPhone ? "" : enteredPhone;
+  const psNumber = normalizeLoginIdentifier(safeStr(form.psNumber)) || studentPhone;
+  return { parentPhone, studentPhone, psNumber };
+}
+
 export async function createStudent(form: StudentFormInput) {
   const name = safeStr(form?.name).trim();
   const initialPassword = safeStr(form?.initialPassword);
 
-  const studentPhoneRaw = safeStr(form?.studentPhone).trim();
-  const parentPhoneRaw = safeStr(form?.parentPhone).trim();
-  const parentPhone = normalizePhone(parentPhoneRaw);
-  const noPhone = !studentPhoneRaw;
-
-  const phone = noPhone ? "" : normalizePhone(studentPhoneRaw);
+  const { parentPhone, studentPhone, psNumber } = studentCreationIdentity(form);
   const schoolType = normalizeSchoolType(form?.schoolType) ?? "HIGH";
 
   const payload: Record<string, unknown> = {
@@ -593,18 +598,10 @@ export async function createStudent(form: StudentFormInput) {
     origin_middle_school: schoolType === "HIGH" ? (form?.originMiddleSchool?.trim() || null) : null,
     is_managed: !!form?.active,
     custom_fields: form?.customFields ?? {},
-    no_phone: noPhone,
+    no_phone: !studentPhone,
+    ...(studentPhone ? { phone: studentPhone } : {}),
+    ...(psNumber ? { ps_number: psNumber } : {}),
   };
-
-  if (phone) {
-    payload.phone = phone;
-  }
-
-  // 학생 전화번호를 입력한 단건 등록은 그 번호가 로그인 ID라는 UI 계약을
-  // 요청에도 명시한다. 서버가 충돌 시 임의 ID로 조용히 대체하지 않고
-  // 검증 오류를 반환하게 해 운영자가 등록 단계에서 바로 인지할 수 있다.
-  const psNumber = safeStr(form?.psNumber).trim() || phone;
-  if (psNumber) payload.ps_number = psNumber;
 
   const res = await api.post("/students/", payload);
   return mapStudent(res.data);

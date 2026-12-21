@@ -5,6 +5,7 @@ import {
   closeStudentSupportWindow,
   isStudentSupportWindow,
 } from "@/shared/auth/supportPreviewSession";
+import { normalizeLoginIdentifier } from "@/shared/auth/loginIdentifier";
 import { publishLoginTokenEnvelope } from "@/shared/auth/tokenSession";
 import { markSubscriptionNoticeLogin } from "@/auth/subscriptionNoticeLogin";
 
@@ -17,12 +18,6 @@ const LOGIN_TRANSIENT_RETRIES = 2;
 const LOGIN_TRANSIENT_BASE_DELAY_MS = 350;
 
 export class InvalidLoginCredentialsError extends Error {}
-
-function normalizeLoginIdentifier(value: string): string {
-  const raw = value.normalize("NFKC").trim();
-  const compact = raw.replace(/[\s\-().]+/g, "");
-  return /^010\d{8}$/.test(compact) ? compact : raw;
-}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
