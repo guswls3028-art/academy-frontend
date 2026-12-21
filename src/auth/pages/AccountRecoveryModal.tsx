@@ -2,17 +2,21 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { X } from "lucide-react";
 import {
   dispatchAccountRecovery,
+  ownerRecoveryAvailable,
   type AccountRecoveryMode,
   type AccountRecoveryTarget,
 } from "@/auth/api/recovery.api";
 import { PhoneInput010Blocks } from "@/shared/ui/PhoneInput010Blocks";
 import { extractApiError } from "@/shared/utils/extractApiError";
+import OwnerRecoveryForm from "./OwnerRecoveryForm";
+import recovery from "./AcademyLogin.module.css";
 import styles from "./LoginPage.module.css";
 
 interface AccountRecoveryModalProps {
   open: boolean;
   initialMode: AccountRecoveryMode;
   onClose: () => void;
+  onRecovered: (id: string) => void;
 }
 
 const SUCCESS_FALLBACK: Record<AccountRecoveryMode, string> = {
@@ -29,9 +33,11 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
-export default function AccountRecoveryModal({ open, initialMode, onClose }: AccountRecoveryModalProps) {
+export default function AccountRecoveryModal({ open, initialMode, onClose, onRecovered }: AccountRecoveryModalProps) {
   const [mode, setMode] = useState<AccountRecoveryMode>(initialMode);
-  const [target, setTarget] = useState<AccountRecoveryTarget>("student");
+  const [target, setTarget] = useState<AccountRecoveryTarget | "owner">("student");
+  const [ownerStatus, setOwnerStatus] = useState<"loading" | "ready" | "unavailable" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
   const [studentName, setStudentName] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -65,6 +71,16 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
       resetForm(initialMode);
     }
   }, [clearSuccessTimer, initialMode, open, resetForm]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setOwnerStatus("loading");
+    ownerRecoveryAvailable()
+      .then((ready) => { if (active) setOwnerStatus(ready ? "ready" : "unavailable"); })
+      .catch(() => { if (active) setOwnerStatus("error"); });
+    return () => { active = false; };
+  }, [open, attempt]);
 
   useEffect(() => clearSuccessTimer, [clearSuccessTimer]);
 
@@ -158,7 +174,7 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
     setSuccessMessage("");
   }
 
-  function selectTarget(nextTarget: AccountRecoveryTarget) {
+  function selectTarget(nextTarget: AccountRecoveryTarget | "owner") {
     setTarget(nextTarget);
     setError("");
     setSuccessMessage("");
@@ -166,7 +182,7 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || target === "owner") return;
 
     const name = studentName.trim();
     const normalizedPhone = phone.replace(/\D/g, "");
@@ -238,14 +254,25 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
         ) : (
           <>
             <p id="account-recovery-description" className={styles.resetDescription}>
-              학생·학부모 계정만 찾을 수 있습니다. 등록된 정보가 확인되면 카카오 알림톡으로 보내드립니다.
-              선생님·조교 계정은 학원 대표에게 문의해 주세요.
+              {target === "owner"
+                ? "학원 개설 시 확인한 대표자 이름과 휴대폰 번호로 본인을 인증합니다."
+                : <>
+                  {ownerStatus === "ready" ? "학생·학부모·학원 대표가 이용할 수 있습니다." : "학생·학부모 계정을 찾을 수 있습니다."}
+                  {" "}등록된 정보가 확인되면 카카오 알림톡으로 보내드립니다.
+                  선생님·조교 계정은 학원 대표에게 문의해 주세요.
+                </>}
             </p>
+            {ownerStatus === "error" && (
+              <button type="button" className={recovery.link} onClick={() => setAttempt((value) => value + 1)}>
+                대표 계정 복구 가능 여부 다시 확인
+              </button>
+            )}
             <div className={`${styles.signupSegmentWrap} ${styles.resetTargetWrap}`} role="group" aria-label="복구 유형 선택">
               <button
                 type="button"
                 className={`${styles.signupSegmentBtn} ${mode === "username" ? styles.isSelected : ""}`}
                 aria-pressed={mode === "username"}
+                disabled={pending}
                 onClick={() => selectMode("username")}
               >
                 아이디
@@ -254,6 +281,7 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
                 type="button"
                 className={`${styles.signupSegmentBtn} ${mode === "password" ? styles.isSelected : ""}`}
                 aria-pressed={mode === "password"}
+                disabled={pending}
                 onClick={() => selectMode("password")}
               >
                 비밀번호
@@ -264,6 +292,7 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
                 type="button"
                 className={`${styles.signupSegmentBtn} ${target === "student" ? styles.isSelected : ""}`}
                 aria-pressed={target === "student"}
+                disabled={pending}
                 onClick={() => selectTarget("student")}
               >
                 학생
@@ -272,11 +301,23 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
                 type="button"
                 className={`${styles.signupSegmentBtn} ${target === "parent" ? styles.isSelected : ""}`}
                 aria-pressed={target === "parent"}
+                disabled={pending}
                 onClick={() => selectTarget("parent")}
               >
                 학부모
               </button>
+              {ownerStatus === "ready" && (
+                <button type="button" disabled={pending}
+                  className={`${styles.signupSegmentBtn} ${target === "owner" ? styles.isSelected : ""}`}
+                  aria-pressed={target === "owner"} onClick={() => selectTarget("owner")}>
+                  학원 대표
+                </button>
+              )}
             </div>
+            {target === "owner" ? (
+              <OwnerRecoveryForm key={mode} mode={mode} pending={pending} setPending={setPending}
+                onClose={handleClose} onRecovered={onRecovered} />
+            ) : (
             <form onSubmit={onSubmit}>
               <input
                 ref={studentNameInputRef}
@@ -308,6 +349,7 @@ export default function AccountRecoveryModal({ open, initialMode, onClose }: Acc
                 </button>
               </div>
             </form>
+            )}
           </>
         )}
       </div>

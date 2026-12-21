@@ -1,0 +1,61 @@
+.notice {
+  width: min(90%, 420px);
+  margin: 18vh auto 0;
+  color: #183247;
+  line-height: 1.6;
+}
+.notice h1, .dialog h2 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.notice > a { display: inline-block; margin-top: 16px; color: #155cb2; }
+.finder { margin: 0 0 16px; }
+.searchButton, .heading button, .dialog a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 12px;
+  text-decoration: none;
+  color: #144d80;
+  background: #edf5ff;
+  font-size: 14px;
+  font-weight: 650;
+  transition: background-color 150ms ease;
+}
+.searchButton { width: 100%; }
+.heading button { min-width: 44px; color: #475569; background: transparent; }
+.searchButton:hover, .dialog a:hover, .heading button:hover { background: #dceeff; }
+.dialog {
+  background: white;
+  color: #172e45;
+  margin: auto;
+  padding: 20px 24px;
+  width: min(430px, calc(100vw - 32px));
+  border: 0;
+  border-radius: 22px;
+  box-shadow: 0 20px 70px #0a285033;
+  max-height: 86dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  box-sizing: border-box;
+}
+.dialog::backdrop { background: #0b1a2c88; }
+.heading, .dialog a { display: flex; align-items: center; justify-content: space-between; }
+.dialog a { padding: 10px 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.dialog small { display: block; margin-top: 4px; font-weight: 400; }
+.dialog p, .notice p { margin: 12px 0; line-height: 1.6; color: #475569; font-size: 14px; word-break: keep-all; }
+.dialog input {
+  box-sizing: border-box; width: 100%; padding: 12px;
+  font-size: 16px; border: 1px solid #94a3b8; border-radius: 12px;
+}
+.dialog input:focus-visible, .finder :focus-visible { outline: 2px solid #146cc4; outline-offset: 2px; }
+.assist { font-size: 13px; line-height: 1.5; margin: 6px 0; overflow-wrap: anywhere; }
+.ownerForm { display: grid; gap: 10px; min-width: 0; }
+.ownerForm label { display: grid; gap: 4px; font-size: 14px; text-align: left; }
+.link {
+  font-size: 14px; cursor: pointer; color: inherit; background: transparent; border: none;
+  text-decoration: underline; text-underline-offset: 3px; min-height: 40px; padding: 4px 8px;
+}
+.link:disabled { cursor: default; opacity: .75; text-decoration: none; }
