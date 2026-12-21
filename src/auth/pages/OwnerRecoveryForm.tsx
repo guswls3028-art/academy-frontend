@@ -11,9 +11,11 @@ type Props = {
   setPending: (value: boolean) => void;
   onClose: () => void;
   onRecovered: (id: string) => void;
+  sentAt: number;
+  onSent: (time: number) => void;
 };
 
-export default function OwnerRecoveryForm({ mode, pending, setPending, onClose, onRecovered }: Props) {
+export default function OwnerRecoveryForm({ mode, pending, setPending, onClose, onRecovered, sentAt, onSent }: Props) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [challenge, setChallenge] = useState("");
@@ -22,7 +24,6 @@ export default function OwnerRecoveryForm({ mode, pending, setPending, onClose, 
   const [confirmation, setConfirmation] = useState("");
   const [recovered, setRecovered] = useState("");
   const [error, setError] = useState("");
-  const [sentAt, setSentAt] = useState(0);
   const [now, setNow] = useState(Date.now);
   const first = useRef<HTMLInputElement>(null);
   const alert = useRef<HTMLDivElement>(null);
@@ -32,11 +33,12 @@ export default function OwnerRecoveryForm({ mode, pending, setPending, onClose, 
   const expired = Boolean(challenge) && elapsed >= 300;
   const reset = mode === "password";
 
+  const ticking = sentAt > 0 && !recovered && !expired && Boolean(challenge || waiting);
   useEffect(() => {
-    if (!challenge || recovered || expired) return;
+    if (!ticking) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [challenge, recovered, expired]);
+  }, [ticking]);
 
   useEffect(() => {
     if (recovered) done.current?.focus();
@@ -49,8 +51,8 @@ export default function OwnerRecoveryForm({ mode, pending, setPending, onClose, 
 
   async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (pending) return;
-    const verify = challenge && event;
+    const verify = Boolean(challenge && event);
+    if (pending || (!verify && waiting > 0)) return;
     if (!verify) {
       if (!name.trim()) return setError("대표자 이름을 입력해 주세요.");
       if (!/^010[0-9]{8}$/.test(phone)) return setError("휴대폰 번호를 010 뒤 8자리로 입력해 주세요.");
@@ -71,7 +73,7 @@ export default function OwnerRecoveryForm({ mode, pending, setPending, onClose, 
         const next = await requestOwnerCode(mode, name, phone);
         const time = Date.now();
         setNow(time);
-        setSentAt(time);
+        onSent(time);
         setCode("");
         setChallenge(next);
       }
@@ -146,8 +148,8 @@ export default function OwnerRecoveryForm({ mode, pending, setPending, onClose, 
       {error && <div className={styles.error} ref={alert} tabIndex={-1} role="alert">{error}</div>}
       <div className={styles.overlayActions}>
         <button type="button" className={styles.btnSecondary} disabled={pending} onClick={onClose}>취소</button>
-        <button type="submit" className={styles.btnPrimary} disabled={pending || expired}>
-          {pending ? "처리 중…" : !challenge ? "인증번호 받기" : reset ? "비밀번호 변경" : "아이디 확인"}
+        <button type="submit" className={styles.btnPrimary} disabled={pending || expired || (!challenge && waiting > 0)}>
+          {pending ? "처리 중…" : !challenge && waiting > 0 ? waiting + "초 뒤 요청" : !challenge ? "인증번호 받기" : reset ? "비밀번호 변경" : "아이디 확인"}
         </button>
       </div>
     </form>

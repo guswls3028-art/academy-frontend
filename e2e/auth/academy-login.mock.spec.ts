@@ -49,7 +49,7 @@ async function intercept(page: Page) {
     if (![publicHost, "https://www.hakwonplus.com", academy].includes(url.origin) || req.method() !== "GET") {
       return route.fulfill({ status: 204 });
     }
-    const response = await page.request.get(BASE.origin + path + url.search, { maxRedirects: 0 });
+    const response = await page.request.get(BASE.origin + path + url.search, { maxRedirects: 0, maxRetries: 2 });
     await route.fulfill({ response });
   });
   return posts;
@@ -67,6 +67,7 @@ test("등록된 각 학원의 검색 결과가 정확한 전용 주소를 사용
   await page.getByRole("searchbox").fill("https://invalid.example");
   await expect(page.getByRole("dialog").getByRole("link")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByTestId("login-username").fill("qa-common");
   await page.getByTestId("login-password").fill("synthetic");
   await page.getByTestId("login-submit").click();
@@ -136,5 +137,8 @@ for (const width of [1366, 390]) {
     expect(posts[2].body).toEqual({ mode, code: "20000000", challenge,
       ...(reset ? { password: "qa-new-value" } : {}) });
     expect(posts.every(({ tenant }) => tenant === "parkhong")).toBe(true);
+    await page.getByRole("button", { name: "비밀번호 찾기" }).click();
+    await dialog.getByRole("button", { name: "학원 대표" }).click();
+    await expect(dialog.getByRole("button", { name: /초 뒤 요청/ })).toBeDisabled();
   });
 }

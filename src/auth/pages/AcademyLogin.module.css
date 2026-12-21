@@ -52,7 +52,9 @@
 }
 .dialog input:focus-visible, .finder :focus-visible { outline: 2px solid #146cc4; outline-offset: 2px; }
 .assist { font-size: 13px; line-height: 1.5; margin: 6px 0; overflow-wrap: anywhere; }
-.ownerForm { display: grid; gap: 10px; min-width: 0; }
+.ownerForm { display: grid; gap: 8px; min-width: 0; word-break: keep-all; }
+.ownerForm label input { margin-bottom: 0; }
+.ownerForm > div:last-child { margin-top: 4px; }
 .ownerForm label { display: grid; gap: 4px; font-size: 14px; text-align: left; }
 .link {
   font-size: 14px; cursor: pointer; color: inherit; background: transparent; border: none;

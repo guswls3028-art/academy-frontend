@@ -38,6 +38,7 @@ export default function AccountRecoveryModal({ open, initialMode, onClose, onRec
   const [target, setTarget] = useState<AccountRecoveryTarget | "owner">("student");
   const [ownerStatus, setOwnerStatus] = useState<"loading" | "ready" | "unavailable" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
+  const [ownerSentAt, setOwnerSentAt] = useState(0);
   const [studentName, setStudentName] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -316,7 +317,7 @@ export default function AccountRecoveryModal({ open, initialMode, onClose, onRec
             </div>
             {target === "owner" ? (
               <OwnerRecoveryForm key={mode} mode={mode} pending={pending} setPending={setPending}
-                onClose={handleClose} onRecovered={onRecovered} />
+                onClose={handleClose} onRecovered={onRecovered} sentAt={ownerSentAt} onSent={setOwnerSentAt} />
             ) : (
             <form onSubmit={onSubmit}>
               <input

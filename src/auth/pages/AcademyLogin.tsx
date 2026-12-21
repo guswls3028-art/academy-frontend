@@ -44,7 +44,12 @@ export function AcademyFinder({ disabled = false }: { disabled?: boolean }) {
         </div>
         <p>학원 이름이나 주소를 검색한 뒤 전용 로그인 화면에서 로그인해 주세요.</p>
         <input type="search" aria-label="학원 이름 또는 주소" placeholder="학원 이름 또는 주소"
-          ref={input} value={query} onChange={(event) => setQuery(event.target.value)}
+          ref={input} onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              dialog.current?.close();
+            }
+          }} value={query} onChange={(event) => setQuery(event.target.value)}
           autoComplete="off" autoCapitalize="none" maxLength={120} />
         <div aria-live="polite">
           {keyword && !matches.length && <p>일치하는 학원이 없습니다. 이름의 일부만 입력해 보세요.</p>}
