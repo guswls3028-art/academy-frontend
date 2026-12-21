@@ -67,7 +67,8 @@ export default function LandingEditorPage() {
   const [preview, setPreview] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [requestState, setRequestState] = useState<"busy" | "editing" | "">("");
-  const { program } = useProgram();
+  const { program, isLoading: programLoading, refetch: refreshProgram } = useProgram();
+  const [checkingProgram, setCheckingProgram] = useState(false);
   const previousMenu = useRef<NonNullable<LandingConfig["studio"]>["menu"] | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const confirm = useConfirm();
@@ -190,11 +191,15 @@ export default function LandingEditorPage() {
             <h1>홈페이지 꾸미기</h1>
             <small>{landing.is_published ? "현재 게시 중" : "아직 게시하지 않음"}</small>
           </div>
-          <button type="button" className={styles.request} aria-haspopup="dialog" onClick={() => {
-            if (!program?.tenantCode) { setProblem("학원 정보를 확인하지 못했습니다. 초안을 저장한 뒤 새로고침해 주세요."); return; }
+          <button type="button" className={styles.request} aria-haspopup="dialog"
+            disabled={programLoading || checkingProgram} onClick={async () => {
+            if (!program?.tenantCode) {
+              setCheckingProgram(true);
+              try { await refreshProgram(); } finally { setCheckingProgram(false); }
+            }
             setRequestOpen(true);
           }}>
-            {requestState ? "디자인 요청 이어 쓰기" : "맞춤 디자인 요청"}
+            {programLoading || checkingProgram ? "학원 확인 중…" : requestState ? "디자인 요청 이어 쓰기" : "맞춤 디자인 요청"}
           </button>
         </div>
         <div className={styles.actions}>
@@ -204,6 +209,8 @@ export default function LandingEditorPage() {
           <button disabled={!!busy} className={styles.primary} onClick={() => void run("publish")}>{landing.is_published ? "변경사항 게시" : "게시하기"}</button>
         </div>
       </header>
+      {requestOpen && !program?.tenantCode && !checkingProgram && !programLoading &&
+        <div role="alert" className={styles.error}>학원 정보를 불러오지 못했습니다. 맞춤 디자인 요청을 다시 눌러 주세요.</div>}
       {dedicated && <p className={styles.note}>이 주소는 전용 홈을 사용합니다. 여기서 게시한 설정은 공통 홈페이지에만 적용되며 전용 홈은 바뀌지 않습니다.</p>}
       {problem ? <div role="alert" className={styles.error}>{problem}</div> : message && <div role="status" className={styles.success}>{message}</div>}
       {conflict && <div className={styles.error}>다른 변경이 있습니다. 입력 내용을 따로 보관한 뒤 최신 초안을 확인하세요.
