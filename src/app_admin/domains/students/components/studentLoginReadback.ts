@@ -4,10 +4,6 @@ import { openStudentSupportPreview } from "@/shared/studentSupport/studentSuppor
 
 type Confirm = (options: ConfirmOptions) => Promise<boolean>;
 
-export function plannedStudentLoginId(psNumber: unknown, studentPhone: unknown): string | null {
-  return String(psNumber || "").trim() || String(studentPhone || "").trim() || null;
-}
-
 function inspectStudent(studentId: number): void {
   void openStudentSupportPreview(studentId).catch((error) => {
     feedback.error(error instanceof Error ? error.message : "학생 화면을 열지 못했습니다.");

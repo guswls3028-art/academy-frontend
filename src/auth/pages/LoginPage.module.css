@@ -613,7 +613,7 @@
 .signupNameGenderRow {
   display: flex;
   gap: 16px;
-  align-items: flex-end;
+  align-items: flex-start;
   margin-bottom: 12px;
 }
 .signupNameGenderRow .signupInputRow {
@@ -827,6 +827,12 @@
   margin-top: 20px;
 }
 
+/* A blur check must not move the submit button between pointer-down and click. */
+.signupCheckSlot {
+  display: flow-root;
+  min-block-size: calc(1.125rem + 6px);
+}
+
 .signupValidationStatus {
   display: block;
   margin-top: 6px;
@@ -844,7 +850,13 @@
 }
 
 .signupValidationBlocked {
-  color: var(--color-error, #dc2626);
+  color: #b91c1c;
+  overflow-wrap: anywhere;
+}
+
+.signupFields [aria-invalid="true"] {
+  outline: 2px solid #b91c1c;
+  outline-offset: -2px;
 }
 
 .signupHelperText {

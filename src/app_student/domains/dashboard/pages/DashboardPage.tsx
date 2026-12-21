@@ -1,5 +1,5 @@
 import actions from "./QuickActions.module.css";
-import { CalendarDays, MessageSquareText, UserRoundPlus } from "lucide-react";
+import { CalendarDays, Camera, MessageSquareText, UserRoundPlus } from "lucide-react";
 /* eslint-disable no-restricted-syntax */
 /** 학생 홈은 오늘의 행동, 학부모 홈은 선택한 자녀의 현황을 보여 준다. */
 import { useState, useEffect, useMemo, useRef, memo } from "react";
@@ -548,10 +548,12 @@ export default function DashboardPage() {
         </div>}
         {firstHomework && firstHref && (
           <div className={todayStyles.homeAction}>
-            <div className={todayStyles.actionLabel}>지금 할 일</div>
+            <div className={todayStyles.actionLabel}>{reviewHome ? "제출할 숙제" : "지금 할 일"}</div>
             <h2>{firstHomework.title}</h2>
             <p>{[firstHomework.lecture_title, firstHomework.session_title].filter(Boolean).join(" · ")}</p>
-            <Link className={todayStyles.actionLink} to={firstHref}>사진 제출하기</Link>
+            <Link className={todayStyles.actionLink} to={firstHref}>
+              {reviewHome && <Camera aria-hidden size={17} />}사진 제출하기
+            </Link>
           </div>
         )}
         {todoCount > (failedHomeworks.length === 1 && firstHref ? 1 : 0) ? (

@@ -286,3 +286,32 @@
   .todaySchedule a > svg { transition: transform .16s ease; }
   .todaySchedule a:is(:hover, :focus-visible) > svg { transform: translateX(3px); }
 }
+
+.academyHome .homeAction {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  padding: 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--stu-surface-1);
+  box-shadow: var(--home-shadow);
+}
+.academyHome .homeAction > :not(.actionLink) { grid-column: 1; }
+.academyHome .homeAction .actionLabel { color: var(--stu-text-muted); font-size: 12px; }
+.academyHome .homeAction h2 { font-size: 16px; line-height: 1.4; font-weight: 700; }
+.academyHome .homeAction p { font-size: 12px; overflow-wrap: anywhere; }
+.academyHome .homeAction .actionLink {
+  grid-area: 1 / 2 / span 3;
+  align-self: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .academyHome .homeAction { grid-template-columns: minmax(0, 1fr); }
+  .academyHome .homeAction .actionLink { grid-area: auto; margin-top: 8px; }
+}
