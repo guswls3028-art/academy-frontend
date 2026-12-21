@@ -1412,6 +1412,8 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
         source_filename: "ymath-teacher.hwp",
         paired_source_status: "partial",
         ...(options.segmentationWarnings ? {
+          grading_mode: options.segmentationWarnings.id === 3002 ? "choice" : "written",
+          ambiguous_question_numbers: [3, 3],
           source_issues: ["missing_question_numbers", "unmatched_answer_numbers",
             "unmatched_teacher_explanation_numbers", "question_image_quality"],
           missing_question_numbers: [2, 1, 2],
@@ -2760,6 +2762,8 @@ test.describe("문항별 직접 채점", () => {
       await expect(region.getByText("누락이 의심되는 문항 1, 2번")).toBeVisible();
       await expect(region.getByText("연결되지 않은 정답 4번")).toBeVisible();
       await expect(region.getByText("연결되지 않은 해설 5번")).toBeVisible();
+      await expect(region.getByText("중복되거나 대응이 불확실한 원번호 3번")).toBeVisible();
+      await expect(region.getByText("원본 3쪽 · 3번")).toBeVisible();
       await expect(region.getByText("문항 겹침 의심 · 그림 잘림 의심 · 선택지 잘림 의심")).toBeVisible();
       await expect(region).not.toContainText("question_overlap");
       await expect(approve).toBeDisabled();
@@ -2785,8 +2789,19 @@ test.describe("문항별 직접 채점", () => {
       await dialog.getByRole("button", { name: "확인", exact: true }).click();
       await expect(region.getByText("문제 이미지 누락")).toBeVisible();
       await expect(confirm).not.toBeChecked();
-      const answer = region.getByRole("textbox", { name: "3번 정답" });
+      await expect(region.getByRole("textbox", { name: "3번 정답" })).toHaveValue("4");
+      await confirm.check();
+      await expect(approve).toBeDisabled();
+      await expect.poll(() => region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+      await region.getByRole("button", { name: "수록 번호 정리" }).click();
+      await expect(confirm).not.toBeChecked();
+      await expect(region.getByText("원본 3쪽 · 3번")).toBeVisible();
+      const answer = region.getByRole("textbox", { name: "1번 정답" });
       await expect(answer).toHaveValue("4");
+      await answer.clear();
+      await expect(region.getByText("선택형 1번 정답을 입력해 주세요.")).toBeVisible();
+      await confirm.check();
+      await expect(approve).toBeDisabled();
       await answer.fill("2");
       await confirm.check();
       await region.locator("footer").screenshot({ path: testInfo.outputPath("approval.png") });
@@ -2799,7 +2814,7 @@ test.describe("문항별 직접 채점", () => {
       expect(writes).toHaveLength(2);
       expect(writes[0]).toEqual(writes[1]);
       expect(writes[1].acknowledge_segmentation_warnings).toBe(true);
-      expect(writes[1].items[0]).toMatchObject({ id: 3002, answer: "2" });
+      expect(writes[1].items[0]).toMatchObject({ id: 3002, number: 1, answer: "2" });
       await page.reload({ waitUntil: "domcontentloaded" });
       await openAssessmentWorkAction(page, "materials", "source");
       await expect(page.getByText("시험지 원본 준비 완료", { exact: true })).toBeVisible();

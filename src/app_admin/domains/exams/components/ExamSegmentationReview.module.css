@@ -25,6 +25,10 @@
 .partialNotice strong { color: #553607; font-size: 13px; }
 .partialNotice p { margin: 4px 0 0; font-size: 12px; line-height: 1.55; }
 .partialNotice ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.65; }
+.numberNotice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #97b9e3; border-radius: 12px; background: #f1f7ff; color: #173d68; font-size: 14px; }
+.numberNotice > div { flex: 1 1 280px; min-width: 0; }
+.numberNotice p { margin: 4px 0 0; line-height: 1.55; word-break: keep-all; }
+.sourceNumber { font-size: 12px; color: #3c516d; font-weight: 600; }
 .list { display: grid; gap: 12px; }
 .card { display: grid; grid-template-columns: 152px minmax(0, .85fr) minmax(0, 1.15fr); min-width: 0; min-height: 250px; overflow: hidden; border: 1px solid var(--color-border-divider); border-radius: 15px; background: #fff; box-shadow: 0 8px 24px rgba(23, 32, 51, .06); transition: opacity .18s ease, border-color .18s ease; }
 .excluded { opacity: .5; border-style: dashed; }
@@ -108,6 +112,7 @@
 }
 
 @container segmentation-review (max-width: 390px) {
+  .numberNotice button { width: 100%; }
   .reviewHeader h3 { font-size: 18px; word-break: keep-all; }
   .cardRail { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
   .cardRail label { grid-template-columns: max-content 76px; align-items: center; justify-content: space-between; }

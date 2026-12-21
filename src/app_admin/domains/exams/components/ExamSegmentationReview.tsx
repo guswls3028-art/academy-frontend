@@ -24,6 +24,7 @@ type DraftItem = SegmentationReviewItem & {
 };
 
 const SOURCE_ISSUE_LABELS: Record<string, string> = {
+  ambiguous_question_numbers: "중복되거나 대응이 불확실한 원번호",
   missing_question_numbers: "누락이 의심되는 문항",
   unmatched_answer_numbers: "연결되지 않은 정답",
   unmatched_teacher_explanation_numbers: "연결되지 않은 해설",
@@ -40,6 +41,7 @@ const SOURCE_ISSUE_LABELS: Record<string, string> = {
 
 function reviewIssues(data: SegmentationReview) {
   const numbers = new Map<string, number[]>([
+    ["ambiguous_question_numbers", data.ambiguous_question_numbers],
     ["missing_question_numbers", data.missing_question_numbers],
     ["unmatched_answer_numbers", data.unmatched_answer_numbers],
     ["unmatched_teacher_explanation_numbers", data.unmatched_teacher_explanation_numbers],
@@ -201,8 +203,20 @@ function ReviewForm({ examId, data, readError, onApproved }: {
   );
   const hasDuplicateNumber = new Set(parsedNumbers).size !== parsedNumbers.length;
   const hasInvalidAnswer = selected.some((item) => item.answerInput.length > 500);
+  const usesOmr = data.grading_mode === "choice" || data.grading_mode === "mixed";
+  const needsNumbering = usesOmr && selected.length > 0 && (
+    hasInvalidNumber || hasDuplicateNumber || parsedNumbers.some((n) => n > selected.length)
+  );
+  const choiceCount = data.grading_mode === "choice" ? selected.length
+    : data.grading_mode === "mixed" && selected.length > 1
+      ? Math.min(data.choice_question_count || 1, selected.length - 1) : 0;
+  const missingAnswers = data.answer_source_requested && !needsNumbering
+    ? selected.filter((item) => Number(item.numberInput) <= choiceCount && !item.answerInput.trim())
+      .map((item) => item.numberInput)
+    : [];
   const canApprove =
-    !readError && (!needsCheck || checked) && selected.length > 0 && !hasInvalidNumber && !hasDuplicateNumber && !hasInvalidAnswer;
+    !readError && (!needsCheck || checked) && selected.length > 0 && !hasInvalidNumber &&
+    !hasDuplicateNumber && !hasInvalidAnswer && !needsNumbering && !missingAnswers.length;
   const answerCount = selected.filter((item) => item.answerInput.trim().length > 0).length;
   const teacherExplanationCount = selected.filter(
     (item) => item.has_teacher_explanation,
@@ -217,7 +231,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
         examId,
         items.map((item) => ({
           id: item.id,
-          number: Number(item.numberInput),
+          number: item.included ? Number(item.numberInput) : item.number,
           included: item.included,
           problem_crop_ratio: item.crop_adjustable
             ? item.problem_crop_ratio
@@ -246,6 +260,20 @@ function ReviewForm({ examId, data, readError, onApproved }: {
   const update = (id: number, patch: Partial<DraftItem>) => {
     setAcknowledged(null);
     setEdits((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
+  };
+
+  const renumber = () => {
+    const ordered = hasInvalidNumber || hasDuplicateNumber
+      ? selected
+      : [...selected].sort((a, b) => Number(a.numberInput) - Number(b.numberInput));
+    setAcknowledged(null);
+    setEdits((current) => {
+      const next = { ...current };
+      ordered.forEach((item, i) => {
+        next[item.id] = { ...current[item.id], numberInput: String(i + 1) };
+      });
+      return next;
+    });
   };
 
   return (
@@ -278,6 +306,9 @@ function ReviewForm({ examId, data, readError, onApproved }: {
           <div>
             <strong>부분 인식 · 확정 전 보완 필요</strong>
             <p>정답은 아래에서 고칠 수 있습니다. 빠진 문항이 있으면 확정 전에 원본을 보완해 다시 올려 주세요.</p>
+            {data.ambiguous_question_numbers.length > 0 && (
+              <p>같은 번호가 여러 번 나오면 쪽별로 원본을 대조하고 비어 있는 정답을 입력해 주세요.</p>
+            )}
           </div>
           <ul>
             {issues.map(({ code, label, numbers }) => (
@@ -290,6 +321,18 @@ function ReviewForm({ examId, data, readError, onApproved }: {
         </div>
       )}
 
+      {needsNumbering && (
+        <div className={styles.numberNotice} role="status">
+          <div>
+            <strong>OMR 수록 번호 확인</strong>
+            <p>수록한 문항만 {hasInvalidNumber || hasDuplicateNumber ? "화면" : "현재 번호"} 순서로
+              1번부터 이어서 매깁니다. 원본 번호와 입력한 정답은 유지됩니다.</p>
+          </div>
+          <Button type="button" intent="secondary" onClick={renumber} disabled={approve.isPending || readError}>
+            수록 번호 정리
+          </Button>
+        </div>
+      )}
       <div className={styles.list}>
         {items.map((item) => (
           <article
@@ -347,6 +390,11 @@ function ReviewForm({ examId, data, readError, onApproved }: {
             <figure className={styles.proofPane}>
               <figcaption>
                 문제 이미지
+                <span className={styles.sourceNumber}>
+                  원본 {item.page_index + 1}쪽
+                  {item.detected_number != null && !item.quality_flags.includes("number_unverified")
+                    ? ` · ${item.detected_number}번` : ""}
+                </span>
                 {item.quality_flags.length > 0 && (
                   <span className={styles.imageWarning}>
                     {segmentationWarnings(item.quality_flags).join(" · ") || "이미지 확인 필요"}
@@ -459,14 +507,18 @@ function ReviewForm({ examId, data, readError, onApproved }: {
               원본과 대조해 경고 항목과 수록할 문항을 확인했습니다.
             </label>
           )}
-          <div role={hasInvalidNumber || hasDuplicateNumber || hasInvalidAnswer ? "alert" : undefined}>
+          <div role={hasInvalidNumber || hasDuplicateNumber || hasInvalidAnswer ? "alert" : undefined} aria-live="polite">
             {hasInvalidNumber
               ? "문항 번호는 1~999 사이의 정수로 입력해 주세요."
               : hasDuplicateNumber
                 ? "수록할 문항 번호가 중복되었습니다."
                 : hasInvalidAnswer
                   ? "정답은 문항당 500자 이내로 입력해 주세요."
-                  : `${selected.length}개 문항을 확정하면 채점과 오답노트에 바로 연결됩니다.`}
+                  : needsNumbering
+                    ? "OMR 수록 번호를 정리해 주세요."
+                    : missingAnswers.length
+                      ? `선택형 ${missingAnswers.join(", ")}번 정답을 입력해 주세요.`
+                      : `${selected.length}개 문항을 확정하면 채점과 오답노트에 바로 연결됩니다.`}
           </div>
         </div>
         <Button
