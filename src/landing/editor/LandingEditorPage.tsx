@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouteLeaveGuard } from "@/shared/hooks/useRouteLeaveGuard";
 import { useSearchParams, type To } from "react-router";
 import { resolveTenantCode } from "@/shared/tenant";
+import { useProgram } from "@/shared/program";
 import { useConfirm } from "@/shared/ui/confirm";
 import { fetchLandingAdmin, publishLanding, unpublishLanding, updateLandingDraft } from "../api";
 import { VideoPublisherLink } from "../components/VideoLayout";
@@ -11,6 +12,7 @@ import { hasStudioContent, isStudio, LAYOUTS, safeLandingLink, studioMenu } from
 import { CoverFields, MenuEditor } from "./StudioFields";
 import ContentFields, { Organizer, PopupFields } from "./ContentFields";
 import LivePreview from "./LivePreview";
+import DesignRequest, { TemplateLinks } from "./DesignRequest";
 import styles from "./LandingEditorPage.module.css";
 
 const tabs = { design: "디자인", hero: "첫 화면", menu: "메뉴", hero_carousel: "게시물", popup: "팝업" };
@@ -63,11 +65,17 @@ export default function LandingEditorPage() {
   const [conflict, setConflict] = useState(false);
   const [area, setArea] = useState(prefill > 0 ? "hero_carousel" : "design");
   const [preview, setPreview] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestState, setRequestState] = useState<"busy" | "editing" | "">("");
+  const { program, isLoading: programLoading, refetch: refreshProgram } = useProgram();
+  const [checkingProgram, setCheckingProgram] = useState(false);
   const previousMenu = useRef<NonNullable<LandingConfig["studio"]>["menu"] | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const confirm = useConfirm();
-  const approveLeave = useCallback(() => !busy && window.confirm("저장하지 않은 홈페이지 변경이 있습니다. 변경을 버리고 이동할까요?"), [busy]);
-  useRouteLeaveGuard(dirty || !!busy, staysInEditor, approveLeave);
+  const approveLeave = useCallback(() => !busy && requestState !== "busy" && window.confirm(requestState
+    ? "작성 중인 디자인 요청과 저장하지 않은 홈페이지 변경이 사라집니다. 이동할까요?"
+    : "저장하지 않은 홈페이지 변경이 있습니다. 변경을 버리고 이동할까요?"), [busy, requestState]);
+  useRouteLeaveGuard(dirty || !!busy || !!requestState, staysInEditor, approveLeave);
   const tenant = resolveTenantCode();
   const dedicated = tenant.ok && ["godmin", "hakwonplus", "9999"].includes(tenant.code);
 
@@ -92,11 +100,11 @@ export default function LandingEditorPage() {
   }, [reload]);
 
   useEffect(() => {
-    if (!dirty && !busy) return;
+    if (!dirty && !busy && !requestState) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, busy]);
+  }, [dirty, busy, requestState]);
 
   if (failed) return <div role="alert">홈페이지를 불러오지 못했습니다. <button onClick={() => { setFailed(false); setReload(n => n + 1); }}>다시 시도</button></div>;
   if (!landing || !draft) return <p role="status">홈페이지를 불러오는 중…</p>;
@@ -178,9 +186,21 @@ export default function LandingEditorPage() {
   return (
     <div className={styles.editor} data-preview={preview}>
       <header className={styles.bar}>
-        <div>
-          <h1>홈페이지 꾸미기</h1>
-          <small>{landing.is_published ? "현재 게시 중" : "아직 게시하지 않음"}</small>
+        <div className={styles.heading}>
+          <div>
+            <h1>홈페이지 꾸미기</h1>
+            <small>{landing.is_published ? "현재 게시 중" : "아직 게시하지 않음"}</small>
+          </div>
+          <button type="button" className={styles.request} aria-haspopup="dialog"
+            disabled={programLoading || checkingProgram} onClick={async () => {
+            if (!program?.tenantCode) {
+              setCheckingProgram(true);
+              try { await refreshProgram(); } finally { setCheckingProgram(false); }
+            }
+            setRequestOpen(true);
+          }}>
+            {programLoading || checkingProgram ? "학원 확인 중…" : requestState ? "디자인 요청 이어 쓰기" : "맞춤 디자인 요청"}
+          </button>
         </div>
         <div className={styles.actions}>
           {(busy || dirty) && <span className={styles.state} role="status">{busy || "저장 전"}</span>}
@@ -189,6 +209,8 @@ export default function LandingEditorPage() {
           <button disabled={!!busy} className={styles.primary} onClick={() => void run("publish")}>{landing.is_published ? "변경사항 게시" : "게시하기"}</button>
         </div>
       </header>
+      {requestOpen && !program?.tenantCode && !checkingProgram && !programLoading &&
+        <div role="alert" className={styles.error}>학원 정보를 불러오지 못했습니다. 맞춤 디자인 요청을 다시 눌러 주세요.</div>}
       {dedicated && <p className={styles.note}>이 주소는 전용 홈을 사용합니다. 여기서 게시한 설정은 공통 홈페이지에만 적용되며 전용 홈은 바뀌지 않습니다.</p>}
       {problem ? <div role="alert" className={styles.error}>{problem}</div> : message && <div role="status" className={styles.success}>{message}</div>}
       {conflict && <div className={styles.error}>다른 변경이 있습니다. 입력 내용을 따로 보관한 뒤 최신 초안을 확인하세요.
@@ -207,6 +229,11 @@ export default function LandingEditorPage() {
                 <h2>템플릿 선택</h2>
                 {choose}
                 <p>템플릿을 바꿔도 사진과 글은 유지됩니다.</p>
+                <section className={styles.references}>
+                  <h3>국내외 템플릿 둘러보기</h3>
+                  <TemplateLinks />
+                  <p>원하는 디자인의 주소를 복사해 상단의 맞춤 디자인 요청으로 보내 주세요.</p>
+                </section>
                 {draft.studio && draft.sections.some(s => s.type === "hero" && !s.enabled) &&
                   <button onClick={() => edit("hero")}>숨긴 메인 배너 확인</button>}
                 <details>
@@ -252,6 +279,8 @@ export default function LandingEditorPage() {
         <span>초안은 게시할 때까지 방문자에게 보이지 않습니다.</span>
         {landing.is_published && <a href="/landing" target="_blank" rel="noreferrer">공개 화면 열기 ↗</a>}
       </footer>
+      {program?.tenantCode && <DesignRequest key={program.tenantCode} tenant={program.tenantCode}
+        open={requestOpen} close={() => setRequestOpen(false)} onState={setRequestState} />}
     </div>
   );
 }

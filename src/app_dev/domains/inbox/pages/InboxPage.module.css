@@ -141,7 +141,7 @@
   display: grid;
   gap: 14px;
   grid-template-columns: minmax(330px, 390px) minmax(0, 1fr);
-  height: calc(100dvh - 246px);
+  height: calc(100dvh - 304px);
   min-height: 540px;
 }
 
@@ -150,6 +150,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -213,8 +214,8 @@
 
 .typeFilters {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
   padding: 10px 12px 5px;
 }
 
@@ -247,9 +248,51 @@
   align-items: center;
   color: var(--dev-text-muted);
   display: flex;
-  font-size: 10px;
-  justify-content: space-between;
-  padding: 5px 14px 7px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  gap: 6px;
+  padding: 3px 14px 10px;
+}
+
+.designSearch,
+.referenceLink {
+  align-items: center;
+  border: 1px solid var(--dev-border);
+  border-radius: 8px;
+  color: var(--dev-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 9px;
+  text-decoration: none;
+}
+
+.designSearch {
+  background: var(--dev-surface);
+  margin-right: auto;
+}
+
+.referenceLink {
+  color: var(--dev-primary);
+  margin-top: 10px;
+}
+
+.designSearch[aria-pressed="true"],
+.designSearch:hover,
+.referenceLink:hover {
+  background: var(--dev-primary-subtle);
+  border-color: var(--dev-primary);
+  color: var(--dev-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .designSearch,
+  .referenceLink {
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
 }
 
 .itemList {
@@ -305,6 +348,7 @@
 
 .itemPreview {
   color: var(--dev-text-secondary);
+  overflow-wrap: anywhere;
   display: -webkit-box;
   font-size: 11px;
   line-height: 1.5;
@@ -386,6 +430,7 @@
 .detailBadges {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -406,6 +451,7 @@
   letter-spacing: -0.02em;
   line-height: 1.4;
   margin: 10px 0 3px;
+  overflow-wrap: anywhere;
 }
 
 .detailHeader p {
@@ -477,6 +523,7 @@
   font-size: 13px;
   line-height: 1.75;
   min-height: 54px;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
@@ -488,6 +535,7 @@
 .attachmentList {
   display: grid;
   gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .attachmentList button {
@@ -506,6 +554,8 @@
 
 .attachmentList button span {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .attachmentList button small {
@@ -737,16 +787,6 @@
   50% { opacity: 0.55; }
 }
 
-.srOnly {
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  padding: 0;
-  position: absolute;
-  width: 1px;
-  clip: rect(0, 0, 0, 0);
-}
-
 @media (max-width: 1150px) {
   .summaryGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -768,9 +808,23 @@
   .detailPane {
     min-height: 520px;
   }
+
+  .detailPane {
+    scroll-margin-top: calc(var(--dev-mobile-topbar-h, 60px) + 8px);
+    height: calc(100dvh - var(--dev-mobile-topbar-h, 60px) - var(--dev-mobile-tabbar-h, 62px) - 24px);
+  }
+
+  .composer textarea {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 600px) {
+  .designSearch,
+  .referenceLink {
+    min-height: 40px;
+  }
+
   .pageIntro {
     align-items: flex-start;
     gap: 12px;
