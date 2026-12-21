@@ -1,4 +1,9 @@
 .review {
+  /* This proofing surface uses fixed light paper in every theme. */
+  --color-text-primary: #172033;
+  --color-text-secondary: #3c516d;
+  --color-text-muted: #52647c;
+  color: #172033;
   container: segmentation-review / inline-size;
   display: grid;
   min-width: 0;
@@ -28,6 +33,9 @@
 .numberNotice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #97b9e3; border-radius: 12px; background: #f1f7ff; color: #173d68; font-size: 14px; }
 .numberNotice > div { flex: 1 1 280px; min-width: 0; }
 .numberNotice p { margin: 4px 0 0; line-height: 1.55; word-break: keep-all; }
+.mixedCount { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.mixedCount input { width: 74px; min-height: 42px; padding: 6px 8px; border: 1px solid #7291b6; border-radius: 8px; color: #173d68; background: #fff; font-size: 16px; text-align: center; }
+.mixedCount input[aria-invalid="true"] { border-color: #b54708; background: #fff7ed; }
 .sourceNumber { font-size: 12px; color: #3c516d; font-weight: 600; }
 .list { display: grid; gap: 12px; }
 .card { display: grid; grid-template-columns: 152px minmax(0, .85fr) minmax(0, 1.15fr); min-width: 0; min-height: 250px; overflow: hidden; border: 1px solid var(--color-border-divider); border-radius: 15px; background: #fff; box-shadow: 0 8px 24px rgba(23, 32, 51, .06); transition: opacity .18s ease, border-color .18s ease; }
@@ -45,7 +53,7 @@
 .cardRail button[aria-pressed="true"] { border-color: #4f46e5; background: #eef2ff; color: #4338ca; }
 .proofPane { display: grid; grid-template-rows: auto 1fr; min-width: 0; margin: 0; padding: 15px; }
 .proofPane + .proofPane { border-left: 1px solid var(--color-border-divider); }
-.proofPane figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--color-text-secondary); font-size: 12px; font-weight: 800; }
+.proofPane figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--color-text-secondary); font-size: 12px; font-weight: 800; }
 .proofPane img { width: 100%; height: 195px; border-radius: 9px; background: #f8fafc; object-fit: contain; }
 .cropPreviewWrap { display: grid; min-height: 195px; place-items: center; }
 .measureImage { position: absolute; width: 1px !important; height: 1px !important; overflow: hidden; opacity: 0; pointer-events: none; }
@@ -86,7 +94,6 @@
 .confirmation label[data-checked="true"] { color: var(--color-text-primary); }
 .confirmation input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--color-brand-primary); }
 .confirmation input:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 2px; }
-.proofPane figcaption:has(.imageWarning) { flex-wrap: wrap; }
 .imageWarning {
   padding: 4px 8px;
   border-radius: 6px;

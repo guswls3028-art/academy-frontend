@@ -58,29 +58,23 @@ function reviewIssues(data: SegmentationReview) {
 
 function ProblemCropPreview({
   item,
+  failed,
+  onFailure,
 }: {
   item: DraftItem;
+  failed: boolean;
+  onFailure: () => void;
 }) {
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
-  const sourceUrl = item.crop_adjustable
+  const sourceUrl = item.crop_adjustable && !failed
     ? item.explanation_image_url
     : item.problem_image_url;
 
   if (!sourceUrl) {
     return <div className={styles.missing}>문제 이미지 없음</div>;
   }
-  if (!item.crop_adjustable || !item.explanation_image_url) {
+  if (!item.crop_adjustable || failed) {
     return <img src={sourceUrl} alt={`${item.numberInput}번 문제 후보`} loading="lazy" />;
-  }
-  if (previewFailed) {
-    return (
-      <img
-        src={item.problem_image_url}
-        alt={`${item.numberInput}번 문제 후보`}
-        loading="lazy"
-      />
-    );
   }
 
   const cropHeight = dimensions
@@ -92,7 +86,7 @@ function ProblemCropPreview({
         className={styles.measureImage}
         src={item.explanation_image_url}
         alt=""
-        onError={() => setPreviewFailed(true)}
+        onError={onFailure}
         onLoad={(event) => {
           setDimensions({
             width: event.currentTarget.naturalWidth,
@@ -183,6 +177,10 @@ function ReviewForm({ examId, data, readError, onApproved }: {
 }) {
   const queryClient = useQueryClient();
   const [edits, setEdits] = useState<Record<number, Partial<DraftItem>>>({});
+  const [mixedEdit, setMixedEdit] = useState<{ previous: number; input: string } | null>(null);
+  const [failedPreviews, setFailedPreviews] = useState<Record<number, string>>({});
+  const previewFailed = (item: DraftItem) => item.crop_adjustable &&
+    (!item.explanation_image_url || failedPreviews[item.id] === item.explanation_image_url);
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const items: DraftItem[] = data.items.map((item) => ({
     ...item,
@@ -194,7 +192,14 @@ function ReviewForm({ examId, data, readError, onApproved }: {
   }));
   const issues = reviewIssues(data);
   const needsCheck = data.requires_segmentation_acknowledgement;
-  const warnings = needsCheck ? JSON.stringify([issues, data.items.map((item) => item.quality_flags)]) : null;
+  // Signed URLs rotate on refetch. Only changes to the reviewed facts invalidate consent.
+  const warnings = needsCheck ? JSON.stringify([
+    issues, data.grading_mode, data.choice_question_count,
+    data.items.map((item) => [
+      item.id, item.number, item.detected_number, item.page_index, item.included,
+      item.answer, item.explanation_text, item.problem_crop_ratio, item.quality_flags,
+    ]),
+  ]) : null;
   const checked = needsCheck && acknowledged === warnings;
   const selected = items.filter((item) => item.included);
   const parsedNumbers = selected.map((item) => Number(item.numberInput));
@@ -203,20 +208,37 @@ function ReviewForm({ examId, data, readError, onApproved }: {
   );
   const hasDuplicateNumber = new Set(parsedNumbers).size !== parsedNumbers.length;
   const hasInvalidAnswer = selected.some((item) => item.answerInput.length > 500);
-  const usesOmr = data.grading_mode === "choice" || data.grading_mode === "mixed";
+  const mixed = data.grading_mode === "mixed";
+  const usesOmr = data.grading_mode === "choice" || mixed;
+  const incompleteMix = mixed && selected.length < 2;
   const needsNumbering = usesOmr && selected.length > 0 && (
     hasInvalidNumber || hasDuplicateNumber || parsedNumbers.some((n) => n > selected.length)
   );
-  const choiceCount = data.grading_mode === "choice" ? selected.length
-    : data.grading_mode === "mixed" && selected.length > 1
-      ? Math.min(data.choice_question_count || 1, selected.length - 1) : 0;
-  const missingAnswers = data.answer_source_requested && !needsNumbering
+  const mixedInput = mixedEdit?.previous === data.choice_question_count
+    ? mixedEdit.input : String(data.choice_question_count || "");
+  const choiceCount = mixed ? Number(mixedInput) : data.grading_mode === "choice" ? selected.length : 0;
+  const invalidMix = mixed && (!Number.isInteger(choiceCount) || choiceCount < 1 || choiceCount >= selected.length);
+  const missingAnswers = data.answer_source_requested && !needsNumbering && !invalidMix
     ? selected.filter((item) => Number(item.numberInput) <= choiceCount && !item.answerInput.trim())
       .map((item) => item.numberInput)
     : [];
-  const canApprove =
-    !readError && (!needsCheck || checked) && selected.length > 0 && !hasInvalidNumber &&
-    !hasDuplicateNumber && !hasInvalidAnswer && !needsNumbering && !missingAnswers.length;
+  function selectionProblem() {
+    if (!selected.length) return "수록할 문항을 하나 이상 선택해 주세요.";
+    if (hasInvalidNumber) return "문항 번호는 1~999 사이의 정수로 입력해 주세요.";
+    if (hasDuplicateNumber) return "수록할 문항 번호가 중복되었습니다.";
+    if (hasInvalidAnswer) return "정답은 문항당 500자 이내로 입력해 주세요.";
+    if (incompleteMix) return "혼합형은 선택형과 답변형을 각각 한 문항 이상 수록해 주세요. 빠진 문항이 있으면 원본을 다시 올려 주세요.";
+    if (invalidMix) return "선택형 문항 수를 확인하거나 빠진 문항을 보완해 주세요.";
+    if (items.some((item, index) => item.included && previewFailed(item)
+        && item.problem_crop_ratio !== data.items[index].problem_crop_ratio)) {
+      return "미리보기를 다시 불러오거나 문제 영역을 처음 높이로 되돌려 주세요.";
+    }
+    if (needsNumbering) return "OMR 수록 번호를 정리해 주세요.";
+    if (missingAnswers.length) return `선택형 ${missingAnswers.join(", ")}번 정답을 입력해 주세요.`;
+    return "";
+  }
+  const problem = selectionProblem();
+  const canApprove = !readError && (!needsCheck || checked) && !problem;
   const answerCount = selected.filter((item) => item.answerInput.trim().length > 0).length;
   const teacherExplanationCount = selected.filter(
     (item) => item.has_teacher_explanation,
@@ -229,11 +251,12 @@ function ReviewForm({ examId, data, readError, onApproved }: {
     mutationFn: () =>
       approveSegmentationReview(
         examId,
-        items.map((item) => ({
+        items.map((item, index) => ({
           id: item.id,
           number: item.included ? Number(item.numberInput) : item.number,
           included: item.included,
-          problem_crop_ratio: item.crop_adjustable
+          problem_crop_ratio: item.included && item.crop_adjustable &&
+            item.problem_crop_ratio !== data.items[index].problem_crop_ratio
             ? item.problem_crop_ratio
             : undefined,
           explanation_variant: item.explanationVariant,
@@ -241,6 +264,11 @@ function ReviewForm({ examId, data, readError, onApproved }: {
           include_explanation_text: item.includeExplanationText,
         })),
         checked,
+        data.grading_mode ? {
+          reviewed_grading_mode: data.grading_mode,
+          reviewed_choice_count: data.choice_question_count,
+          ...(mixed ? { mixed_choice_count: choiceCount } : {}),
+        } : undefined,
       ),
     onSuccess: async (result) => {
       feedback.success(`${result.total_questions}개 문항을 확정했습니다.`);
@@ -254,6 +282,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
     },
     onError: (error: unknown) => {
       feedback.error(extractApiError(error, "문항을 확정하지 못했습니다."));
+      void queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.segmentationReview(examId) });
     },
   });
 
@@ -321,7 +350,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
         </div>
       )}
 
-      {needsNumbering && (
+      {needsNumbering && !incompleteMix && (
         <div className={styles.numberNotice} role="status">
           <div>
             <strong>OMR 수록 번호 확인</strong>
@@ -333,15 +362,49 @@ function ReviewForm({ examId, data, readError, onApproved }: {
           </Button>
         </div>
       )}
+      {mixed && !incompleteMix && (
+        <div className={styles.numberNotice}>
+          <div>
+            <strong>혼합형 채점 범위</strong>
+            <p aria-live="polite">
+              {invalidMix
+                ? `수록한 ${selected.length}문항 중 선택형을 1~${selected.length - 1}개로 지정해 주세요.`
+                : `수록 번호 1~${choiceCount}번은 선택형, 나머지 ${selected.length - choiceCount}개는 답변형입니다.`}
+              {!invalidMix && choiceCount !== data.choice_question_count &&
+                ` 확정하면 시험의 선택형 문항 수가 ${data.choice_question_count}개에서 ${choiceCount}개로 바뀝니다.`}
+            </p>
+          </div>
+          <label className={styles.mixedCount}>
+            선택형 문항 수
+            <input
+              type="number"
+              min={1}
+              max={selected.length - 1}
+              value={mixedInput}
+              inputMode="numeric"
+              disabled={approve.isPending || readError}
+              aria-invalid={invalidMix}
+              onChange={(event) => {
+                setAcknowledged(null);
+                setMixedEdit({ previous: data.choice_question_count, input: event.target.value });
+              }}
+            />
+          </label>
+        </div>
+      )}
       <div className={styles.list}>
-        {items.map((item) => (
+        {items.map((item, index) => (
           <article
             key={item.id}
             className={`${styles.card} ${item.included ? "" : styles.excluded}`}
           >
             <div className={styles.cardRail}>
               <label>
-                <span>문항 번호</span>
+                <span>
+                  {mixed && item.included && !invalidMix && !needsNumbering
+                    ? (Number(item.numberInput) <= choiceCount ? "선택형 " : "답변형 ") : ""}
+                  문항 번호
+                </span>
                 <input
                   type="number"
                   min={1}
@@ -402,9 +465,26 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                 )}
               </figcaption>
               {item.problem_image_url ? (
-                <ProblemCropPreview item={item} />
+                <ProblemCropPreview
+                  item={item}
+                  failed={previewFailed(item)}
+                  onFailure={() => {
+                    setFailedPreviews((current) => ({ ...current, [item.id]: item.explanation_image_url }));
+                    setAcknowledged(null);
+                  }}
+                />
               ) : <div className={styles.missing}>문제 이미지 없음</div>}
-              {item.crop_adjustable && (
+              {previewFailed(item) ? (
+                <div role="alert" className={styles.cropControl}>
+                  조절용 원본을 불러오지 못해 기존 문제 이미지를 표시합니다.
+                  <Button type="button" intent="secondary" size="sm" disabled={approve.isPending} onClick={() => {
+                    setFailedPreviews((current) => ({ ...current, [item.id]: "" }));
+                    void queryClient.invalidateQueries({ queryKey: adminExamsQueryKeys.segmentationReview(examId) });
+                  }}>
+                    미리보기 다시 불러오기
+                  </Button>
+                </div>
+              ) : item.crop_adjustable && (
                 <label className={styles.cropControl}>
                   <span>
                     문제 영역 높이
@@ -424,6 +504,12 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                   />
                   <small>풀이가 보이면 줄이고, 문제·보기·도표가 잘리면 늘려 주세요.</small>
                 </label>
+              )}
+              {item.crop_adjustable && item.problem_crop_ratio !== data.items[index].problem_crop_ratio && (
+                <Button type="button" intent="secondary" size="sm" disabled={approve.isPending}
+                  onClick={() => update(item.id, { problem_crop_ratio: data.items[index].problem_crop_ratio })}>
+                  처음 높이로 되돌리기
+                </Button>
               )}
             </figure>
 
@@ -508,17 +594,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
             </label>
           )}
           <div role={hasInvalidNumber || hasDuplicateNumber || hasInvalidAnswer ? "alert" : undefined} aria-live="polite">
-            {hasInvalidNumber
-              ? "문항 번호는 1~999 사이의 정수로 입력해 주세요."
-              : hasDuplicateNumber
-                ? "수록할 문항 번호가 중복되었습니다."
-                : hasInvalidAnswer
-                  ? "정답은 문항당 500자 이내로 입력해 주세요."
-                  : needsNumbering
-                    ? "OMR 수록 번호를 정리해 주세요."
-                    : missingAnswers.length
-                      ? `선택형 ${missingAnswers.join(", ")}번 정답을 입력해 주세요.`
-                      : `${selected.length}개 문항을 확정하면 채점과 오답노트에 바로 연결됩니다.`}
+            {problem || `${selected.length}개 문항을 확정하면 채점과 오답노트에 바로 연결됩니다.`}
           </div>
         </div>
         <Button

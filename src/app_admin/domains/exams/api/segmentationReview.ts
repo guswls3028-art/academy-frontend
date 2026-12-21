@@ -117,10 +117,15 @@ export async function approveSegmentationReview(
     include_explanation_text?: boolean;
   }>,
   acknowledgeWarnings = false,
+  grading?: {
+    reviewed_grading_mode: string;
+    reviewed_choice_count: number;
+    mixed_choice_count?: number;
+  },
 ) {
   const response = await api.post(
     `/exams/${examId}/segmentation-review/approve/`,
-    acknowledgeWarnings ? { items, acknowledge_segmentation_warnings: true } : { items },
+    { items, ...grading, ...(acknowledgeWarnings ? { acknowledge_segmentation_warnings: true } : {}) },
   );
   return response.data as { exam_id: number; status: string; total_questions: number };
 }
