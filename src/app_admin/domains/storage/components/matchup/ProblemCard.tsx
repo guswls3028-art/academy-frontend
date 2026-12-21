@@ -6,9 +6,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Maximize2, X, AlertTriangle, Loader2, Trash2, Scissors, Lock, ShieldCheck, CheckCircle2, Upload } from "lucide-react";
 import { ICON, Badge, ICON_FOR_BADGE } from "@/shared/ui/ds";
+import { segmentationWarnings } from "@/shared/ui/assessment/segmentationWarnings";
 import type { MatchupProblem } from "../../api/matchup.api";
 import { getMatchupProblemPresignUrl } from "../../api/matchup.api";
 import { normalizeOcrTextPreview } from "../../utils/normalizeOcrText";
+import styles from "./ProblemGrid.module.css";
 
 type Props = {
   problem: MatchupProblem;
@@ -90,7 +92,8 @@ export default function ProblemCard({
 
   // 자동분리 결함 의심 카드는 외곽 강조 + warning stripe로 시각 우선순위.
   // 기존 작은 뱃지(9px)는 그리드에서 묻혔던 사고 보완.
-  const hasIssue = numberMismatch || isMergeSuspect || publicReviewRequired;
+  const warnings = segmentationWarnings(problem.meta?.segmentation_flags);
+  const hasIssue = numberMismatch || isMergeSuspect || publicReviewRequired || warnings.length > 0;
   // Phase F — hover 시에만 카드 액션(삭제/분할) 노출. bulk-select / merge / partial
   // 상태에서는 액션 숨김 (선택 토글이 우선).
   const [hoverActionsOpen, setHoverActionsOpen] = useState(false);
@@ -155,7 +158,7 @@ export default function ProblemCard({
                 ? "번호 불일치 + 인접 문항 합쳐짐 의심 — 두 종류의 결함이 함께 감지됐습니다."
                 : numberMismatch
                   ? "DB 번호와 본문 OCR 번호가 다릅니다"
-                  : "인접 문항이 합쳐졌을 가능성"
+                  : isMergeSuspect ? "인접 문항이 합쳐졌을 가능성" : warnings.join(" · ") || "공개용 이미지 검수 필요"
             }
             style={/* eslint-disable-line no-restricted-syntax */ {
               position: "absolute", top: 0, left: 0, right: 0, height: 4,
@@ -242,6 +245,18 @@ export default function ProblemCard({
                 번호 불일치
               </Badge>
             )}
+            {warnings.map((label) => (
+              <Badge
+                key={label}
+                tone="warning"
+                size="xs"
+                className={styles.segmentationWarning}
+                title="원본과 비교하고 필요하면 직접 자르기로 수정하세요."
+              >
+                <AlertTriangle size={ICON_FOR_BADGE.xs} aria-hidden />
+                {label}
+              </Badge>
+            ))}
             {hasPublicImage && (
               <Badge
                 tone={publicReviewRequired ? "warning" : "success"}

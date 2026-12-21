@@ -6,6 +6,7 @@ import { Loader2, AlertTriangle, Check, Clock, Layers, X, Crop, FileSearch, Tras
 import { ICON, Button } from "@/shared/ui/ds";
 import type { MatchupProblem } from "../../api/matchup.api";
 import ProblemCard from "./ProblemCard";
+import { segmentationWarnings } from "@/shared/ui/assessment/segmentationWarnings";
 import styles from "./ProblemGrid.module.css";
 
 type Props = {
@@ -118,8 +119,11 @@ export default function ProblemGrid({
   const mergeSuspectCount = useMemo(() => problems.filter(
     (p) => Boolean((p.meta as { merge_suspect?: boolean } | undefined)?.merge_suspect),
   ).length, [problems]);
+  const warningCount = useMemo(() => problems.filter(
+    (problem) => segmentationWarnings(problem.meta?.segmentation_flags).length > 0,
+  ).length, [problems]);
   const overThreshold = paperType === "side_notes" ? 30 : 60;
-  const showReviewGuide = problems.length >= overThreshold || mergeSuspectCount > 0;
+  const showReviewGuide = problems.length >= overThreshold || mergeSuspectCount > 0 || warningCount > 0;
   const hasStickyActionBar = mergeMode || deleteMode;
   const unavailableNotice = progressUnavailable ? (
     <div className={styles.unavailableNotice} role="status" data-testid="matchup-progress-unavailable">
@@ -308,6 +312,12 @@ export default function ProblemGrid({
         <div className={styles.reviewGuide}>
           <AlertTriangle size={ICON.sm} className={styles.reviewGuideIcon} />
           <div className={styles.reviewGuideText}>
+            {warningCount > 0 && (
+              <div>
+                <strong>{warningCount}개 문항의 이미지 확인이 필요합니다.</strong>
+                {" "}경고가 표시된 문항을 원본과 비교하고 필요하면 직접 자르기로 수정하세요.
+              </div>
+            )}
             {problems.length >= overThreshold && (
               <>
                 <strong>학습자료 자동분리 한계:</strong> 본문 항목번호를 문항으로 잘못 잡았을 수 있습니다 ({problems.length}개 검출). 정확한 매칭이 필요한 문항은

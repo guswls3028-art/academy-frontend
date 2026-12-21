@@ -195,6 +195,10 @@
   color: var(--color-warning);
 }
 
+.segmentationWarning:global(.ds-badge) {
+  --badge-text: var(--color-text-primary);
+}
+
 .primaryText {
   color: var(--color-brand-primary);
 }

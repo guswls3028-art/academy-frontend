@@ -26,7 +26,6 @@ const boundaries = new Map([
   ["app_student/domains/dashboard/pages/DashboardPage.tsx", STUDENT],
   ["app_dev/app/DevAppRouter.tsx", DEVELOPER],
   ["app_dev/shared/components/ImpersonationBanner.tsx", SIGNED_IN],
-  ["landing/components/LandingInlineEditorFab.tsx", STAFF],
   ["landing/admin/LandingMatchupBoardAdminPage.tsx", STAFF],
   ["landing/components/ResourcePublisherActions.tsx", PUBLISHER],
   ["landing/pages/VideoStudioPage.tsx", PUBLISHER],

@@ -1,3 +1,4 @@
+import { DESTINATIONS, isStudio, studioMenu } from "./studio";
 import PublicBrandLink from "@/shared/ui/PublicBrandLink";
 // PATH: src/app_admin/domains/landing/templates/shared.tsx
 // 공통 렌더링 유틸. 모든 템플릿에서 사용.
@@ -213,7 +214,7 @@ function buildMenuCategories(sections: LandingSection[], isOwner: boolean = fals
       key: "owner",
       label: "수정하기 (학원장)",
       items: [
-        { key: "edit_page", label: "페이지 편집 (브랜드/히어로)", kind: "route", target: "/landing?edit=1" },
+        { key: "edit_page", label: "홈페이지 꾸미기", kind: "route", target: "/workspace/settings/landing" },
         { key: "matchup_board", label: "매치업 게시물 관리", kind: "route", target: "/landing/matchup-board?manage=1" },
       ],
     });
@@ -249,23 +250,29 @@ export interface NavBarTokens {
   panelBg: string;
 }
 
-export function LandingNavBar({ config, sections, tokens, brandMark, topNavVariant }: { config: LandingConfig; sections: LandingSection[]; tokens: NavBarTokens; brandMark: React.ReactNode; mobileBreakpoint?: number; topNavVariant?: "minimal" | "slab" }) {
+export function LandingNavBar({ config, sections, tokens, brandMark, topNavVariant, preview }: { config: LandingConfig; sections: LandingSection[]; tokens: NavBarTokens; brandMark: React.ReactNode; mobileBreakpoint?: number; preview?: boolean; topNavVariant?: "minimal" | "slab" }) {
   const [open, setOpen] = useState(false);
   const cta = config.cta_text || "수강 문의";
   const ctaLink = config.cta_link || "/login";
-  const resolvedTopNavVariant = topNavVariant ?? (config.template_key === "premium_dark" ? "slab" : "minimal");
-  const logoUrl = useResolvedLogo(config, "nav");
+  const resolvedTopNavVariant = topNavVariant ?? (!isStudio(config.studio) && config.template_key === "premium_dark" ? "slab" : "minimal");
+  const studio = isStudio(config.studio);
+  const logoUrl = useResolvedLogo(config, studio ? "main" : "nav");
   const isDark = tokens.bg.includes("10,14,26");
   const { user } = useAuth();
   const isOwner = isTenantAdminRole(user?.tenantRole);
-  const categories = buildMenuCategories(sections, isOwner);
+  const categories = buildMenuCategories(sections, isOwner && !preview);
+  const shortcuts: NavMenuItem[] = studio ? studioMenu(config.studio).map(({ key, label }) => ({
+    key, label, kind: "route", target: DESTINATIONS.find(d => d.key === key)!.to,
+  })) : [];
+  if (studio) categories.unshift({ key: "shortcuts", label: "바로가기", items: shortcuts });
   const navigate = useNavigate();
   const location = useLocation();
 
   // 데스크탑 가로 nav 항목 — 카테고리별 실제 1차 사용자 목표를 선택.
   // 예: 매치업은 보고서 목록, 서비스센터는 빈 후기 route가 아니라 상담 문의 섹션.
   const inlineNav: Array<{ key: string; label: string; item: NavMenuItem }> = [];
-  for (const cat of categories) {
+  for (const item of shortcuts) inlineNav.push({ key: item.key, label: item.label, item });
+  for (const cat of studio ? [] : categories) {
     if (cat.items.length === 0) continue;
     if (cat.key === "owner") continue;  // owner 카테고리는 햄버거 패널 안에서만 노출
     const item = selectInlineNavItem(cat);
@@ -316,7 +323,7 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
   return (
     <>
       <nav style={{ position: "sticky", top: 0, zIndex: 50, background: tokens.bg, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", borderBottom: `1px solid ${tokens.border}`, padding: "0 20px" }}>
-        <div style={{ maxWidth: 1280, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: resolvedTopNavVariant === "slab" ? 64 : 60, gap: 12 }}>
+        <div data-studio-header={studio || undefined} style={{ maxWidth: 1280, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: resolvedTopNavVariant === "slab" ? 64 : 60, gap: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, maxWidth: 320, flexShrink: 1 }}>
             <button
               type="button"
@@ -344,11 +351,11 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
               <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: "-0.022em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{config.brand_name}</span>
             </PublicBrandLink>
           </div>
-          {/* 가로 메뉴 — 데스크탑/태블릿에서만 노출(애플식 minimal top nav).
-              모바일에선 햄버거 패널로 일임 (CSS .landing-nav-inline 미디어쿼리). */}
+          {/* 새 템플릿은 작은 화면에서도 바로가기를 별도 줄에 유지한다. */}
           <div
             className="landing-nav-inline"
             data-variant={resolvedTopNavVariant}
+            data-shortcuts={studio || undefined}
             style={{
               display: "none",
               alignItems: "stretch",
@@ -392,12 +399,24 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
             })}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-            <NavRoleAuthMenu cta={cta} ctaLink={ctaLink} tokens={tokens} />
+            <NavRoleAuthMenu cta={cta} ctaLink={ctaLink} tokens={tokens} preview={preview} />
           </div>
         </div>
         <style>{`
-          /* 데스크탑/태블릿: 가로 nav 노출, 모바일: 햄버거 only.
-             840px 이하는 inline nav가 잘릴 수 있어 햄버거로 일임. */
+          /* 긴 메뉴는 다음 줄에서 가로 스크롤한다. */
+          .landing-nav-inline[data-shortcuts] .landing-nav-top-item { padding-inline:clamp(5px, .72vw, 12px) !important; min-width:0 !important; }
+          @media (max-width: 1199px) {
+            [data-studio-header] { height:auto !important; row-gap:0 !important; flex-wrap:wrap; }
+            [data-studio-header] > div:first-child { height:54px; max-width:calc(100% - 118px) !important; }
+            [data-studio-header] .landing-nav-inline[data-shortcuts] {
+              order:3; display:flex !important; flex:1 0 100% !important; justify-content:flex-start !important;
+              overflow-x:auto !important; scrollbar-width:thin; border-top:1px solid rgba(125,133,145,.2);
+            }
+            .landing-nav-inline[data-shortcuts] .landing-nav-top-item { min-height:42px; flex:none; padding-inline:10px !important; }
+          }
+          @media(prefers-reduced-motion:reduce) {
+            .landing-nav-top-item::after { transition:none !important; }
+          }
           @media (min-width: 840px) {
             .landing-nav-inline { display: flex !important; }
             .landing-nav-burger { display: flex !important; }
@@ -633,7 +652,7 @@ function NavSidePanel({ open, onClose, categories, tokens, config, cta, ctaLink,
  * variant="header" (default) — nav bar 우측에 컴팩트. 비로그인 시 로그인만 노출(CTA는 햄버거 패널 푸터에).
  * variant="footer" — 사이드 패널 푸터에 큰 size. 비로그인은 로그인 강조, 로그인은 role별 콘솔.
  */
-function NavRoleAuthMenu({ cta: _cta, ctaLink: _ctaLink, tokens, variant = "header" }: { cta: string; ctaLink: string; tokens: NavBarTokens; variant?: "header" | "footer" }) {
+function NavRoleAuthMenu({ cta: _cta, ctaLink: _ctaLink, tokens, preview, variant = "header" }: { preview?: boolean; cta: string; ctaLink: string; tokens: NavBarTokens; variant?: "header" | "footer" }) {
   const { user, isAuthenticated } = useAuth();
   const u = user as { tenantRole?: string | null; is_superuser?: boolean } | null;
   const role = (u?.tenantRole ?? "").toLowerCase();
@@ -646,7 +665,7 @@ function NavRoleAuthMenu({ cta: _cta, ctaLink: _ctaLink, tokens, variant = "head
 
   const isFooter = variant === "footer";
 
-  if (!isAuthenticated) {
+  if (preview || !isAuthenticated) {
     if (isFooter) {
       return (
         <Link to="/login" onClick={() => saveReturnPath()} style={{
@@ -852,17 +871,17 @@ export function TestimonialSubmitForm({ accent, dark = false }: { accent: string
   }
 
   return (
-    <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>
+    <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       <input type="text" name="website" value={hp} onChange={(e) => setHp(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden
         style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 10 }}>
         <input type="text" placeholder="이름" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={50} disabled={pending} required
-          style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+          style={{ minWidth: 0, width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
         <input type="text" placeholder="학년·관계 (예: 고1 학부모)" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} maxLength={80} disabled={pending}
-          style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+          style={{ minWidth: 0, width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
       </div>
       <textarea placeholder="후기를 자유롭게 남겨주세요 (10자 이상)" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} maxLength={1000} rows={3} disabled={pending} required
-        style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none", resize: "vertical" }} />
+        style={{ minWidth: 0, width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 13, fontFamily: "inherit", outline: "none", resize: "vertical" }} />
       {err && <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(220,38,38,0.1)", border: "1px solid rgba(220,38,38,0.25)", color: dark ? "#fca5a5" : "#b91c1c", fontSize: 12, fontWeight: 500 }}>{err}</div>}
       <button type="submit" disabled={pending} style={{
         padding: "10px 20px", borderRadius: 8, border: "none",
