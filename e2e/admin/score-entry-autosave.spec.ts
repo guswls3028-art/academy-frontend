@@ -2010,13 +2010,33 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
       await expect(actions.getByRole("button", { name: "엑셀 다운로드" })).toHaveCount(0);
       await expect(actions.getByRole("button", { name: "성적 일괄 변경" })).toHaveCount(0);
       await expect.poll(() => actions.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(actions.getByRole("button", { name: "성적 도구", exact: true })).toBeVisible();
+      if (width > 390) {
+        await expect(actions.getByRole("button", { name: "시험 성적 분석", exact: true })).toBeEnabled();
+        await expect(actions.getByRole("button", { name: "개인 성적표", exact: true })).toBeEnabled();
+        await expect(actions.getByRole("button", { name: /OMR 스캔 등록/ })).toBeVisible();
+      }
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const sendBefore = (await send.boundingBox())!;
+      const searchBefore = (await search.boundingBox())!;
+      if (width > 390) expect(Math.abs(sendBefore.y - searchBefore.y)).toBeLessThan(6);
+      else expect(sendBefore.height).toBeGreaterThanOrEqual(44);
       await page.screenshot({ path: testInfo.outputPath(`score-send-start-${width}.png`), animations: "disabled" });
 
       await select.press("Enter");
+      await expect(clear).toBeFocused();
       await expect(send).toBeEnabled();
       await expect(first).toBeChecked();
       await expect(page.getByRole("checkbox", { name: "전체 선택", exact: true })).toBeChecked();
       await expect(send).toHaveAccessibleDescription("2명 선택됨");
+      await expect(actions.getByRole("button", { name: "엑셀 다운로드" })).toBeEnabled();
+      const bulk = actions.getByRole("button", { name: "성적 일괄 변경" });
+      await expect(bulk).toBeDisabled();
+      const sendAfter = (await send.boundingBox())!;
+      expect(Math.abs(sendBefore.y - sendAfter.y)).toBeLessThan(2);
+      expect(Math.abs(sendBefore.x - sendAfter.x)).toBeLessThan(2);
+      await expect.poll(() => actions.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath(`score-send-selected-${width}.png`), animations: "disabled" });
       await expect(page.getByRole("dialog", { name: "알림톡 발송" })).toHaveCount(0);
       await search.fill("학생2");
       await expect(actions).toContainText("현재 목록 밖 1명 포함");
@@ -2034,12 +2054,19 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
       await first.check();
       await expect(send).toBeDisabled();
       await expect(send).toHaveAccessibleDescription(/점수 입력 마침/);
+      await bulk.click();
+      const bulkDialog = page.getByRole("dialog", { name: "성적 일괄 변경" });
+      await expect(bulkDialog).toContainText("선택한 1명");
+      await bulkDialog.getByRole("button", { name: "취소", exact: true }).click();
+      await expect(bulkDialog).toBeHidden();
+      expect(currentScores).toEqual([65, 0, null]);
       await page.getByRole("button", { name: "점수 입력 마침", exact: true }).click();
       await expect(send).toBeEnabled();
       await expect(first).toBeChecked();
       await clear.click();
       await expect(send).toBeDisabled();
       await expect(select).toBeVisible();
+      await expect(select).toBeFocused();
     });
   }
 

@@ -142,21 +142,22 @@ export default function SessionOmrUploadAction({
     <div ref={pickerRef} className="scores-omr-action">
       <Button
         type="button"
-        intent="primary"
-        size="md"
+        intent="secondary"
+        size="sm"
         className="scores-omr-primary"
+        aria-label={exams.length === 1 ? "OMR 스캔 등록" : "OMR 스캔 등록 · 시험 선택"}
         disabled={disabled || preparing || isPreparing}
         aria-busy={preparing || isPreparing}
         onClick={() => void openUpload()}
         title={preparing
           ? "성적 입력 준비가 끝나면 OMR을 등록할 수 있습니다."
           : disabled ? "입력 중인 점수를 먼저 저장하거나 복구 여부를 확인해 주세요." : exams.length === 1 ? `${exams[0].title}에 등록` : `${exams.length}개 시험 중 선택`}
-        leftIcon={<Upload size={ICON_FOR_BUTTON.md} />}
-        rightIcon={exams.length > 1 ? <ChevronDown size={ICON_FOR_BUTTON.md} /> : undefined}
+        leftIcon={<Upload size={ICON_FOR_BUTTON.sm} />}
+        rightIcon={exams.length > 1 ? <ChevronDown size={ICON_FOR_BUTTON.sm} /> : undefined}
         aria-haspopup={exams.length > 1 ? "listbox" : undefined}
         aria-expanded={exams.length > 1 ? showPicker : undefined}
       >
-        {exams.length === 1 ? "OMR 스캔 등록" : "OMR 스캔 등록 · 시험 선택"}
+        OMR <span className="scores-omr-scan">스캔 </span>등록
       </Button>
       {showPicker && (
         <div className="scores-omr-picker" role="listbox" aria-label="OMR 시험 선택">

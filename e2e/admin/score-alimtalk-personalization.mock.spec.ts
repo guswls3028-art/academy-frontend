@@ -422,6 +422,65 @@ test.describe("성적 알림톡 학생별 개인화", () => {
   test.setTimeout(120_000);
   test.use({ viewport: { width: 1366, height: 900 }, serviceWorkers: "block" });
 
+  test("발송 준비 중 선택을 바꾸면 검색과 오답 필터로 다시 고른 학생만 확인하고 접수한다", async ({ page }) => {
+    const previews: SendPayload[] = [];
+    const sends: SendPayload[] = [];
+    await openPersonalizedScores(page, "success", previews, sends, [{
+      id: 991, name: "수업 결과", category: "grades", body: "#{학생이름} #{시험1명} #{시험1결과}",
+      is_system: false, is_user_default: true,
+    }]);
+    const actions = page.getByRole("group", { name: "선택 학생 작업" });
+    const send = actions.getByRole("button", { name: "수업결과 알림톡 발송" });
+    const modal = page.getByRole("dialog", { name: "알림톡 발송" });
+    await actions.getByRole("button", { name: "전체 선택 (2명)" }).click({ timeout: 45_000 });
+    let reads = 0;
+    let resume!: () => void;
+    const held = new Promise<void>(resolve => { resume = resolve; });
+    const scores = /\/api\/v1\/results\/admin\/sessions\/9002\/scores\/(?:\?.*)?$/;
+    await page.route(scores, async route => {
+      if (++reads === 2) await held;
+      await route.fallback();
+    });
+    try {
+      await send.click();
+      await expect.poll(() => reads).toBe(2);
+      await expect(actions.getByRole("button", { name: "수정", exact: true })).toBeDisabled();
+      await actions.getByRole("button", { name: "선택 해제", exact: true }).click();
+      await expect(send).toBeDisabled();
+      await actions.getByRole("button", { name: /표시 옵션/ }).click();
+      await actions.getByRole("button", { name: "테스트 오답", exact: true }).click();
+      await actions.getByRole("button", { name: "미완료 2명" }).click();
+      await actions.getByRole("searchbox", { name: "학생 이름 검색" }).fill("학생2");
+      await actions.getByRole("button", { name: "결과 선택 (1명)" }).click();
+      const previous = page.waitForResponse(scores);
+      resume();
+      await (await previous).finished();
+    } finally {
+      resume();
+    }
+    await expect(page.getByRole("checkbox", { name: "개인화학생2 선택" })).toBeChecked();
+    await expect(send).toHaveAccessibleDescription("1명 선택됨");
+    await expect(modal).toBeHidden();
+    expect(previews).toHaveLength(0);
+    await send.click();
+    await expect(modal.getByText(/출석·지각 1명/)).toBeVisible();
+    await modal.getByRole("checkbox", { name: "학생", exact: true }).uncheck();
+    await modal.getByRole("checkbox", { name: "학부모", exact: true }).check();
+    await modal.getByRole("button", { name: "보낼 내용 확인", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
+    const preview = confirm.getByLabel("카카오톡 실제 발송 미리보기");
+    await expect(preview).toContainText("개인화학생2");
+    await expect(preview).not.toContainText("개인화학생1");
+    expect(sends).toHaveLength(0);
+    await confirm.getByRole("button", { name: "발송하기", exact: true }).click();
+    await expect.poll(() => sends.length).toBe(1);
+    expect(previews.length).toBeGreaterThan(0);
+    for (const payload of [...previews, ...sends]) {
+      expect(payload.student_ids).toEqual([9302]);
+      expect(Object.keys(payload.alimtalk_extra_vars_per_student ?? {})).toEqual(["9302"]);
+    }
+  });
+
   test("과제 판정이 마지막 확인 뒤 바뀌면 오래된 발송을 닫고 최신 성적표에서 다시 확인한다", async ({ page }) => {
     const previews: SendPayload[] = [];
     const sends: SendPayload[] = [];

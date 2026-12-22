@@ -39,7 +39,7 @@ export default function SessionExamAnalysisAction({ exams, lectureId, sessionId,
     <>
       <Button
         type="button"
-        intent="secondary"
+        intent="ghost"
         size="sm"
         leftIcon={<ChartColumn size={ICON_FOR_BUTTON.sm} />}
         disabled={disabled}
