@@ -52,6 +52,7 @@ export type MyExamGradeSummary = {
   /** Accepted answer exists and grading/publishing is still in progress. */
   submission_pending?: boolean;
   is_provisional?: boolean;
+  student_results_published?: boolean;
 };
 
 export type MyHomeworkGradeSummary = {
