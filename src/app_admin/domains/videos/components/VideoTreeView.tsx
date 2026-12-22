@@ -4,18 +4,19 @@
  * 폴더·차시 트리 진입 화면 (보조 진입점)
  * — KPI 인박스(기본)에서 「폴더별 탐색」 토글 시 노출
  *
- * 본 컴포넌트는 기존 VideoExplorerPage의 트리/그리드/모달 로직을 그대로 옮겨온 것이다.
- * 디자인/동작 변경 없음. 페이지에서 KPI 모드와 분리하기 위한 추출만 수행.
  */
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/shared/ui/confirm";
-import { FilePlus, Video, Folder, Eye, ArrowUpDown, Play } from "lucide-react";
-import { Button, EmptyState } from "@/shared/ui/ds";
+import { FilePlus, Video, Folder, Eye, ArrowUpDown, Play, FileVideo } from "lucide-react";
+import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter, MODAL_WIDTH } from "@/shared/ui/modal";
 import Breadcrumb from "@/shared/ui/navigation/PathBreadcrumb";
-import VideoExplorerTree, { type VideoFolderId } from "./VideoExplorerTree";
+import SessionExplorerTree from "@/shared/ui/domain/SessionExplorerTree";
+import { useSessionExplorer } from "@/shared/ui/domain/useSessionExplorer";
+import { TreeSearch, treeMatches } from "@/shared/ui/domain";
+import { formatSessionBlockLabel } from "@/shared/ui/session-block";
 import { useVideoUploadDialogs } from "@/shared/media/video/videoUploadDialogs";
 import VideoThumbnail from "../ui/VideoThumbnail";
 import VideoStatusBadge from "../ui/VideoStatusBadge";
@@ -29,17 +30,10 @@ import {
   retryVideo,
   getRetryErrorMessage,
   type Video as ApiVideo,
+  type VideoFolder,
 } from "../api/videos.api";
 import { canShowRetryButton } from "../constants/videoProcessing";
 import { logRetryAttempt, logRetryError } from "@/shared/api/retryLogger";
-import {
-  fetchAllSessions,
-  fetchLectures,
-  sortSessionsByDisplayOrder,
-  type Lecture,
-  type Session,
-} from "@/shared/api/contracts/sessions";
-import { formatSessionBlockLabel } from "@/shared/ui/session-block";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
@@ -55,14 +49,15 @@ import {
 import panelStyles from "@/shared/ui/domain/PanelWithTreeLayout.module.css";
 import styles from "./VideoExplorer.module.css";
 
-type LectureWithSessions = Lecture & { sessions: Session[] };
+const NO_FOLDERS: VideoFolder[] = [];
 
 export default function VideoTreeView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const [selectedFolderId, setSelectedFolderId] = useState<VideoFolderId>(null);
+  const tree = useSessionExplorer("영상", adminVideoQueryKeys.lectures, adminVideoQueryKeys.lectureSessionsAll, true);
+  const [videoSearch, setVideoSearch] = useState("");
   const uploads = useVideoUploadDialogs();
   const [newFolderName, setNewFolderName] = useState("");
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -78,7 +73,13 @@ export default function VideoTreeView() {
   const openOverlay = useCallback(
     (videoId: number, lectureId: number, sessionId: number) => {
       setSearchParams(
-        { videoId: String(videoId), lectureId: String(lectureId), sessionId: String(sessionId) },
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.set("videoId", String(videoId));
+          next.set("lectureId", String(lectureId));
+          next.set("sessionId", String(sessionId));
+          return next;
+        },
         { replace: true }
       );
     },
@@ -86,43 +87,12 @@ export default function VideoTreeView() {
   );
 
   const closeOverlay = useCallback(() => {
-    setSearchParams({}, { replace: true });
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const name of ["videoId", "lectureId", "sessionId"]) next.delete(name);
+      return next;
+    }, { replace: true });
   }, [setSearchParams]);
-
-  const {
-    data: lectures = [],
-    isLoading: lecturesLoading,
-    isError: lecturesError,
-    refetch: refetchLectures,
-  } = useQuery({
-    queryKey: adminVideoQueryKeys.lectures,
-    queryFn: () => fetchLectures({ is_active: undefined }),
-  });
-
-  const {
-    data: allSessions = [],
-    isLoading: sessionsLoading,
-    isError: sessionsError,
-    refetch: refetchSessions,
-  } = useQuery({
-    queryKey: adminVideoQueryKeys.lectureSessionsAll,
-    queryFn: fetchAllSessions,
-    staleTime: 60_000,
-  });
-
-  const lecturesWithSessions: LectureWithSessions[] = useMemo(() => {
-    const sessionsByLecture = new Map<number, Session[]>();
-    for (const session of allSessions) {
-      const bucket = sessionsByLecture.get(session.lecture) ?? [];
-      bucket.push(session);
-      sessionsByLecture.set(session.lecture, bucket);
-    }
-    const filteredLectures = lectures.filter((lec) => !lec.is_system);
-    return filteredLectures.map((lec) => {
-      const sessions = sessionsByLecture.get(lec.id) ?? [];
-      return { ...lec, sessions: sortSessionsByDisplayOrder(sessions) };
-    });
-  }, [lectures, allSessions]);
 
   const {
     data: publicSession,
@@ -136,19 +106,8 @@ export default function VideoTreeView() {
     staleTime: 60_000,
   });
 
-  useEffect(() => {
-    if (selectedFolderId === null && lecturesWithSessions.length > 0) {
-      for (const lec of lecturesWithSessions) {
-        if (lec.sessions.length > 0) {
-          setSelectedFolderId(lec.sessions[0].id);
-          break;
-        }
-      }
-    }
-  }, [lecturesWithSessions, selectedFolderId]);
-
   const {
-    data: publicFolders = [],
+    data: publicFolders = NO_FOLDERS,
     isLoading: publicFoldersLoading,
     isError: publicFoldersError,
     refetch: refetchPublicFolders,
@@ -158,14 +117,13 @@ export default function VideoTreeView() {
     enabled: !!publicSession?.session_id,
   });
 
-  const selectedPublicFolderId = useMemo(() => {
-    if (selectedFolderId === "public") return null;
-    if (typeof selectedFolderId === "number" && selectedFolderId < 0) {
-      return -selectedFolderId;
-    }
-    return null;
-  }, [selectedFolderId]);
-  const isPublicSelection = selectedFolderId === "public" || selectedPublicFolderId != null;
+  const selectedSession = tree.selection;
+  const folder = publicFolders.find((item) => tree.requested === `folder-${item.id}`);
+  const selectedPublicFolderId = folder?.id ?? null;
+  const isPublicSelection = tree.requested === "public" || !!folder;
+  const selectedFolderId = folder ? -folder.id : tree.requested === "public" ? "public" : selectedSession?.session.id ?? null;
+  const publicRequested = tree.requested === "public" || tree.requested?.startsWith("folder-");
+  const extraRoot = useMemo(() => ({ label: "전체공개영상", folders: publicFolders }), [publicFolders]);
 
   const {
     data: sessionVideos = [],
@@ -195,7 +153,7 @@ export default function VideoTreeView() {
         videos.filter((v) => !v.folder)
       );
     },
-    enabled: isPublicSelection && !!publicSession?.session_id,
+    enabled: isPublicSelection && !!publicSession?.session_id && !publicFoldersError && !publicSessionError,
   });
 
   const unsortedVideos = isPublicSelection ? publicVideos : sessionVideos;
@@ -209,62 +167,28 @@ export default function VideoTreeView() {
       }),
     [unsortedVideos]
   );
-  const videosLoading =
-    isPublicSelection
-      ? publicSessionLoading || publicVideosLoading || publicFoldersLoading
-      : sessionVideosLoading;
-  const videosError = isPublicSelection
+  const visibleVideos = videos.filter((video) => treeMatches(videoSearch, video.title ?? ""));
+  const videosLoading = publicRequested
+    ? publicSessionLoading || publicVideosLoading || publicFoldersLoading
+    : sessionVideosLoading;
+  const videosError = publicRequested
     ? publicSessionError || publicFoldersError || publicVideosError
     : sessionVideosError;
-
-  const isLoading = lecturesLoading || sessionsLoading;
-  const treeError = lecturesError || sessionsError;
-
-  const selectedSession = useMemo(() => {
-    if (typeof selectedFolderId !== "number") return null;
-    for (const lec of lecturesWithSessions) {
-      const s = lec.sessions.find((x) => x.id === selectedFolderId);
-      if (s) return { lecture: lec, session: s };
+  const breadcrumbPath = [...tree.path];
+  if (isPublicSelection) {
+    breadcrumbPath.push({ id: "public", name: "전체공개영상" });
+    const parents = new Map(publicFolders.map((item) => [item.id, item]));
+    let current = folder;
+    while (current) {
+      breadcrumbPath.splice(2, 0, { id: `folder-${current.id}`, name: current.name });
+      parents.delete(current.id);
+      current = current.parent_id == null ? undefined : parents.get(current.parent_id);
     }
-    return null;
-  }, [lecturesWithSessions, selectedFolderId]);
-
-  const breadcrumbPath = useMemo(() => {
-    const path: { id: string | null; name: string }[] = [{ id: null, name: "영상" }];
-    if (selectedFolderId === "public") {
-      path.push({ id: "public", name: "전체공개영상" });
-    } else if (selectedPublicFolderId != null) {
-      const folder = publicFolders.find((f) => f.id === selectedPublicFolderId);
-      path.push({ id: "public", name: "전체공개영상" });
-      path.push({ id: String(selectedFolderId), name: folder?.name ?? "폴더" });
-    } else if (selectedSession) {
-      path.push({
-        id: String(selectedSession.lecture.id),
-        name: selectedSession.lecture.title || selectedSession.lecture.name || "강의",
-      });
-      path.push({ id: String(selectedSession.session.id), name: formatSessionBlockLabel(selectedSession.session) });
-    }
-    return path;
-  }, [publicFolders, selectedFolderId, selectedPublicFolderId, selectedSession]);
-
-  const handleBreadcrumbSelect = (id: string | null) => {
-    if (!id) setSelectedFolderId(null);
-    else if (id === "public") setSelectedFolderId("public");
-    else {
-      const num = Number(id);
-      if (Number.isFinite(num) && num < 0) {
-        setSelectedFolderId(num);
-        return;
-      }
-      const asSession = lecturesWithSessions.some((l) => l.sessions.some((s) => s.id === num));
-      if (asSession) setSelectedFolderId(num);
-      else {
-        const lec = lecturesWithSessions.find((l) => l.id === num);
-        const firstSession = lec?.sessions?.[0];
-        setSelectedFolderId(firstSession ? firstSession.id : null);
-      }
-    }
-  };
+  }
+  function selectFolder(id: string | null) {
+    setVideoSearch("");
+    tree.select(id);
+  }
 
   const openVideoDetail = (video: ApiVideo) => {
     if (isPublicSelection && publicSession && video.session_id === publicSession.session_id) {
@@ -275,7 +199,7 @@ export default function VideoTreeView() {
       openOverlay(video.id, selectedSession.lecture.id, selectedSession.session.id);
       return;
     }
-    const lecWithSession = lecturesWithSessions.find((l) =>
+    const lecWithSession = tree.groups.find((l) =>
       l.sessions.some((s) => s.id === video.session_id)
     );
     const sess = lecWithSession?.sessions.find((s) => s.id === video.session_id);
@@ -369,25 +293,22 @@ export default function VideoTreeView() {
 
   return (
     <>
-      <div className={panelStyles.root}>
+      <div className={`${panelStyles.root} ${panelStyles.explorer}`}>
         <div className={panelStyles.toolbar}>
-          <Breadcrumb
-            path={breadcrumbPath.length > 1 ? breadcrumbPath : [{ id: null, name: "영상" }]}
-            onSelect={(id) => handleBreadcrumbSelect(id)}
-          />
+          <Breadcrumb path={breadcrumbPath} onSelect={selectFolder} />
           <div className={panelStyles.actions}>
-            {selectedFolderId != null && videos.length > 1 && (
+            {!tree.failed && !videosError && selectedFolderId != null && videos.length > 1 && (
               <Button
                 intent="secondary"
                 size="sm"
                 onClick={() => setReorderOpen(true)}
-                leftIcon={<ArrowUpDown size={14} />}
+                leftIcon={<ArrowUpDown size={ICON_FOR_BUTTON.sm} />}
                 title="학생에게 보이는 영상 재생 순서를 바꿉니다"
               >
                 재생 순서 바꾸기
               </Button>
             )}
-            <Button intent="primary" size="sm" onClick={() => navigate("/workspace/lectures")}>
+            <Button intent="secondary" size="sm" onClick={() => navigate("/workspace/lectures")}>
               강의 목록
             </Button>
           </div>
@@ -395,45 +316,42 @@ export default function VideoTreeView() {
 
         <div className={panelStyles.body}>
           <aside data-guide="videos-tree" className={panelStyles.tree}>
-            <div className={panelStyles.treeNavHeader}>
-              <span className={panelStyles.treeNavTitle}>폴더</span>
-            </div>
             <div className={panelStyles.treeScroll}>
-              <VideoExplorerTree
-                lectures={lecturesWithSessions}
-                publicFolders={publicFolders}
-                currentFolderId={selectedFolderId}
-                onSelectFolder={setSelectedFolderId}
-              />
+              {!tree.loading && !tree.failed && (
+                <SessionExplorerTree
+                  lectures={tree.groups}
+                  extraRoot={extraRoot}
+                  selected={isPublicSelection ? tree.requested : selectedSession?.session.id.toString() ?? null}
+                  onSelect={selectFolder}
+                  sessionIcon={FileVideo}
+                />
+              )}
             </div>
           </aside>
 
           <div className={`${panelStyles.gridWrap} ${isPublicSelection ? styles.gridWrapPublic : ""}`}>
-            {isLoading ? (
+            {tree.loading ? (
               <div className={panelStyles.placeholder}>불러오는 중…</div>
-            ) : treeError ? (
+            ) : tree.failed ? (
               <div className={`${panelStyles.placeholder} ${styles.errorPlaceholder}`}>
                 <p className={panelStyles.placeholderTitle}>강의·차시 목록을 불러오지 못했습니다</p>
                 <p className={panelStyles.placeholderDesc}>영상 폴더를 안전하게 선택할 수 없어 목록을 표시하지 않았습니다.</p>
                 <Button
                   intent="secondary"
                   size="sm"
-                  onClick={() => {
-                    void refetchLectures();
-                    void refetchSessions();
-                  }}
+                  onClick={tree.retry}
                 >
                   다시 시도
                 </Button>
               </div>
-            ) : selectedFolderId === null ? (
+            ) : selectedFolderId === null && !videosLoading && !videosError ? (
               <div className={panelStyles.placeholder}>
                 <div className={panelStyles.placeholderIcon}>
                   <Play size={28} />
                 </div>
-                <p className={panelStyles.placeholderTitle}>폴더를 선택하세요</p>
+                <p className={panelStyles.placeholderTitle}>{tree.requested ? "선택한 폴더를 찾을 수 없습니다" : "폴더를 선택하세요"}</p>
                 <p className={panelStyles.placeholderDesc}>
-                  왼쪽 목록에서 전체공개영상 또는 강의·차시를 선택하면 영상을 확인할 수 있습니다.
+                  목록에서 전체공개영상 또는 강의·차시를 선택하면 영상을 확인할 수 있습니다.
                 </p>
               </div>
             ) : videosError ? (
@@ -446,11 +364,11 @@ export default function VideoTreeView() {
                   intent="secondary"
                   size="sm"
                   onClick={() => {
-                    if (isPublicSelection) {
+                    if (publicRequested) {
                       void refetchPublicSession();
                       if (publicSession?.session_id) {
                         void refetchPublicFolders();
-                        void refetchPublicVideos();
+                        if (isPublicSelection) void refetchPublicVideos();
                       }
                     } else {
                       void refetchSessionVideos();
@@ -500,35 +418,32 @@ export default function VideoTreeView() {
                 />
               </div>
             ) : (
-              <div className={styles.grid}>
-                {isPublicSelection && publicSession && (
-                  <div
-                    data-guide="videos-add"
-                    className={styles.itemAdd}
-                    onClick={() => setAddChoiceModalOpen(true)}
-                    title="추가"
-                  >
-                    <FilePlus size={32} />
-                    <span>추가</span>
-                  </div>
-                )}
-                {selectedSession && !isPublicSelection && (
-                  <div
-                    className={styles.itemAdd}
-                    onClick={() => openUploadModal(selectedSession.session.id)}
-                    title="영상 추가"
-                  >
-                    <FilePlus size={32} />
-                    <span>추가</span>
-                  </div>
-                )}
-
-                {videos.map((v) => {
+              <div className={styles.collection}>
+                <div className={styles.tools}>
+                  <strong role="status">영상 {videoSearch ? `${visibleVideos.length} / ` : ""}{videos.length}개</strong>
+                  {(videos.length > 1 || videoSearch) && (
+                    <TreeSearch value={videoSearch} onChange={setVideoSearch} placeholder="이 폴더에서 영상 검색" />
+                  )}
+                  {isPublicSelection && publicSession ? (
+                    <Button data-guide="videos-add" intent="primary" size="sm" title="추가"
+                      leftIcon={<FilePlus size={ICON_FOR_BUTTON.sm} />} onClick={() => setAddChoiceModalOpen(true)}>
+                      영상·폴더 추가
+                    </Button>
+                  ) : selectedSession && (
+                    <Button intent="primary" size="sm" title="영상 추가" leftIcon={<FilePlus size={ICON_FOR_BUTTON.sm} />}
+                      onClick={() => openUploadModal(selectedSession.session.id)}>
+                      영상 추가
+                    </Button>
+                  )}
+                </div>
+                {!visibleVideos.length && <p role="status">검색어와 일치하는 영상이 없습니다.</p>}
+                <div className={styles.grid}>
+                {visibleVideos.map((v) => {
                   const durationLabel = formatRoundedVideoDuration(v.duration);
                   const hasViewCount = v.view_count != null && Number.isFinite(v.view_count);
 
                   return (
-                    <div key={v.id} className={styles.card} onClick={() => openVideoDetail(v)}>
+                    <div key={v.id} className={styles.card}>
                       <div className={styles.thumbnailWrap}>
                         <VideoThumbnail
                           title={v.title}
@@ -544,9 +459,9 @@ export default function VideoTreeView() {
                       </div>
 
                       <div className={styles.cardBody}>
-                        <span className={styles.cardTitle} title={v.title}>
-                          {v.title || "—"}
-                        </span>
+                        <button type="button" className={styles.cardTitle} title={v.title} onClick={() => openVideoDetail(v)}>
+                          {v.title || "제목 없는 영상"}
+                        </button>
                         <div className={styles.cardMeta}>
                           {v.source_type === "youtube" && (
                             <span className={styles.sourceChip}>YouTube</span>
@@ -611,6 +526,7 @@ export default function VideoTreeView() {
                     </div>
                   );
                 })}
+                </div>
               </div>
             )}
           </div>

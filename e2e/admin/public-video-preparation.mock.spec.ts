@@ -141,7 +141,7 @@ async function installApp(page: Page, role: "admin" | "teacher") {
 
 async function openPublicFolder(page: Page) {
   await gotoAndSettle(page, `${BASE}/workspace/videos/tree`, { timeout: 45_000 });
-  await page.getByText("전체공개영상", { exact: true }).first().click();
+  await page.getByRole("navigation", { name: "영상 폴더 트리" }).getByTitle("전체공개영상", { exact: true }).click();
 }
 
 async function assertViewport(page: Page, width: number) {
@@ -253,7 +253,8 @@ for (const width of [390, 1366]) {
     await expect(page.getByText("첫 공개 폴더", { exact: true })).toBeVisible();
     expect(state.prepares).toBe(2);
     await page.reload();
-    await page.getByRole("navigation", { name: "영상 폴더 트리" }).getByRole("button", { name: /전체공개영상/ }).click();
+    await expect(page.getByRole("navigation", { name: "영상 폴더 트리" })
+      .getByTitle("전체공개영상", { exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("첫 공개 폴더", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "영상 추가", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();

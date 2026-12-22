@@ -681,6 +681,24 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
       const clinicBoundary = await installQaStudentParentBoundary(clinicPage, request);
       const clinicGuards = attachStrictBrowserGuards(clinicPage);
       await verifyClinicExamScore(clinicPage, request, testInfo, peer, examA, clinicScore);
+      // Read the saved roster through the explorer using the same isolated artifact.
+      await gotoAndSettle(clinicPage, `${QA_BASE}/workspace/results/tree`);
+      const tree = clinicPage.getByRole("navigation", { name: "강의 차시 트리" });
+      await tree.getByRole("searchbox").fill(`${STAMP} 1차시`);
+      await tree.getByRole("button", { name: /^1차시/ }).click();
+      await expect(clinicPage).toHaveURL(`${QA_BASE}/workspace/results/tree?tree=${owned.sessionId}`);
+      await clinicPage.reload({ waitUntil: "domcontentloaded" });
+      const preview = clinicPage.getByRole("table", { name: "학생별 성적" });
+      await expect(preview).toContainText(primary.name);
+      await expect(preview).toContainText(peer.name);
+      await expect(tree.locator('[aria-current="page"]')).toContainText("1차시");
+      for (const width of [1366, 390]) {
+        await clinicPage.setViewportSize({ width, height: 900 });
+        await captureSurface(clinicPage, testInfo, `results-tree-${width}`);
+      }
+      await clinicPage.getByRole("button", { name: "성적표 열기", exact: true }).click();
+      await expect(clinicPage).toHaveURL(`${QA_BASE}/workspace/lectures/${owned.lectureId}/sessions/${owned.sessionId}/scores`);
+      await expect(clinicPage.locator(".scores-entry-page")).toBeVisible();
       clinicBoundary.assertClean(); clinicGuards.assertZeroDefects();
     } finally { await clinicContext.close(); }
 

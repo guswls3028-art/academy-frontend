@@ -11,6 +11,8 @@ import {
   TreeNav,
   TreeRow,
   TreeStaticRow,
+  TreeSearch,
+  treeMatches,
 } from "@/shared/ui/domain";
 import { formatSessionBlockLabel } from "@/shared/ui/session-block";
 import { isSupplementSession, sortSessionsByDisplayOrder } from "@/shared/product/sessions/sessionOrdering";
@@ -62,7 +64,9 @@ export default function CmsTreeNav({
   onSelectLecture,
   onSelectSession,
 }: CmsTreeNavProps) {
-  const [expandedParent, setExpandedParent] = useState(false);
+  const [expandedParent, setExpandedParent] = useState(lectureId != null);
+  const [query, setQuery] = useState("");
+  const visible = lectures.filter((lecture) => treeMatches(query, lecture.title || lecture.name || ""));
 
   const toggleParent = useCallback(() => {
     setExpandedParent((p) => {
@@ -113,7 +117,9 @@ export default function CmsTreeNav({
 
         {expandedParent && (
           <TreeChildren>
-            {lectures.map((lec) => {
+            <TreeSearch placeholder="강의명 검색" value={query} onChange={setQuery} />
+            {query && !visible.length && <TreeStaticRow label="검색 결과가 없습니다" tone="muted" />}
+            {visible.map((lec) => {
               const isExpanded = expandedLectureId === lec.id;
               const isSelected = scope === "lecture" && lectureId === lec.id;
               return (
@@ -137,11 +143,11 @@ export default function CmsTreeNav({
                     expanded={isExpanded}
                     active={isExpanded || isSelected}
                     selected={isSelected}
+                    onToggle={() => toggleLecture(lec.id)}
                     onClick={() => {
-                      toggleLecture(lec.id);
+                      if (!isExpanded) onExpandLecture(lec.id);
                       onSelectLecture(lec.id);
                     }}
-                    aria-expanded={isExpanded}
                     aria-selected={isSelected}
                   />
                   {isExpanded && (
