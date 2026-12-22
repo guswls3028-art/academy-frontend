@@ -1,0 +1,102 @@
+/* Keep the academy header and tab strip aligned with lecture management. */
+.workspace { min-width: 0; }
+.workspace :global(.ds-tabs) :global(.ds-tab) :global(.domain-tab__badge) {
+  min-width: 24px;
+  padding-inline: 6px;
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  border: 0;
+  font-variant-numeric: tabular-nums;
+}
+.workspace :global(.ds-tab)[aria-selected="true"] :global(.domain-tab__badge) {
+  color: var(--color-bg-surface);
+  background: var(--color-text-primary);
+}
+.controls, .settings:not([hidden]) { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); }
+.actions, .options, .summary, .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.options { margin-left: auto; }
+.search { position: relative; display: flex; align-items: center; min-width: 0; flex: 1 1 230px; max-width: 420px; }
+.search svg { position: absolute; left: 13px; pointer-events: none; color: var(--color-text-secondary); }
+.workspace .search input {
+  width: 100%;
+  max-width: none;
+  height: 44px;
+  padding-left: 36px;
+  font-size: 14px;
+  border-radius: 11px;
+}
+.actions button, .retry { min-height: 44px; border-radius: 11px; font-size: 14px; font-weight: 600; }
+.filter { flex-shrink: 0; }
+.actions [data-guide="students-add-btn"] {
+  background: var(--color-text-primary);
+  border-color: var(--color-text-primary);
+  color: var(--color-bg-surface);
+  padding-inline: 18px;
+}
+.actions [data-guide="students-add-btn"]:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 88%, var(--color-bg-surface));
+}
+.settings:not([hidden]) {
+  background: var(--layout-page-bg);
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-divider);
+}
+.settings > details { margin-bottom: 0; }
+.chips button, .retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--layout-page-bg);
+  border: 1px solid var(--color-border-divider);
+  color: var(--color-text-primary);
+  min-height: 34px;
+  padding: 4px 11px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border-radius: 18px;
+  font-size: 13px;
+}
+.chips button:hover, .retry:hover { border-color: var(--color-text-secondary); }
+.summary { justify-content: space-between; color: var(--color-text-secondary); font-size: 13px; line-height: 1.55; word-break: keep-all; }
+.summary > div { color: var(--color-text-primary); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.selection { min-width: 0; }
+.workspace [data-guide="students-table"] :global(.ds-table-wrap) {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 14px;
+  border: 1px solid var(--color-border-divider);
+  overflow-x: auto;
+}
+.workspace [data-guide="students-table"] :global(.ds-table) { min-width: 100%; }
+.workspace [data-guide="students-table"] :global(.ds-table) thead th {
+  height: 44px;
+  background: var(--layout-page-bg);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.workspace [data-guide="students-table"] :global(.ds-table) tbody td {
+  height: 57px;
+  font-variant-numeric: tabular-nums;
+}
+.workspace [data-guide="students-table"] td[data-student-column="name"] { text-align: left; padding-inline: 8px; }
+.workspace [data-guide="students-table"] tr:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .settings:not([hidden]), .chips { animation: reveal .16s ease-out; }
+  .actions button, .chips button { transition: background-color .16s, border-color .16s; }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }
+@media (max-width: 760px) {
+  .workspace :global(.ds-tabs) :global(.ds-tab), .chips button, .retry, .summary button { min-height: 44px; }
+  .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .search { max-width: none; }
+  .workspace .search input { font-size: 16px; }
+  .options { grid-column: 1 / -1; width: 100%; }
+  .options button { flex: 1; }
+  .summary { gap: 4px; }
+  .summary > div > span { flex-wrap: wrap; }
+  .workspace [data-guide="students-table"] :global(.ds-table) tbody td { height: 54px; }
+}

@@ -3,6 +3,10 @@ import { isTransientAttendanceError, useAttendanceSummary } from "../useAttendan
  * 출결 현황 — 본인 누적 카운트 + 최근 차시별 상태
  */
 import { Link } from "react-router";
+import { useAuthContext } from "@/auth/context/AuthContext";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { ReviewAttendanceHistory } from "../public/ReviewAttendance";
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
 import EmptyState from "@student/layout/EmptyState";
 import { formatYmd } from "@student/shared/utils/date";
@@ -23,6 +27,9 @@ const STATUS_TONE: Partial<Record<string, AttendanceTone>> = {
 };
 
 export default function AttendancePage() {
+  const { user } = useAuthContext();
+  const { program } = useProgram();
+  const reviewStudent = user?.tenantRole === "student" && isJeongseongwon(program);
   const { data, error, isLoading, isError, isFetching, refetch } = useAttendanceSummary();
   const refreshFailed = isError && isTransientAttendanceError(error);
 
@@ -81,6 +88,7 @@ export default function AttendancePage() {
           </section>
 
           {/* 최근 출결 */}
+          {reviewStudent ? <ReviewAttendanceHistory rows={recent} /> : (
           <section>
             <h3 className={styles.sectionTitle}>
               최근 출결 ({recent.length})
@@ -118,6 +126,7 @@ export default function AttendancePage() {
               })}
             </div>
           </section>
+          )}
         </div>
       )}
     </StudentPageShell>

@@ -20,6 +20,10 @@ for (const width of [1366, 390]) {
       week: 1, day: 2, first_number: 4, count: 3, threshold: 60, online: true, revision: "q1", due_date: "2026-12-05",
       class_assigned: 2, class_submitted: 0, class_late: 0, past_due: width === 390,
     };
+    const response = {
+      mode: "manual", choices: "125", correct: 2, achieved: true, photo_id: null,
+      submitted_at: "2026-12-04T01:00:00Z", revision: "r1", attempt: 1, late: false,
+    };
     let submitted = false;
     let failOnce = true;
     let failReport = true;
@@ -30,10 +34,12 @@ for (const width of [1366, 390]) {
       if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
       if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
       if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [] } });
-      if (path === "/homeworks/weekly-omr/mine/") return route.fulfill({ json: [{
-        ...day, class_submitted: Number(submitted), response: submitted
-          ? { mode: "manual", choices: "125", correct: 2, achieved: true, photo_id: null, submitted_at: "2026-12-04T01:00:00Z", revision: "r1" } : null,
-      }] });
+      if (path === "/homeworks/weekly-omr/mine/") return route.fulfill({ json: [
+        { ...day, class_submitted: Number(submitted), response: submitted ? response : null },
+        { ...day, homework_id: 34, enrollment_id: 72, lecture: "고등학교 영어 독해·어법 정규 심화 수업", session_id: 52, response },
+        { ...day, homework_id: 31, day: 1, title: "첫 과제", response: null },
+        { ...day, homework_id: 35, week: 2, day: 1, session_id: 53, response: null },
+      ] });
       if (path === "/homeworks/33/weekly-omr/submit/") {
         expect(route.request().postDataJSON()).toEqual({ enrollment_id: 71, revision: "q1", choices: "125" });
         if (failOnce) { failOnce = false; return route.fulfill({ status: 503, json: { detail: "다시 제출해 주세요." } }); }
@@ -55,6 +61,8 @@ for (const width of [1366, 390]) {
     const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
     await expect(panel).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByLabel(/답안지 전체 사진/)).toBeVisible();
+    await expect(panel.locator("summary").filter({ hasText: "WEEK 1 주간지" })).toHaveCount(0);
+    await expect(panel.getByText("첫 과제")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`omr-photo-${width}.png`), animations: "disabled" });
     await panel.getByLabel(/답안지 전체 사진/).setInputFiles({
       name: "이번-주-답안.jpg", mimeType: "image/jpeg", buffer: Buffer.from("mock answer"),
@@ -92,5 +100,24 @@ for (const width of [1366, 390]) {
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await expect(panel).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole("navigation", { name: "하단 메뉴" }).getByRole("link", { name: "숙제" }).click();
+    await expect(page).toHaveURL(`${origin}/student/submit/assignment`);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const weeks = panel.locator("summary").filter({ hasText: /WEEK \d+ 주간지/ });
+    await expect(weeks).toHaveCount(3);
+    const first = weeks.filter({ hasText: "QA 영어" }).filter({ hasText: "WEEK 1" });
+    await expect(first).toContainText("제출 1 / 2");
+    await expect(weeks.filter({ hasText: "심화 수업" })).toContainText("제출 1 / 1");
+    await expect(weeks.filter({ hasText: "WEEK 2" })).toContainText("제출 0 / 1");
+    await first.focus();
+    await page.keyboard.press("Enter");
+    const summaries = panel.locator("summary:visible").filter({ hasText: /DAY \d/ });
+    await expect(summaries).toHaveCount(2);
+    await expect(summaries.first()).toContainText("DAY 1");
+    await expect(summaries.last()).toContainText("제출본 보기");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`weekly-groups-${width}.png`), animations: "disabled" });
+    await summaries.last().click();
+    await expect(panel.getByLabel("제출한 답안")).toBeVisible();
   });
 }

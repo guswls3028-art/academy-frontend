@@ -690,6 +690,13 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await expect(todo).not.toContainText("할 일을 확인하고 있어요");
       await expect(failure).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(`student-home-${width}.png`), animations: "disabled" });
+      await attendance.getByRole("link", { name: "출결 전체 보기" }).click();
+      await expect(page).toHaveURL(`${origin}/student/attendance`);
+      const history = page.getByRole("region", { name: "차시별 출결 · 성적" });
+      await expect(history.getByRole("link", { name: /중간고사.*80점/ })).toHaveAttribute("href", "/student/exams/501/result");
+      await expect(history.getByText("출결 이력", { exact: false })).toBeVisible();
+      await expect(history.locator('a[href^="/student/sessions/"]')).toHaveCount(0);
+      await page.goBack();
       const schedule = actions.getByRole("link", { name: /일정.*수업 일정 보기/ });
       if (width === 1100) {
         await schedule.focus();
@@ -712,6 +719,82 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await page.getByRole("link", { name: "내 상담 내역" }).click();
       await expect(page).toHaveURL(/\/student\/community\?tab=counsel$/);
       await expect(page.getByRole("button", { name: "상담 신청하기" })).toBeVisible();
+    });
+  }
+
+  for (const width of [1366, 390]) {
+    test(`출석과 공개 성적을 차시별로 연결하고 0점, 미공개, 조회 실패를 구분한다 ${width}px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 844 });
+      const origin = await installPreviewOrigin(page, BASE);
+      await installStudentApi(page, { programTenantCode: tenant, legacyHtml: true });
+      const recent = [24, 23, 22, 21, 20].map((id, index) => ({
+        session_id: id, lecture_title: "고등 영어 독해와 어법 실전반", session_title: `${id}차시`,
+        date: `2026-08-${id}`, status: ["PRESENT", "LATE", "ONLINE", "ABSENT", "PRESENT"][index],
+        can_view_session: id !== 21, qr_checked_in_at: id === 24 ? "2026-08-24T09:03:00Z" : null,
+      }));
+      await page.route("**/api/v1/student/attendance/summary/", route => route.request().method() !== "GET" ? route.fallback() : route.fulfill({ json: {
+        summary: { total: 5, present: 3, absent: 1, late: 1, early_leave: 0, runaway: 0 }, recent,
+      } }));
+      let offline = false;
+      const scored = { exam_id: 501, enrollment_id: 301, session_id: 24, title: "어법 확인", total_score: 0, max_score: 10 };
+      await page.route(matchesGradesApi, route => {
+        if (route.request().method() !== "GET") return route.fallback();
+        if (offline) return route.fulfill({ status: 503, json: { detail: "연결 끊김" } });
+        return route.fulfill({ json: { homeworks: [], exams: [
+          scored,
+          { ...scored, exam_id: 502, title: "전국 연합 모의고사 독해 실전 평가", total_score: 87.5, max_score: 100 },
+          { ...scored, exam_id: 503, title: "주간 복습", total_score: 8, session_id: 20 },
+          { ...scored, exam_id: 504, title: "미공개 시험", student_results_published: false },
+          { ...scored, exam_id: 505, title: "채점 전", total_score: null },
+          { ...scored, exam_id: 506, title: "채점 중", grading_status: "subjective_pending" },
+          { ...scored, exam_id: 507, title: "임시 채점", is_provisional: true },
+          { ...scored, exam_id: 508, title: "미응시 시험", meta_status: "NOT_SUBMITTED" },
+          { ...scored, exam_id: 509, title: "다른 차시", session_id: 25 },
+        ] } });
+      });
+      await page.route("**/api/v1/student/results/me/exams/501/", route => route.request().method() !== "GET" ? route.fallback()
+        : route.fulfill({ json: { ...scored, student_results_published: true, attempt_id: 9, is_pass: false, can_retake: false, items: [] } }));
+      await page.goto(`${origin}/student/dashboard`, { waitUntil: "domcontentloaded" });
+      const home = page.getByRole("region", { name: "출석 · 성적" });
+      const scoreLinks = (region: Locator) => region.locator('a[href$="/result"]');
+      await expect(scoreLinks(home)).toHaveCount(2);
+      await expect(home.getByText("주간 복습")).toHaveCount(0);
+      await home.getByRole("link", { name: "출결 전체 보기" }).click();
+      const history = page.getByRole("region", { name: "차시별 출결 · 성적" });
+      await expect(scoreLinks(history)).toHaveCount(3);
+      await expect(history.getByRole("link", { name: /주간 복습.*8점/ })).toHaveAttribute("href", "/student/exams/503/result");
+      const session = history.getByRole("link", { name: /24차시/ });
+      await expect(session).toHaveAttribute("href", "/student/sessions/24");
+      await expect(session).toContainText("QR 18:03");
+      await expect(history.getByRole("link", { name: /21차시/ })).toHaveCount(0);
+      await expect(history).not.toContainText(/미공개 시험|채점 전|채점 중|임시 채점|미응시 시험|다른 차시/);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`attendance-results-${width}.png`), animations: "disabled", fullPage: true });
+      const zero = history.getByRole("link", { name: /어법 확인.*0점/ });
+      await zero.click();
+      await expect(page).toHaveURL(`${origin}/student/exams/501/result`);
+      await expect(page.getByText("0 / 10점", { exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(zero).toBeVisible();
+      if (width === 390) {
+        offline = true;
+        await page.reload({ waitUntil: "domcontentloaded" });
+        const error = history.getByRole("alert");
+        await expect(error).toContainText("성적을 불러오지 못했어요", { timeout: 20_000 });
+        await expect(scoreLinks(history)).toHaveCount(0);
+        await expect(session).toBeVisible();
+        await page.exposeFunction("resumeAttendanceGrades", () => { offline = false; });
+        const retry = error.getByRole("button", { name: "다시 시도" });
+        await retry.evaluate(button => button.addEventListener("click", () => {
+          void (window as Window & { resumeAttendanceGrades(): Promise<void> }).resumeAttendanceGrades();
+        }, { once: true, capture: true }));
+        await retry.click();
+        expect(offline).toBe(false);
+        await expect(zero).toBeVisible();
+      }
+      await session.click();
+      await expect(page).toHaveURL(`${origin}/student/sessions/24`);
+      await expect(page.getByText("정규 수업", { exact: true }).first()).toBeVisible();
     });
   }
 
@@ -746,6 +829,14 @@ test.describe("정성원영어 검토본 학생 홈", () => {
         await expect(page.getByText("자주 쓰는 일", { exact: true })).toBeVisible();
         await expect(page.getByRole("link", { name: "홈으로" })).toHaveCount(0);
       }
+      await page.route("**/api/v1/student/attendance/summary/", route => route.request().method() !== "GET" ? route.fallback() : route.fulfill({ json: {
+        summary: { total: 1, present: 1, absent: 0, late: 0, early_leave: 0, runaway: 0 },
+        recent: [{ session_id: 24, lecture_title: "수학 강의", session_title: "정규 수업", date: "2026-08-03", status: "PRESENT", can_view_session: true }],
+      } }));
+      await page.goto(`${origin}/student/attendance`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: "최근 출결 (1)" })).toBeVisible();
+      await expect(page.getByRole("link", { name: /수학 강의.*현장/ })).toHaveAttribute("href", "/student/sessions/24");
+      await expect(page.getByRole("region", { name: "차시별 출결 · 성적" })).toHaveCount(0);
     });
   }
 });

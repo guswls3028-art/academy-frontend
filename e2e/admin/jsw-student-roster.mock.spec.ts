@@ -1,0 +1,142 @@
+import { expect, test, type Page } from "../fixtures/strictTest";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
+import { createLocalJwt } from "../helpers/localAuthApiStubs";
+import { installWorkspaceReadApiStubs } from "../helpers/workspaceReadApiStubs";
+
+const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
+const tenant = "jeongseongwon-lab";
+const students = ["강지우", "김수현", "노윤서", "문승재", "박서준", "이하은", "조은재", "최유진"].map((name, i) => ({
+  id: 1001 + i, name, ps_number: "S" + (1001 + i), phone: "0100000123" + i, parent_phone: "0100000234" + i,
+  gender: i % 2 ? "M" : "F", school_type: "HIGH", high_school: i % 2 ? "한빛고" : "가람고",
+  high_school_class: String(i + 1), grade: i % 3 + 1, is_managed: i !== 2, is_active: true, account_state: "ACTIVE",
+  created_at: "2026-08-02T00:00:00Z", memo: "독해 과제는 목요일에 확인", tags: [], custom_fields: {},
+  enrollments: [{ id: 1231 + i, status: "ACTIVE", lecture_name: i % 2 ? "모의고사반" : "심화 독해",
+    lecture_color: i % 2 ? "#166534" : "#1d4ed8", lecture_chip_label: i % 2 ? "모의" : "독해" }],
+}));
+
+test.use({ serviceWorkers: "block" });
+
+async function setup(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  const token = createLocalJwt(tenant);
+  const origin = await installPreviewOrigin(page, base, undefined, { token, role: "teacher" });
+  await page.addInitScript(({ token, tenant }) => {
+    localStorage.setItem("access", token);
+    localStorage.setItem("refresh", token);
+    localStorage.setItem("tenant_code", tenant);
+  }, { token, tenant });
+  const state = { writes: [] as string[], checks: 0, failCounts: false };
+  await page.route("**/api/v1/**", route => route.fulfill({ json: { count: 0, results: [] } }));
+  await installWorkspaceReadApiStubs(page);
+  await page.route("**/api/v1/**", async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.replace(/^\/api\/v1/, "");
+    const params = url.searchParams;
+    const json = (data: unknown, status = 200) => route.fulfill({ json: data, status });
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (req.method() !== "GET") {
+      if (path.startsWith("/students/")) state.writes.push(path);
+      return json({});
+    }
+    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} });
+    if (path === "/core/tenant-info/") return json({ id: 12, code: tenant, name: "정성원영어" });
+    if (path.startsWith("/core/og-meta/")) return json({ title: "정성원영어" });
+    if (path === "/core/me/") return json({ id: 12, username: "qa-teacher", name: "시험교사", tenantRole: "teacher",
+      is_staff: true, linkedStudents: [], must_change_password: false, first_login_guide_required: false });
+    if (path === "/core/subscription/") return json({ plan: "all", subscription_status: "active", is_subscription_active: true });
+    if (path === "/students/account-password-settings/") return json({ student_mode: null, parent_mode: null, student_fixed_password: "", parent_fixed_password: "" });
+    if (path === "/students/1001/") return json(students[0]);
+    if (path.endsWith("/grades/")) return json({ exams: [], homeworks: [], exam_trend: [], exam_summary: { total: 0 } });
+    if (path === "/students/deleted_duplicates_check/") {
+      state.checks++;
+      return json({ duplicate_groups: 1, records_to_remove: 1 });
+    }
+    if (path === "/students/") {
+      const archive = params.get("deleted") === "true";
+      const limit = Number(params.get("page_size") ?? 50);
+      if (archive && limit === 1 && state.failCounts) return json({ detail: "집계 실패" }, 400);
+      const list = archive ? [1011, 1012].map(id => ({ ...students[6], id, account_state: "DELETED", deleted_at: "2026-11-30T00:00:00Z" })) : students;
+      const rows = list.filter(s => s.name.includes(params.get("search") ?? "") && (!params.has("gender") || params.get("gender") === s.gender));
+      return json({ count: rows.length, page_size: limit, results: rows.slice(0, limit) });
+    }
+    if (path === "/results/admin/clinic-targets/" || path === "/lectures/lectures/") return json([]);
+    return route.fallback();
+  });
+  return { origin, state };
+}
+
+for (const width of [1366, 1100, 390]) {
+  test(`정성원영어 명단의 필터·학생 상세·퇴원 기록 분리 (${width}px)`, async ({ page }, info) => {
+    const { origin, state } = await setup(page, width);
+    await page.goto(origin + "/workspace/students/home", { waitUntil: "domcontentloaded" });
+    const active = page.getByRole("tab", { name: "재원생 8", exact: true });
+    const archived = page.getByRole("tab", { name: "퇴원생 2", exact: true });
+    const first = page.locator('tr[data-student-detail-trigger="1001"]');
+    await expect(active).toHaveAttribute("aria-selected", "true");
+    await expect(archived).toBeVisible();
+    await expect(first).toBeVisible();
+    await expect(page.locator('tr[data-student-detail-trigger]')).toHaveCount(8);
+    await expect(page.getByText("관리 제외는", { exact: false })).toBeVisible();
+    const snap = async (name: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: info.outputPath(`jsw-${name}-${width}.png`), animations: "disabled" });
+    };
+    await expect(first.getByText("로그인 가능", { exact: true })).toBeVisible();
+    await snap("roster");
+    await first.press("Enter");
+    const detail = page.getByTestId("student-detail-overlay");
+    await expect(detail.getByRole("tab")).toHaveCount(9);
+    if (width === 390) {
+      await detail.getByRole("combobox", { name: "학생 기록 바로 이동" }).selectOption("question");
+      const question = detail.getByRole("tab", { name: /^질문/ });
+      await expect(question).toHaveAttribute("aria-selected", "true");
+      await expect(question).toBeInViewport();
+    } else {
+      await expect(detail.getByLabel("학생 공통 메모", { exact: true })).toHaveValue(students[0].memo);
+    }
+    await snap("detail");
+    if (width === 390) {
+      await detail.getByRole("button", { name: "연락처·메모 보기" }).click();
+      await expect(detail.getByLabel("학생 공통 메모", { exact: true })).toHaveValue(students[0].memo);
+    }
+    await page.keyboard.press("Escape");
+    await expect(detail).toHaveCount(0);
+    await expect(first).toBeFocused();
+    const settings = page.getByRole("button", { name: "명단 설정" });
+    await settings.click();
+    await expect(page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true })).toBeVisible();
+    await settings.click();
+    await page.getByRole("button", { name: "필터", exact: true }).click();
+    await page.locator("select").filter({ has: page.locator('option:text-is("성별 전체")') }).selectOption("F");
+    await page.getByRole("button", { name: "적용", exact: true }).click();
+    await expect(page.getByText("검색 결과 4명", { exact: true })).toBeVisible();
+    await expect(active).toBeVisible();
+    await page.getByRole("button", { name: "여학생 필터 해제" }).click();
+    const search = page.getByRole("searchbox", { name: "학생 검색" });
+    await search.fill("강지우");
+    await expect(page.getByText("검색 결과 1명", { exact: true })).toBeVisible();
+    await search.clear();
+    await expect(page.locator('tr[data-student-detail-trigger]')).toHaveCount(8);
+    await archived.click();
+    await expect(page.getByText(/퇴원 기록 계속 보관/)).toBeVisible();
+    await expect(page.locator('tr[data-student-detail-trigger]')).toHaveCount(0);
+    await page.getByRole("button", { name: "중복 확인" }).click();
+    await expect(page.getByText(/같은 그룹이 1개 있습니다/).first()).toBeVisible();
+    expect(state.checks).toBe(1);
+    expect(state.writes).toEqual([]);
+  });
+}
+
+test("퇴원생 인원 집계 실패에도 재원생 명단을 유지하고 인원만 다시 조회한다", async ({ page }) => {
+  const { origin, state } = await setup(page, 1366);
+  state.failCounts = true;
+  await page.goto(origin + "/workspace/students/home", { waitUntil: "domcontentloaded" });
+  const retry = page.getByRole("button", { name: "인원 수 다시 불러오기" });
+  await expect(retry).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('tr[data-student-detail-trigger]')).toHaveCount(8);
+  state.failCounts = false;
+  await retry.click();
+  await expect(page.getByRole("tab", { name: "퇴원생 2" })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
