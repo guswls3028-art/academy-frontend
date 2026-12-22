@@ -63,6 +63,7 @@
 }
 
 .kpiValueRow {
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -211,6 +212,14 @@
 
 .testActions {
   gap: 12px;
+}
+
+.composeLink {
+  padding-block: 8px;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-underline-offset: 3px;
 }
 
 .providerSegment {
@@ -374,10 +383,27 @@
 }
 
 .testNote {
+  margin: 12px 0 0;
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--color-bg-surface-soft);
   color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.6;
+}
+
+.testNote[role="alert"] {
+  color: var(--color-error);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .testNote,
+  .testResultList {
+    animation: showStatus 150ms ease-out;
+  }
+}
+
+@keyframes showStatus {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
 }

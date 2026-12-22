@@ -33,10 +33,5 @@ export function useTestCredentials() {
   return useMutation({
     mutationFn: () => testCredentials(),
     onSuccess: () => qc.invalidateQueries({ queryKey: messageQueryKeys.info }),
-    onError: () => {
-      import("@/shared/ui/feedback/feedback").then(({ feedback }) =>
-        feedback.error("연동 테스트에 실패했습니다.")
-      );
-    },
   });
 }
