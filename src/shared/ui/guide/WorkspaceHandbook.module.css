@@ -83,11 +83,12 @@
 .pager span { font-size: 13px; text-align: center; color: var(--quiet); font-variant-numeric: tabular-nums; line-height: 1.5; }
 .pager b { display: block; color: var(--ink); font-size: 14px; font-weight: 700; }
 .pager button:disabled { opacity: .45; }
-.progress { grid-column: 1 / -1; display: flex; gap: 4px; }
-.progress > div { height: 3px; background: var(--rule); border-radius: 2px; }
-.progress > div > div { height: 100%; border-radius: inherit; background: var(--accent); }
+.progress { grid-column: 1 / -1; display: flex; height: 3px; }
+.progress i { flex: 1; background: var(--rule); }
+.progress i[data-start="true"]:not(:first-child) { margin-inline-start: 4px; }
+.progress i[data-filled="true"] { background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
-  .progress > div > div { transition: width 160ms ease-out; }
+  .progress i { transition: background-color 160ms ease-out; }
 }
 .more { margin: 0 0 18px; }
 .more > summary { padding: 8px 0; font-size: 14px; font-weight: 650; }

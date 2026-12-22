@@ -176,9 +176,9 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
               {next && <small aria-hidden="true">{next}</small>}
             </button>
             <div aria-hidden="true" className={styles.progress}>
-              {sections.map(group => <div key={group.start} style={{ flexGrow: group.pages.length }}>
-                <div style={{ width: `${Math.max(0, Math.min(1, (index + 1 - group.start) / group.pages.length)) * 100}%` }} />
-              </div>)}
+              {sections.flatMap(group => group.pages.map((entry, i) => (
+                <i key={entry.title} data-start={i === 0} data-filled={group.start + i <= index} />
+              )))}
             </div>
           </nav>
           <div className={styles.spread} key={chapter.id + index}>
