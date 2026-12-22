@@ -4,7 +4,9 @@ import type {
   HTMLAttributes,
   ReactNode,
 } from "react";
-import { ChevronRight } from "lucide-react";
+import { useRef } from "react";
+import { ChevronRight, Search, X } from "lucide-react";
+import { ICON } from "@/shared/ui/ds/iconSize";
 import { cx } from "@/shared/utils/cx";
 import styles from "./TreeNav.module.css";
 
@@ -62,6 +64,41 @@ export function TreeChildren({
   );
 }
 
+export function TreeSearch({ value, onChange, placeholder }: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className={styles.search}>
+      <Search size={ICON.sm} aria-hidden />
+      <input
+        ref={input}
+        type="search"
+        placeholder={placeholder}
+        aria-label={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && value && !event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            onChange("");
+          }
+        }}
+      />
+      {value && (
+        <TreeIconButton aria-label="검색어 지우기" onClick={() => {
+          onChange("");
+          input.current?.focus();
+        }}>
+          <X size={ICON.sm} aria-hidden />
+        </TreeIconButton>
+      )}
+    </div>
+  );
+}
+
 type TreeToolbarProps = HTMLAttributes<HTMLDivElement> & {
   meta?: ReactNode;
   actions?: ReactNode;
@@ -114,8 +151,8 @@ type SharedTreeRowProps = {
   variant?: TreeVariant;
 };
 
-type TreeRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> &
-  SharedTreeRowProps;
+type TreeRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "onToggle"> &
+  SharedTreeRowProps & { onToggle?: () => void };
 
 export function TreeRow({
   className,
@@ -132,15 +169,17 @@ export function TreeRow({
   density = "normal",
   variant = "default",
   type = "button",
+  onToggle,
   ...buttonProps
 }: TreeRowProps) {
   const title = buttonProps.title ?? (typeof label === "string" ? label : undefined);
-  return (
+  const split = expandable && onToggle;
+  const row = (
     <button
       {...buttonProps}
       type={type}
       title={title}
-      aria-expanded={expandable ? expanded : buttonProps["aria-expanded"]}
+      aria-expanded={expandable && !split ? expanded : buttonProps["aria-expanded"]}
       aria-current={buttonProps["aria-current"] ?? (selected ? "page" : undefined)}
       data-tone={tone}
       data-density={density}
@@ -153,9 +192,9 @@ export function TreeRow({
       )}
     >
       <span className={styles.chevronSlot} aria-hidden>
-        {expandable ? (
+        {expandable && !split ? (
           <ChevronRight
-            size={15}
+            size={ICON.xs}
             className={cx(styles.chevron, expanded && styles.chevronOpen)}
           />
         ) : null}
@@ -168,6 +207,21 @@ export function TreeRow({
       {count != null && <span className={styles.count}>{count}</span>}
       {trailing != null && <span className={styles.trailing}>{trailing}</span>}
     </button>
+  );
+  if (!split) return row;
+  return (
+    <div className={styles.split}>
+      <button
+        type="button"
+        className={styles.disclosure}
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-label={`${title ?? "폴더"} ${expanded ? "접기" : "펼치기"}`}
+      >
+        <ChevronRight size={ICON.xs} className={cx(styles.chevron, expanded && styles.chevronOpen)} aria-hidden />
+      </button>
+      {row}
+    </div>
   );
 }
 
@@ -208,7 +262,7 @@ export function TreeStaticRow({
       <span className={styles.chevronSlot} aria-hidden>
         {expandable ? (
           <ChevronRight
-            size={15}
+            size={ICON.xs}
             className={cx(styles.chevron, expanded && styles.chevronOpen)}
           />
         ) : null}

@@ -83,7 +83,7 @@ const mobilePages: Record<string, HandbookPage> = {
 };
 
 export function applyTeacherGuideReviewCases(chapterId: string, page: HandbookPage): HandbookPage {
-  if (chapterId === "mobile") return mobilePages[page.title] ?? page;
+  if (chapterId === "mobile" && mobilePages[page.title]) return { ...mobilePages[page.title], group: page.group };
   const notes = chapterId === "exams" ? gradingNotes[page.title] : undefined;
   if (notes && page.title === checkResult) return {
     ...page, ...notes, image: gradingResult, fullImage: gradingResult,

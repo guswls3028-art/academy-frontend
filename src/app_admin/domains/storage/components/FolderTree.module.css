@@ -1,184 +1,56 @@
-.root {
-  padding: var(--space-2);
-  font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.node {
-  margin-left: 0;
-}
-
 .itemRow {
   display: flex;
-  align-items: stretch;
-  position: relative;
-  border-radius: 8px;
-}
-
-.itemRow:hover {
-  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
-}
-
-.toggleBtn {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 34px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  border-radius: 8px;
-  padding: 0;
-  transition: background 100ms ease, color 100ms ease;
-}
-
-.toggleBtn:hover {
-  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-  color: var(--color-text-primary);
-}
-
-.toggleSpacer {
-  width: 22px;
-  flex-shrink: 0;
-}
-
-.children {
-  margin-left: 0;
-  padding-left: 26px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
+  align-items: center;
+  min-width: 0;
   gap: 2px;
 }
 
-/* 들여쓰기 vertical guide line — 자식 그룹 좌측에 얇은 선으로 깊이 시각화. */
-.children::before {
-  content: "";
-  position: absolute;
-  left: 11px;
-  top: 2px;
-  bottom: 7px;
-  width: 1px;
-  background: color-mix(in srgb, var(--color-border-divider) 82%, transparent);
-}
-
-.item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.itemRow > :first-child {
   flex: 1;
   min-width: 0;
-  min-height: 34px;
-  padding: 0 9px 0 6px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  text-align: left;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  transition:
-    background 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease,
-    box-shadow 140ms ease;
 }
 
-.icon {
-  flex-shrink: 0;
-  color: var(--color-text-muted);
-}
-
-.itemLabel {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.itemCount {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
-  padding: 1px 6px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  letter-spacing: 0.2px;
-}
-
-.item:hover {
-  border-color: color-mix(in srgb, var(--color-brand-primary) 14%, transparent);
-  color: var(--color-text-primary);
-}
-
-.item:hover .icon {
-  color: var(--color-text-primary);
-}
-
-.itemActive {
-  background: color-mix(in srgb, var(--color-brand-primary) 12%, var(--color-bg-surface));
-  border-color: color-mix(in srgb, var(--color-brand-primary) 34%, transparent);
-  color: var(--color-brand-primary);
-  font-weight: 700;
-  box-shadow: inset 3px 0 0 var(--color-brand-primary);
-}
-
-.itemActive .icon {
-  color: var(--color-brand-primary);
-}
-
-.itemActive .itemCount {
-  background: color-mix(in srgb, var(--color-brand-primary) 18%, transparent);
-  color: var(--color-brand-primary);
-}
-
-/* 호버 시에만 액션 노출 — 비-호버 시 트리 시각 잡음 최소화. */
 .actions {
-  display: none;
-  align-items: center;
-  gap: 1px;
-  padding-right: 4px;
+  display: flex;
   flex-shrink: 0;
+  align-items: center;
 }
 
-.itemRow:hover .actions,
-.itemRow:focus-within .actions {
-  display: inline-flex;
+.actions .delete:hover,
+.actions .delete:focus-visible {
+  background: color-mix(in srgb, var(--color-status-danger) 10%, transparent);
+  color: var(--color-status-danger);
 }
 
-.actionBtn {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  background: transparent;
+.noResults {
+  margin: var(--space-3) var(--space-2);
   color: var(--color-text-muted);
-  cursor: pointer;
-  border-radius: 4px;
-  padding: 0;
-  transition: background 100ms ease, color 100ms ease;
+  line-height: 1.5;
+  text-align: center;
 }
 
-.actionBtn:hover {
-  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  color: var(--color-text-primary);
-}
+@media (hover: hover) and (pointer: fine) {
+  .actions {
+    opacity: 0;
+    pointer-events: none;
+  }
 
-.actionDanger:hover {
-  background: color-mix(in srgb, var(--color-status-danger, #dc2626) 14%, transparent);
-  color: var(--color-status-danger, #dc2626);
+  .itemRow:hover .actions,
+  .itemRow:focus-within .actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .actions {
+      transition: opacity 120ms ease;
+    }
+  }
 }
 
 @media (hover: none), (pointer: coarse) {
-  .actions { display: inline-flex; }
-  .actionBtn { width: 44px; height: 44px; }
+  .actions button {
+    width: 44px;
+    height: 44px;
+  }
 }

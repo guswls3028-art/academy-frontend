@@ -1989,6 +1989,100 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
     })).toBe(true);
   });
 
+  for (const width of [1366, 1100, 390]) {
+    test(`@score-controls ${width}px 발송 전 전체·검색 결과 선택과 편집 종료를 안내한다`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openScores(page, {
+        initialScores: [65, 0, null],
+        assessmentTodoEligible: [true, true, false],
+        attendanceStatuses: ["PRESENT", "LATE", "ABSENT"],
+      });
+      const actions = page.getByRole("group", { name: "선택 학생 작업" });
+      const send = actions.getByRole("button", { name: "수업결과 알림톡 발송", exact: true });
+      const select = actions.getByRole("button", { name: "전체 선택 (2명)", exact: true });
+      const clear = actions.getByRole("button", { name: "선택 해제", exact: true });
+      const search = page.getByRole("searchbox", { name: "학생 이름 검색" });
+      const first = page.getByRole("checkbox", { name: "자동저장학생1 선택", exact: true });
+      await expect(select).toBeVisible({ timeout: 30_000 });
+      await expect(send).toBeDisabled();
+      await expect(send).toHaveAccessibleDescription(/이름 왼쪽/);
+      await expect(actions.getByText(/이름 왼쪽/)).toBeVisible();
+      await expect(actions.getByRole("button", { name: "엑셀 다운로드" })).toHaveCount(0);
+      await expect(actions.getByRole("button", { name: "성적 일괄 변경" })).toHaveCount(0);
+      await expect.poll(() => actions.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(actions.getByRole("button", { name: "성적 도구", exact: true })).toBeVisible();
+      if (width > 390) {
+        await expect(actions.getByRole("button", { name: "시험 성적 분석", exact: true })).toBeEnabled();
+        await expect(actions.getByRole("button", { name: "개인 성적표", exact: true })).toBeEnabled();
+        await expect(actions.getByRole("button", { name: /OMR 스캔 등록/ })).toBeVisible();
+      }
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const sendBefore = (await send.boundingBox())!;
+      const searchBefore = (await search.boundingBox())!;
+      if (width > 390) {
+        expect(Math.abs(sendBefore.y - searchBefore.y)).toBeLessThan(6);
+      } else {
+        expect(sendBefore.height).toBeGreaterThanOrEqual(44);
+        await expect(search).toHaveAttribute("placeholder", "이름");
+      }
+      for (const checkbox of [first, page.getByRole("checkbox", { name: "전체 선택", exact: true })]) {
+        await expect(checkbox).toBeVisible();
+        expect(await checkbox.evaluate(node => {
+          const cell = node.closest("th, td")!;
+          const style = getComputedStyle(cell);
+          return cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            - node.getBoundingClientRect().width;
+        })).toBeGreaterThanOrEqual(0);
+      }
+      await page.screenshot({ path: testInfo.outputPath(`score-send-start-${width}.png`), animations: "disabled" });
+
+      await select.press("Enter");
+      await expect(clear).toBeFocused();
+      await expect(send).toBeEnabled();
+      await expect(first).toBeChecked();
+      await expect(page.getByRole("checkbox", { name: "전체 선택", exact: true })).toBeChecked();
+      await expect(send).toHaveAccessibleDescription("2명 선택됨");
+      await expect(actions.getByRole("button", { name: "엑셀 다운로드" })).toBeEnabled();
+      const bulk = actions.getByRole("button", { name: "성적 일괄 변경" });
+      await expect(bulk).toBeDisabled();
+      const sendAfter = (await send.boundingBox())!;
+      expect(Math.abs(sendBefore.y - sendAfter.y)).toBeLessThan(2);
+      expect(Math.abs(sendBefore.x - sendAfter.x)).toBeLessThan(2);
+      await expect.poll(() => actions.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath(`score-send-selected-${width}.png`), animations: "disabled" });
+      await expect(page.getByRole("dialog", { name: "알림톡 발송" })).toHaveCount(0);
+      await search.fill("학생2");
+      await expect(actions).toContainText("현재 목록 밖 1명 포함");
+      await clear.click();
+      await expect(send).toBeDisabled();
+      await search.fill("학생3");
+      await expect(actions).toContainText("선택할 학생이 없습니다");
+      await search.fill("학생2");
+      await actions.getByRole("button", { name: "결과 선택 (1명)" }).click();
+      await search.fill("");
+      await expect(first).not.toBeChecked();
+      await expect(page.getByRole("checkbox", { name: "자동저장학생2 선택" })).toBeChecked();
+      await clear.click();
+      await ensureScoreEditing(page);
+      await first.check();
+      await expect(send).toBeDisabled();
+      await expect(send).toHaveAccessibleDescription(/점수 입력 마침/);
+      await bulk.click();
+      const bulkDialog = page.getByRole("dialog", { name: "성적 일괄 변경" });
+      await expect(bulkDialog).toContainText("선택한 1명");
+      await bulkDialog.getByRole("button", { name: "취소", exact: true }).click();
+      await expect(bulkDialog).toBeHidden();
+      expect(currentScores).toEqual([65, 0, null]);
+      await page.getByRole("button", { name: "점수 입력 마침", exact: true }).click();
+      await expect(send).toBeEnabled();
+      await expect(first).toBeChecked();
+      await clear.click();
+      await expect(send).toBeDisabled();
+      await expect(select).toBeVisible();
+      await expect(select).toBeFocused();
+    });
+  }
+
   test("미입력 점수가 있으면 수업결과 알림톡 모달을 열지 않는다", async ({ page }) => {
     await openScores(page, {
       initialScores: [65, null],
@@ -3716,7 +3810,9 @@ for (const width of [1366, 1100, 390]) {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("과제");
     await dialog.getByRole("button", { name: "취소", exact: true }).click();
-    await expect(page.getByRole("group", { name: "선택 학생 작업", exact: true })).toHaveCount(0);
+    const actions = page.getByRole("group", { name: "선택 학생 작업", exact: true });
+    await expect(actions.getByRole("button", { name: "수업결과 알림톡 발송" })).toBeDisabled();
+    await expect(actions.getByRole("button", { name: "성적 일괄 변경" })).toHaveCount(0);
     if (width === 390) await page.setViewportSize({ width, height: 568 });
     await revealScoreManagement(page);
     await page.getByRole("button", { name: "성적 도구", exact: true }).click();

@@ -8,34 +8,39 @@
   position: relative;
 }
 
-.gridWrapPublic::before {
-  content: "전체공개영상";
-  position: absolute;
-  top: var(--space-4);
-  left: var(--space-4);
-  font-size: 11px;
+.publicHeading {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.childFolders {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  gap: var(--space-2);
+}
+
+.childFolders button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  text-align: left;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--color-brand-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: var(--space-1) var(--space-2);
-  background: color-mix(in srgb, var(--color-brand-primary) 12%, var(--color-bg-surface));
-  border-radius: var(--radius-sm);
-  border: 1px solid color-mix(in srgb, var(--color-brand-primary) 20%, transparent);
-  z-index: 1;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.gridWrapPublic .grid {
-  margin-top: calc(var(--space-2) + 24px); /* 라벨 높이만큼 여백 */
-}
-
-.gridWrapPublic .placeholder {
-  margin-top: calc(var(--space-2) + 24px);
-}
-
-.emptyStateWrapper {
-  margin-top: calc(var(--space-2) + 24px);
-}
+.childFolders svg { flex-shrink: 0; color: var(--color-brand-primary); }
+.childFolders button:hover, .childFolders button:focus-visible { border-color: var(--color-brand-primary); }
 
 .errorPlaceholder {
   color: var(--color-text-error, #b91c1c);
@@ -53,12 +58,14 @@
 /* ── YouTube-style responsive grid ── */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: var(--space-5);
 }
 
 /* ── Video card ── */
 .card {
+  position: relative;
+  border: 1px solid var(--color-border-divider);
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-md);
@@ -182,26 +189,24 @@
   flex-wrap: wrap;
 }
 
-/* ── Add card (upload/folder) ── */
-.itemAdd {
+.tools {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 180px;
-  border-radius: var(--radius-md);
-  border: 2px dashed var(--color-border-divider);
-  background: var(--color-bg-surface);
-  cursor: pointer;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
   font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-muted);
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-
-.itemAdd:hover {
-  color: var(--color-brand-primary);
-  border-color: color-mix(in srgb, var(--color-brand-primary) 40%, var(--color-border-divider));
-  background: var(--color-bg-surface-hover);
+.tools strong { margin-right: auto; }
+.tools > div { max-width: 100%; }
+.cardTitle { text-align: left; cursor: pointer; overflow-wrap: anywhere; background: transparent; border: 0; padding: 0; }
+.cardTitle::after { content: ""; position: absolute; inset: 0; }
+.card:focus-within { outline: 2px solid var(--color-brand-primary); }
+.cardActions { position: relative; }
+@media (max-width: 639px) {
+  .tools > div { order: 1; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+  .card:hover { transform: none; }
 }

@@ -4,15 +4,15 @@
  * SessionScoresEntryPage — 성적 탭 (엑셀형 작업 플레이스)
  * - 완전히 빈 성적표는 바로 입력, 기존 데이터가 있으면 잠금 상태에서 수정 시작
  * - 수정 중 자동 저장·Excel형 단축키, 완료 시 저장 후 다시 잠금
- * - 학생 체크박스 선택 시 수업결과 알림톡 발송·성적일괄변경·엑셀 다운로드 (students 도메인 참고)
+ * - 이름 검색과 학생 선택, 발송 준비, 선택한 학생의 일괄 변경·엑셀 다운로드
  *
  * 2026-05-12: 범용 발송 버튼 제거 — 학원장 임근혁 보고. 단일 알림톡 경로로 통일.
  */
 
-import { lazy, Suspense, useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from "react";
+import { lazy, Suspense, useId, useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ChartColumn, ChevronDown, ClipboardCheck, FileText, HeartPulse, LayoutGrid, LockKeyhole, Pencil, Plus, Printer, ScanLine, Trophy, Upload, UserRound, Users } from "lucide-react";
+import { AlertCircle, ChartColumn, ChevronDown, ClipboardCheck, FileText, HeartPulse, LayoutGrid, LockKeyhole, Pencil, Plus, Printer, ScanLine, Search, Send, Trophy, Upload, UserRound, Users } from "lucide-react";
 import { useConfirm } from "@/shared/ui/confirm";
 
 import SessionScoresPanel, { type SessionScoresPanelHandle } from "@admin/domains/scores/public/SessionScoresPanel";
@@ -31,7 +31,7 @@ import {
 } from "@/shared/api/contracts/sessionScores";
 import { scoresQueryKeys } from "@/shared/api/queryKeys/scores";
 import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
-import { DomainListToolbar, getStoredTableOption, setStoredTableOption } from "@/shared/ui/domain";
+import { getStoredTableOption, setStoredTableOption } from "@/shared/ui/domain";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter } from "@/shared/ui/modal";
 import { useSendMessageModal } from "@admin/domains/messages/context/SendMessageModalContext";
 import { collectHighestScores, usesVideoHomeworkLabelInScoreAlimtalk } from "@/shared/scoring/scoreReport";
@@ -167,6 +167,7 @@ export default function SessionScoresEntryPage({
     program?.feature_flags?.score_summary_column_default === "exam_wrong" ? "exam_wrong" : "verdict";
   const [searchInput, setSearchInput] = useState("");
   const [selectedEnrollmentIds, setSelectedEnrollmentIds] = useState<number[]>([]);
+  const scoreAlimtalkHintId = useId();
   const [isDownloadingScoreExcel, setIsDownloadingScoreExcel] = useState(false);
   const [isPreparingScoreAlimtalk, setIsPreparingScoreAlimtalk] = useState(false);
   const [scoreAlimtalkError, setScoreAlimtalkError] = useState<string | null>(null);
@@ -640,6 +641,7 @@ export default function SessionScoresEntryPage({
 
   const isBlankScoreSheet = useMemo(() => isCompletelyBlankScoreSheet(data), [data]);
 
+  const activeReviewFilter = summaryColumnMode === "exam_wrong" ? examReviewFilter : "all";
   const examReviewOverview = useMemo(() => {
     const searchedRows = (data?.rows ?? [])
       .filter((row) => matchesSessionScoreStudentSearch(row.student_name ?? "", searchInput));
@@ -649,12 +651,12 @@ export default function SessionScoresEntryPage({
       const kind = getSessionRowExamReviewSummary(row).kind;
       if (kind === "incomplete" || kind === "pending") counts[kind] += 1;
       if (kind === "complete" || kind === "clear") counts.resolved += 1;
-      if (row.assessment_todo_eligible !== false && matchesSessionRowExamReviewFilter(row, examReviewFilter)) {
+      if (row.assessment_todo_eligible !== false && matchesSessionRowExamReviewFilter(row, activeReviewFilter)) {
         selectableEnrollmentIds.push(row.enrollment_id);
       }
     }
     return { counts, selectableEnrollmentIds };
-  }, [data?.rows, examReviewFilter, searchInput]);
+  }, [data?.rows, activeReviewFilter, searchInput]);
 
   const hasSubjectiveExam = useMemo(
     () => (data?.meta?.exams ?? []).some((exam) => Number(exam.subjective_max_score ?? 0) > 0),
@@ -790,7 +792,12 @@ export default function SessionScoresEntryPage({
   };
 
   const hasSelection = selectedEnrollmentIds.length > 0;
-  const showSelectionActions = hasSelection;
+  const selectableIds = examReviewOverview.selectableEnrollmentIds;
+  const filteredList = searchInput.trim() !== "" || activeReviewFilter !== "all";
+  const selectedIdSet = useMemo(() => new Set(selectedEnrollmentIds), [selectedEnrollmentIds]);
+  const hiddenSelectionCount = hasSelection && filteredList
+    ? selectedIdSet.size - selectableIds.filter(id => selectedIdSet.has(id)).length
+    : 0;
   const recoveryBlocked =
     draft.isRecoveryCheckPending ||
     draft.recoveryCheckFailed ||
@@ -837,30 +844,33 @@ export default function SessionScoresEntryPage({
     return true;
   }, managementReadiness);
   const selectedHasSubjectivePending = (data?.rows ?? []).some((row) => (
-    selectedEnrollmentIds.includes(row.enrollment_id)
+    selectedIdSet.has(row.enrollment_id)
     && isScoreAlimtalkAttendance(row, includeVideoInScoreAlimtalk)
     && row.exams.some((exam) => exam.block.grading_status === "subjective_pending")
   ));
-  const scoreAlimtalkDisabled = selectedEnrollmentIds.length === 0
-    || (selectedHasSubjectivePending && (
+  const scoreAlimtalkBlock = (() => {
+    if (selectedHasSubjectivePending && (
       includeVideoInScoreAlimtalk || !(data?.rows ?? []).some((row) => (
-        selectedEnrollmentIds.includes(row.enrollment_id) && row.attendance_status === "ONLINE"
+        selectedIdSet.has(row.enrollment_id) && row.attendance_status === "ONLINE"
       ))
-    ))
-    || isEditMode
-    || isSaving
-    || recoveryBlocked;
-  const scoreAlimtalkTitle = selectedEnrollmentIds.length === 0
-    ? "학생을 선택하세요."
-    : selectedHasSubjectivePending && scoreAlimtalkDisabled
-      ? "서술형 점수 입력을 완료한 뒤 알림톡을 발송할 수 있습니다."
-    : recoveryBlocked
-      ? "이전 입력 복구 여부를 먼저 확인해 주세요."
-    : isEditMode
-      ? "점수 입력을 마친 뒤 알림톡을 발송할 수 있습니다."
-      : includeVideoInScoreAlimtalk
-        ? "선택한 출석·지각·영상 학생의 수업결과를 확인합니다."
-        : "선택한 학생의 수업결과와 영상 학생 과제 안내를 확인합니다.";
+    )) return "서술형 점수 입력을 완료한 뒤 알림톡을 발송할 수 있습니다.";
+    if (draft.isRecoveryCheckPending) return "이전 입력을 확인하고 있습니다.";
+    if (draft.editLockConflict) return "다른 화면에서 점수 입력을 마친 뒤 다시 확인하세요.";
+    if (recoveryBlocked) return "이전 입력 복구 여부를 먼저 확인해 주세요.";
+    if (draft.isStartingEdit) return "점수 입력을 준비하고 있습니다.";
+    if (isSaving) return "점수를 저장하고 있습니다.";
+    if (isEditMode) return "발송하려면 먼저 ‘점수 입력 마침’을 누르세요.";
+    if (hasSelection) return null;
+    if (isError) return "성적표를 다시 불러온 뒤 학생을 선택하세요.";
+    if (!selectableIds.length) return filteredList
+      ? "선택할 학생이 없습니다. 검색어나 필터를 확인하세요."
+      : "선택할 학생이 없습니다. 출결을 확인하세요.";
+    return "개별 선택은 이름 왼쪽을 체크하세요.";
+  })();
+  const scoreAlimtalkDisabled = scoreAlimtalkBlock !== null;
+  const scoreAlimtalkTitle = scoreAlimtalkBlock ?? (includeVideoInScoreAlimtalk
+    ? "선택한 출석·지각·영상 학생의 수업결과를 확인합니다."
+    : "선택한 학생의 수업결과와 영상 학생 과제 안내를 확인합니다.");
   const handleDownloadScoreExcel = async () => {
     if (isDownloadingScoreExcel || recoveryBlocked || !selectedEnrollmentIds.length) return;
     setIsDownloadingScoreExcel(true);
@@ -884,7 +894,7 @@ export default function SessionScoresEntryPage({
     setIsPreparingScoreAlimtalk(true);
     setScoreAlimtalkError(null);
     const isCurrentRequest = () => scoreAlimtalkRequestRef.current === request;
-    const selectedIds = new Set(selectedEnrollmentIds);
+    const selectedIds = selectedIdSet;
     const selectAttendees = (snapshot: SessionScoresResponse) => snapshot.rows.filter(
       (row) => selectedIds.has(row.enrollment_id) && isScoreAlimtalkAttendance(row, includeVideoInScoreAlimtalk),
     );
@@ -992,9 +1002,7 @@ export default function SessionScoresEntryPage({
     }
   };
 
-  /* 2026-05-13 회귀 fix: hasExamsOrHomeworks 가 selectionBar 안에서 참조되는데
-     이전엔 line 581 (selectionBar 아래) 에서 선언 → TDZ ReferenceError 발생, 페이지 crash.
-     selectionBar 보다 위로 이동. */
+  // 도구 모음의 JSX를 만들기 전에 평가별로 가능한 동작을 계산한다.
   const hasExamTotal = (data?.meta?.exams?.length ?? 0) > 0;
   const hasHomeworkTotal = data?.meta?.homeworks?.some((item) => item.grading_mode !== "COMPLETION") ?? false;
   const hasExamsOrHomeworks = hasExamTotal || (data?.meta?.homeworks?.length ?? 0) > 0;
@@ -1182,260 +1190,192 @@ export default function SessionScoresEntryPage({
     sessionIdForDraft,
   ]);
 
-  // 학생 선택 작업과 표 표시·입력 설정을 분리한다.
-  const selectionBar = (
-    <div className="scores-selection-bar">
-      {showSelectionActions && <div className="scores-selection-bar__row" role="group" aria-label="선택 학생 작업">
-        {showSelectionActions && (
-          <span
-            className="text-[13px] font-semibold whitespace-nowrap"
-            style={{ color: hasSelection ? "var(--color-brand-primary)" : "var(--color-text-muted)" }}
+  const sendAction = displayCount > 0 && (
+    <Button
+      intent={weeklyGuide && isWeeklyGuideSession(sessionData) ? "secondary" : "primary"}
+      size="sm"
+      leftIcon={<Send size={ICON_FOR_BUTTON.sm} />}
+      className="scores-send"
+      aria-label="수업결과 알림톡 발송"
+      title={scoreAlimtalkTitle}
+      aria-describedby={scoreAlimtalkHintId}
+      onClick={handleOpenScoreAlimtalk}
+      loading={isPreparingScoreAlimtalk}
+      aria-busy={isPreparingScoreAlimtalk}
+      disabled={scoreAlimtalkDisabled}
+    >
+      <span className="scores-send__prefix">수업결과 </span>알림톡 발송
+    </Button>
+  );
+  const viewControls = (
+    <div className="scores-view-controls" role="group" aria-label="표 보기와 입력 설정">
+      {hasExamsOrHomeworks && (
+        <>
+          <button
+            type="button"
+            ref={viewOptionsButtonRef}
+            onClick={() => setViewOptionsExpanded((v) => !v)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] px-2 py-1 rounded hover:bg-[var(--color-bg-surface-hover)]"
+            aria-expanded={viewOptionsExpanded}
+            aria-controls="scores-view-options"
           >
-            {`${selectedEnrollmentIds.length}명 선택됨`}
-          </span>
-        )}
-
-        {/* ── 그룹 1: primary 액션 ── */}
-        {/*
-          범용 발송 버튼 제거 (2026-05-12) — 학원장 임근혁 보고:
-          "메세지 발송기능 프로그램에서 그냥 지워". 알림톡 발송은 "수업결과 알림톡 발송" 단일 경로.
-        */}
-        {weeklyGuide && isWeeklyGuideSession(sessionData) && showSelectionActions && <Button intent="primary" size="sm" disabled={!selectedEnrollmentIds.length}
-          onClick={() => navigate(`../weekly-guide${schedule == null ? "" : "?schedule=" + schedule}`, { relative: "path", state: { weeklyEnrollments: selectedEnrollmentIds } })}>
-          주간 리포트 작성
-        </Button>}
-        {showSelectionActions && (
-          <Button
-            intent={weeklyGuide && isWeeklyGuideSession(sessionData) ? "secondary" : "primary"}
-            size="sm"
-            title={scoreAlimtalkTitle}
-            onClick={handleOpenScoreAlimtalk}
-            loading={isPreparingScoreAlimtalk}
-            aria-busy={isPreparingScoreAlimtalk}
-            disabled={scoreAlimtalkDisabled}
-          >
-            수업결과 알림톡 발송
-          </Button>
-        )}
-
-        {/* ── 디바이더 ── */}
-        {showSelectionActions && <span className="h-5 w-px bg-[var(--color-border-divider)] scores-action-divider" aria-hidden="true" />}
-
-        {/* ── 그룹 2: secondary 액션 ── */}
-        {showSelectionActions && (
-          <>
-            <Button
-              intent="secondary"
-              size="sm"
-              onFocus={preloadBulkScoreModal}
-              onPointerEnter={preloadBulkScoreModal}
-              onClick={() => setShowBulkScoreModal(true)}
-              disabled={selectedEnrollmentIds.length === 0 || !isEditMode}
-              title={!isEditMode ? "수정을 누른 뒤 사용할 수 있습니다." : selectedEnrollmentIds.length === 0 ? "학생을 선택하세요." : "선택한 학생의 시험·과제 점수를 한번에 변경합니다."}
-            >
-              성적 일괄 변경
-            </Button>
-            <Button
-              intent="secondary"
-              size="sm"
-              onClick={handleDownloadScoreExcel}
-              loading={isDownloadingScoreExcel}
-              disabled={selectedEnrollmentIds.length === 0 || recoveryBlocked}
-              title={recoveryBlocked ? "이전 입력 복구 여부를 먼저 확인해 주세요." : undefined}
-            >
-              엑셀 다운로드
-            </Button>
-          </>
-        )}
-
-        {/* 선택 해제는 선택 학생 작업 바로 옆에 둔다. */}
-        {showSelectionActions && (
-          <Button
-            intent="ghost"
-            size="sm"
-            onClick={() => changeScoreSelection([])}
-            disabled={!hasSelection}
-          >
-            선택 해제
-          </Button>
-        )}
-
-      </div>}
-      <div className="scores-view-controls" role="group" aria-label="표 보기와 입력 설정">
-        {hasExamsOrHomeworks && (
-          <>
-            <button
-              type="button"
-              ref={viewOptionsButtonRef}
-              onClick={() => setViewOptionsExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] px-2 py-1 rounded hover:bg-[var(--color-bg-surface-hover)]"
-              aria-expanded={viewOptionsExpanded}
-              aria-controls="scores-view-options"
-            >
-              <ChevronDown
-                size={ICON_FOR_BUTTON.sm}
-                style={{ transform: viewOptionsExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.15s" }}
-              />
-              표시 옵션
-              {hasNonDefaultViewOptions && (
-                <span className="ml-1 inline-flex items-center justify-center min-w-[6px] h-[6px] rounded-full bg-[var(--color-brand-primary)]" aria-label="설정 변경됨" />
-              )}
-            </button>
-          </>
-        )}
-        {isEditMode && (
-          <>
-            <div className="scores-view-filter-section">
-              <span className="scores-view-filter-label">시험</span>
-              <div className="scores-display-segment" role="group" aria-label="시험 점수 입력 방식">
-                <button type="button" onClick={handleSelectTotal} className="scores-display-segment__btn" aria-pressed={examEditTotal} title="시험 합산 점수만 한 칸으로 입력">합산</button>
-                <button
-                  type="button"
-                  onClick={handleSelectSubjective}
-                  className="scores-display-segment__btn"
-                  aria-pressed={examEditSubjective}
-                  disabled={!hasSubjectiveExam}
-                  title={hasSubjectiveExam ? "서술형 점수만 입력 (객관식은 OMR 자동 채점)" : "채점 대상 서술형 문항 없음"}
-                >
-                  주관식
-                </button>
-              </div>
-            </div>
-            <div className="scores-view-filter-section">
-              <span className="scores-view-filter-label">과제</span>
-              <div className="scores-display-segment" role="group" aria-label="과제 점수 입력 켜짐/꺼짐">
-                <button type="button" onClick={() => { if (!homeworkEdit) handleSelectHomework(); }} className="scores-display-segment__btn" aria-pressed={homeworkEdit} title="과제 점수 입력 가능 상태">켜짐</button>
-                <button type="button" onClick={() => { if (homeworkEdit) handleSelectHomework(); }} className="scores-display-segment__btn" aria-pressed={!homeworkEdit} title="과제 점수 입력 차단 상태">꺼짐</button>
-              </div>
-            </div>
-            {data?.meta.homeworks.some(homework => homework.grading_mode === "COMPLETION") && (
-              <span className="scores-completion-shortcuts">과제: O 통과 · X 미통과 · Enter 오른쪽 칸</span>
+            <ChevronDown
+              size={ICON_FOR_BUTTON.sm}
+              style={{ transform: viewOptionsExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.15s" }}
+            />
+            표시 옵션
+            {hasNonDefaultViewOptions && (
+              <span className="ml-1 inline-flex items-center justify-center min-w-[6px] h-[6px] rounded-full bg-[var(--color-brand-primary)]" aria-label="설정 변경됨" />
             )}
-          </>
-        )}
-        <div className="scores-selection-bar__help">
-          <InlineHelp
-            title={isEditMode ? "빠른 성적 입력 안내" : "성적표 보기 안내"}
-            ariaLabel={isEditMode ? "성적 입력 도움말" : "성적표 도움말"}
-            tone="admin"
-            align="left"
-          >
-            {isEditMode ? (
-              <ul>
-                <li><strong>Enter / Shift+Enter</strong>: 저장하고 같은 학생의 오른쪽 / 왼쪽 입력 칸으로 이동. 끝 칸에서는 그 자리에 머뭅니다.</li>
-                <li><strong>Tab / Shift+Tab</strong>: 입력 확정 후 오른쪽 / 왼쪽 칸으로 이동</li>
-                <li><strong>↑ / ↓</strong>: 위 / 아래 학생으로 이동</li>
-                <li>점수형 과제에서 <strong>/</strong>를 입력한 뒤 다른 칸을 클릭하거나 이동하면 미제출로 저장합니다.</li>
-                <li>시험 합산 칸에서 <strong>/ + Enter</strong>를 누르면 미응시로 저장합니다.</li>
-                <li>통과형 과제: <strong>O / 1</strong> 통과, <strong>X / 0</strong> 미통과, <strong>Delete / Backspace</strong> 초기화</li>
-                <li>통과형 과제는 좌우 화살표와 Space로 버튼을 선택할 수 있습니다.</li>
-                <li><strong>Esc</strong>: 숫자 입력 취소</li>
-                <li>입력은 자동 저장되며 <strong>Ctrl+S / Ctrl+Z</strong>도 사용할 수 있습니다.</li>
-              </ul>
-            ) : (
-              <ul>
-                <li>학생 행을 누르면 개별 성적 상세를 볼 수 있습니다.</li>
-                <li>시험명을 눌러 채점·OMR·시험 설정·삭제를, 과제명을 눌러 과제 수정·삭제를 선택할 수 있습니다.</li>
-                <li>머리글이나 합산 설정에서 시험·과제 순서를 바꿀 수 있습니다. 숨긴 총점 열은 표시 옵션에서 다시 켤 수 있습니다.</li>
-                <li>회색 <strong>-</strong>는 해당 시험·과제에 아직 배정되지 않은 상태입니다.</li>
-              </ul>
-            )}
-          </InlineHelp>
+          </button>
+        </>
+      )}
+      {isEditMode && (
+        <>
+          <div className="scores-view-filter-section">
+            <span className="scores-view-filter-label">시험</span>
+            <div className="scores-display-segment" role="group" aria-label="시험 점수 입력 방식">
+              <button type="button" onClick={handleSelectTotal} className="scores-display-segment__btn" aria-pressed={examEditTotal} title="시험 합산 점수만 한 칸으로 입력">합산</button>
+              <button
+                type="button"
+                onClick={handleSelectSubjective}
+                className="scores-display-segment__btn"
+                aria-pressed={examEditSubjective}
+                disabled={!hasSubjectiveExam}
+                title={hasSubjectiveExam ? "서술형 점수만 입력 (객관식은 OMR 자동 채점)" : "채점 대상 서술형 문항 없음"}
+              >
+                주관식
+              </button>
+            </div>
+          </div>
+          <div className="scores-view-filter-section">
+            <span className="scores-view-filter-label">과제</span>
+            <div className="scores-display-segment" role="group" aria-label="과제 점수 입력 켜짐/꺼짐">
+              <button type="button" onClick={() => { if (!homeworkEdit) handleSelectHomework(); }} className="scores-display-segment__btn" aria-pressed={homeworkEdit} title="과제 점수 입력 가능 상태">켜짐</button>
+              <button type="button" onClick={() => { if (homeworkEdit) handleSelectHomework(); }} className="scores-display-segment__btn" aria-pressed={!homeworkEdit} title="과제 점수 입력 차단 상태">꺼짐</button>
+            </div>
+          </div>
+          {data?.meta.homeworks.some(homework => homework.grading_mode === "COMPLETION") && (
+            <span className="scores-completion-shortcuts">과제: O 통과 · X 미통과 · Enter 오른쪽 칸</span>
+          )}
+        </>
+      )}
+      <div className="scores-selection-bar__help">
+        <InlineHelp
+          title={isEditMode ? "빠른 성적 입력 안내" : "성적표 보기 안내"}
+          ariaLabel={isEditMode ? "성적 입력 도움말" : "성적표 도움말"}
+          tone="admin"
+          align="left"
+        >
+          {isEditMode ? (
+            <ul>
+              <li><strong>Enter / Shift+Enter</strong>: 저장하고 같은 학생의 오른쪽 / 왼쪽 입력 칸으로 이동. 끝 칸에서는 그 자리에 머뭅니다.</li>
+              <li><strong>Tab / Shift+Tab</strong>: 입력 확정 후 오른쪽 / 왼쪽 칸으로 이동</li>
+              <li><strong>↑ / ↓</strong>: 위 / 아래 학생으로 이동</li>
+              <li>점수형 과제에서 <strong>/</strong>를 입력한 뒤 다른 칸을 클릭하거나 이동하면 미제출로 저장합니다.</li>
+              <li>시험 합산 칸에서 <strong>/ + Enter</strong>를 누르면 미응시로 저장합니다.</li>
+              <li>통과형 과제: <strong>O / 1</strong> 통과, <strong>X / 0</strong> 미통과, <strong>Delete / Backspace</strong> 초기화</li>
+              <li>통과형 과제는 좌우 화살표와 Space로 버튼을 선택할 수 있습니다.</li>
+              <li><strong>Esc</strong>: 숫자 입력 취소</li>
+              <li>입력은 자동 저장되며 <strong>Ctrl+S / Ctrl+Z</strong>도 사용할 수 있습니다.</li>
+            </ul>
+          ) : (
+            <ul>
+              <li>학생 행을 누르면 개별 성적 상세를 볼 수 있습니다.</li>
+              <li>이름 왼쪽에서 학생을 선택한 뒤 수업결과 알림톡 발송을 누르면 받는 사람과 내용을 확인할 수 있습니다.</li>
+              <li>시험명을 눌러 채점·OMR·시험 설정·삭제를, 과제명을 눌러 과제 수정·삭제를 선택할 수 있습니다.</li>
+              <li>머리글이나 합산 설정에서 시험·과제 순서를 바꿀 수 있습니다. 숨긴 총점 열은 표시 옵션에서 다시 켤 수 있습니다.</li>
+              <li>회색 <strong>-</strong>는 해당 시험·과제에 아직 배정되지 않은 상태입니다.</li>
+            </ul>
+          )}
+        </InlineHelp>
+      </div>
+    </div>
+  );
+
+  const viewOptions = hasExamsOrHomeworks && viewOptionsExpanded && (
+    <div id="scores-view-options" className="scores-selection-bar__options">
+      <div className="scores-view-filter-section">
+        <span className="scores-view-filter-label">보기</span>
+        <div className="scores-display-segment" role="group" aria-label="컬럼 필터">
+          <button type="button" onClick={() => setViewFilter("all")} className="scores-display-segment__btn" aria-pressed={viewFilter === "all"}>전체</button>
+          <button type="button" onClick={() => setViewFilter("exam")} className="scores-display-segment__btn" aria-pressed={viewFilter === "exam"}>시험만</button>
+          <button type="button" onClick={() => setViewFilter("homework")} className="scores-display-segment__btn" aria-pressed={viewFilter === "homework"}>과제만</button>
         </div>
       </div>
-
-      {scoreAlimtalkError && (
-        <p className="m-0 px-1 text-sm text-[var(--color-error)]" role="alert">
-          {scoreAlimtalkError}
-        </p>
+      {viewFilter !== "homework" && (
+        <div className="scores-view-filter-section">
+          <span className="scores-view-filter-label">시험 점수</span>
+          <div className="scores-display-segment" role="group" aria-label="시험 점수 표시 방식">
+            <button type="button" onClick={() => setScoreDisplayMode("total")} className="scores-display-segment__btn" aria-pressed={scoreDisplayMode === "total"}>합산</button>
+            <button type="button" onClick={() => setScoreDisplayMode("breakdown")} className="scores-display-segment__btn" aria-pressed={scoreDisplayMode === "breakdown"}>객관식 + 주관식</button>
+          </div>
+        </div>
       )}
-
-      {/* 표시 옵션 펼침 — selectionBar 다음 줄로 inline expand. */}
-      {hasExamsOrHomeworks && viewOptionsExpanded && (
-        <div id="scores-view-options" className="scores-selection-bar__options">
+      {(hasExamTotal || hasHomeworkTotal) && (
+        <div className="scores-view-filter-section">
+          <span className="scores-view-filter-label">총점 열</span>
+          <div className="scores-display-segment" role="group" aria-label="총점 열 표시">
+            {hasExamTotal && <button type="button" className="scores-display-segment__btn" aria-pressed={!hiddenTotalColumns.exam} onClick={() => setTotalColumnHidden("exam", !hiddenTotalColumns.exam)}>시험 총점</button>}
+            {hasHomeworkTotal && <button type="button" className="scores-display-segment__btn" aria-pressed={!hiddenTotalColumns.homework} onClick={() => setTotalColumnHidden("homework", !hiddenTotalColumns.homework)}>과제 총점</button>}
+          </div>
+        </div>
+      )}
+      <div className="scores-view-filter-section">
+        <span className="scores-view-filter-label">점수 표시</span>
+        <div className="scores-display-segment" role="group" aria-label="점수 표시 형식">
+          <button type="button" onClick={() => setScoreFormat("raw")} className="scores-display-segment__btn" aria-pressed={scoreFormat === "raw"}>원점수</button>
+          <button type="button" onClick={() => setScoreFormat("fraction")} className="scores-display-segment__btn" aria-pressed={scoreFormat === "fraction"}>만점 표기</button>
+        </div>
+      </div>
+      <div className="scores-view-filter-section">
+        <span className="scores-view-filter-label">마지막 열</span>
+        <div className="scores-display-segment" role="group" aria-label="마지막 열 표시">
+          <button type="button" onClick={() => handleSummaryColumnModeChange("verdict")} className="scores-display-segment__btn" aria-pressed={summaryColumnMode === "verdict"}>종합 판정</button>
+          <button type="button" onClick={() => handleSummaryColumnModeChange("exam_wrong")} className="scores-display-segment__btn" aria-pressed={summaryColumnMode === "exam_wrong"}>테스트 오답</button>
+        </div>
+      </div>
+      {summaryColumnMode === "exam_wrong" && (
+        <div className="scores-exam-wrong-tools" aria-label="테스트 오답 빠른 필터">
           <div className="scores-view-filter-section">
-            <span className="scores-view-filter-label">보기</span>
-            <div className="scores-display-segment" role="group" aria-label="컬럼 필터">
-              <button type="button" onClick={() => setViewFilter("all")} className="scores-display-segment__btn" aria-pressed={viewFilter === "all"}>전체</button>
-              <button type="button" onClick={() => setViewFilter("exam")} className="scores-display-segment__btn" aria-pressed={viewFilter === "exam"}>시험만</button>
-              <button type="button" onClick={() => setViewFilter("homework")} className="scores-display-segment__btn" aria-pressed={viewFilter === "homework"}>과제만</button>
+            <span className="scores-view-filter-label">학생 필터</span>
+            <div className="scores-display-segment" role="group" aria-label="테스트 오답 확인 학생 필터">
+              {([
+                ["all", "전체"],
+                ["incomplete", "미완료"],
+                ["pending", "채점 대기"],
+                ["resolved", "처리됨"],
+              ] as const).map(([filter, label]) => (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => setExamReviewFilter(filter)}
+                  className="scores-display-segment__btn scores-display-segment__btn--counted"
+                  aria-pressed={examReviewFilter === filter}
+                  aria-label={`${label} ${examReviewOverview.counts[filter]}명`}
+                  disabled={filter !== "all" && examReviewOverview.counts[filter] === 0}
+                >
+                  <span>{label}</span>
+                  <span className="scores-filter-count" aria-hidden="true">
+                    {examReviewOverview.counts[filter]}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
-          {viewFilter !== "homework" && (
-            <div className="scores-view-filter-section">
-              <span className="scores-view-filter-label">시험 점수</span>
-              <div className="scores-display-segment" role="group" aria-label="시험 점수 표시 방식">
-                <button type="button" onClick={() => setScoreDisplayMode("total")} className="scores-display-segment__btn" aria-pressed={scoreDisplayMode === "total"}>합산</button>
-                <button type="button" onClick={() => setScoreDisplayMode("breakdown")} className="scores-display-segment__btn" aria-pressed={scoreDisplayMode === "breakdown"}>객관식 + 주관식</button>
-              </div>
-            </div>
-          )}
-          {(hasExamTotal || hasHomeworkTotal) && (
-            <div className="scores-view-filter-section">
-              <span className="scores-view-filter-label">총점 열</span>
-              <div className="scores-display-segment" role="group" aria-label="총점 열 표시">
-                {hasExamTotal && <button type="button" className="scores-display-segment__btn" aria-pressed={!hiddenTotalColumns.exam} onClick={() => setTotalColumnHidden("exam", !hiddenTotalColumns.exam)}>시험 총점</button>}
-                {hasHomeworkTotal && <button type="button" className="scores-display-segment__btn" aria-pressed={!hiddenTotalColumns.homework} onClick={() => setTotalColumnHidden("homework", !hiddenTotalColumns.homework)}>과제 총점</button>}
-              </div>
-            </div>
-          )}
-          <div className="scores-view-filter-section">
-            <span className="scores-view-filter-label">점수 표시</span>
-            <div className="scores-display-segment" role="group" aria-label="점수 표시 형식">
-              <button type="button" onClick={() => setScoreFormat("raw")} className="scores-display-segment__btn" aria-pressed={scoreFormat === "raw"}>원점수</button>
-              <button type="button" onClick={() => setScoreFormat("fraction")} className="scores-display-segment__btn" aria-pressed={scoreFormat === "fraction"}>만점 표기</button>
-            </div>
-          </div>
-          <div className="scores-view-filter-section">
-            <span className="scores-view-filter-label">마지막 열</span>
-            <div className="scores-display-segment" role="group" aria-label="마지막 열 표시">
-              <button type="button" onClick={() => handleSummaryColumnModeChange("verdict")} className="scores-display-segment__btn" aria-pressed={summaryColumnMode === "verdict"}>종합 판정</button>
-              <button type="button" onClick={() => handleSummaryColumnModeChange("exam_wrong")} className="scores-display-segment__btn" aria-pressed={summaryColumnMode === "exam_wrong"}>테스트 오답</button>
-            </div>
-          </div>
-          {summaryColumnMode === "exam_wrong" && (
-            <div className="scores-exam-wrong-tools" aria-label="테스트 오답 빠른 필터">
-              <div className="scores-view-filter-section">
-                <span className="scores-view-filter-label">학생 필터</span>
-                <div className="scores-display-segment" role="group" aria-label="테스트 오답 확인 학생 필터">
-                  {([
-                    ["all", "전체"],
-                    ["incomplete", "미완료"],
-                    ["pending", "채점 대기"],
-                    ["resolved", "처리됨"],
-                  ] as const).map(([filter, label]) => (
-                    <button
-                      key={filter}
-                      type="button"
-                      onClick={() => setExamReviewFilter(filter)}
-                      className="scores-display-segment__btn scores-display-segment__btn--counted"
-                      aria-pressed={examReviewFilter === filter}
-                      aria-label={`${label} ${examReviewOverview.counts[filter]}명`}
-                      disabled={filter !== "all" && examReviewOverview.counts[filter] === 0}
-                    >
-                      <span>{label}</span>
-                      <span className="scores-filter-count" aria-hidden="true">
-                        {examReviewOverview.counts[filter]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <Button
-                intent="secondary"
-                size="sm"
-                leftIcon={<Users size={ICON_FOR_BUTTON.sm} />}
-                onClick={() => {
-                  changeScoreSelection(examReviewOverview.selectableEnrollmentIds);
-                  feedback.success(`현재 결과의 평가 대상 ${examReviewOverview.selectableEnrollmentIds.length}명을 선택했습니다.`);
-                }}
-                disabled={isEditMode || examReviewOverview.selectableEnrollmentIds.length === 0}
-                title={isEditMode ? "점수 입력을 마친 뒤 선택할 수 있습니다." : "현재 결과에서 평가 대상 학생만 선택합니다. 결석 학생은 제외됩니다."}
-              >
-                현재 결과 선택
-              </Button>
-            </div>
-          )}
+          <Button
+            intent="secondary"
+            size="sm"
+            leftIcon={<Users size={ICON_FOR_BUTTON.sm} />}
+            onClick={() => {
+              changeScoreSelection(examReviewOverview.selectableEnrollmentIds);
+              feedback.success(`현재 결과의 평가 대상 ${examReviewOverview.selectableEnrollmentIds.length}명을 선택했습니다.`);
+            }}
+            disabled={isEditMode || examReviewOverview.selectableEnrollmentIds.length === 0}
+            title={isEditMode ? "점수 입력을 마친 뒤 선택할 수 있습니다." : "현재 결과에서 평가 대상 학생만 선택합니다. 결석 학생은 제외됩니다."}
+          >
+            현재 결과 선택
+          </Button>
         </div>
       )}
     </div>
@@ -1475,13 +1415,17 @@ export default function SessionScoresEntryPage({
     <div className="scores-primary-actions" role="group" aria-label="시험·과제 추가와 답안 등록">
       {hasExamsOrHomeworks && (
         <>
-          <Button type="button" intent="secondary" size="sm" leftIcon={<Plus size={ICON_FOR_BUTTON.sm} />} onClick={openCreateExam}>시험 추가</Button>
-          <Button type="button" intent="secondary" size="sm" leftIcon={<Plus size={ICON_FOR_BUTTON.sm} />} onClick={openCreateHomework}>과제 추가</Button>
+          <Button type="button" intent="secondary" size="sm" aria-label="시험 추가" leftIcon={<Plus size={ICON_FOR_BUTTON.sm} />} onClick={openCreateExam}>
+            시험<span className="scores-add-suffix"> 추가</span>
+          </Button>
+          <Button type="button" intent="secondary" size="sm" aria-label="과제 추가" leftIcon={<Plus size={ICON_FOR_BUTTON.sm} />} onClick={openCreateHomework}>
+            과제<span className="scores-add-suffix"> 추가</span>
+          </Button>
         </>
       )}
       {/* 평가 추가 다음에 답안 등록을 배치한다. */}
       <Suspense fallback={omrExamOptions.length > 0 ? (
-        <Button intent="primary" size="md" className="scores-omr-primary" disabled aria-busy="true" leftIcon={<Upload size={ICON_FOR_BUTTON.md} />}>
+        <Button intent="secondary" size="sm" className="scores-omr-primary" disabled aria-busy="true" leftIcon={<Upload size={ICON_FOR_BUTTON.sm} />}>
           OMR 등록 준비 중…
         </Button>
       ) : null}>
@@ -1521,7 +1465,7 @@ export default function SessionScoresEntryPage({
         intent={isEditMode ? "primary" : "secondary"}
         size="sm"
         className="scores-edit-action"
-        disabled={isSaving || draft.isStartingEdit || isLoading || isError || recoveryBlocked}
+        disabled={isPreparingScoreAlimtalk || isSaving || draft.isStartingEdit || isLoading || isError || recoveryBlocked}
         leftIcon={isEditMode
           ? <ClipboardCheck size={ICON_FOR_BUTTON.sm} />
           : <Pencil size={ICON_FOR_BUTTON.sm} />}
@@ -1542,20 +1486,22 @@ export default function SessionScoresEntryPage({
           setIsEditMode(false);
           feedback.success("점수를 저장하고 점수 입력을 마쳤습니다.");
         }}
-        title={isEditMode
-          ? "입력 중인 점수를 저장하고 점수 입력을 마칩니다. 판정과 비고는 계속 변경할 수 있습니다"
-          : "점수 입력을 시작합니다"}
+        title={isPreparingScoreAlimtalk
+          ? "발송 대상을 확인하는 중입니다. 선택을 해제하면 확인을 중단합니다."
+          : isEditMode
+            ? "입력 중인 점수를 저장하고 점수 입력을 마칩니다. 판정과 비고는 계속 변경할 수 있습니다"
+            : "점수 입력을 시작합니다"}
       >
         {isSaving || draft.isStartingEdit ? "저장 중…" : isEditMode ? "점수 입력 마침" : "수정"}
       </Button>
 
   );
 
-  const outputActions = (
+  const reportActions = (
     <div className="scores-output-actions" role="group" aria-label="성적표 출력과 관리">
       {examOptions.length > 0 && (
         <Suspense fallback={(
-          <Button type="button" intent="secondary" size="sm" leftIcon={<ChartColumn size={ICON_FOR_BUTTON.sm} />} disabled aria-busy="true">
+          <Button type="button" intent="ghost" size="sm" leftIcon={<ChartColumn size={ICON_FOR_BUTTON.sm} />} disabled aria-busy="true">
             시험 성적 분석
           </Button>
         )}>
@@ -1569,12 +1515,15 @@ export default function SessionScoresEntryPage({
         </Suspense>
       )}
       {hasExamsOrHomeworks && (
-        <Button type="button" intent="secondary" size="sm" disabled={recoveryBlocked || isLoading || isError || displayCount === 0} leftIcon={<UserRound size={ICON_FOR_BUTTON.sm} />} onClick={() => void openStudentScoreReport()} title={displayCount === 0 ? "수강생이 등록되면 개인 성적표를 출력할 수 있습니다" : undefined}>
+        <Button type="button" intent="ghost" size="sm" disabled={recoveryBlocked || isLoading || isError || displayCount === 0} leftIcon={<UserRound size={ICON_FOR_BUTTON.sm} />} onClick={() => void openStudentScoreReport()} title={displayCount === 0 ? "수강생이 등록되면 개인 성적표를 출력할 수 있습니다" : undefined}>
           개인 성적표
         </Button>
       )}
+    </div>
+  );
 
-      {/* 구성·출력·클리닉을 한곳에 모아 상단의 선택 부담을 줄인다. */}
+  const toolsAction = (
+    <div className="scores-tools-action">
       <div ref={moreMenuRef} className="relative" onKeyDown={(event) => {
         if (event.key !== "Escape" || !showMoreMenu) return;
         event.preventDefault();
@@ -1706,39 +1655,50 @@ export default function SessionScoresEntryPage({
           </div>
         </section>
       )}
-      <DomainListToolbar
-        totalLabel={isLoading ? "…" : `총 ${displayCount}명`}
-        searchSlot={
-          <input
-            type="search"
-            className="ds-input"
-            placeholder="이름 검색 (초성 검색 가능)"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            style={{ maxWidth: isMobile ? "none" : 360, width: "100%" }}
-            aria-label="학생 이름 검색"
-          />
-        }
-        filterSlot={null}
-        compactMobile={useCompactToolbar}
-        primaryAction={useCompactToolbar ? null : primaryAction}
-        belowSlot={<div className="scores-toolbar-body">
-          <div className="scores-toolbar-actions" data-compact={useCompactToolbar || undefined} role="group" aria-label="성적 편집과 출력">
+      <div className="domain-list-toolbar scores-toolbar-body" role="group" aria-label="성적 편집과 출력">
+        <div className="scores-selection-bar__row" role="group" aria-label="선택 학생 작업">
+          <div className="scores-toolbar-main">
+            <div className="scores-student-search">
+              <label className="scores-search-field">
+                <Search size={ICON_FOR_BUTTON.sm} aria-hidden="true" />
+                <input
+                  type="search"
+                  className="ds-input"
+                  placeholder={isMobile ? "이름" : "이름 검색"}
+                  title="학생 이름이나 초성으로 검색합니다."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  aria-label="학생 이름 검색"
+                />
+              </label>
+              {(hasSelection || (selectableIds.length > 0 && !isEditMode && !draft.isStartingEdit && !recoveryBlocked && !isSaving && !isError)) && (
+                <Button
+                  intent="secondary"
+                  className="scores-quick-select"
+                  data-selected={hasSelection || undefined}
+                  size="sm"
+                  onClick={() => changeScoreSelection(hasSelection ? [] : selectableIds)}
+                >
+                  {hasSelection ? "선택 해제" : `${filteredList ? "결과" : "전체"} 선택 (${selectableIds.length}명)`}
+                </Button>
+              )}
+              {isMobile && toolsAction}
+            </div>
             {editAction}
-            {isEditMode && <>
-              <Button type="button" intent="secondary" size="sm" disabled={isSaving || recoveryBlocked}
-                aria-label="성적 변경 실행 취소" onClick={() => changeScoreHistory(false, true)}>실행 취소</Button>
-              <Button type="button" intent="secondary" size="sm" disabled={isSaving || recoveryBlocked}
-                aria-label="성적 변경 다시 실행" onClick={() => changeScoreHistory(true, true)}>다시 실행</Button>
-            </>}
+            {!useCompactToolbar && primaryAction}
+            {!isMobile && toolsAction}
+            {sendAction}
             {(useCompactToolbar || sessionPicker) && (
               <details className="scores-management">
                 <summary>{useCompactToolbar ? "차시·성적 작업" : "차시·수업일 선택"}</summary>
                 {sessionPicker}
                 {useCompactToolbar && primaryAction}
-                {useCompactToolbar && outputActions}
+                {useCompactToolbar && reportActions}
               </details>
             )}
+          </div>
+          <div className="scores-toolbar-info">
+            <span className="scores-student-count">{isLoading ? "…" : `총 ${displayCount}명`}</span>
             <span className="scores-draft-status text-xs text-[var(--color-text-muted)]" role="status" aria-live="polite">
               {!isEditMode ? (
                 draft.editLockConflict ? (
@@ -1822,11 +1782,61 @@ export default function SessionScoresEntryPage({
                 </>
               )}
             </span>
-            {!useCompactToolbar && outputActions}
+            {isEditMode && <>
+              <Button type="button" intent="secondary" size="sm" disabled={isSaving || recoveryBlocked}
+                aria-label="성적 변경 실행 취소" onClick={() => changeScoreHistory(false, true)}>실행 취소</Button>
+              <Button type="button" intent="secondary" size="sm" disabled={isSaving || recoveryBlocked}
+                aria-label="성적 변경 다시 실행" onClick={() => changeScoreHistory(true, true)}>다시 실행</Button>
+            </>}
+            {displayCount > 0 && (
+              <>
+                <span id={scoreAlimtalkHintId} className="scores-selection-bar__status" aria-live="polite" aria-atomic="true">
+                  {hasSelection && <strong>{selectedEnrollmentIds.length}명 선택됨</strong>}
+                  {hiddenSelectionCount > 0 && <span className="scores-hidden-count">현재 목록 밖 {hiddenSelectionCount}명 포함</span>}
+                  {scoreAlimtalkBlock}
+                </span>
+                {hasSelection && (
+                  <>
+                    {weeklyGuide && isWeeklyGuideSession(sessionData) && <Button intent="primary" size="sm"
+                      onClick={() => navigate(`../weekly-guide${schedule == null ? "" : "?schedule=" + schedule}`, { relative: "path", state: { weeklyEnrollments: selectedEnrollmentIds } })}>
+                      주간 리포트 작성
+                    </Button>}
+                    <Button
+                      intent="ghost"
+                      size="sm"
+                      onFocus={preloadBulkScoreModal}
+                      onPointerEnter={preloadBulkScoreModal}
+                      onClick={() => setShowBulkScoreModal(true)}
+                      disabled={!isEditMode}
+                      title={!isEditMode ? "수정을 누른 뒤 사용할 수 있습니다." : "선택한 학생의 시험·과제 점수를 한번에 변경합니다."}
+                    >
+                      성적 일괄 변경
+                    </Button>
+                    <Button
+                      intent="ghost"
+                      size="sm"
+                      onClick={handleDownloadScoreExcel}
+                      loading={isDownloadingScoreExcel}
+                      disabled={recoveryBlocked}
+                      title={recoveryBlocked ? "이전 입력 복구 여부를 먼저 확인해 주세요." : undefined}
+                    >
+                      엑셀 다운로드
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+            {!useCompactToolbar && reportActions}
+            {viewControls}
           </div>
-          {selectionBar}
-        </div>}
-      />
+          {scoreAlimtalkError && (
+            <p className="m-0 px-1 text-sm text-[var(--color-error)]" role="alert">
+              {scoreAlimtalkError}
+            </p>
+          )}
+          {viewOptions}
+        </div>
+      </div>
 
       {showDraftRecoveryDialog && (
         <Suspense fallback={null}>

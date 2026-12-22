@@ -129,6 +129,54 @@ test("feature books contain 5/43 complete hashed image pages and optional valid 
   }
 });
 
+for (const width of [390, 1100, 1366]) {
+  test(`기능 설명서 단원 목차와 쪽 이동 후 읽는 위치 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${BASE}/promo/features/tour?guideBook=detail&guidePage=17`);
+    const reader = page.getByRole("region", { name: "기능 둘러보기", exact: true });
+    const selector = reader.getByLabel("설명서 페이지");
+    const shortcuts = reader.getByRole("navigation", { name: "핵심 기능 바로 읽기" });
+    const next = reader.getByRole("button", { name: "다음 쪽 →" });
+    await expect(selector.locator("optgroup")).toHaveCount(8);
+    await expect(selector.locator("option")).toHaveCount(43);
+    await expect(selector.locator('optgroup[label="엑셀 업로드·내보내기 · 16~22쪽"] option[value="17"]'))
+      .toHaveText("17. 학생 등록 방식을 선택합니다");
+    await expect(shortcuts.getByRole("button", { name: "엑셀 업로드" })).toHaveAttribute("aria-current", "location");
+    await expect(reader.getByText("엑셀 업로드·내보내기 · 1단계", { exact: true })).toBeInViewport();
+    await expect(reader.getByRole("heading", { name: "학생 등록 방식을 선택합니다" })).toBeInViewport();
+    await expect(next).toBeInViewport();
+    await selector.focus();
+    await selector.selectOption("27");
+    await expect(selector).toBeFocused();
+    await expect(shortcuts.getByRole("button", { name: "정오표·문항별 채점" })).toHaveAttribute("aria-current", "location");
+
+    // Turn at the end of the picture, with the page title already above the viewport.
+    await reader.locator("figure img").evaluate((img) => window.scrollBy(0, img.getBoundingClientRect().bottom - 200));
+    await expect(next).toBeInViewport();
+    await next.click();
+    await expect(selector).toHaveValue("28");
+    await expect(shortcuts.locator("[aria-current]")).toHaveCount(0);
+    const title = reader.getByRole("heading", { name: "성적표·수업 분석", exact: true });
+    await expect(title).toBeFocused();
+    await expect(title).toBeInViewport();
+    await expect(reader.getByText("수업 운영", { exact: true })).toBeInViewport();
+    await expect(reader.locator("figure img")).toBeInViewport();
+
+    await reader.getByText("현재 기능·도입 검수·맞춤 개발 범위를 글로 읽기", { exact: true }).click();
+    const article = reader.getByRole("article").filter({ has: page.getByRole("heading", { name: "엑셀 업로드", exact: true }) });
+    const link = article.getByRole("button", { name: "사용 순서 상세 화면 보기" });
+    const excel = reader.getByRole("heading", { name: "엑셀 업로드·내보내기", exact: true });
+    for (let visit = 0; visit < 2; visit++) {
+      await link.press("Enter");
+      await expect(selector).toHaveValue("16");
+      await expect(excel).toBeFocused();
+      await expect(excel).toBeInViewport();
+      await expect(reader.locator("figure img")).toBeInViewport();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
 for (const width of [390, 1366]) {
   test(`feature image reader loads one page, restores position and enlarges at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
