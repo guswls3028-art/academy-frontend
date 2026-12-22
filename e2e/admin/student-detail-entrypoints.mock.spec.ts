@@ -1367,7 +1367,7 @@ test("학생 제출물에서 파일 없는 상태와 조회 오류를 구분하�
 });
 
 for (const width of [1366, 390]) {
-  test("학생 상세에서 삭제를 취소하고 다시 열면 보관이 기본값이다 " + width + "px", async ({ page }) => {
+  test("학생 상세에서 삭제를 취소하고 다시 열면 보관이 기본값이다 " + width + "px", async ({ page }, testInfo) => {
     await prepareDetail(page);
     await page.setViewportSize({ width, height: 844 });
     const writes: string[] = [];
@@ -1377,6 +1377,7 @@ for (const width of [1366, 390]) {
     const mobile = width === 390;
     await gotoAndSettle(page, BASE + (mobile ? "/workspace/mobile/students/1001" : "/workspace/students/1001"), { timeout: 45_000 });
     if (mobile) await page.getByRole("button", { name: "편집", exact: true }).click();
+    else await page.getByTestId("student-detail-overlay").getByRole("button", { name: "계정·관리", exact: true }).click();
     const remove = mobile
       ? page.getByRole("button", { name: "학생 삭제", exact: true })
       : page.getByTestId("student-detail-overlay").getByRole("button", { name: "삭제", exact: true });
@@ -1385,11 +1386,13 @@ for (const width of [1366, 390]) {
     await expect(dialog).toContainText("테스트학생");
     await expect(dialog.getByRole("radio", { name: /보관/ })).toBeChecked();
     await expect(dialog).toContainText("퇴원 알림톡");
+    await page.screenshot({ path: testInfo.outputPath("student-removal-options-" + width + ".png"), animations: "disabled" });
     await expect.poll(() => dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     await dialog.getByRole("radio", { name: /영구 삭제/ }).check();
     await dialog.getByRole("button", { name: "삭제 전 확인" }).click();
     const final = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인" });
     await expect(final).toContainText("수강료·청구·납부");
+    await page.screenshot({ path: testInfo.outputPath("student-removal-warning-" + width + ".png"), animations: "disabled" });
     await expect(final.getByRole("button", { name: "1명 영구 삭제" })).toBeDisabled();
     await final.getByRole("checkbox").check();
     await final.getByRole("button", { name: "취소" }).click();
