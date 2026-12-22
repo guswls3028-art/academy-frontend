@@ -8,10 +8,11 @@ import {
   FiSend,
   FiShield,
 } from "react-icons/fi";
+import { Link } from "react-router";
 import { Button } from "@/shared/ui/ds";
-import { feedback } from "@/shared/ui/feedback/feedback";
+import { getApiErrorStatus } from "@/shared/api/axios";
 import { useMessagingInfo, useTestCredentials } from "../hooks/useMessagingInfo";
-import type { TestCredentialsCheck, TestCredentialsResult } from "../api/messages.api";
+import type { TestCredentialsCheck } from "../api/messages.api";
 import { useState, type ReactNode } from "react";
 import styles from "./MessageSettingsPage.module.css";
 
@@ -99,9 +100,47 @@ function checkMessage(check: TestCredentialsCheck): string {
 }
 
 export default function MessageSettingsPage() {
-  const { data: info, isError, refetch } = useMessagingInfo();
-  const { mutate: runTest, isPending: isTesting } = useTestCredentials();
-  const [testResult, setTestResult] = useState<TestCredentialsResult | null>(null);
+  const { data: info, isError, isFetching, refetch } = useMessagingInfo();
+  const diagnostic = useTestCredentials();
+  const [checked, setChecked] = useState(false);
+
+  if (isError || !info) {
+    return (
+      <Card>
+        {isError ? (
+          <>
+            <SectionTitle icon={<FiAlertCircle size={15} />}>설정을 불러오지 못했습니다</SectionTitle>
+            <Desc>연결 상태를 확인한 뒤 다시 시도해 주세요.</Desc>
+            <Button intent="secondary" disabled={isFetching} onClick={() => void refetch()}>다시 시도</Button>
+          </>
+        ) : <div role="status">알림톡 설정을 불러오는 중입니다.</div>}
+      </Card>
+    );
+  }
+
+  const canManage = info.can_manage_messaging === true;
+  const isTesting = isFetching || diagnostic.isPending;
+  const testResult = canManage && !isTesting ? diagnostic.data : undefined;
+  const diagnosticStatus = getApiErrorStatus(diagnostic.error);
+
+  async function refreshStatus() {
+    setChecked(false);
+    const result = await refetch();
+    setChecked(result.isSuccess);
+  }
+
+  function checkStatus() {
+    if (!canManage) {
+      void refreshStatus();
+      return;
+    }
+    diagnostic.mutate(undefined, {
+      onError: (error) => {
+        // The role may have changed since this page loaded.
+        if (getApiErrorStatus(error) === 403) void refreshStatus();
+      },
+    });
+  }
 
   const alimtalkAvailable = Boolean(info?.alimtalk_available);
   const messagingDisabled = Boolean(info?.messaging_disabled);
@@ -155,14 +194,7 @@ export default function MessageSettingsPage() {
 
   return (
     <div className={styles.root}>
-      {isError && (
-        <Card>
-          <SectionTitle icon={<FiAlertCircle size={15} />}>설정을 불러오지 못했습니다</SectionTitle>
-          <Desc>연결 상태를 확인한 뒤 다시 시도해 주세요.</Desc>
-          <Button intent="secondary" onClick={() => void refetch()}>다시 시도</Button>
-        </Card>
-      )}
-      {!allSetupDone && info && (
+      {!allSetupDone && (
         <div className={styles.setupAlert}>
           <FiAlertCircle size={16} className={styles.setupAlertIcon} />
           <div className={styles.setupAlertText}>
@@ -216,29 +248,39 @@ export default function MessageSettingsPage() {
 
       <Card accent="success">
         <SectionTitle icon={<FiCheckCircle size={15} />}>발송 상태 확인</SectionTitle>
-        <Desc>카카오 채널과 발신번호, 보낼 양식이 준비됐는지 확인합니다. 실제 알림톡은 보내지 않습니다.</Desc>
+        <Desc>
+          {canManage
+            ? "카카오 채널과 발신번호, 보낼 양식을 점검합니다."
+            : "우리 학원의 발송 가능 여부를 확인합니다. 발신번호와 서비스 연결은 대표·관리자가 점검할 수 있습니다."}
+          {" "}확인만으로 알림톡이 발송되지는 않습니다.
+        </Desc>
         <div className={styles.testActions}>
-          <Button
-            intent="primary"
-            onClick={() => {
-              setTestResult(null);
-              runTest(undefined, {
-                onSuccess: (data) => {
-                  setTestResult(data);
-                  if (data.all_ok) feedback.success("알림톡을 보낼 준비가 되었습니다.");
-                  else feedback.warning("아래 발송 상태를 확인해 주세요.");
-                },
-                onError: () => feedback.error("발송 상태를 확인하지 못했습니다. 다시 시도해 주세요."),
-              });
-            }}
-            disabled={isTesting}
-          >
+          <Button intent="primary" onClick={checkStatus} disabled={isTesting}>
             {isTesting ? "확인 중…" : "발송 상태 확인"}
           </Button>
+          {alimtalkAvailable && !isTesting && (
+            <Link className={styles.composeLink} to="/workspace/students/home?compose=alimtalk">
+              학생 목록에서 보내기
+            </Link>
+          )}
           {testResult && <StatusChip ok={testResult.all_ok} label={testResult.all_ok ? "정상" : "확인 필요"} />}
         </div>
+        {!canManage && checked && !isTesting && (
+          <p className={styles.testNote} role="status">
+            {alimtalkAvailable ? "알림톡을 보낼 수 있습니다." : setupAlertMessage}
+          </p>
+        )}
+        {canManage && diagnostic.isError && !isTesting && (
+          <p className={styles.testNote} role="alert">
+            {diagnosticStatus === 429
+              ? "확인 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."
+              : diagnosticStatus === 403
+                ? "발신번호와 서비스 연결은 대표·관리자만 확인할 수 있습니다."
+                : "발송 상태를 확인하지 못했습니다. 다시 시도해 주세요."}
+          </p>
+        )}
         {testResult && (
-          <div className={styles.testResultList}>
+          <div className={styles.testResultList} role="status">
             {testResult.checks.map((c, i) => (
               <div
                 key={i}
