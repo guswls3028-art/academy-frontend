@@ -3,7 +3,7 @@ import AcademyRosterToolbar from "./AcademyRosterToolbar";
 import { useProgram } from "@/shared/program";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 // PATH: src/app_admin/domains/students/pages/StudentsHomePage.tsx
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
@@ -74,6 +74,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const isMobile = useIsMobile();
+  const rosterScroll = useRef<HTMLDivElement>(null);
   const { openSendMessageModal } = useSendMessageModal();
 
   const retainRecords = isJeongseongwon(useProgram().program);
@@ -528,6 +529,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
         )}
         {retainRecords ? (
           <AcademyRosterToolbar {...toolbar} fields={columnTools} filterSlot={filterButton}
+            scrollRef={data.length && !isError && !isLoading ? rosterScroll : undefined}
             deleted={isDeletedTab} filters={filters} onFilterChange={setFilters} />
         ) : (
           <DomainListToolbar {...toolbar} filterSlot={<div className="flex items-center gap-2">{filterButton}{columnTools}</div>} />
@@ -585,6 +587,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
               onSelectionChange={setSelectedIds}
               isDeletedTab={isDeletedTab}
               academyRoster={retainRecords}
+              scrollRef={retainRecords ? rosterScroll : undefined}
               rowOffset={(page - 1) * pageSize}
               onToggleActive={
                 !isDeletedTab

@@ -766,6 +766,13 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       const session = history.getByRole("link", { name: /24차시/ });
       await expect(session).toHaveAttribute("href", "/student/sessions/24");
       await expect(session).toContainText("QR 18:03");
+      if (width === 390) {
+        const badge = session.getByText("현장", { exact: true });
+        await expect(badge).toHaveCSS("white-space", "nowrap");
+        const row = await session.boundingBox();
+        const score = await history.getByRole("link", { name: /어법 확인.*0점/ }).boundingBox();
+        expect(score!.y).toBeGreaterThanOrEqual(row!.y + row!.height - 1);
+      }
       await expect(history.getByRole("link", { name: /21차시/ })).toHaveCount(0);
       await expect(history).not.toContainText(/미공개 시험|채점 전|채점 중|임시 채점|미응시 시험|다른 차시/);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

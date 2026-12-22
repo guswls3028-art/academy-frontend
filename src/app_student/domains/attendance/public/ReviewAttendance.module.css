@@ -39,14 +39,23 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.session > span:last-child { min-width: 0; }
+.session > :global(.ds-badge) {
+  flex: none;
+  min-width: 42px;
+  min-height: 24px;
+  white-space: nowrap;
+}
+.session > :global(.ds-badge--success) { --badge-text: var(--stu-success-text); --badge-bg: var(--stu-success-bg); }
+.session > :global(.ds-badge--warning) { --badge-text: var(--stu-warn-text); --badge-bg: var(--stu-warn-bg); }
+.session > :global(.ds-badge--danger) { --badge-text: var(--stu-danger-text); --badge-bg: var(--stu-danger-bg); }
+.session > span:last-child { min-width: 0; word-break: keep-all; }
 .reviewAttendance a.session { min-height: 44px; }
 a.session > span:last-child > span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--stu-text-subtle); }
 .reviewAttendance small {
   display: block;
   line-height: 1.5;
-  color: var(--stu-text-subtle);
-  font-size: 11px;
+  color: var(--stu-text-muted);
+  font-size: 12px;
   font-weight: 400;
 }
 .attendanceScores {
@@ -78,8 +87,17 @@ a.session > span:last-child > span { text-decoration: underline; text-underline-
   .reviewAttendance { padding-inline: 12px; }
   .reviewAttendance li { flex-wrap: wrap; gap: 4px 8px; }
   .session { flex-basis: 156px; gap: 8px; }
-  .attendanceScores { flex: 1 1 124px; min-width: 0; max-width: none; }
-  .attendanceScores a { min-height: 44px; }
+  .attendanceScores { flex: 1 0 100%; min-width: 0; max-width: 100%; gap: 0; }
+  .attendanceScores a {
+    min-height: 44px;
+    padding-inline: 9px;
+    font-size: 13px;
+    border-radius: 10px;
+    word-break: keep-all;
+    text-align: left;
+  }
+  .attendanceScores a > span:first-child { flex: 1; min-width: 0; }
+  .attendanceScores a:hover { background: var(--stu-surface-soft); }
 }
 .reviewAttendance p, .reviewAttendance [role="alert"] {
   margin: 0;

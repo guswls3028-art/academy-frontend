@@ -61,7 +61,43 @@
 .chips button:hover, .retry:hover { border-color: var(--color-text-secondary); }
 .summary { justify-content: space-between; color: var(--color-text-secondary); font-size: 13px; line-height: 1.55; word-break: keep-all; }
 .summary > div { color: var(--color-text-primary); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.totals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.moreColumns {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding-inline: 9px;
+  border: 1px solid var(--color-border-divider);
+  color: var(--color-brand-primary);
+  border-radius: 9px;
+  font-size: 13px;
+}
+.moreColumns:hover { background: var(--layout-page-bg); }
 .selection { min-width: 0; }
+.workspace [data-guide="students-table"] { container-type: inline-size; }
+@container (min-width: 304px) {
+  .workspace [data-guide="students-table"] :global(.ds-table.ds-table--flat) [data-pin-name] {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-bg-surface);
+  }
+  .workspace [data-guide="students-table"] :global(.ds-table.ds-table--flat) th[data-pin-name] {
+    background: var(--layout-page-bg);
+    z-index: 2;
+  }
+  .workspace [data-guide="students-table"] :global(.ds-table.ds-table--flat) tr:hover td[data-pin-name] {
+    background: color-mix(in srgb, var(--color-brand-primary) 4%, var(--color-bg-surface));
+  }
+  .workspace [data-guide="students-table"] :global(.ds-table-wrap):has([data-pin-name]) { scroll-padding-left: 152px; }
+}
 .workspace [data-guide="students-table"] :global(.ds-table-wrap) {
   width: 100%;
   max-width: 100%;
@@ -102,6 +138,7 @@
 .workspace [data-guide="students-table"] td[data-student-column="name"] { text-align: left; padding-inline: 8px; }
 .workspace [data-guide="students-table"] tr:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: -2px; }
 @media (prefers-reduced-motion: no-preference) {
+  .workspace [data-guide="students-table"] :global(.ds-table-wrap) { scroll-behavior: smooth; }
   .settings:not([hidden]), .chips { animation: reveal .16s ease-out; }
   .actions button, .chips button { transition: background-color .16s, border-color .16s; }
 }
@@ -130,6 +167,7 @@
   .options { grid-column: 1 / -1; width: 100%; }
   .options button { flex: 1; }
   .summary { gap: 4px; }
-  .summary > div > span { flex-wrap: wrap; }
+  .totals { width: 100%; justify-content: space-between; }
+  .totals > span > span { flex-wrap: wrap; }
   .workspace [data-guide="students-table"] :global(.ds-table) tbody td { height: 54px; }
 }

@@ -88,6 +88,14 @@ for (const width of [1366, 1100, 390]) {
     const account = first.locator('[data-student-column="account"]');
     expect(await account.evaluate(cell => cell.scrollWidth <= cell.clientWidth + 1)).toBe(true);
     await snap("roster");
+    if (width < 1366) {
+      await page.getByRole("button", { name: "표 오른쪽 보기" }).click();
+      await expect(first.locator('[data-student-column="active"]')).toBeInViewport({ ratio: 0.98 });
+      await expect(first.locator('[data-student-column="name"]')).toBeInViewport({ ratio: 0.98 });
+      await snap("roster-end");
+      await page.getByRole("button", { name: "표 처음으로" }).click();
+      await expect(first.locator('input[type="checkbox"]')).toBeInViewport({ ratio: 0.98 });
+    }
     await first.press("Enter");
     const detail = page.getByTestId("student-detail-overlay");
     await expect(detail.getByRole("tab")).toHaveCount(9);

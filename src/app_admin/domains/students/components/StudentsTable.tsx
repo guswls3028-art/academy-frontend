@@ -1,5 +1,5 @@
 // PATH: src/app_admin/domains/students/components/StudentsTable.tsx
-import { useMemo } from "react";
+import { type RefObject, useMemo } from "react";
 import { Badge, EmptyState } from "@/shared/ui/ds";
 import { DomainTable, TABLE_COL, ResizableTh } from "@/shared/ui/domain";
 import type { TableColumnDef } from "@/shared/ui/domain";
@@ -74,6 +74,12 @@ export function getStudentsTableColumnsDef(
   ];
 }
 
+function dataColumnsCanPinName(columns: { key: string; w: number }[]) {
+  const width = columns.find(column => column.key === "name")?.w;
+  // A user-expanded column must not cover the rest of a narrow table.
+  return width != null && width <= 150;
+}
+
 export default function StudentsTable({
   data = [],
   search,
@@ -85,6 +91,7 @@ export default function StudentsTable({
   isDeletedTab = false,
   academyRoster = false,
   rowOffset = 0,
+  scrollRef,
   onToggleActive,
   togglingId = null,
   columnPrefs,
@@ -100,6 +107,7 @@ export default function StudentsTable({
   isDeletedTab?: boolean;
   academyRoster?: boolean;
   rowOffset?: number;
+  scrollRef?: RefObject<HTMLDivElement | null>;
   onToggleActive?: (id: number, nextActive: boolean) => void;
   togglingId?: number | null;
   customFieldDefinitions?: ClientStudentCustomFieldDefinition[];
@@ -158,6 +166,7 @@ export default function StudentsTable({
     [columns]
   );
 
+  const pinName = academyRoster && dataColumnsCanPinName(columns);
   if (!data.length) {
     return (
       <EmptyState
@@ -190,6 +199,7 @@ export default function StudentsTable({
         <ResizableTh
           key={colKey}
           columnKey={colKey}
+          dataAttributes={pinName && colKey === "name" ? { "data-pin-name": "true" } : undefined}
           width={w}
           minWidth={40}
           maxWidth={500}
@@ -328,6 +338,7 @@ export default function StudentsTable({
 
   return (
     <DomainTable tableClassName="ds-table--flat ds-table--center"
+      scrollContainerProps={scrollRef ? { ref: scrollRef } : undefined}
       scrollLabel={academyRoster ? "학생 명단, 좌우로 이동해 다른 열 보기" : undefined}
       tableStyle={{ tableLayout: "fixed", width: tableWidth, minWidth: academyRoster ? "100%" : tableWidth }}>
       <colgroup>
@@ -414,6 +425,7 @@ export default function StudentsTable({
               <td
                 key={c.key}
                 data-student-column={c.key}
+                data-pin-name={pinName && c.key === "name" ? "true" : undefined}
                 // eslint-disable-next-line no-restricted-syntax
                 style={{ width: c.w }}
                 className={cellClass(c.key)}
