@@ -265,8 +265,9 @@ for (const width of [390, 1366]) {
       contentType: "image/png",
     });
     await child.click();
-    await expect(page.getByRole("navigation", { name: "경로" })).toContainText("첫 공개 폴더");
-    await page.getByRole("navigation", { name: "경로" }).getByRole("button", { name: "전체공개영상" }).click();
+    const path = page.getByRole("navigation", { name: "경로", exact: true });
+    await expect(path).toContainText("첫 공개 폴더");
+    await path.getByRole("button", { name: "전체공개영상", exact: true }).click();
     await expect(child).toBeVisible();
     await page.getByRole("button", { name: "영상 추가", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
