@@ -171,6 +171,7 @@ test("정성원 30문항 OMR 네 방향의 문항 순서와 불확실한 표시,
       const xs = i < 20 ? [308,323,337,352,367] : [424,439,453,468,483];
       const top = Math.round(137 + 23.637 * (i % 20));
       rect(xs[Number(choice) - 1] - 5, top, 11, 11, uncertain && i === 0 ? 224 : 0);
+      if (uncertain && i === 12) rect(xs[4] - 5, top, 11, 11, 217);
       if (uncertain && (i === 19 || i === 29)) rect(xs[0] - 5, top, 11, 11, i === 19 ? 0 : 205);
     });
     return { width, height, data, colorSpace: "srgb" as const };
@@ -179,7 +180,7 @@ test("정성원 30문항 OMR 네 방향의 문항 순서와 불확실한 표시,
     expect(readThirtyDetails(sheet(turn, "clean")).choices).toEqual(answers);
     const review = readThirtyDetails(sheet(turn, "uncertain"));
     expect(review.rotation).toBe((360 - turn * 90) % 360);
-    expect(review.choices).toEqual(answers.map((value, i) => [0, 19, 20, 29].includes(i) ? "" : value));
+    expect(review.choices).toEqual(answers.map((value, i) => [0, 12, 19, 20, 29].includes(i) ? "" : value));
     expect(review.rows).toHaveLength(30);
   }
   expect(() => readThirtyDetails(sheet(0, "noCorner"))).toThrow(/모서리/);

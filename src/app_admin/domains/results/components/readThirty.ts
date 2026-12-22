@@ -120,34 +120,66 @@ export function readThirtyDetails(image: ImageData) {
       const cx = x + 14.65 * i;
       const paper = [];
       const core = [];
+      const rim = [];
       for (let dx = -3; dx <= 3; dx += .5) {
         for (const dy of [-7, -6, 6, 7]) paper.push(sample(cx + dx, y + dy));
         for (let dy = -3; dy <= 3; dy += .5) {
-          if (dx * dx + dy * dy <= 10) core.push(sample(cx + dx, y + dy));
+          const d2 = dx * dx + dy * dy;
+          const value = sample(cx + dx, y + dy);
+          if (d2 <= 10) core.push(value);
+          if (d2 >= 6 && d2 <= 11) rim.push(value);
         }
       }
       const white = paper.sort(numeric)[39];
       const range = Math.max(60, Math.min(white, ranges[(index < 20 ? 8 : 13) + i]));
-      const contrast = core.map(value => Math.max(0, (white - value) / range)).sort(numeric);
+      const ink = (value: number) => Math.max(0, (white - value) / range);
+      const contrast = core.map(ink).sort(numeric);
+      const edge = rim.map(ink).sort(numeric);
       return {
         label: String(i + 1),
+        // Between the printed number and its outline, a diagonal stroke
+        // often survives a low-resolution scan better than its centre.
+        edgeMean: edge.reduce((a, b) => a + b, 0) / edge.length,
+        edgeUpper: edge[Math.floor(edge.length * .75)],
         mean: contrast.reduce((a, b) => a + b, 0) / contrast.length,
+        median: contrast[Math.floor(contrast.length * .5)],
+        upper: contrast[Math.floor(contrast.length * .88)],
+        peak: contrast[Math.floor(contrast.length * .97)],
         broad: contrast[Math.floor(contrast.length * .32)],
         darkArea: contrast.filter(d => d >= .55).length / contrast.length,
       };
     });
+    return { marks, bounds };
+  }
+
+  const results = Array.from({ length: 30 }, (_, i) => row(i));
+  // Estimate the printed darkness of each numeral across the page. Only
+  // use this as a veto. A popular answer can contaminate the lower quartile.
+  const printed = results[0].marks.map((_, i) =>
+    results.map(r => r.marks[i].mean).sort(numeric)[7],
+  );
+  const choices = results.map(({ marks }) => {
     // A printed digit may be dark in the centre. Accept one broad fill only.
     // A smaller second stroke can veto it even if their darkness differs.
     const baseline = marks.map(m => m.mean).sort(numeric)[2];
     const selected = marks.filter(m => m.broad >= .23 && m.mean >= baseline + .12);
-    const choice = selected.length === 1 && !marks.some(m =>
-      m !== selected[0] && (m.broad >= .16 || m.darkArea >= .16 || (m.mean >= .17 && m.mean >= baseline + .04))
-    ) ? selected[0].label : "";
-    return { choice, bounds };
-  }
-
-  const results = Array.from({ length: 30 }, (_, i) => row(i));
-  return { rotation, choices: results.map(r => r.choice), rows: results.map(r => r.bounds) };
+    if (selected.length !== 1) return "";
+    const hasSecondMark = marks.some((m, i) => {
+      if (m === selected[0]) return false;
+      // A thin stroke has a dark tail. A faint fill raises the midtones
+      // together even when there are no dark pixels.
+      const stroke = (m.edgeUpper >= .22 && m.edgeMean >= .14) ||
+        (m.mean >= .155 && m.mean - printed[i] >= .032 && m.upper >= .29);
+      const faintFill = m.median >= .14 && (m.broad >= .12 || m.upper - m.median <= .09);
+      // On blurred scans a light second fill can lose its darkest pixels.
+      // Require ink at the edge and a narrow spread across the whole core.
+      const diffuse = m.broad >= .095 && m.edgeUpper >= .165 &&
+        m.peak - m.broad <= .165 && m.upper - m.median <= .105;
+      return m.broad >= .145 || m.darkArea >= .14 || m.mean >= .175 || stroke || faintFill || diffuse;
+    });
+    return hasSecondMark ? "" : selected[0].label;
+  });
+  return { rotation, choices, rows: results.map(r => r.bounds) };
 }
 
 export function readThirty(image: ImageData): string[] {
