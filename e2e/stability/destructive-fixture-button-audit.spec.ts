@@ -347,6 +347,17 @@ async function searchStudentInUi(page: Page, name: string, deleted = false): Pro
   await expect(page.getByText("0명 선택됨", { exact: true })).toBeVisible({ timeout: 10_000 });
 }
 
+async function archiveFixtureStudent(page: Page, name: string): Promise<void> {
+  await selectStudentInUi(page, name);
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  const options = page.getByRole("alertdialog", { name: "학생 삭제", exact: true });
+  await expect(options).toContainText(name);
+  await expect(options.getByRole("radio", { name: /보관 \(아카이브\)/ })).toBeChecked();
+  await options.getByRole("button", { name: "보관하기", exact: true }).click();
+  await expect(options).toBeHidden({ timeout: 10_000 });
+  await closeWithdrawalPreviewIfOpen(page);
+}
+
 async function selectStudentInUi(page: Page, name: string, deleted = false): Promise<void> {
   await searchStudentInUi(page, name, deleted);
   const row = studentTableRow(page, name);
@@ -523,10 +534,7 @@ test.describe.serial("[E2E] fixture 기반 파괴/상태변경 버튼 전수 감
     await expect(pwDialog).toBeHidden({ timeout: 30_000 });
     await loginTokenForStudent(request, username, tempPassword);
 
-    await selectStudentInUi(page, updatedName);
-    await page.getByRole("button", { name: "삭제", exact: true }).click();
-    await confirmAction(page, "삭제");
-    await closeWithdrawalPreviewIfOpen(page);
+    await archiveFixtureStudent(page, updatedName);
     await waitForStudent(request, token, updatedName, true);
 
     await selectStudentInUi(page, updatedName, true);
@@ -539,15 +547,18 @@ test.describe.serial("[E2E] fixture 기반 파괴/상태변경 버튼 전수 감
     await confirmAction(page, "복원");
     await waitForStudent(request, token, updatedName, false);
 
-    await selectStudentInUi(page, updatedName);
-    await page.getByRole("button", { name: "삭제", exact: true }).click();
-    await confirmAction(page, "삭제");
-    await closeWithdrawalPreviewIfOpen(page);
+    await archiveFixtureStudent(page, updatedName);
     await waitForStudent(request, token, updatedName, true);
 
     await selectStudentInUi(page, updatedName, true);
-    await page.getByRole("button", { name: "즉시 삭제", exact: true }).click();
-    await confirmAction(page, "영구 삭제");
+    await page.getByRole("button", { name: "영구 삭제", exact: true }).click();
+    const removal = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인", exact: true });
+    await expect(removal).toContainText(updatedName);
+    const submitRemoval = removal.getByRole("button", { name: "1명 영구 삭제", exact: true });
+    await expect(submitRemoval).toBeDisabled();
+    await removal.getByRole("checkbox").check();
+    await submitRemoval.click();
+    await expect(removal).toBeHidden({ timeout: 10_000 });
     await waitForCondition(
       async () => !(await findStudent(request, token, updatedName, true)),
       { timeoutMs: 30_000, intervalMs: 1000, description: "student permanently removed from deleted list" },

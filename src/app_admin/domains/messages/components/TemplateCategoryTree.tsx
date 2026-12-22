@@ -1,6 +1,7 @@
 // PATH: src/app_admin/domains/messages/components/TemplateCategoryTree.tsx
 // 좌측 카테고리 트리 — AutoSendSectionTree SSOT 동일 스타일
 
+import { useState } from "react";
 import {
   UserPlus,
   ClipboardCheck,
@@ -19,7 +20,7 @@ import type { MessageTemplateCategory } from "../api/messages.api";
 import { TEMPLATE_CATEGORY_LABELS } from "../constants/templateBlocks";
 import type { TemplateCategory } from "../constants/templateBlocks";
 import panelStyles from "@/shared/ui/domain/PanelWithTreeLayout.module.css";
-import { TreeBranch, TreeNav, TreeRow } from "@/shared/ui/domain";
+import { TreeBranch, TreeNav, TreeRow, TreeSearch, TreeStaticRow, treeMatches } from "@/shared/ui/domain";
 import styles from "./AutoSendSectionTree.module.css";
 
 const CATEGORY_DEFS: { id: TemplateCategory; icon: React.ReactNode }[] = [
@@ -48,6 +49,8 @@ export default function TemplateCategoryTree({
   onSelect,
   templateCounts,
 }: TemplateCategoryTreeProps) {
+  const [query, setQuery] = useState("");
+  const categories = CATEGORY_DEFS.filter(({ id }) => treeMatches(query, TEMPLATE_CATEGORY_LABELS[id]));
   return (
     <div className={styles.root}>
       <div className={panelStyles.treeNavHeader}>
@@ -55,7 +58,9 @@ export default function TemplateCategoryTree({
       </div>
       <div className={panelStyles.treeScroll}>
         <TreeNav ariaLabel="문구 카테고리">
-          {CATEGORY_DEFS.map((cat) => {
+          <TreeSearch value={query} onChange={setQuery} placeholder="카테고리 검색" />
+          {!categories.length && <TreeStaticRow label="검색 결과가 없습니다" tone="muted" />}
+          {categories.map((cat) => {
             const isActive = currentCategory === cat.id;
             const count = templateCounts?.[cat.id];
             return (

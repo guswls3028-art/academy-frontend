@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import HomeResumeVideo from "@student/domains/video/components/HomeResumeVideo";
 import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import QrScanLink from "@student/shared/ui/attendance/QrScanLink";
 import { Badge, Button } from "@/shared/ui/ds";
@@ -198,7 +198,7 @@ export default function DashboardPage() {
   const [search] = useSearchParams();
   const { user } = useAuthContext();
   const { program } = useProgram();
-  const reviewHome = user?.tenantRole === "student" && isJeongseongwon(program);
+  const reviewHome = user?.tenantRole === "student" && hasLearningFeatures(program);
   const wrongCompletionOnly = useWrongCompletionDisplay();
   const feesEnabled = useFeesEnabled();
   const dashboardQ = useStudentDashboard();
@@ -407,7 +407,7 @@ export default function DashboardPage() {
     return (
       <>
         {partialFailureBanner}
-      {isJeongseongwon(program) && selectedStudentId && !getStudentSupportSessionInfo() && (
+      {hasLearningFeatures(program) && selectedStudentId && !getStudentSupportSessionInfo() && (
           <StudentAssistant key={selectedStudentId} parentName={childName} />
         )}
       <ParentDashboardView

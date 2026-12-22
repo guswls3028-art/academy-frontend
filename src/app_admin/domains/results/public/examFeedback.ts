@@ -6,12 +6,12 @@ import { choiceAnswerSets } from "../utils/choiceAnswerMatching";
 const SKILLS = /빈칸|주제|요지|제목|목적|주장|어법|어휘|문법|순서|삽입|요약|무관|일치|추론|듣기|독해|영작|문맥|심경|분위기|함축/;
 const choices = (value: string) => choiceAnswerSets(value).map(set => set.join(",")).join(" 또는 ");
 
-export async function loadExamFeedback(examId: number, enrollmentId: number): Promise<string> {
+export async function loadExamFeedback(examId: number, enrollmentId: number, includeReviewLabels = false): Promise<string> {
   const [detail, settings] = await Promise.all([
     fetchAdminExamResultDetail(examId, enrollmentId),
-    api.get<{ enabled: boolean; questions: { id: number; label: string }[] }>(
+    includeReviewLabels ? api.get<{ enabled: boolean; questions: { id: number; label: string }[] }>(
       `/results/admin/exams/${examId}/review-report/settings/`,
-    ).then(({ data }) => data).catch(() => null),
+    ).then(({ data }) => data).catch(() => null) : null,
   ]);
   if (detail.target_id !== examId || detail.enrollment_id !== enrollmentId || detail.is_provisional ||
       detail.grading_status === "subjective_pending" || detail.manual_review?.required || !detail.items?.length) {

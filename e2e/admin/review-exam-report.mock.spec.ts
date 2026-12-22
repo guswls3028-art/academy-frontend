@@ -4,7 +4,6 @@ import { createLocalJwt } from "../helpers/localAuthApiStubs";
 import { readThirtyDetails } from "../../src/app_admin/domains/results/components/readThirty";
 
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
-const tenant = "jeongseongwon-lab";
 const studentUrl = "/student/exams/83/result";
 const teacherUrl = "/workspace/lectures/81/sessions/82/exams?examId=83&examTab=results";
 const exam = { id: 83, title: "QA 실전 시험", exam_type: "regular", grading_mode: "choice", max_score: 100, pass_score: 65,
@@ -14,6 +13,7 @@ const lecture = { id: 81, title: "QA 강의", name: "QA", is_active: true, subje
 const cohort = { count: 4, rate: 75 };
 
 async function install(page: Page, role: "student" | "teacher", hostname?: string) {
+  const tenant = hostname === "hakwonplus.com" ? "hakwonplus" : "jeongseongwon-lab";
   const token = createLocalJwt(tenant);
   const origin = await installPreviewOrigin(page, base, hostname, { token, role });
   let version = 0, label = "", enabled = false, conflict = true, failRead = true;
@@ -26,7 +26,7 @@ async function install(page: Page, role: "student" | "teacher", hostname?: strin
     const path = new URL(req.url()).pathname.replace("/api/v1", "");
     const json = (data: unknown, status = 200) => route.fulfill({ json: data, status });
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
-    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "QA", is_active: true, ui_config: {}, feature_flags: {} });
+    if (path === "/core/program/") return json({ tenantCode: tenant, learning_features_enabled: true, display_name: "QA", is_active: true, ui_config: {}, feature_flags: {} });
     if (path === "/core/me/") return json({ id: 12, username: "qa-viewer", name: "QA", tenantRole: role, linkedStudents: [], is_staff: role === "teacher", must_change_password: false });
     if (path === "/student/me/") return json({ id: 12, name: "QA 학생", ps_number: "QA" });
     if (path === "/student/results/me/exams/83/") return json({ exam_id: 83, student_results_published: published, total_score: 50, max_score: 100, is_pass: false, items: [], answers_visible: false });
@@ -320,10 +320,10 @@ for (const width of [1366, 390]) for (const special of [false, true]) {
 }
 
 for (const width of [1366, 390]) {
-  test("정성원 문제지 자동 분류와 직접 자르기 선택·저장 " + width + "px", async ({page}) => {
+  test("문제지 자동 분류와 직접 자르기 선택·저장 " + width + "px", async ({page}) => {
     const { openAssessmentWorkAction } = await import("../helpers/openAssessmentWorkAction");
     await page.setViewportSize({width,height:880});
-    const fixture = await install(page, "teacher");
+    const fixture = await install(page, "teacher", width === 390 ? "hakwonplus.com" : undefined);
     const questions = [1,2].map(number => ({id:900+number, number, sheet:89, score:50, question_kind:"choice", image_key:"", image_url:""}));
     await page.route("**/api/v1/exams/83/questions/", route => route.fulfill({json:questions}));
     await page.route("**/api/v1/exams/83/explanations/", route=>route.fulfill({json:[]}));
@@ -378,5 +378,20 @@ for (const width of [1366, 390]) {
     await editor.getByRole("button",{name:"영역 초기화"}).click();
     await editor.getByLabel("잘라 넣을 문항").selectOption("901");
     await expect(add).toBeDisabled();
+  });
+}
+
+for (const width of [1366, 390]) {
+  test("학원플러스 채점에는 전용 모의고사 판독·분석표가 없다 " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    const fixture = await install(page, "teacher", "hakwonplus.com");
+    const exclusive: string[] = [];
+    page.on("request", r => { if (r.url().includes("/review-report/")) exclusive.push(r.url()); });
+    await page.goto(fixture.origin + teacherUrl, { waitUntil: "domcontentloaded" });
+    const grading = page.getByText("엑셀로 채점 결과 넣기", { exact: true });
+    await expect(grading).toBeVisible({ timeout: 30_000 });
+    await grading.click();
+    await expect(page.getByText(/정성원 모의고사|30문항 OMR|실모 분석표/)).toHaveCount(0);
+    expect(exclusive).toEqual([]);
   });
 }

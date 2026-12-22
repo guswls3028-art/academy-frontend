@@ -665,7 +665,7 @@
   font-size: 13px;
   font-weight: 600;
 }
-:global([data-jsw-student] .student-page-shell) > .academyPage:global(.stu-section) {
+:global([data-learning-student] .student-page-shell) > .academyPage:global(.stu-section) {
   background: none;
   border: none;
   padding: 0;

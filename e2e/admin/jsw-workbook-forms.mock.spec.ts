@@ -8,7 +8,6 @@ import { createLocalJwt } from "../helpers/localAuthApiStubs";
 import { openRangeWrongNotes } from "../helpers/openRangeWrongNotes";
 
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
-const tenant = "jeongseongwon-lab";
 const lecture = { id: 7100, title: "영어 독해", subject: "ENGLISH", is_active: true };
 const session = { id: 7111, lecture: lecture.id, order: 1, regular_order: 1, session_type: "REGULAR", title: "1차시" };
 const students = [
@@ -29,8 +28,10 @@ type StoredForm = { id: number; name: string; settings: Record<string, unknown>;
 
 async function setup(page: Page, width: 1366 | 390) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  const tenant = width === 390 ? "hakwonplus" : "jeongseongwon-lab";
+  const academyName = width === 390 ? "학원플러스" : "정성원영어";
   const token = createLocalJwt(tenant);
-  const origin = await installPreviewOrigin(page, base, undefined, { token, role: "teacher" });
+  const origin = await installPreviewOrigin(page, base, width === 390 ? "hakwonplus.com" : undefined, { token, role: "teacher" });
   await page.addInitScript(({ token, tenant }) => {
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", token);
@@ -106,7 +107,7 @@ async function setup(page: Page, width: 1366 | 390) {
       unexpected.push(method + " " + path);
       return json({ detail: "예상하지 않은 변경입니다." }, 409);
     }
-    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} });
+    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: academyName, is_active: true, learning_features_enabled: true, ui_config: {}, feature_flags: {} });
     if (path === "/core/me/") return json({ id: 12, username: "qa-teacher", name: "QA", is_staff: true, tenantRole: "teacher", must_change_password: false });
     if (path === "/lectures/lectures/7100/") return json(lecture);
     if (path === "/lectures/sessions/") return json([session]);

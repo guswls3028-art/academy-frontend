@@ -7,7 +7,7 @@ import { Book, ClipboardList, House, MessageCircle, SquarePlay } from "lucide-re
 import { Link, matchPath, useLocation } from "react-router";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 
 import type { NotificationCounts } from "@student/domains/notifications/api/notifications.api";
 import { useNotificationCounts } from "@student/domains/notifications/hooks/useNotificationCounts";
@@ -45,7 +45,7 @@ export default function StudentTabBar() {
   const { program } = useProgram();
   const { user } = useAuthContext();
   const location = useLocation();
-  const review = (user?.tenantRole === "student" || user?.tenantRole === "parent") && isJeongseongwon(program);
+  const review = (user?.tenantRole === "student" || user?.tenantRole === "parent") && hasLearningFeatures(program);
   const { data: counts, isLoading, isError } = useNotificationCounts();
 
   return (

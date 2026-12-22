@@ -7,6 +7,8 @@ export type HandbookPage = {
   start: string;
   menuPath?: string;
   section?: { title: string; shortcut?: string };
+  /** Reading groups are independent of printed chapter breaks and page numbers. */
+  group?: string;
   related?: string[];
   videoLabel?: string;
   resultImage?: { image: string; fullImage: string; alt: string; linkLabel?: string };
@@ -26,7 +28,10 @@ export const handbooks = {
 export function handbookSections(chapter: HandbookChapter) {
   const groups: { title?: string; start: number; pages: HandbookPage[] }[] = [];
   for (const [index, page] of chapter.pages.entries()) {
-    if (!groups.length || page.section) groups.push({ title: page.section?.title, start: index, pages: [] });
+    const title = page.section?.title ?? page.group;
+    if (!groups.length || page.section || (title && title !== groups[groups.length - 1].title)) {
+      groups.push({ title, start: index, pages: [] });
+    }
     groups[groups.length - 1].pages.push(page);
   }
   return groups;

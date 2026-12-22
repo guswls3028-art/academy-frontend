@@ -43,7 +43,7 @@ const detailGroups: Record<string, number[]> = {
   "bulk-students": [17, 18, 19, 20, 21, 22], "grade-exam": [24, 25, 26, 27],
 };
 
-function topicPages(article: GuideArticle): HandbookPage[] {
+function topicPages(article: GuideArticle, group: string): HandbookPage[] {
   const media = findGuideMedia("admin", article.id);
   const details = (detailGroups[article.id] ?? []).map(number => {
     const page = featureBooks.detail.pages[number - 1];
@@ -56,23 +56,30 @@ function topicPages(article: GuideArticle): HandbookPage[] {
     example: { title: "시작 전 확인", rows: [["사용 대상", item.audience], ...item.prerequisites.map(text => ["준비", text])] },
     steps: item.steps, done: item.done, recovery: item.recovery,
   }));
-  return [
-    { ...guidePage(article), video: media?.video },
-    ...framePages("admin", article.id, "선생님 PC"), ...details, ...tasks,
+  const practice = [
+    ...tasks,
     ...manualCases.filter(item => item.topic === article.id),
+  ];
+  const practiceGroup: Record<string, string> = {
+    homework: "제출물 검토", clinic: "예약 변경과 후속 처리", "upload-video": "시청 시간 조정",
+  };
+  return [
+    { ...guidePage(article), group, video: media?.video },
+    ...framePages("admin", article.id, "선생님 PC"),
+    ...details, ...practice.map(page => ({ ...page, group: practiceGroup[article.id] })),
   ];
 }
 
-const groups = [
-  { id: "students", title: "학생 등록과 계정", topics: ["getting-started", "register-student", "bulk-students"] },
-  { id: "classes", title: "강의·수강생·출결", topics: ["create-lecture", "attendance"] },
-  { id: "homework", title: "과제와 제출물", topics: ["homework"] },
-  { id: "exams", title: "시험·채점·성적표", topics: ["create-exam", "grade-exam", "check-grades"] },
-  { id: "clinic", title: "클리닉과 보충", topics: ["clinic"] },
-  { id: "video", title: "수업 영상", topics: ["upload-video"] },
-  { id: "communication", title: "알림톡·공지·상담", topics: ["send-message", "community"] },
-  { id: "resources", title: "자료 저장소와 수업 도구", topics: ["storage", "tools"] },
-  { id: "operations", title: "수납·직원·설정", topics: ["fees", "staff", "settings"] },
+const groups: { id: string; title: string; topics: Record<string, string> }[] = [
+  { id: "students", title: "학생 등록과 계정", topics: { "getting-started": "첫 로그인", "register-student": "개별 등록", "bulk-students": "엑셀과 명부 관리" } },
+  { id: "classes", title: "강의·수강생·출결", topics: { "create-lecture": "강의와 수강생", attendance: "출결과 마감" } },
+  { id: "homework", title: "과제와 제출물", topics: { homework: "과제 배정과 평가" } },
+  { id: "exams", title: "시험·채점·성적표", topics: { "create-exam": "시험 준비", "grade-exam": "답안 채점", "check-grades": "성적표와 출력" } },
+  { id: "clinic", title: "클리닉과 보충", topics: { clinic: "일정과 배정" } },
+  { id: "video", title: "수업 영상", topics: { "upload-video": "영상 등록과 재생" } },
+  { id: "communication", title: "알림톡·공지·상담", topics: { "send-message": "알림톡 발송", community: "공지와 상담" } },
+  { id: "resources", title: "자료 저장소와 수업 도구", topics: { storage: "자료와 매치업", tools: "수업 도구" } },
+  { id: "operations", title: "수납·직원·설정", topics: { fees: "수납", staff: "직원 관리", settings: "학원 설정" } },
 ];
 
 const firstTopics = ["register-student", "", "", "", "attendance", "homework", "create-exam", "grade-exam", "send-message"];
@@ -82,21 +89,23 @@ const chapters: HandbookChapter[] = [
     videoLabel: firstTopics[i] === "attendance" ? "첫 출결 전체 과정" : undefined,
   })) },
   ...groups.map(group => ({
-    id: group.id, title: group.title, pages: group.topics.flatMap(id => {
+    id: group.id, title: group.title, pages: Object.entries(group.topics).flatMap(([id, title]) => {
       const article = ADMIN_WORKFLOWS.find(item => item.id === id);
       if (!article) throw new Error("Missing teacher handbook topic: " + id);
-      const pages = topicPages(article);
-      if (id === "clinic") pages.push(...framePages("student", "check-clinic", "학생앱에서 확인할 예약 과정"));
+      const pages = topicPages(article, title);
+      if (id === "clinic") pages.push(...framePages("student", "check-clinic", "학생앱에서 확인할 예약 과정")
+        .map(page => ({ ...page, group: "학생앱 예약" })));
       return pages;
     }),
   })),
   { id: "mobile", title: "선생님 모바일", pages: TEACHER_WORKFLOWS.flatMap(article => [
-    { ...guidePage(article), video: findGuideMedia("teacher", article.id)?.video },
+    { ...guidePage(article), group: article.id === "profile" ? "내 정보와 설정" : article.category, video: findGuideMedia("teacher", article.id)?.video },
     ...framePages("teacher", article.id, "선생님 모바일"),
   ]) },
   { id: "student-view", title: "학생·학부모 화면 안내", pages: [
-    ...studentQuickGuide.map((page, i) => ({ ...page, section: i === 0 ? { title: "학생에게 안내할 업무" } : undefined, start: "학생앱 · " + page.start })),
-    ...framePages("student", "submit-assignment", "학생앱"),
+    ...studentQuickGuide.map((page, i) => ({ ...page, group: "학생에게 안내할 업무",
+      section: i === 0 ? { title: "학생에게 안내할 업무" } : undefined, start: "학생앱 · " + page.start })),
+    ...framePages("student", "submit-assignment", "학생앱").map(page => ({ ...page, group: "과제 제출 과정" })),
     {
       section: { title: "학부모에게 보여 줄 두 쪽", shortcut: "학부모에게 보여 줄 두 쪽" },
       title: "학부모에게 자녀 선택 안내하기", start: "학부모 계정 → 학생앱 → 자녀 선택",

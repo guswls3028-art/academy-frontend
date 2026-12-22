@@ -745,7 +745,7 @@ export async function deleteStudent(id: number) {
   return true;
 }
 
-/** 선택 학생 일괄 소프트 삭제 (30일 보관) */
+/** 선택 학생 보관 (복원할 때까지 로그인 정지) */
 export async function bulkDeleteStudents(studentIds: number[]) {
   const res = await api.post("/students/bulk_delete/", { ids: studentIds });
   return res.data as { deleted: number };
@@ -767,22 +767,27 @@ export async function bulkRestoreStudents(
   return res.data as BulkRestoreStudentsResult;
 }
 
-/** 삭제된 학생 즉시 영구 삭제 */
+type PermanentDeletionResult = {
+  deleted: number;
+  storage_cleanup: { pending: number; failed: number };
+};
+
+/** Only current roster entries. A stale selection must never fall through to archived deletion. */
+export async function permanentlyDeleteActiveStudents(ids: number[]) {
+  const result = await api.post<PermanentDeletionResult>("/students/bulk_permanent_delete_active/", { ids, confirmed_count: ids.length });
+  return result.data;
+}
+
+/** 보관 중인 학생 즉시 영구 삭제 */
 export async function bulkPermanentDeleteStudents(studentIds: number[]) {
-  const res = await api.post("/students/bulk_permanent_delete/", { ids: studentIds });
-  return res.data as { deleted: number };
+  const res = await api.post<PermanentDeletionResult>("/students/bulk_permanent_delete/", { ids: studentIds });
+  return res.data;
 }
 
 /** 삭제된 학생 중 (이름+학부모전화) 중복 검사 — 고객 셀프 복구용 */
 export async function checkDeletedStudentDuplicates() {
   const res = await api.get("/students/deleted_duplicates_check/");
   return res.data as { duplicate_groups: number; records_to_remove: number };
-}
-
-/** 삭제된 학생 중복 정리 — 그룹당 1명만 유지, 나머지 영구 삭제 */
-export async function fixDeletedStudentDuplicates() {
-  const res = await api.post("/students/deleted_duplicates_fix/");
-  return res.data as { removed: number };
 }
 
 /** 충돌 해결 후 재등록 (삭제된 학생과 번호 충돌 시 복원 또는 즉시 삭제 후 재등록) */

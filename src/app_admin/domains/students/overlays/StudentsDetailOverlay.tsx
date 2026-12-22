@@ -1,5 +1,5 @@
-import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { useJeongseongwonProgram } from "@/shared/program";
+import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 // PATH: src/app_admin/domains/students/overlays/StudentsDetailOverlay.tsx
 // 학생 상세 팝업 — URL/뒤로가기를 유지하면서 현재 업무 화면 위에 표시
 
@@ -63,7 +63,6 @@ const StudentFormModal = lazy(() => import("../components/EditStudentModal"));
 const SchoolReportDetail = lazy(() => import("@/shared/product/schoolReports/SchoolReportDetail"));
 const StudentSurveyHistory = lazy(() => import("@admin/domains/surveys/public/StudentSurveyHistory"));
 const TagCreateModal = lazy(() => import("../components/TagCreateModal"));
-const DeleteConfirmModal = lazy(() => import("../components/DeleteConfirmModal"));
 const StudentEnrollmentMatrixDrawer = lazy(() => import("../components/StudentEnrollmentMatrixDrawer"));
 const StudentStorageExplorer = lazy(() => import("@admin/domains/storage/components/StudentStorageExplorer"));
 
@@ -128,7 +127,6 @@ function StudentDetailContent({
   onClose: closeOverride,
   layer = "workspace",
 }: StudentsDetailOverlayProps = {}) {
-  const retainRecords = isJeongseongwon(useProgram().program);
   const routeParams = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -150,6 +148,7 @@ function StudentDetailContent({
     navigate(-1);
   }, [closeOverride, location.key, navigate]);
   const qc = useQueryClient();
+  const academyRoster = useJeongseongwonProgram();
   const studentQueryKey = ["student", id] as const;
   const studentsQueryKey = ["students"] as const;
 
@@ -444,8 +443,8 @@ function StudentDetailContent({
                   >
                     비밀번호 초기화
                   </Button>
-                  <Button type="button" intent="danger" size="sm" onClick={() => setDeleteConfirmOpen(true)}>
-                    {retainRecords ? "퇴원 처리" : "삭제"}
+                  <Button type="button" intent="danger" size="sm" onClick={() => { void memo.save().then((saved) => { if (saved) setDeleteConfirmOpen(true); }); }}>
+                    {academyRoster ? "퇴원 처리" : "삭제"}
                   </Button>
             </div>
           </header>
@@ -617,7 +616,7 @@ function StudentDetailContent({
             </aside>
             <div className={profileStyles.records}>
               <StudentStatTabs
-                quickJump={retainRecords}
+                quickJump={academyRoster}
                 id={tabId}
                 activeTab={tab}
                 onTabChange={setTab}
@@ -738,19 +737,22 @@ function StudentDetailContent({
         )}
 
       {deleteConfirmOpen && (
-        <Suspense fallback={null}>
-          <DeleteConfirmModal
-            open={true}
-            id={id}
-            onClose={() => setDeleteConfirmOpen(false)}
-            onSuccess={() => {
-              setDeleteConfirmOpen(false);
-              qc.invalidateQueries({ queryKey: studentsQueryKey });
-              feedback.success(retainRecords ? "로그인을 정지했습니다. 학생 기록은 계속 보관됩니다." : "학생이 삭제되었습니다. 30일간 보관 후 자동 삭제됩니다.");
-              onClose();
-            }}
-          />
-        </Suspense>
+        <StudentRemovalDialog
+          detail
+          students={[student]}
+          onClose={() => setDeleteConfirmOpen(false)}
+          onRefresh={() => {
+            void qc.invalidateQueries({ queryKey: studentsQueryKey });
+            void qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.studentDetail(id) });
+          }}
+          onSuccess={({ message }) => {
+            setDeleteConfirmOpen(false);
+            void qc.invalidateQueries({ queryKey: studentsQueryKey });
+            qc.removeQueries({ queryKey: adminStudentsQueryKeys.studentDetail(id), exact: true });
+            feedback.success(message);
+            closeDetail();
+          }}
+        />
       )}
 
       <AccountGuidanceModal

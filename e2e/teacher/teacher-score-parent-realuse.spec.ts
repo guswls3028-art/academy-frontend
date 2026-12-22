@@ -491,6 +491,21 @@ async function verifyEditableScoreMessage(page: Page, request: APIRequestContext
     await expectApi(request, "POST", `/messaging/templates/${template.id}/set-default/`, owned.adminAccess, { is_user_default: true });
     await page.setViewportSize({ width, height: 900 });
     await gotoAndSettle(page, `${QA_BASE}/workspace/lectures/${owned.lectureId}/sessions/${owned.sessionId}/scores`);
+    const actions = page.getByRole("group", { name: "선택 학생 작업", exact: true });
+    const send = actions.getByRole("button", { name: "수업결과 알림톡 발송", exact: true });
+    await expect(send).toBeVisible();
+    await expect(send).toBeDisabled();
+    await expect(send).toHaveAccessibleDescription(/이름 왼쪽/);
+    await actions.scrollIntoViewIfNeeded();
+    await assertNoHorizontalOverflow(page);
+    await page.screenshot({ path: testInfo.outputPath(`real-exam-score-send-start-${width}.png`), animations: "disabled" });
+    await actions.getByRole("button", { name: /^전체 선택 \(\d+명\)$/ }).click();
+    await expect(page.getByRole("checkbox", { name: `${student.name} 선택`, exact: true })).toBeChecked();
+    await expect(send).toBeEnabled();
+    await expect(page.getByRole("dialog", { name: "알림톡 발송" })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`real-exam-score-send-selected-${width}.png`), animations: "disabled" });
+    await actions.getByRole("button", { name: "선택 해제", exact: true }).click();
+    await expect(send).toBeDisabled();
     await openComposer();
     const modal = page.getByRole("dialog", { name: "알림톡 발송" });
     const editor = modal.getByRole("textbox", { name: "안내문", exact: true });
@@ -681,6 +696,25 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
       const clinicBoundary = await installQaStudentParentBoundary(clinicPage, request);
       const clinicGuards = attachStrictBrowserGuards(clinicPage);
       await verifyClinicExamScore(clinicPage, request, testInfo, peer, examA, clinicScore);
+      // Read the saved roster through the explorer using the same isolated artifact.
+      await clinicPage.setViewportSize({ width: 1366, height: 900 });
+      await gotoAndSettle(clinicPage, `${QA_BASE}/workspace/results/tree`);
+      const tree = clinicPage.getByRole("navigation", { name: "강의 차시 트리" });
+      await tree.getByRole("searchbox").fill(`${STAMP} 1차시`);
+      await tree.getByRole("button", { name: /^1차시/ }).click();
+      await expect(clinicPage).toHaveURL(`${QA_BASE}/workspace/results/tree?tree=${owned.sessionId}`);
+      await clinicPage.reload({ waitUntil: "domcontentloaded" });
+      const preview = clinicPage.getByRole("table", { name: "학생별 성적" });
+      await expect(preview).toContainText(primary.name);
+      await expect(preview).toContainText(peer.name);
+      await expect(tree.locator('[aria-current="page"]')).toContainText("1차시");
+      for (const width of [1366, 390]) {
+        await clinicPage.setViewportSize({ width, height: 900 });
+        await captureSurface(clinicPage, testInfo, `results-tree-${width}`);
+      }
+      await clinicPage.getByRole("button", { name: "성적표 열기", exact: true }).click();
+      await expect(clinicPage).toHaveURL(`${QA_BASE}/workspace/lectures/${owned.lectureId}/sessions/${owned.sessionId}/scores`);
+      await expect(clinicPage.locator(".scores-entry-page")).toBeVisible();
       clinicBoundary.assertClean(); clinicGuards.assertZeroDefects();
     } finally { await clinicContext.close(); }
 

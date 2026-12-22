@@ -85,7 +85,12 @@ test.describe("안내문 변수 편집", () => {
     });
     await page.reload();
     const categories = page.getByRole("navigation", { name: "문구 카테고리" });
+    const findCategory = categories.getByRole("searchbox", { name: "카테고리 검색" });
+    await findCategory.fill("결제");
+    await expect(categories.getByRole("button", { name: "사용자", exact: true })).toHaveCount(0);
     await categories.getByRole("button", { name: "결제", exact: true }).click();
+    await findCategory.press("Escape");
+    await expect(categories.getByRole("button", { name: "결제", exact: true })).toHaveAttribute("aria-current", "true");
     await expect(page.getByRole("button", { name: "새 문구", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "복제", exact: true })).toHaveCount(0);
     await expect(page.getByText("예전 결제 본문", { exact: true })).toHaveCount(0);

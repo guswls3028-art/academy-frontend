@@ -10,6 +10,7 @@ export function createLocalJwt(tenantCode = "hakwonplus") {
 type LocalAuthApiStubOptions = {
   programFeatureFlags?: Record<string, boolean | string | number>;
   programTenantCode?: string;
+  learningFeaturesEnabled?: boolean;
   displayName?: string;
   webOrigin?: string;
 };
@@ -58,6 +59,7 @@ export async function installLocalAuthApiStubs(page: Page | BrowserContext, opti
       contentType: "application/json",
       json: {
         tenantCode: options.programTenantCode ?? "hakwonplus",
+        learning_features_enabled: options.learningFeaturesEnabled,
         isPlatformAdmin: true,
         display_name: options.displayName ?? "학원플러스",
         ui_config: {

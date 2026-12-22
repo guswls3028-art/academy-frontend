@@ -28,6 +28,8 @@ export {
   TreeIconButton,
   TreeNav,
   TreeRow,
+  TreeSearch,
   TreeStaticRow,
   TreeToolbar,
 } from "./TreeNav";
+export { treeMatches } from "./treeSearch";

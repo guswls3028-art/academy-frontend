@@ -1365,3 +1365,70 @@ test("학생 제출물에서 파일 없는 상태와 조회 오류를 구분하�
   await expect(detail.getByText("통과 인정됨", { exact: true })).toBeVisible();
   expect(attempts).toBe(2);
 });
+
+for (const width of [1366, 390]) {
+  test("학생 상세에서 삭제를 취소하고 다시 열면 보관이 기본값이다 " + width + "px", async ({ page }, testInfo) => {
+    await prepareDetail(page);
+    await page.setViewportSize({ width, height: 844 });
+    const writes: string[] = [];
+    page.on("request", request => {
+      if (request.method() === "DELETE" || request.url().includes("/bulk_permanent_delete")) writes.push(request.url());
+    });
+    const mobile = width === 390;
+    await gotoAndSettle(page, BASE + (mobile ? "/workspace/mobile/students/1001" : "/workspace/students/1001"), { timeout: 45_000 });
+    if (mobile) await page.getByRole("button", { name: "편집", exact: true }).click();
+    else await page.getByTestId("student-detail-overlay").getByRole("button", { name: "계정·관리", exact: true }).click();
+    const remove = mobile
+      ? page.getByRole("button", { name: "학생 삭제", exact: true })
+      : page.getByTestId("student-detail-overlay").getByRole("button", { name: "삭제", exact: true });
+    await remove.click();
+    const dialog = page.getByRole("alertdialog", { name: "학생 삭제" });
+    await expect(dialog).toContainText("테스트학생");
+    await expect(dialog.getByRole("radio", { name: /보관/ })).toBeChecked();
+    await expect(dialog).toContainText("퇴원 알림톡");
+    await page.screenshot({ path: testInfo.outputPath("student-removal-options-" + width + ".png"), animations: "disabled" });
+    await expect.poll(() => dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await dialog.getByRole("radio", { name: /영구 삭제/ }).check();
+    await dialog.getByRole("button", { name: "삭제 전 확인" }).click();
+    const final = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인" });
+    await expect(final).toContainText("수강료·청구·납부");
+    await page.screenshot({ path: testInfo.outputPath("student-removal-warning-" + width + ".png"), animations: "disabled" });
+    await expect(final.getByRole("button", { name: "1명 영구 삭제" })).toBeDisabled();
+    await final.getByRole("checkbox").check();
+    await final.getByRole("button", { name: "취소" }).click();
+    await remove.click();
+    await expect(dialog.getByRole("radio", { name: /보관/ })).toBeChecked();
+    await dialog.getByRole("button", { name: "취소" }).click();
+    expect(writes).toEqual([]);
+  });
+}
+
+test("보관함의 중복 확인은 읽기만 하고 선택한 학생만 최종 동의 후 삭제한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDetail(page);
+  const requests: string[] = [];
+  await page.route("**/api/v1/students/deleted_duplicates_check/", route =>
+    route.fulfill({ json: { duplicate_groups: 1, records_to_remove: 1 } }));
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().includes("/students/")) requests.push(new URL(request.url()).pathname);
+  });
+  await page.route("**/api/v1/students/bulk_permanent_delete/", route => {
+    expect(route.request().postDataJSON()).toEqual({ ids: [1002] });
+    return route.fulfill({ json: { deleted: 1, storage_cleanup: { pending: 1, failed: 0 } } });
+  });
+  await gotoAndSettle(page, BASE + "/workspace/students/deleted", { timeout: 45_000 });
+  await page.getByRole("button", { name: "중복 확인" }).click();
+  await expect(page.getByText(/같은 그룹이 1개 있습니다/).first()).toBeVisible();
+  expect(requests).toEqual([]);
+  await page.getByRole("checkbox", { name: "클리닉학생 선택" }).check();
+  await page.getByRole("button", { name: "영구 삭제", exact: true }).click();
+  const final = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인" });
+  await expect(final).toContainText("클리닉학생");
+  const submit = final.getByRole("button", { name: "1명 영구 삭제" });
+  await expect(submit).toBeDisabled();
+  expect(requests).toEqual([]);
+  await final.getByRole("checkbox").check();
+  await submit.click();
+  await expect(page.getByText(/일부 파일 정리는 재시도 대기 중입니다/).first()).toBeVisible();
+  expect(requests).toEqual(["/api/v1/students/bulk_permanent_delete/"]);
+});

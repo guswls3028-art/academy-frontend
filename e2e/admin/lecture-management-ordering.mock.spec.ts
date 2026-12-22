@@ -35,7 +35,7 @@ async function seedLectureAdmin(page: Page, options?: {
   includeEmptyLecture?: boolean;
   activeQrLectureId?: number;
   extraLectures?: number;
-  preview?: { origin: string; tenantCode: string };
+  preview?: { origin: string; tenantCode: string; learningFeatures?: boolean };
 }) {
   test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), "로컬 route-mock 전용");
   let lectures = initialLectures.map((lecture) => ({ ...lecture, description: "기존 설명을 보존합니다." }));
@@ -112,6 +112,7 @@ async function seedLectureAdmin(page: Page, options?: {
   await installLocalAuthApiStubs(page, {
     webOrigin: options?.preview?.origin,
     programTenantCode: options?.preview?.tenantCode,
+    learningFeaturesEnabled: options?.preview?.learningFeatures,
     displayName: options?.preview?.tenantCode === "jeongseongwon-lab" ? "정성원영어" : undefined,
   });
   await installTenantOneInitScript(page);
@@ -122,6 +123,35 @@ async function seedLectureAdmin(page: Page, options?: {
 
   return { reorderPayloads, edits, deletes, recoverDetail: () => { failDetail = false; }, updateSubject: (subject: string) => { lectures[0].subject = subject; } };
 }
+
+test.describe("공통 강의 현황", () => {
+  test.use({ serviceWorkers: "block" });
+  for (const width of [1366, 390]) {
+    test("학원플러스의 현재 수업에서 해당 차시 출결로 이동한다 " + width + "px", async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.clock.install({ time: new Date("2026-08-02T15:10:00Z") });
+      const origin = await installPreviewOrigin(page, BASE, "hakwonplus.com");
+      await seedLectureAdmin(page, { preview: { origin, tenantCode: "hakwonplus", learningFeatures: true } });
+      const session = { id: 201, lecture: 101, title: "수학 1차시", date: "2026-08-03",
+        start_time: "00:00:00", end_time: "00:20:00", section_label: "기본반" };
+      await page.route("**/api/v1/lectures/sessions/?*", route =>
+        new URL(route.request().url()).searchParams.get("date") === session.date
+          ? route.fulfill({ json: [session] }) : route.fallback());
+      await page.route("**/api/v1/lectures/sessions/201/", route => route.fulfill({ json: session }));
+      await page.goto(origin + "/workspace/lectures", { waitUntil: "domcontentloaded" });
+      const live = page.getByRole("region", { name: "현재 수업" });
+      const current = live.getByRole("link", { name: /Alpha.*기본반.*수학 1차시/ });
+      await expect(current).toHaveAccessibleName(/종료까지 10분/);
+      await expect(live.getByRole("progressbar")).toHaveAttribute("value", /^5\d$/);
+      await expect(page.locator("html[data-jsw-workspace]")).toHaveCount(0);
+      await expect(page.locator("html[data-learning-workspace]")).toHaveCount(1);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath("academy-current-session-" + width + ".png"), animations: "disabled" });
+      await current.click();
+      await expect(page).toHaveURL(/\/workspace\/lectures\/101\/sessions\/201\/attendance(?:[?#]|$)/);
+    });
+  }
+});
 
 test.describe("정성원영어 개발 강의 현황", () => {
   test.use({ serviceWorkers: "block" });
@@ -295,7 +325,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
       await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toBeVisible();
       await expect(page.getByRole("region", { name: "강의 현황" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "현재 수업" })).toHaveCount(0);
-      await expect(page.locator("main .jsw-lectures")).toHaveCount(0);
+      await expect(page.locator("main .lecture-overview")).toHaveCount(0);
       await expect(page.locator("main .domain-header__tabs-wrap")).toBeVisible();
       expect(dayQueries).toEqual([]);
     });

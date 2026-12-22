@@ -1,3 +1,4 @@
+import { useProgram } from "@/shared/program";
 import { useEffect, useRef, useState } from "react";
 import { journalDefaults, type DocumentOptions, type PrintBoxes, type WorkbookForm, type WorkbookFormat } from "@/shared/api/contracts/wrongNoteDocument";
 import { archiveWorkbookForm, downloadWorkbookSample, fetchWorkbookForms, saveWorkbookForm } from "@/shared/api/workbookForms";
@@ -218,13 +219,14 @@ export default function WorkbookEditor({ value, onApply, onClose }: {
 }
 
 function DesignSample({ value }: { value: DocumentOptions }) {
+  const { program } = useProgram();
   const journal = value.layout === "journal";
   const border = { borderColor: value.accent };
   const space = { height: value.writing_space_mm * 1.4 };
   return <div className={styles.sample}>
     <small>디자인 예시</small>
     <div className={styles.paper} style={border}>
-      <span>정성원영어  /  REVIEW  01 — 08</span>
+      <span>{program?.display_name || "학원"}  /  오답노트</span>
       <strong>{value.title || "오답노트"}</strong>
       <b>김예시 · 3차시 · 5번</b>
       <p>다음 글의 주제로 가장 적절한 것은?</p>

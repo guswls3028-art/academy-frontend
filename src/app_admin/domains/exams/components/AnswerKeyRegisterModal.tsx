@@ -3,7 +3,7 @@
  * 디자인 시스템: ds-tabs, ds-button, ds-input, modal-tabs-area, modal-footer.
  */
 
-import { useJeongseongwonProgram } from "@/shared/program";
+import { useLearningFeatures } from "@/shared/program";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -307,7 +307,7 @@ export default function AnswerKeyRegisterModal({
   const { data: exam, isError: examReadError, isFetching: examReadPending, refetch: refetchExam } = useAdminExam(examId);
   const navigate = useNavigate();
   const confirm = useConfirm();
-  const jsw = useJeongseongwonProgram();
+  const learning = useLearningFeatures();
   const [cutOpen,setCutOpen] = useState(false);
   const [cutBusy,setCutBusy] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
@@ -1026,9 +1026,9 @@ export default function AnswerKeyRegisterModal({
               disabled={!structureReady || readBlocked || cutBusy}
               title="시험 자료 원본을 올리면 지원 형식은 AI가 문항을 자동 인식합니다"
             >
-              {jsw ? "문제지 자동 분류" : "시험 자료 업로드"}
+              {learning ? "문제지 자동 분류" : "시험 자료 업로드"}
             </Button>
-            {jsw && <Button size="sm" disabled={readBlocked || !structureReady || cutBusy}
+            {learning && <Button size="sm" disabled={readBlocked || !structureReady || cutBusy}
               onClick={() => { setActiveTab("image"); setCutOpen(true); }}>문제지 직접 자르기</Button>}
           </div>
         )}
@@ -1442,7 +1442,7 @@ export default function AnswerKeyRegisterModal({
                 </div>
               ) : (
                 <>
-                {jsw && cutOpen && <Suspense fallback={<p role="status">자르기 도구 준비 중…</p>}>
+                {learning && cutOpen && <Suspense fallback={<p role="status">자르기 도구 준비 중…</p>}>
                   <PaperCut key={examId} examId={examId} initialFile={cutFile} busy={cutBusy || explanationSaveBusy || readBlocked} onBusy={setCutBusy}
                     items={sortedQuestions.map(q=>({ id:q.id,label:questionLabel(q),existing:!!(explanationDraft[q.id]?.problemImageKey || explanationDraft[q.id]?.problemImageUrl) }))}
                     onImage={(id,key,url) => setExplanationDraft(prev => {

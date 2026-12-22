@@ -167,3 +167,10 @@ PC와 모바일에서 **학생 → 학생 이름 → 제출물**을 누르면 �
   기존 합성 가족/게시글 정리와 tenant/user 잔여 0 게이트를 유지한다.
 - 서버의 작성자 필터를 먼저 배포한다. DB migration이나 데이터 변환은 없다.
   기존 클라이언트/API와 호환하며 열린 앱을 강제 새로고침하지 않는다.
+
+## 학생 기록 보관과 영구 삭제
+
+관리자와 강사 모바일의 목록·상세는 `StudentRemovalDialog`로 같은 명단 확인과 선택을 제공한다.
+기본 보관은 기존 단건 DELETE 또는 일괄 보관 POST를 사용한다. 영구 삭제는 학생 정보와 학습·납부 이력이 사라진다는 별도 동의 후 `/students/bulk_permanent_delete_active/`에 선택한 학생과 확인 인원을 보낸다.
+재원 상태나 학원이 바뀌면 자동 재시도하지 않는다. 선택을 새로 확인하며 실패를 안내한다. 보관함의 복원과 명시적 영구 삭제는 기존 API를 유지한다. 보관함의 **영구 삭제**도 대상 검토와 최종 동의를 거친다. 이름과 학부모 번호만으로 다른 학생을 지울 위험이 있어 **중복 정리** 일괄 실행 버튼을 **중복 확인**으로 대체했다. 기존 보관 기록은 그대로 두며 프런트는 전체 집계 GET만 사용한다. 이전 API 호환성은 유지한다. 처리 인원이 다르거나 파일 정리가 지연되면 결과를 안내한다. 상세한 [교직원 안내](USER-GUIDE-ADMIN.md)와 [서버 보관 정책](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/student-lifecycle.md)을 따른다.
+`messaging-direct-alimtalk.mock.spec.ts`에서 취소·충돌·기본값, `alimtalk-withdrawal-realuse.spec.ts`에서 격리 합성 학생으로 보관·발송·새로고침·복원·영구 삭제 후 조회 결과를 PC와 390px에서 검증한다.

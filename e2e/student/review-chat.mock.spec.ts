@@ -3,12 +3,11 @@ import { createLocalJwt } from "../helpers/localAuthApiStubs";
 import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 
 const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173";
-const tenant = "jeongseongwon-lab";
 type Role = "teacher" | "student";
 type Stored = { id: number; body: string; sender_role: Role; sender_name: string; created_at: string };
 const name = { teacher: "QA 강사", student: "QA 학생" };
 
-function syntheticChat() {
+function syntheticChat(tenant: string) {
   const rooms = new Set(["lecture-7"]);
   const streams = new Map<string, Stored[]>();
   const attempts = new Map<string, Stored>();
@@ -17,7 +16,7 @@ function syntheticChat() {
   let failAfterSave = true;
   return async function install(page: Page, role: Role) {
     const token = createLocalJwt(tenant);
-    const origin = await installPreviewOrigin(page, base, undefined, { token, role });
+    const origin = await installPreviewOrigin(page, base, tenant === "hakwonplus" ? "hakwonplus.com" : undefined, { token, role });
     await page.addInitScript(({ token, tenant }) => {
       localStorage.setItem("access", token); localStorage.setItem("refresh", token); localStorage.setItem("tenant_code", tenant);
     }, { token, tenant });
@@ -35,7 +34,7 @@ function syntheticChat() {
       const path = url.pathname.replace("/api/v1", "");
       const json = (value: unknown, status = 200) => route.fulfill({ status, json: value });
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
-      if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "QA 학원", ui_config: {}, feature_flags: {}, is_active: true });
+      if (path === "/core/program/") return json({ tenantCode: tenant, learning_features_enabled: true, display_name: "QA 학원", ui_config: {}, feature_flags: {}, is_active: true });
       if (path === "/core/me/" || path === "/student/me/") return json({ id: role === "teacher" ? 12 : 13, username: "qa-" + role, name: name[role], is_staff: role === "teacher", is_student: role === "student", tenantRole: role, is_superuser: false });
       if (path === "/community/review-chat/rooms/") return json({ rooms: [...rooms].filter(id => role === "teacher" || id !== "direct-2").map(room) });
       if (path === "/community/review-chat/contacts/") return json({ contacts: [{ member_id: 1, name: name.student, role: "student" }, { member_id: 2, name: "QA 학생 둘", role: "student" }], has_more: false });
@@ -66,12 +65,12 @@ function syntheticChat() {
   };
 }
 
-test.describe("정성원 개발 대화방", () => {
+test.describe("학원별 대화방", () => {
   test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base), "합성 개발 주소 전용");
   test.use({ serviceWorkers: "block" });
   for (const width of [1366, 390]) {
     test(width + "px 학생과 교직원 대화·읽음·응답 유실 후 재전송", async ({ browser, page }, testInfo) => {
-      const install = syntheticChat();
+      const install = syntheticChat(width === 390 ? "hakwonplus" : "jeongseongwon-lab");
       const viewport = { width, height: 900 };
       await page.setViewportSize(viewport);
       const teacher = await install(page, "teacher");
