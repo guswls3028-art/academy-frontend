@@ -866,11 +866,10 @@ test.describe("개인 성적표", () => {
     await expect(frame.locator(".student-report-page")).toHaveCount(2);
     await expect(frame.locator("body")).not.toContainText("박도윤");
     // Capture the exact desktop document outside the modal's scrolling viewport.
-    const html = await page.locator('iframe[title="김서윤 개인 성적표 미리보기"]').getAttribute("srcdoc");
-    if (!html) throw new Error("개인 성적표 미리보기를 읽지 못했습니다.");
+    const html = await frame.locator("html").evaluate(node => "<!doctype html>" + node.outerHTML);
     const proof = await page.context().newPage();
     try {
-      await proof.setViewportSize({ width: 1366, height: 1300 });
+      await proof.setViewportSize({ width: 1366, height: 2400 });
       const proofUrl = new URL("/individual-report-print-preview.html", page.url()).href;
       await proof.route(proofUrl, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
       await proof.goto(proofUrl);
@@ -913,6 +912,21 @@ test.describe("개인 성적표", () => {
     await expect(dialog.getByRole("button", { name: "단원 수정", exact: true })).toBeVisible();
     await expect(units).toHaveCount(5);
     await expect(factoring).toContainText("60%");
+    await dialog.getByRole("button", { name: "단원 수정", exact: true }).click();
+    await page.getByRole("button", { name: "이 시험 입력 비우기" }).click();
+    await page.getByRole("checkbox", { name: /내 계정에 단원 설정 저장/ }).uncheck();
+    await page.getByRole("button", { name: "이번에만 적용", exact: true }).click();
+    await expect(units).toHaveCount(0);
+    await dialog.getByRole("button", { name: "단원 설정", exact: true }).click();
+    await expect(unitInput).toHaveValue("");
+    await saveUnits.click();
+    await expect(unitInput).toBeHidden();
+    await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await revealScoreManagement(page);
+    await entry.click();
+    await expect(frame.locator(".item-table tbody tr")).toHaveCount(20);
+    await expect(units).toHaveCount(0);
   });
 
 
