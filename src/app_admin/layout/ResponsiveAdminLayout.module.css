@@ -77,7 +77,7 @@
   :global(html[data-learning-workspace][data-sidebar="expanded"]) .root {
     --sidebar-width: 96px;
   }
-  :global(html[data-learning-workspace]) .content:has(:global(.jsw-lectures)) {
+  :global(html[data-learning-workspace]) .content:has(:global(.lecture-overview)) {
     padding: 24px clamp(20px, 2.65vw, 40px);
   }
 }

@@ -22,7 +22,7 @@ import { feedback } from "@/shared/ui/feedback/feedback";
 import CurrentLectureSessions from "./CurrentLectureSessions";
 import { useLectureDay } from "./useLectureDay";
 import "./LecturesPage.css";
-import "./JeongseongwonLectures.css";
+import "./LectureOverview.css";
 
 /** 강의 목록 테이블 컬럼 정의 (useTableColumnPrefs SSOT) */
 const LECTURES_TABLE_COLUMN_DEFS: TableColumnDef[] = [
@@ -392,7 +392,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
       <div className="flex flex-col gap-4">
         {showSchedule && <CurrentLectureSessions day={day} loading={isPending} />}
         {academyLayout ? (
-          <div className="jsw-lecture-tools">
+          <div className="lecture-overview__tools">
             <section aria-label="강의 현황" aria-busy={isPending}>
               <Link to="/workspace/lectures" aria-current={tab === "active" ? "page" : undefined}>
                 진행 중 <span>{isPending || error ? "—" : `${activeLectures.length}개`}</span>
@@ -401,9 +401,9 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                 지난 강의 <span>{isPending || error ? "—" : `${pastLectures.length}개`}</span>
               </Link>
             </section>
-            <div className="jsw-lecture-meta">
+            <div className="lecture-overview__meta">
               <span>{total}</span>
-              {list.length > 0 && <span className="jsw-lecture-swipe">옆으로 밀어 강사·기간·설정 보기</span>}
+              {list.length > 0 && <span className="lecture-overview__swipe">옆으로 밀어 강사·기간·설정 보기</span>}
               {!error && !waitingForLectures && (manualScopeList.length > 1 || sort) && orderHint}
             </div>
           </div>
@@ -589,10 +589,10 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                             size={academyLayout ? 25 : 32}
                           />
                           {academyLayout ? (
-                            <span className="jsw-lecture-identity">
+                            <span className="lecture-overview__identity">
                               <span className="lecture-title-text" title={lec.title}>{lec.title}</span>
                               {day.markers.has(lec.id) && (
-                                <span className="jsw-lecture-marker" data-live={day.markers.get(lec.id)?.live}>
+                                <span className="lecture-overview__marker" data-live={day.markers.get(lec.id)?.live}>
                                   {day.markers.get(lec.id)?.text}
                                 </span>
                               )}
@@ -657,11 +657,11 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   if (!academyLayout) return content;
   return (
     <DomainLayout
-      className="jsw-lectures"
+      className="lecture-overview"
       title="강의 관리"
       description="강의 목록 · 지난 강의 · 수강생 · 출결 · 리포트"
       headerActions={<>
-        <label className="jsw-lecture-search"><Search size={ICON.sm} aria-hidden />{search}</label>
+        <label className="lecture-overview__search"><Search size={ICON.sm} aria-hidden />{search}</label>
         {addLecture}
       </>}
     >
