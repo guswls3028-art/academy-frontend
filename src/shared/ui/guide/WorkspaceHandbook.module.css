@@ -121,7 +121,7 @@
 }
 
 .chapterPicker { display: grid; gap: 6px; padding: 0 4px 10px; color: var(--quiet); font-size: 13px; font-weight: 650; }
-.chapterPicker select, .mobileContents select { min-width: 0; max-width: 100%; }
+.chapterPicker select, .mobileContents select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .chapterPicker select { width: 100%; min-height: 40px; padding: 7px 6px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 14px; }
 .chapterDownload { display: inline-block; padding: 9px 0; font-size: 14px; font-weight: 650; color: var(--accent); text-underline-offset: 3px; }
 .reader { --guide-accent: var(--accent); --guide-border: var(--rule); --guide-bg: var(--paper); --guide-muted: var(--quiet); }
@@ -174,7 +174,15 @@
 }
 @container (max-width: 480px) {
   .reader[data-book="teacher"] .contents { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .reader[data-book="teacher"] :is(.chapterPicker, .mobileContents) { grid-template-columns: 7.4em minmax(0, 1fr); align-items: center; }
+  .reader[data-book="teacher"] :is(.chapterPicker, .mobileContents) > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .reader[data-book] .contents select { min-height: 44px; font-size: 16px; }
 }
 @container (max-width: 700px) {
   .reader[data-book="student"] .contents { padding: 12px 16px; border-inline-end: 0; border-bottom: 1px solid var(--rule); }

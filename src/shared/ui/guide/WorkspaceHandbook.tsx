@@ -139,7 +139,8 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
       </nav>}
       <div className={styles.paper}>
         <nav className={styles.contents} aria-label={`${book.title} 목차`}>
-          {key === "teacher" ? <label className={styles.chapterPicker}>업무별 목차
+          {key === "teacher" ? <label className={styles.chapterPicker}>
+            <span>업무별 목차</span>
             <select value={chapter.id} onChange={event => turn(key, 0, event.target.value)}>
               {book.chapters.map((item, i) => <option key={item.id} value={item.id}>{i + 1}장 {item.title}</option>)}
             </select>
@@ -153,7 +154,8 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
               </li>)}</ol>
             </div>)}
           </div>
-          <label className={styles.mobileContents}>{key === "teacher" ? "이 단원의 업무" : "목차"}
+          <label className={styles.mobileContents}>
+            <span>{key === "teacher" ? "이 단원의 업무" : "목차"}</span>
             <select value={index} onChange={event => turn(key, Number(event.target.value), chapter.id)}>
               {sections.map(group => {
                 const options = group.pages.map((entry, i) => <option value={group.start + i} key={entry.title}>{group.start + i + 1}. {entry.title}</option>);

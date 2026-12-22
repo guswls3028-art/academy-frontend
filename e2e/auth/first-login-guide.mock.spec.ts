@@ -727,7 +727,13 @@ test.describe("업무별 AtoZ 가이드", () => {
         expect(new URL(page.url()).searchParams.get("sheet")).toBe(sheet);
         if (title === essay) {
           await expect(book.getByText(/아직 답안을 받지 않은 학생의 칸은 비워 두세요/)).toBeVisible();
-          if (width === 1366) {
+          if (width === 390) {
+            const heading = book.getByRole("heading", { name: essay, exact: true });
+            await expect(heading).toBeInViewport({ ratio: 0.98 });
+            expect(await heading.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+            const picker = book.getByRole("combobox", { name: "이 단원의 업무", exact: true });
+            expect(await picker.evaluate(el => el.clientWidth)).toBeGreaterThan(285);
+          } else {
             const current = book.getByRole("navigation", { name: "선생님용 가이드 목차" }).locator('[aria-current="page"]');
             await expect(current).toContainText(essay);
             await expect(current).toBeInViewport({ ratio: 0.95 });
