@@ -619,7 +619,12 @@ export default function OmrReviewWorkspace({
               qc.invalidateQueries({ queryKey: adminResultsQueryKeys.examQuestionStats(examId) });
               qc.invalidateQueries({ queryKey: adminResultsQueryKeys.sessionScores });
               qc.invalidateQueries({ queryKey: adminResultsQueryKeys.clinicTargets });
-              if (result?.code === "OMR_GRADING_CONFIGURATION_REQUIRED") {
+              const needsReview = result?.code === "OMR_REVIEW_REQUIRED";
+              if (needsReview) {
+                setFilter("all");
+                setSearch("");
+                feedback.warning(result?.detail ?? "원본과 판독 결과를 확인한 뒤 채점을 확정해 주세요.");
+              } else if (result?.code === "OMR_GRADING_CONFIGURATION_REQUIRED") {
                 feedback.warning(result.detail ?? "답안은 저장했습니다. 시험의 문항과 정답을 설정해 주세요.");
               } else if (result?.absence_preserved) {
                 feedback.warning("답안지는 저장했지만 이 학생은 결시 상태라 점수에 반영하지 않았습니다.");
@@ -638,7 +643,7 @@ export default function OmrReviewWorkspace({
                 );
               }
               // 자동 다음 학생 이동 (운영자 가속)
-              if (!exactInitialSelection && result?.code !== "OMR_GRADING_CONFIGURATION_REQUIRED") {
+              if (!exactInitialSelection && !needsReview && result?.code !== "OMR_GRADING_CONFIGURATION_REQUIRED") {
                 window.setTimeout(() => {
                   const current = selectionState.current;
                   if (current.selectedId !== selectedId || current.editDirty) return;
@@ -1055,7 +1060,13 @@ function EditPane({
     if (!detail) return false;
     const st = String(detail.submission_status || "").toLowerCase();
     const ids = String(detail.meta?.identifier_status || "").toLowerCase();
+    const review = detail.meta?.manual_review;
+    const reasons = actionableReviewReasons(review?.required, review?.reasons);
+    const mixedIdentity = reasons.includes("IDENTIFIER_MANUAL_CONFLICT") || (
+      reasons.some((r) => r.startsWith("IDENTIFIER_")) && reasons.some((r) => !r.startsWith("IDENTIFIER_"))
+    );
     return (
+      mixedIdentity ||
       st === "needs_identification" ||
       ids === "no_match" ||
       ids === "missing" ||
@@ -1104,6 +1115,12 @@ function EditPane({
   const hasDuplicates = siblings.length > 0 && detail?.enrollment_id != null;
   const answerReviewVersion = !dirty && !identifierNeeded ? detail?.answer_review_version : null;
   const needsMarkReview = detail?.meta?.manual_review?.required === true;
+  const verifyReplacement = needsMarkReview && reviewReasons.some((reason) =>
+    reason !== "DUPLICATE_ENROLLMENT",
+  );
+  const replacementWarning = verifyReplacement
+    ? "원본에서 학생 이름과 표시된 답안을 대조해 주세요. 채택하면 이 답안으로 채점합니다. "
+    : "";
 
   const changeAnswer = (qid: number, answer: string) => {
     captureDraftRevision();
@@ -1160,6 +1177,7 @@ function EditPane({
           : "omr_review_ui",
         answers: payloadAnswers,
         allowDuplicate: opts.allowDuplicate,
+        confirmReplacementAnswers: opts.allowDuplicate && verifyReplacement,
         expectedEditRevision: draftRevision.current ?? detail.edit_revision ?? undefined,
       });
     },
@@ -1230,7 +1248,7 @@ function EditPane({
         confirm({
           title: "이미 매칭된 답안지가 있습니다",
           message:
-            "수정한 내용을 저장하고 이 답안지를 채택할까요? 같은 학생의 다른 답안지는 채점이 끝났으면 대체하고, 아직 채점 중이면 폐기합니다.",
+            replacementWarning + "수정한 내용을 저장하고 이 답안지를 채택할까요? 같은 학생의 다른 답안지는 채점이 끝났으면 대체하고, 아직 채점 중이면 폐기합니다.",
           confirmText: "덮어쓰기",
           cancelText: "취소",
           danger: true,
@@ -1246,7 +1264,7 @@ function EditPane({
   const acceptMut = useMutation({
     mutationFn: async () => {
       if (!detail) throw new Error("no detail");
-      return await acceptFromDuplicatesApi(detail.submission_id, sessionId, detail.edit_revision);
+      return await acceptFromDuplicatesApi(detail.submission_id, sessionId, detail.edit_revision, verifyReplacement);
     },
     onSuccess: (data) => {
       if (data.graded === false) {
@@ -1293,9 +1311,9 @@ function EditPane({
   const acceptCurrent = async () => {
     const ok = await confirm({
       title: "이 답안 채택",
-      message: (dirty ? "수정한 내용을 저장하고 " : "") +
+      message: replacementWarning + (dirty ? "수정한 내용을 저장하고 " : "") +
         `이 답안지를 채택할까요? 같은 학생의 다른 답안지 ${siblings.length}장은 채점이 끝났으면 대체하고, 나머지는 폐기합니다.`,
-      confirmText: "채택",
+      confirmText: verifyReplacement ? "답안 확인 후 채택" : "채택",
       cancelText: "취소",
       danger: true,
     });
@@ -1458,7 +1476,7 @@ function EditPane({
         </div>}
         {reviewRequired && <OmrReviewReasons reasons={reasons}
           hint={answerReviewVersion
-            ? "빈칸과 복수 선택이 원본과 같으면 ‘이상 없음’으로 확정하세요. 점수는 시험의 정답표에 따라 계산됩니다."
+            ? "강조된 문항을 원본과 대조하세요. 표시가 같으면 ‘이상 없음’으로 확정하고, 다르면 답안을 수정하세요."
             : undefined}
           onIdentify={identifierNeeded && !reviewingLatest ? () => setPickerOpen(true) : undefined}
           onEdit={firstReviewAnswer ? () => setFocusedQid(firstReviewAnswer.question_id) : undefined} />}
@@ -1512,8 +1530,8 @@ function EditPane({
           <div className="orw-identifier">
             <div className="orw-identifier__title">학생 식별 필요</div>
             <div className="orw-identifier__desc">
-              자동 식별에 실패했습니다. 스캔 이미지의 이름·전화번호를 확인해
-              <b> 학생을 검색·선택</b>하면 저장 시 매칭·채점이 자동 진행됩니다.
+              원본의 이름과 식별번호를 확인한 뒤 <b>학생을 검색·선택</b>해 주세요.
+              답안 확인이 남아 있으면 학생을 연결한 뒤 이어서 검토합니다.
             </div>
             {pickedStudent ? (
               <div className="orw-identifier__picked">

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import type { WeeklyOmrReport, WeeklyOmrStaffState } from "@/shared/api/contracts/weeklyOmr";
 import WeeklyOmrReportDetails from "@/shared/ui/assessment/WeeklyOmrReportDetails";
+import { photoMarkCounts, photoMarks } from "@/shared/ui/assessment/weeklyOmrChoices";
 import { Button } from "@/shared/ui/ds";
 import WeeklyOmrPhotoReview from "./WeeklyOmrPhotoReview";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
@@ -90,8 +91,8 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
           load={async () => (await api.get<WeeklyOmrReport>(url + "report/", { params: { enrollment_id: row.enrollment_id } })).data} />
       </details>)}
       <details className={styles.disclosure}><summary>문항별 선택 분포와 정답률</summary>
-        <div className={styles.ledger}><table><thead><tr>{["문항","①","②","③","④","⑤","정답률"].map((c) => <th key={c}>{c}</th>)}</tr></thead>
-          <tbody>{payload.distribution.map((counts, i) => <tr key={i}><th>{day.first_number + i}번</th>{counts.map((c, j) => <td key={j}>{c}</td>)}
+        <div className={styles.ledger}><table><thead><tr>{["문항","①","②","③","④","⑤",...photoMarks.map((m) => m.label),"정답률"].map((c) => <th key={c}>{c}</th>)}</tr></thead>
+          <tbody>{payload.distribution.map((counts, i) => <tr key={i}><th>{day.first_number + i}번</th>{[...counts, ...photoMarkCounts(payload.rows, i)].map((c, j) => <td key={j}>{c}</td>)}
             <td>{graded ? Math.round(100 * counts[Number(day.answer_key[i]) - 1] / graded) + "%" : "—"}</td></tr>)}</tbody>
         </table></div>
       </details>

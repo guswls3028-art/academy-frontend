@@ -34,6 +34,8 @@ for (const width of [1366, 390]) {
     let submitted = false;
     let failOnce = true;
     let failReport = true;
+    let photoChoices = "";
+    let photoRevision = "r2";
     await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
@@ -42,12 +44,21 @@ for (const width of [1366, 390]) {
       if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
       if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [] } });
       if (path === "/homeworks/weekly-omr/mine/") return route.fulfill({ json: [
-        { ...day, class_submitted: Number(submitted), response: submitted ? response : null },
+        { ...day, class_submitted: Number(submitted), response: photoChoices
+          ? { ...response, mode: "photo", choices: photoChoices, correct: 1, achieved: false, photo_id: 202,
+              attempt: 2, submitted_at: "2026-12-04T02:00:00Z", revision: photoRevision }
+          : submitted ? response : null },
         { ...day, homework_id: 34, enrollment_id: 72, lecture: "고등학교 영어 독해·어법 정규 심화 수업", session_id: 52, response },
         { ...day, homework_id: 31, day: 1, title: "첫 과제", response: null },
         { ...day, homework_id: 35, week: 2, day: 1, session_id: 53, response: null },
       ] });
       if (path === "/homeworks/33/weekly-omr/submit/") {
+        if (photoChoices) {
+          expect(route.request().postDataJSON()).toEqual({ enrollment_id: 71, revision: "q1", choices: "125", previous_revision: "r2" });
+          photoChoices = "1*-";
+          photoRevision = "r3";
+          return route.fulfill({ status: 409, json: { detail: "다른 답안이 저장되었습니다." } });
+        }
         expect(route.request().postDataJSON()).toEqual({ enrollment_id: 71, revision: "q1", choices: "125" });
         if (failOnce) { failOnce = false; return route.fulfill({ status: 503, json: { detail: "다시 제출해 주세요." } }); }
         submitted = true;
@@ -106,6 +117,22 @@ for (const width of [1366, 390]) {
     await page.emulateMedia({ media: "screen" });
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await expect(panel).toBeVisible();
+    photoChoices = "-2*";
+    await page.reload();
+    await expect(panel).toContainText("4번 무응답 · 5번 2 · 6번 복수표시");
+    await panel.getByRole("button", { name: "다시 제출", exact: true }).click();
+    await panel.getByRole("button", { name: "직접 입력" }).click();
+    await expect(panel).toContainText("1 / 3문항 선택");
+    await expect(submit).toBeDisabled();
+    await expect(panel.getByRole("group", { name: "5번" }).getByRole("button", { name: "2" })).toHaveAttribute("aria-pressed", "true");
+    for (const [q, answer] of [[4, 1], [6, 5]]) {
+      await panel.getByRole("group", { name: `${q}번`, exact: true }).getByRole("button", { name: String(answer), exact: true }).click();
+    }
+    await submit.click();
+    await expect(panel.getByRole("alert")).toContainText("최신 제출본");
+    await expect(submit).toBeDisabled();
+    await panel.getByRole("button", { name: "최신 제출본 보기" }).click();
+    await expect(panel).toContainText("4번 1 · 5번 복수표시 · 6번 무응답");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole("navigation", { name: "하단 메뉴" }).getByRole("link", { name: "숙제" }).click();
     await expect(page).toHaveURL(`${origin}/student/submit/assignment`);

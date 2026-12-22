@@ -26,6 +26,24 @@
   }
 }
 
+/* A late session picker can move the table while a menu item is pressed.
+   Override the popup's inline anchor offsets only on the compact layout. */
+@media (max-width: 1023px) {
+  .popover:global(.ant-popover) {
+    position: fixed !important;
+    inset: 0 !important;
+    width: fit-content;
+    height: fit-content;
+    margin: auto;
+  }
+
+  .popover .menu {
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .popover :global(.ant-popover-inner) {
   overflow: hidden;
   padding: 0;

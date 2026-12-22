@@ -563,7 +563,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
       await page.route("**/api/v1/submissions/submissions/**", async route => {
         const url = new URL(route.request().url());
         const status = saved ? "done" : "answers_ready";
-        const reasons = saved ? [] : ["DUPLICATE_ENROLLMENT"];
+        const reasons = saved ? [] : ["DUPLICATE_ENROLLMENT", "ANSWER_SCORE_AMBIGUOUS"];
         if (url.pathname.endsWith(`/exams/${MIXED_EXAM_ID}/`)) {
           const row = {
             id: submissionId, status, source: "omr_scan", enrollment_id: 9911, student_name: "테스트 학생",
@@ -598,12 +598,13 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
       const adopt = async (edited: boolean) => {
         await dialog.getByRole("button", { name: edited ? "수정 후 채택" : "이 답안 채택", exact: true }).click();
         const confirm = page.getByRole("alertdialog", { name: "이 답안 채택" });
-        await confirm.getByRole("button", { name: "채택", exact: true }).click();
+        await expect(confirm).toContainText("원본에서 학생 이름과 표시된 답안을 대조해 주세요.");
+        await confirm.getByRole("button", { name: "답안 확인 후 채택", exact: true }).click();
       };
       await adopt(false);
       await dialog.getByRole("button", { name: "최신 답안 확인" }).click();
       expect(requests[0].path).toMatch(/\/accept-from-duplicates\/$/);
-      expect(requests[0].body).toMatchObject({ expected_edit_revision: "v1", session_id: SESSION_ID });
+      expect(requests[0].body).toMatchObject({ expected_edit_revision: "v1", session_id: SESSION_ID, confirm_replacement_answers: true });
       const edited = width === 390;
       const choice = dialog.locator(".orw-q-row").getByRole("button", { name: "2", exact: true });
       if (edited) await choice.click();
@@ -615,7 +616,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
         expect(requests[1].body).toMatchObject({ identifier: { enrollment_id: 9911 },
           answers: [{ exam_question_id: 10001, answer: "1,2" }] });
       }
-      expect(requests[1].body).toMatchObject({ expected_edit_revision: "v2", session_id: SESSION_ID });
+      expect(requests[1].body).toMatchObject({ expected_edit_revision: "v2", session_id: SESSION_ID, confirm_replacement_answers: true });
       await expect.poll(() => dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       await dialog.screenshot({ path: testInfo.outputPath(`omr-duplicate-${width}.png`) });
       await adopt(edited);

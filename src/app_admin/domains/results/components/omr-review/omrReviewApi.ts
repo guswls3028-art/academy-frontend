@@ -156,12 +156,14 @@ export async function acceptFromDuplicatesApi(
   submissionId: number,
   sessionId?: number,
   expectedEditRevision?: string | null,
+  confirmAnswers = false,
 ): Promise<AcceptFromDuplicatesResult> {
   const res = await api.post(
     `/submissions/submissions/${submissionId}/accept-from-duplicates/`,
     {
       ...(sessionId === undefined ? {} : { session_id: sessionId }),
       ...(expectedEditRevision == null ? {} : { expected_edit_revision: expectedEditRevision }),
+      ...(confirmAnswers ? { confirm_replacement_answers: true } : {}),
     },
   );
   return res.data as AcceptFromDuplicatesResult;
