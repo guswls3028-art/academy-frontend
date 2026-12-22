@@ -21,6 +21,7 @@ import { scoresQueryKeys } from "../api/queryKeys";
 import {
   buildStudentScoreReportHtml,
   downloadStudentScoreReportPdf,
+  fitReportPages,
   downloadStudentScoreReportsPdf,
   downloadStudentScoreReportsZip,
   getStudentScoreReportPageCount,
@@ -29,6 +30,8 @@ import {
 } from "../utils/studentScoreReportGenerator";
 import { resolveStudentScoreReportTheme } from "../utils/studentScoreReportTheme";
 import { fetchReportComparison } from "../utils/studentScoreReportComparison";
+import { useReportUnits } from "../hooks/useReportUnits";
+import { ReportUnitEditor } from "./ReportUnitEditor";
 import "./StudentScoreReportModal.css";
 
 type Props = {
@@ -86,6 +89,7 @@ export default function StudentScoreReportModal({
   const { program } = useProgram();
   const navigate = useNavigate();
   const { lectureId, sessionId } = useParams<{ lectureId: string; sessionId: string }>();
+  const unitSettings = useReportUnits(meta, Number(sessionId));
   const queryClient = useQueryClient();
   const omrExamIds = useMemo(() => meta.exams
     .filter((exam) => exam.grading_mode !== "written")
@@ -210,6 +214,7 @@ export default function StudentScoreReportModal({
   const reportParams = useMemo(() => selectedRow ? ({
     row: selectedRow,
     teacherComment: comment,
+    units: unitSettings.units,
     comparisons,
     meta,
     grades: previewGrades,
@@ -224,6 +229,7 @@ export default function StudentScoreReportModal({
   }) : null, [
     selectedRow,
     comment,
+    unitSettings.units,
     comparisons,
     meta,
     previewGrades,
@@ -297,6 +303,7 @@ export default function StudentScoreReportModal({
     doc.documentElement.style.overflow = "hidden";
 
     const updatePreviewSize = () => {
+      fitReportPages(doc);
       const height = Math.ceil(doc.body.getBoundingClientRect().height);
       const scale = Math.min(1, paper.clientWidth / PAPER_WIDTH);
       if (height > 0 && scale > 0) {
@@ -374,6 +381,7 @@ export default function StudentScoreReportModal({
         paramsList.push({
           row,
           teacherComment: comments[row.enrollment_id],
+          units: unitSettings.units,
           comparisons: freshComparison?.data,
           meta,
           grades,
@@ -438,6 +446,7 @@ export default function StudentScoreReportModal({
         noIcon
       />
       <ModalBody>
+        {unitSettings.editor && <ReportUnitEditor key={unitSettings.editor.identity} {...unitSettings.editor} />}
         {(omrCheckBusy || omrCheckFailed || omrIssuesTotal > 0) && (
           <div role={omrCheckFailed || omrIssuesTotal > 0 ? "alert" : "status"} className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
             {omrCheckBusy ? "출력 전 OMR 검토 상태를 확인하는 중…" : omrCheckFailed ? (
@@ -530,6 +539,11 @@ export default function StudentScoreReportModal({
                   {editingComment ? "총평 접기" : comment.trim() ? "총평 수정" : "총평 쓰기"}
                 </Button>
               )}
+              {unitSettings.available && (
+                <Button type="button" size="sm" intent="secondary" disabled={downloading} onClick={unitSettings.edit}>
+                  {unitSettings.configured ? "단원 수정" : "단원 설정"}
+                </Button>
+              )}
               {selectedReportRows.length > 1 && (
                 <label className="student-score-report-compare">
                   <input type="checkbox" checked={separateFiles} disabled={downloading}
@@ -560,6 +574,7 @@ export default function StudentScoreReportModal({
               )}
             </div>
             {downloadWarning && <div className="student-score-report-option" role="alert">{downloadWarning}</div>}
+            {unitSettings.warning && <div className="student-score-report-option" role="alert">{unitSettings.warning}</div>}
             {selectedRow && selectedReportRows.length > 0 && !selectedReportSet.has(selectedRow.enrollment_id) && (
               <div className="student-score-report-option" role="status">
                 {selectedRow.student_name} 학생은 출력 대상에서 제외되어 있습니다. 출력 대상은 {selectedReportRows.length === 1
@@ -590,7 +605,7 @@ export default function StudentScoreReportModal({
                     <Button type="button" intent="secondary" size="sm" onClick={() => void comparisonQuery.refetch()}>비교 다시 불러오기</Button>
                   </>
                 ) : comparisons && Object.keys(comparisons).length
-                  ? "공개된 시험의 반 평균과 문항별 정답률을 표시합니다. 인원 비공개 시 분포는 제외됩니다."
+                  ? "공개된 시험의 반 평균과 문항별 정답률을 표시합니다. 인원 공개 시 확인된 석차와 분포도 표시합니다."
                   : "비교할 시험이 없습니다. 시험 결과와 석차가 공개되고 2명 이상 채점된 시험만 표시합니다."}
               </div>
             )}

@@ -1,0 +1,62 @@
+.report-unit-editor {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+}
+.report-unit-editor select, .report-unit-editor textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-border-divider, #cbd5e1);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  padding: 9px 12px;
+  color: inherit;
+  font: inherit;
+}
+.report-unit-editor textarea {
+  display: block;
+  margin: 8px 0;
+  resize: vertical;
+  line-height: 1.85;
+  font-variant-numeric: tabular-nums;
+}
+.report-unit-editor textarea:focus-visible, .report-unit-editor select:focus-visible {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 1px;
+}
+.report-unit-editor__panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.report-unit-editor__panes label { font-weight: 700; }
+.report-unit-editor p { color: var(--color-text-muted); font-size: 13px; margin: 6px 0; }
+.report-unit-editor__check {
+  border-left: 1px solid var(--color-border-divider);
+  padding-left: 18px;
+}
+.report-unit-editor__check p[role="alert"] { color: var(--color-danger, #b42318); font-weight: 600; }
+#report-unit-status > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--color-border-divider);
+  padding: 8px 0;
+  font-size: 13px;
+}
+#report-unit-status span { text-align: right; color: var(--color-text-secondary); }
+.report-unit-editor__remember { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.report-unit-editor__remember input { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  #report-unit-status > div { animation: report-unit-row-in 150ms ease-out; }
+  @keyframes report-unit-row-in { from { opacity: 0; transform: translateY(3px); } }
+}
+@media (max-width: 620px) {
+  .report-unit-editor__panes { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .report-unit-editor__check { padding-left: 0; border-left: 0; }
+  .report-unit-editor textarea { height: 140px; font-size: 16px; }
+  .report-unit-editor__remember { min-height: 44px; }
+}
