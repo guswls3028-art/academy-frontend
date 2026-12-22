@@ -248,14 +248,26 @@ for (const width of [390, 1366]) {
     await expect(page.getByText(FAILURE, { exact: true })).toBeVisible();
     await expect(name).toHaveValue("첫 공개 폴더");
     expect(state.folders).toEqual([]);
-    await dialog.getByRole("button", { name: "생성", exact: true }).click();
+    await name.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(page.getByText("첫 공개 폴더", { exact: true })).toBeVisible();
+    const child = page.getByRole("navigation", { name: "하위 폴더", exact: true })
+      .getByRole("button", { name: "첫 공개 폴더", exact: true });
+    await expect(child).toBeVisible();
+    expect(state.folders).toHaveLength(1);
     expect(state.prepares).toBe(2);
     await page.reload();
     await expect(page.getByRole("navigation", { name: "영상 폴더 트리" })
       .getByTitle("전체공개영상", { exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("첫 공개 폴더", { exact: true })).toBeVisible();
+    await expect(child).toBeVisible();
+    await assertViewport(page, width);
+    await info.attach(`public-tree-${width}.png`, {
+      body: await page.screenshot({ animations: "disabled" }),
+      contentType: "image/png",
+    });
+    await child.click();
+    await expect(page.getByRole("navigation", { name: "경로" })).toContainText("첫 공개 폴더");
+    await page.getByRole("navigation", { name: "경로" }).getByRole("button", { name: "전체공개영상" }).click();
+    await expect(child).toBeVisible();
     await page.getByRole("button", { name: "영상 추가", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     expect(state.prepares).toBe(3);

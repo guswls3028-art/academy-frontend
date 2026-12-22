@@ -8,34 +8,39 @@
   position: relative;
 }
 
-.gridWrapPublic::before {
-  content: "전체공개영상";
-  position: absolute;
-  top: var(--space-4);
-  left: var(--space-4);
-  font-size: 11px;
+.publicHeading {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.childFolders {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  gap: var(--space-2);
+}
+
+.childFolders button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  text-align: left;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--color-brand-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: var(--space-1) var(--space-2);
-  background: color-mix(in srgb, var(--color-brand-primary) 12%, var(--color-bg-surface));
-  border-radius: var(--radius-sm);
-  border: 1px solid color-mix(in srgb, var(--color-brand-primary) 20%, transparent);
-  z-index: 1;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.gridWrapPublic .collection {
-  margin-top: calc(var(--space-2) + 24px); /* 라벨 높이만큼 여백 */
-}
-
-.gridWrapPublic .placeholder {
-  margin-top: calc(var(--space-2) + 24px);
-}
-
-.emptyStateWrapper {
-  margin-top: calc(var(--space-2) + 24px);
-}
+.childFolders svg { flex-shrink: 0; color: var(--color-brand-primary); }
+.childFolders button:hover, .childFolders button:focus-visible { border-color: var(--color-brand-primary); }
 
 .errorPlaceholder {
   color: var(--color-text-error, #b91c1c);

@@ -10,7 +10,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/shared/ui/confirm";
 import { FilePlus, Video, Folder, Eye, ArrowUpDown, Play, FileVideo } from "lucide-react";
-import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
+import { Badge, Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter, MODAL_WIDTH } from "@/shared/ui/modal";
 import Breadcrumb from "@/shared/ui/navigation/PathBreadcrumb";
 import SessionExplorerTree from "@/shared/ui/domain/SessionExplorerTree";
@@ -121,6 +121,9 @@ export default function VideoTreeView() {
   const folder = publicFolders.find((item) => tree.requested === `folder-${item.id}`);
   const selectedPublicFolderId = folder?.id ?? null;
   const isPublicSelection = tree.requested === "public" || !!folder;
+  const childFolders = isPublicSelection
+    ? publicFolders.filter((item) => item.parent_id === selectedPublicFolderId)
+    : [];
   const selectedFolderId = folder ? -folder.id : tree.requested === "public" ? "public" : selectedSession?.session.id ?? null;
   const publicRequested = tree.requested === "public" || tree.requested?.startsWith("folder-");
   const extraRoot = useMemo(() => ({ label: "전체공개영상", folders: publicFolders }), [publicFolders]);
@@ -230,20 +233,26 @@ export default function VideoTreeView() {
     }
   };
 
-  const handleCreateFolder = useCallback(async () => {
-    if (!newFolderName.trim()) return;
-    try {
+  const folderCreation = useMutation({
+    mutationFn: async ({ name, parentId }: { name: string; parentId: number | null }) => {
       const session = await preparePublic();
-      const parentId =
-        selectedPublicFolderId && selectedFolderId !== "public" ? selectedPublicFolderId : null;
-      await createVideoFolder(session.session_id, newFolderName.trim(), parentId);
-      queryClient.invalidateQueries({ queryKey: adminVideoQueryKeys.foldersForSession(session.session_id) });
+      await createVideoFolder(session.session_id, name, parentId);
+      return session.session_id;
+    },
+    onSuccess: async (sessionId) => {
+      await queryClient.invalidateQueries({ queryKey: adminVideoQueryKeys.foldersForSession(sessionId) });
       setNewFolderName("");
       setNewFolderOpen(false);
-    } catch (e) {
+    },
+    onError: (e) => {
       feedback.error(getApiErrorMessage(e, "폴더 생성에 실패했습니다."));
-    }
-  }, [newFolderName, preparePublic, selectedPublicFolderId, selectedFolderId, queryClient]);
+    },
+  });
+  const canCreate = !!newFolderName.trim() && !folderCreation.isPending && !publicSessionMutation.isPending
+    && isPublicSelection && !tree.failed && !videosLoading && !videosError;
+  function handleCreateFolder() {
+    if (canCreate) folderCreation.mutate({ name: newFolderName.trim(), parentId: selectedPublicFolderId });
+  }
 
   const retryVideoMutation = useMutation({
     mutationFn: async (payload: { videoId: number; title?: string }) => {
@@ -329,7 +338,22 @@ export default function VideoTreeView() {
             </div>
           </aside>
 
-          <div className={`${panelStyles.gridWrap} ${isPublicSelection ? styles.gridWrapPublic : ""}`}>
+          <div key={selectedFolderId} className={`${panelStyles.gridWrap} ${isPublicSelection ? styles.gridWrapPublic : ""}`}>
+            {isPublicSelection && (
+              <div className={styles.publicHeading}>
+                <Badge tone="primary" size="sm">전체공개영상</Badge>
+                {!tree.loading && !tree.failed && !videosLoading && !videosError && childFolders.length > 0 && (
+                  <nav aria-label="하위 폴더" className={styles.childFolders}>
+                    {childFolders.map((child) => (
+                      <button key={child.id} type="button" onClick={() => selectFolder(`folder-${child.id}`)}>
+                        <Folder size={ICON_FOR_BUTTON.sm} aria-hidden />
+                        <span>{child.name}</span>
+                      </button>
+                    ))}
+                  </nav>
+                )}
+              </div>
+            )}
             {tree.loading ? (
               <div className={panelStyles.placeholder}>불러오는 중…</div>
             ) : tree.failed ? (
@@ -383,9 +407,7 @@ export default function VideoTreeView() {
                 <p className={panelStyles.placeholderTitle}>영상 목록 불러오는 중…</p>
               </div>
             ) : videos.length === 0 ? (
-              <div
-                className={`flex min-h-[200px] items-center justify-center ${isPublicSelection ? styles.emptyStateWrapper : ""}`}
-              >
+              <div className="flex min-h-[200px] items-center justify-center">
                 <EmptyState
                   scope="panel"
                   tone="empty"
@@ -593,7 +615,8 @@ export default function VideoTreeView() {
             setNewFolderName("");
           }}
           width={MODAL_WIDTH.sm}
-          onEnterConfirm={newFolderName.trim() ? handleCreateFolder : undefined}
+          closeDisabled={folderCreation.isPending}
+          onEnterConfirm={handleCreateFolder}
         >
           <ModalHeader title="새 폴더" />
           <ModalBody>
@@ -605,14 +628,8 @@ export default function VideoTreeView() {
                 <input
                   type="text"
                   value={newFolderName}
+                  disabled={folderCreation.isPending}
                   onChange={(e) => setNewFolderName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleCreateFolder();
-                    if (e.key === "Escape") {
-                      setNewFolderOpen(false);
-                      setNewFolderName("");
-                    }
-                  }}
                   placeholder="폴더 이름을 입력하세요"
                   autoFocus
                   className="w-full px-3 py-2 border border-[var(--color-border-divider)] rounded-lg text-sm focus:outline-none focus:border-[var(--color-brand-primary)]"
@@ -624,6 +641,7 @@ export default function VideoTreeView() {
             left={
               <Button
                 intent="secondary"
+                disabled={folderCreation.isPending}
                 onClick={() => {
                   setNewFolderOpen(false);
                   setNewFolderName("");
@@ -633,8 +651,8 @@ export default function VideoTreeView() {
               </Button>
             }
             right={
-              <Button intent="primary" onClick={handleCreateFolder} disabled={!newFolderName.trim() || publicSessionMutation.isPending}>
-                생성
+              <Button intent="primary" onClick={handleCreateFolder} disabled={!canCreate}>
+                {folderCreation.isPending ? "생성 중…" : "생성"}
               </Button>
             }
           />
