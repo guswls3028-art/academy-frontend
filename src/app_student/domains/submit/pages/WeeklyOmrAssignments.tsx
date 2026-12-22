@@ -7,7 +7,7 @@ import WeeklyOmrReportDetails from "@/shared/ui/assessment/WeeklyOmrReportDetail
 import WeeklyOmrPhoto from "@/shared/ui/assessment/WeeklyOmrPhoto";
 import { manualChoices, weeklyChoiceLabel } from "@/shared/ui/assessment/weeklyOmrChoices";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
-import { ImagePlus } from "lucide-react";
+import { ChevronDown, ImagePlus } from "lucide-react";
 import sheet from "./WeeklyOmrAssignments.module.css";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -122,30 +122,64 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
   </div>;
 }
 
+function groupWeeks(days: MyWeeklyOmrDay[]) {
+  const weeks = new Map<string, MyWeeklyOmrDay[]>();
+  for (const day of days) {
+    if (!Number.isSafeInteger(day.enrollment_id) || !Number.isSafeInteger(day.week) || day.response === undefined) return null;
+    const key = `${day.enrollment_id}:${day.week}`;
+    const assigned = weeks.get(key) ?? [];
+    assigned.push(day);
+    weeks.set(key, assigned);
+  }
+  return Array.from(weeks, ([key, assigned]) => ({
+    key,
+    days: assigned.sort((a, b) => a.day - b.day),
+    submitted: assigned.filter(day => day.response != null).length,
+  }));
+}
+
 export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homeworkId, studentName }: {
   query: UseQueryResult<MyWeeklyOmrDay[]>; readOnly: boolean; sessionId: number | null; homeworkId: number | null; studentName?: string;
 }) {
-  const [openDay, setOpenDay] = useState<number | null>(homeworkId);
-  const days = query.data?.filter((d) => (!sessionId || sessionId === d.session_id) && (!homeworkId || homeworkId === d.homework_id));
-  if (query.isSuccess && !days?.length) return null;
-  return <section className={readOnly ? styles.panel : `${styles.panel} ${sheet.panel}`} aria-label="주간지 숙제 OMR">
-    <div className={styles.header}><h2>주간지 숙제 OMR</h2><button type="button" className="stu-btn stu-btn--secondary" onClick={() => void query.refetch()}>새로고침</button></div>
-    {query.isPending && <p>배정된 Day 불러오는 중…</p>}
-    {query.isError && <p role="alert">주간지 과제를 불러오지 못했습니다. 새로고침해 주세요.</p>}
-    {days?.map((day) => <details key={`${day.homework_id}:${day.enrollment_id}`} className={styles.disclosure}
-      open={openDay === day.homework_id} onToggle={(event) => {
-        if (event.currentTarget.open) setOpenDay(day.homework_id);
-        else setOpenDay((current) => current === day.homework_id ? null : current);
+  const [openDay, setOpenDay] = useState<string | null>();
+  const days = query.data?.filter((d) => (!sessionId || sessionId === d.session_id) && (!homeworkId || homeworkId === d.homework_id)) ?? [];
+  if (query.isSuccess && !days.length) return null;
+  // A direct link only shows part of a week. Never count a filtered subset as a full week.
+  const weeks = !readOnly && !sessionId && !homeworkId ? groupWeeks(days) : null;
+  function renderDay(day: MyWeeklyOmrDay) {
+    const key = `${day.homework_id}:${day.enrollment_id}`;
+    const open = openDay === undefined ? homeworkId === day.homework_id && days.length === 1 : openDay === key;
+    return <details key={key} className={readOnly ? styles.disclosure : `${styles.disclosure} ${sheet.dayItem}`}
+      open={open} onToggle={(event) => {
+        if (event.currentTarget.open) setOpenDay(key);
+        else setOpenDay((current) => current === key ? null : current);
       }}>
       <summary>
-        <span>WEEK {day.week} · DAY {day.day}</span>{" "}{day.title}{" "}
-        <span>{day.response ? "제출본 보기" : day.past_due ? "기한 지남 · 미제출" : "미제출"}</span>
+        <span>{!weeks && `WEEK ${day.week} · `}DAY {day.day}</span>{" "}{day.title}{" "}
+        <span data-submitted={day.response != null}>{day.response ? "제출본 보기" : day.past_due ? "기한 지남 · 미제출" : "미제출"}</span>
       </summary>
       <p>{day.lecture} · {day.count}문항 · 달성 기준 {day.threshold}%{day.due_date ? ` · 마감 ${day.due_date}` : ""}</p>
       <p>우리 반 제출 {day.class_submitted} / {day.class_assigned}명 · 지각 {day.class_late}명 · 미제출 {day.class_assigned - day.class_submitted}명</p>
-      {openDay === day.homework_id && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} readOnly={readOnly} refresh={query.refetch} />}
-      {openDay === day.homework_id && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student" name={studentName}
+      {open && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} readOnly={readOnly} refresh={query.refetch} />}
+      {open && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student" name={studentName}
         load={async () => (await studentApi.get<WeeklyOmrReport>(`/homeworks/${day.homework_id}/weekly-omr/report/`, { params: { enrollment_id: day.enrollment_id } })).data} />}
-    </details>)}
+    </details>;
+  }
+  return <section className={readOnly ? styles.panel : `${styles.panel} ${sheet.panel}`} aria-label="주간지 숙제 OMR">
+    <div className={styles.header}><h2>주간지 숙제 OMR</h2><button type="button" className="stu-btn stu-btn--secondary" onClick={() => void query.refetch()}>새로고침</button></div>
+    {query.isPending && <p role="status">배정된 Day 불러오는 중…</p>}
+    {query.isError && <p role="alert">주간지 과제를 불러오지 못했습니다. 새로고침해 주세요.</p>}
+    {weeks ? weeks.map(week => (
+      <details key={week.key} className={sheet.week} open={weeks.length === 1}>
+        <summary>
+          <span><strong>WEEK {week.days[0].week} 주간지</strong><small>{week.days[0].lecture}</small></span>
+          {query.isSuccess && <span className={sheet.progress} data-complete={week.submitted === week.days.length}>
+            제출 {week.submitted} / {week.days.length}
+          </span>}
+          <ChevronDown size={17} aria-hidden />
+        </summary>
+        {week.days.map(renderDay)}
+      </details>
+    )) : days.map(renderDay)}
   </section>;
 }
