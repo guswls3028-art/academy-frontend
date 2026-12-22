@@ -1,5 +1,6 @@
 import type { WeeklyOmrStaffState } from "@/shared/api/contracts/weeklyOmr";
 import { downloadBlob } from "@/shared/utils/safeDownload";
+import { photoMarkCounts, photoMarks, weeklyChoiceLabel } from "@/shared/ui/assessment/weeklyOmrChoices";
 
 export function downloadWeeklyOmrReport(state: WeeklyOmrStaffState, byQuestion: boolean) {
   const day = state.day;
@@ -8,9 +9,9 @@ export function downloadWeeklyOmrReport(state: WeeklyOmrStaffState, byQuestion: 
   const ranks = new Map<number, number>();
   scores.forEach((score, index) => { if (!ranks.has(score)) ranks.set(score, index + 1); });
   const rows: (string | number)[][] = byQuestion ? [
-    ["문항", "정답", "1번 선택", "2번 선택", "3번 선택", "4번 선택", "5번 선택", "정답률 (%)"],
+    ["문항", "정답", "1번 선택", "2번 선택", "3번 선택", "4번 선택", "5번 선택", ...photoMarks.map((m) => m.label), "정답률 (%)"],
     ...state.distribution.map((choices, i) => [
-      day.first_number + i, day.answer_key[i], ...choices,
+      day.first_number + i, day.answer_key[i], ...choices, ...photoMarkCounts(state.rows, i),
       scores.length ? Math.round(100 * choices[Number(day.answer_key[i]) - 1] / scores.length) : "",
     ]),
   ] : [
@@ -20,7 +21,7 @@ export function downloadWeeklyOmrReport(state: WeeklyOmrStaffState, byQuestion: 
         value === day.answer_key[i] ? [] : [day.first_number + i]);
       const correct = response?.correct;
       return [student_name, response == null ? "미제출" : response.late ? "지각" : "제출", response?.attempt ?? "",
-        response?.choices.split("").join(" ") ?? "", wrong.join(" "), correct ?? "", day.count,
+        Array.from(response?.choices ?? "", weeklyChoiceLabel).join(" "), wrong.join(" "), correct ?? "", day.count,
         correct == null ? "" : ranks.get(correct) ?? "",
         response?.achieved == null ? "" : response.achieved ? "달성" : "미달성"];
     }),

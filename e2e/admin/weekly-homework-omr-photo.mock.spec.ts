@@ -7,19 +7,21 @@ const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 const tenant = "jeongseongwon-lab";
 const path = "/workspace/lectures/81/sessions/82/assignments?assessment=homework%3A83";
 const answers = "12345".repeat(6);
+const withPhotoMarks = answers.slice(0, 21) + "-*" + answers.slice(23);
 
 // Synthetic marked sheet in the two-column layout used for the 30-question review.
-function samplePhoto() {
-  const lines = Array.from(answers, (correct, i) => {
+function samplePhoto(sheet: string) {
+  const lines = Array.from(sheet, (answer, i) => {
     const x = i < 20 ? 30 : 260;
     const y = 45 + (i % 20) * 22;
-    const marks = [1,2,3,4,5].map((v) => `<circle cx="${x + 26 + v * 23}" cy="${y - 4}" r="7" fill="${v === Number(correct) ? "black" : "white"}" stroke="black"/>`).join("");
+    const marked = (v: number) => answer === "*" ? v === 2 || v === 3 : v === Number(answer);
+    const marks = [1,2,3,4,5].map((v) => `<circle cx="${x + 26 + v * 23}" cy="${y - 4}" r="7" fill="${marked(v) ? "black" : "white"}" stroke="black"/>`).join("");
     return `<text x="${x}" y="${y}">${i + 1}</text>${marks}`;
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="505"><rect width="100%" height="100%" fill="white"/><text x="25" y="20">QA OMR</text>${lines}</svg>`;
 }
 
-async function seed(page: Page, origin: string) {
+async function seed(page: Page, origin: string, sheet: string) {
   let key = "";
   let choices = "";
   let labels: string[] = [];
@@ -48,7 +50,7 @@ async function seed(page: Page, origin: string) {
       distribution: Array.from(key, (_, i) => [1,2,3,4,5].map((v) => Number(choices[i] === String(v)))),
     };
   };
-  await page.route("**/qa-weekly-sheet.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: samplePhoto() }));
+  await page.route("**/qa-weekly-sheet.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: samplePhoto(sheet) }));
   let comment = ""; let version = 0;
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -79,10 +81,12 @@ async function seed(page: Page, origin: string) {
         comment=body.comment; version++;
       } else expect(new URL(request.url()).searchParams.get("enrollment_id")).toBe("84");
       const correct = state().rows[0].response.correct;
+      const percent = correct === null ? null : Math.round(correct * 1000 / 30) / 10;
       return json({ lecture_id: 81, lecture: lecture.title, week: 1, enrollment_id: 84,
         session_id:82, comment, comment_version:version, rounds:[{number:1,complete:true}],
-        days: [{ homework_id: 83, day: 1, title: homework.title, count: 30, correct, personal_pct: 96.7, class_average_pct: 96.7, class_graded: 1 }],
-        wrong: [{ homework_id: 83, day: 1, number: 21, question_type: labels[20] }], types: [{ question_type: labels[20], correct: 0, attempted: 1 }], weak_types: [labels[20]] });
+        days: [{ homework_id: 83, day: 1, title: homework.title, count: 30, correct, personal_pct: percent, class_average_pct: percent, class_graded: 1 }],
+        wrong: Array.from(choices).flatMap((choice, i) => choice === key[i] ? [] : [{ homework_id: 83, day: 1, number: i + 1, question_type: labels[i] }]),
+        types: [{ question_type: labels[20], correct: 0, attempted: 1 }], weak_types: [labels[20]] });
     }
     if (path === "/homeworks/83/weekly-omr/") {
       if (request.method() === "PUT") {
@@ -96,7 +100,7 @@ async function seed(page: Page, origin: string) {
       }
       if (request.method() === "PATCH") {
         const body = request.postDataJSON();
-        expect(body).toEqual({ enrollment_id: 84, choices: answers, revision: String(responseVersion), day_revision: String(configVersion) });
+        expect(body).toEqual({ enrollment_id: 84, choices: sheet, revision: String(responseVersion), day_revision: String(configVersion) });
         if (failSave) { failSave = false; return json({ detail: "저장을 다시 시도해 주세요." }, 503); }
         choices = body.choices; responseVersion++;
       }
@@ -108,11 +112,13 @@ async function seed(page: Page, origin: string) {
 }
 
 test.use({ serviceWorkers: "block" });
-for (const width of [1366, 390]) {
+for (const width of [1366, 1100, 390]) {
   test(`@jsw-omr-photo-review 교사 30문항 사진 대조·채점·재채점 ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     const origin = await installPreviewOrigin(page, base);
-    const restorePreview = await seed(page, origin);
+    const special = width !== 1100;
+    const score = special ? 28 : 30;
+    const restorePreview = await seed(page, origin, special ? withPhotoMarks : answers);
     async function openPolicy() {
       await page.goto(origin + path, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "QA 주간지 과제", exact: true })).toBeVisible({timeout: 30_000});
@@ -139,6 +145,8 @@ for (const width of [1366, 390]) {
     await expect(dialog.getByRole("button", { name: "전체 보기" })).toHaveAttribute("aria-pressed", "true");
     await dialog.getByRole("button", { name: "전체 보기" }).click();
     await dialog.getByText("답안 일괄 입력", { exact: true }).click();
+    await dialog.getByLabel("문항 순서대로 1–5 입력").fill(withPhotoMarks);
+    await expect(dialog.getByRole("button", { name: "선택지에 적용" })).toBeDisabled();
     await dialog.getByLabel("문항 순서대로 1–5 입력").fill("1" + answers.slice(1, 20) + "2" + answers.slice(21));
     await dialog.getByRole("button", { name: "선택지에 적용" }).click();
     await dialog.getByText("답안 일괄 입력", { exact: true }).click();
@@ -146,6 +154,21 @@ for (const width of [1366, 390]) {
     const question = dialog.getByRole("group", { name: "21번 문항", exact: true });
     await expect(question.getByRole("radio", { name: "21번 선택지 2" })).toBeChecked();
     await question.getByRole("radio", { name: "21번 선택지 1" }).check();
+    const blank = dialog.getByRole("radio", { name: "22번 무응답", exact: true });
+    const multi = dialog.getByRole("radio", { name: "23번 복수표시", exact: true });
+    const acknowledge = dialog.getByRole("checkbox", { name: /무응답 1개 · 복수표시 1개/ });
+    if (special) {
+      await blank.check();
+      await multi.check();
+      await expect(save).toBeDisabled();
+      await acknowledge.check();
+      await expect(save).toBeEnabled();
+      await question.getByRole("radio", { name: "21번 선택지 2" }).check();
+      await expect(acknowledge).not.toBeChecked();
+      await expect(save).toBeDisabled();
+      await question.getByRole("radio", { name: "21번 선택지 1" }).check();
+      await acknowledge.check();
+    } else await expect(acknowledge).toHaveCount(0);
     await expect(photo).toBeInViewport();
     await expect(question).toBeInViewport();
     if (width > 390) {
@@ -158,24 +181,36 @@ for (const width of [1366, 390]) {
     await save.click();
     await expect(dialog.getByRole("alert")).toHaveText("저장을 다시 시도해 주세요.");
     await expect(question.getByRole("radio", { name: "21번 선택지 1" })).toBeChecked();
+    if (special) await expect(acknowledge).toBeChecked();
     await save.click();
     await expect(dialog).toBeHidden();
-    await expect(panel).toContainText("30/30 · 달성");
+    await expect(panel).toContainText(`${score}/30 · 달성`);
     await page.reload();
     await openAssessmentWorkAction(page, "policy", "settings");
-    await expect(panel).toContainText("30/30 · 달성");
-    await panel.locator("summary").filter({ hasText: "QA 학생 · 30/30" }).click();
+    await expect(panel).toContainText(`${score}/30 · 달성`);
+    await panel.locator("summary").filter({ hasText: `QA 학생 · ${score}/30` }).click();
     await panel.getByRole("button", { name: "OMR 사진 대조·채점" }).click();
     await expect(dialog).toContainText("30 / 30문항 선택");
     if (width === 390) await dialog.getByRole("button", { name: "21–30번" }).click();
     await expect(question.getByRole("radio", { name: "21번 선택지 1" })).toBeChecked();
+    if (special) {
+      await expect(blank).toBeChecked();
+      await expect(multi).toBeChecked();
+      await expect(acknowledge).not.toBeChecked();
+      await expect(save).toBeDisabled();
+    }
     await dialog.getByRole("button", { name: "닫기", exact: true }).click();
     await panel.getByText("문항별 선택 분포와 정답률", { exact: true }).click();
     const item = panel.getByRole("row", { name: /^21번 / });
     await expect(item.getByRole("cell").last()).toHaveText("100%");
+    if (special) {
+      await expect(panel.getByRole("row", { name: /^22번 / }).getByRole("cell")).toHaveText(["0","0","0","0","0","1","0","0%"]);
+      await expect(panel.getByRole("row", { name: /^23번 / }).getByRole("cell")).toHaveText(["0","0","0","0","0","0","1","0%"]);
+      await expect(panel.getByRole("row", { name: /^24번 / }).getByRole("cell").last()).toHaveText("100%");
+    }
     await panel.getByLabel("OMR 정답").fill(answers.slice(0, 20) + "2" + answers.slice(21));
     await panel.getByRole("button", { name: "정답 저장·재채점" }).click();
-    await expect(panel).toContainText("29/30 · 달성");
+    await expect(panel).toContainText(`${score - 1}/30 · 달성`);
     await expect(item.getByRole("cell").last()).toHaveText("0%");
     await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
     await expect(panel).toContainText("Day 1 · 21번 · 빈칸");
@@ -184,7 +219,7 @@ for (const width of [1366, 390]) {
     await expect(panel).toContainText("학생과 학부모가 이 차시의 코멘트를 볼 수 있습니다.");
     await page.reload();
     await openAssessmentWorkAction(page, "policy", "settings");
-    await panel.locator("summary").filter({ hasText: "QA 학생 · 29/30" }).click();
+    await panel.locator("summary").filter({ hasText: `QA 학생 · ${score - 1}/30` }).click();
     await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
     await expect(panel.getByLabel(/차시별 코멘트/)).toHaveValue("구문 분석을 다시 해 보세요.");
   });

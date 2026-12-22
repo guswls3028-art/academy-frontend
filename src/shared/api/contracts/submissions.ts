@@ -377,7 +377,7 @@ export async function retrySubmissionApi(submissionId: number): Promise<unknown>
 }
 
 export async function manualEditSubmissionApi(
-  input: SubmissionManualEditInput & { allowDuplicate?: boolean; sessionId?: number },
+  input: SubmissionManualEditInput & { allowDuplicate?: boolean; confirmReplacementAnswers?: boolean; sessionId?: number },
 ): Promise<SubmissionManualEditResult> {
   const sid = Number(input.submissionId);
   if (!Number.isFinite(sid) || sid <= 0) {
@@ -398,6 +398,7 @@ export async function manualEditSubmissionApi(
     ...(input.sessionId === undefined ? {} : { session_id: input.sessionId }),
     ...(input.expectedEditRevision === undefined ? {} : { expected_edit_revision: input.expectedEditRevision }),
     ...(input.resumeAbsence === true ? { resume_absence: true } : {}),
+    ...(input.allowDuplicate && input.confirmReplacementAnswers ? { confirm_replacement_answers: true } : {}),
   };
 
   const query = input.allowDuplicate ? "?allow_duplicate=1" : "";

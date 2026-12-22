@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import type { MyWeeklyOmrDay, WeeklyOmrReport } from "@/shared/api/contracts/weeklyOmr";
 import WeeklyOmrReportDetails from "@/shared/ui/assessment/WeeklyOmrReportDetails";
 import WeeklyOmrPhoto from "@/shared/ui/assessment/WeeklyOmrPhoto";
+import { manualChoices, weeklyChoiceLabel } from "@/shared/ui/assessment/weeklyOmrChoices";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
 import { ImagePlus } from "lucide-react";
 import sheet from "./WeeklyOmrAssignments.module.css";
@@ -18,6 +19,8 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
   const qc = useQueryClient();
   const [mode, setMode] = useState<"photo" | "manual">("photo");
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({ day: day.revision, response: day.response?.revision });
+  const stale = draft.day !== day.revision || draft.response !== day.response?.revision;
   const [choices, setChoices] = useState(() => Array<string>(day.count).fill(""));
   const [file, setFile] = useState<{ file: File; id: string } | null>(null);
   const [existingId, setExistingId] = useState("");
@@ -29,8 +32,8 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
   });
   const submit = useMutation({
     mutationFn: async () => {
-      const payload: Record<string, unknown> = { enrollment_id: day.enrollment_id, revision: day.revision };
-      if (day.response) payload.previous_revision = day.response.revision;
+      const payload: Record<string, unknown> = { enrollment_id: day.enrollment_id, revision: draft.day };
+      if (draft.response) payload.previous_revision = draft.response;
       if (mode === "manual") {
         payload.choices = choices.join("");
       } else if (file) {
@@ -62,10 +65,11 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
     return <div className={styles.day}>
       <strong>{r.correct == null ? "채점 전 · 선생님이 사진을 확인합니다" : `${r.correct}/${day.count}문항 정답 · ${r.achieved ? "Day 달성" : "Day 미달성"}`}</strong>
       <span>{r.attempt}차 제출 · {r.late ? "지각 제출" : "제출 완료"} · {new Date(r.submitted_at).toLocaleString("ko-KR")}</span>
-      {r.choices && <div aria-label="제출한 답안">{Array.from(r.choices, (v, i) => `${day.first_number + i}번  ${v}`).join(" ")}</div>}
-      {r.photo_id && <WeeklyOmrPhoto load={async () => (await fetchHomeworkMediaPreview(day.homework_id, String(r.photo_id))).url} />}
+      {r.choices && <div aria-label="제출한 답안">{Array.from(r.choices, (v, i) => `${day.first_number + i}번 ${weeklyChoiceLabel(v)}`).join(" · ")}</div>}
+      {r.photo_id && <WeeklyOmrPhoto key={r.photo_id} load={async () => (await fetchHomeworkMediaPreview(day.homework_id, String(r.photo_id))).url} />}
       {!readOnly && day.online && !day.teacher_locked && <div><button type="button" className="stu-btn stu-btn--secondary" onClick={() => {
-        setMode(r.mode); setChoices(r.choices ? r.choices.split("") : Array<string>(day.count).fill(""));
+        setDraft({ day: day.revision, response: r.revision });
+        setMode(r.mode); setChoices(manualChoices(r.choices, day.count));
         setExistingId(""); setFile(null); submit.reset(); setEditing(true);
       }}>다시 제출</button></div>}
     </div>;
@@ -81,6 +85,8 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
     </div>
     {mode === "manual" ? <div className={styles.grid}>
       <b aria-live="polite">{picked} / {day.count}문항 선택</b>
+      {editing && day.response?.mode === "photo" && /[-*]/.test(day.response.choices) &&
+        <p>사진에서 무응답이나 복수표시로 확인된 문항도 답을 하나씩 선택해 주세요.</p>}
       {choices.map((answer, index) => <div className={styles.question} key={index} role="group" aria-label={`${day.first_number + index}번`}>
         <span>{day.first_number + index}번</span>{["1","2","3","4","5"].map((v) => <button type="button" key={v}
           className={styles.choice} aria-pressed={answer === v} disabled={submit.isPending}
@@ -103,10 +109,16 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
       {media.isError && <button type="button" className="stu-btn stu-btn--secondary" onClick={() => void media.refetch()}>기존 사진 다시 확인</button>}
       {submit.isPending && progress > 0 && <progress value={progress} max={100} aria-label="OMR 사진 업로드" />}
     </>}
-    {submit.isError && <p role="alert" className={styles.error}>{extractApiError(submit.error, "제출하지 못했습니다. 입력한 답안을 확인하고 다시 시도해 주세요.")}</p>}
-    <div className={sheet.send}><button type="button" className="stu-btn stu-btn--primary" disabled={!valid || submit.isPending} onClick={() => submit.mutate()}>
+    {stale ? <p role="alert" className={styles.error}>
+      {editing ? "제출본이나 과제 설정이 바뀌었습니다. 최신 제출본을 확인한 뒤 다시 제출해 주세요." : "과제 설정이 바뀌었습니다. 문항과 답안을 다시 확인해 주세요."}
+    </p> : submit.isError && <p role="alert" className={styles.error}>{extractApiError(submit.error, "제출하지 못했습니다. 입력한 답안을 확인하고 다시 시도해 주세요.")}</p>}
+    <div className={sheet.send}><button type="button" className="stu-btn stu-btn--primary" disabled={!valid || submit.isPending || stale} onClick={() => submit.mutate()}>
       {submit.isPending ? "제출 중…" : day.past_due ? "Day 답안 지각 제출하기" : "Day 답안 제출하기"}</button>
-      {editing && <button type="button" className="stu-btn stu-btn--ghost" disabled={submit.isPending} onClick={() => setEditing(false)}>제출본으로 돌아가기</button>}</div>
+      {editing && <button type="button" className="stu-btn stu-btn--ghost" disabled={submit.isPending} onClick={() => setEditing(false)}>
+        {stale ? "최신 제출본 보기" : "제출본으로 돌아가기"}
+      </button>}
+      {stale && !editing && <button type="button" className="stu-btn stu-btn--ghost" disabled={submit.isPending}
+        onClick={() => { submit.reset(); setDraft({ day: day.revision, response: undefined }); }}>변경 내용 확인</button>}</div>
   </div>;
 }
 

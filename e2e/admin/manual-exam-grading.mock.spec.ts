@@ -3673,7 +3673,7 @@ test.describe("문항별 직접 채점", () => {
     await expect(omrDialog.getByText(/IDENTIFIER_|ANSWER_/)).toHaveCount(0);
     const reviewCallout = omrDialog.getByRole("region", { name: "지금 확인할 내용" });
     await expect(reviewCallout).toContainText("학생 연결이 필요합니다.");
-    await expect(reviewCallout).toContainText("답안 표시가 겹쳐 있어 확인이 필요합니다.");
+    await expect(reviewCallout).toContainText("희미하거나 겹친 표시가 있어 답안 확인이 필요합니다.");
     await reviewCallout.getByRole("button", { name: "학생 연결하기", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "학생 선택", exact: true });
     await expect(picker).toBeVisible();

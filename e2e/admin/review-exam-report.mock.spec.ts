@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import { createLocalJwt } from "../helpers/localAuthApiStubs";
+import { readThirtyDetails } from "../../src/app_admin/domains/results/components/readThirty";
 
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 const tenant = "jeongseongwon-lab";
@@ -142,12 +143,57 @@ test("@jsw-real-exam-report 일반 호스트에는 분석표와 추가 API가 �
   expect(fixture.reports()).toBe(0);
 });
 
-for (const width of [1366, 390]) {
-  test("정성원 30문항 OMR 빈칸 수정·대조 후 확정 " + width + "px", async ({ page }) => {
+test("정성원 30문항 OMR 네 방향의 문항 순서와 불확실한 표시, 기준점 손상", () => {
+  const answers = Array.from("15243351242531412453" + "3215451234");
+  function sheet(turn: number, mode: "clean" | "uncertain" | "noCorner" | "noHeader") {
+    const [width, height] = turn % 2 ? [651, 940] : [940, 651];
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    function rect(x: number, y: number, w: number, h: number, shade = 0) {
+      for (let i = 0; i < Math.abs(w); i++) for (let j = 0; j < Math.abs(h); j++) {
+        const u = x + Math.min(w, 0) + i, v = y + Math.min(h, 0) + j;
+        const [px, py] = [[u, v], [650 - v, u], [939 - u, 650 - v], [v, 939 - u]][turn];
+        const offset = 4 * (py * width + px);
+        data.fill(shade, offset, offset + 3);
+      }
+    }
+    for (const x of [35, 906]) for (const y of [27, 625]) {
+      if (mode === "noCorner" && x === 906 && y === 625) continue;
+      const dx = x === 35 ? 1 : -1, dy = y === 27 ? 1 : -1;
+      rect(x, y, dx * 20, dy * 10);
+      rect(x, y, dx * 10, dy * 20);
+    }
+    if (mode !== "noHeader") {
+      for (const x of [96,115,134,152,187,206,224,243,308,323,337,352,367,424,439,453,468,483]) rect(x-4,50,9,9);
+    }
+    const uncertain = mode === "uncertain";
+    answers.forEach((choice, i) => {
+      if (uncertain && i === 20) return;
+      const xs = i < 20 ? [308,323,337,352,367] : [424,439,453,468,483];
+      const top = Math.round(137 + 23.637 * (i % 20));
+      rect(xs[Number(choice) - 1] - 5, top, 11, 11, uncertain && i === 0 ? 224 : 0);
+      if (uncertain && (i === 19 || i === 29)) rect(xs[0] - 5, top, 11, 11, i === 19 ? 0 : 205);
+    });
+    return { width, height, data, colorSpace: "srgb" as const };
+  }
+  for (const turn of [0, 1, 2, 3]) {
+    expect(readThirtyDetails(sheet(turn, "clean")).choices).toEqual(answers);
+    const review = readThirtyDetails(sheet(turn, "uncertain"));
+    expect(review.rotation).toBe((360 - turn * 90) % 360);
+    expect(review.choices).toEqual(answers.map((value, i) => [0, 19, 20, 29].includes(i) ? "" : value));
+    expect(review.rows).toHaveLength(30);
+  }
+  expect(() => readThirtyDetails(sheet(0, "noCorner"))).toThrow(/모서리/);
+  expect(() => readThirtyDetails(sheet(1, "noHeader"))).toThrow(/기준점/);
+});
+
+for (const width of [1366, 390]) for (const special of [false, true]) {
+  const scenario = special ? "무응답·복수표시와 정답 변경" : "빈칸 수정·대조 후 확정";
+  test(`정성원 30문항 OMR ${scenario} ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 850 });
     const fixture = await install(page, "teacher");
     const questions = Array.from({ length: 30 }, (_, i) => ({ id: i + 901, number: i + 1, question_kind: width === 390 ? null : "choice", score: 3 }));
-    let choiceCount = 29;
+    let choiceCount = special ? 30 : 29;
+    let revision = "v1";
     await page.route("**/exams/83/omr/defaults/", route => route.fulfill({json:{mc_count:choiceCount}}));
     const answers = Object.fromEntries(questions.map(q => [q.id, "1"]));
     const { default: ExcelJS } = await import("exceljs");
@@ -159,7 +205,7 @@ for (const width of [1366, 390]) {
     const bytes = Buffer.from(await roster.xlsx.writeBuffer());
     await page.route("**/exams/83/result-import/template/", route => route.fulfill({ body: bytes }));
     await page.route("**/api/v1/exams/83/questions/", route => route.fulfill({ json: questions }));
-    await page.route("**/exams/answer-keys/?exam=83", route => route.fulfill({ json: [{ exam: 83, id: 1, answers, updated_at: "v1" }] }));
+    await page.route("**/exams/answer-keys/?exam=83", route => route.fulfill({ json: [{ exam: 83, id: 1, answers, updated_at: revision }] }));
     let applied = 0, previews = 0;
     await page.route("**/exams/83/result-import/", async route => {
       const req = route.request();
@@ -167,9 +213,11 @@ for (const width of [1366, 390]) {
         headers: { "content-type": req.headers()["content-type"] },
       }).formData();
       const file = data.get("file") as File;
+      expect(file.name).toBe("정성원_모의고사_30문항.xlsx");
       const result = new ExcelJS.Workbook();
       await result.xlsx.load(Buffer.from(await file.arrayBuffer()));
-      expect(result.worksheets[0].getRow(2).values).toEqual([undefined, 84, "응시", "X", ...Array(29).fill("O")]);
+      const marks = questions.map(({number}) => number === 1 || (special && number === 22) ? "X" : "O");
+      expect(result.worksheets[0].getRow(2).values).toEqual([undefined, 84, "응시", ...marks]);
       const apply = data.get("apply") === "true";
       if (apply) applied++; else previews++;
       await route.fulfill({json:{applied:apply, matched_count:1, question_count:30, errors:[], rows:[], worksheet_names:["QA"]}});
@@ -179,7 +227,7 @@ for (const width of [1366, 390]) {
     await expect(grading).toBeVisible({ timeout: 30_000 });
     await grading.click();
     await page.getByRole("button", { name: "정성원 모의고사 OMR 읽기" }).click();
-    const scan = await page.evaluate(() => {
+    const scan = await page.evaluate(({ special, sideways }) => {
       const c = document.createElement("canvas");
       c.width = 940; c.height = 651;
       const g = c.getContext("2d")!;
@@ -190,17 +238,56 @@ for (const width of [1366, 390]) {
         g.fillRect(x,y,dx*20,dy*10); g.fillRect(x,y,dx*10,dy*20);
       }
       for (const x of [96,115,134,152,187,206,224,243,308,323,337,352,367,424,439,453,468,483]) g.fillRect(x-4,50,9,9);
-      for (let i=0;i<30;i++) g.fillRect(i<20 ? 303 : 419,137+23.637*(i%20),11,11);
+      for (let i=0;i<30;i++) if (!special || i !== 21) g.fillRect(i<20 ? 303 : 419,137+23.637*(i%20),11,11);
       g.fillRect(318,137,11,11);
+      if (sideways) {
+        const rotated = document.createElement("canvas");
+        rotated.width=c.height; rotated.height=c.width;
+        const ctx=rotated.getContext("2d")!;
+        ctx.translate(rotated.width, 0);
+        ctx.rotate(Math.PI / 2);
+        ctx.drawImage(c, 0, 0);
+        return rotated.toDataURL().split(",")[1];
+      }
       return c.toDataURL().split(",")[1];
-    });
+    }, {special, sideways: special && width === 390});
     await page.getByLabel("30문항 OMR 스캔").setInputFiles({name:"qa.png", mimeType:"image/png",buffer:Buffer.from(scan,"base64")});
-    await expect(page.getByText("빈칸·중복 등 확인할 문항 1개")).toBeVisible();
+    await expect(page.getByText(`빈칸·중복 등 확인할 문항 ${special ? 2 : 1}개`)).toBeVisible();
     await page.getByLabel("답안지의 학생").selectOption("84");
     const preview = page.getByRole("button",{name:"대조 완료 · 채점 미리보기"});
     await expect(preview).toBeDisabled();
-    await page.getByLabel(/^1번/).first().selectOption("2");
-    if (width === 390) {
+    const first = page.getByLabel("1번 답안", {exact:true});
+    await expect(first).toHaveValue("");
+    const check = page.getByRole("checkbox",{name:/무응답 1개 · 복수표시 1개/});
+    if (special) {
+      const blank = page.getByLabel("22번 답안", {exact:true});
+      await expect(blank).toHaveValue("");
+      await page.getByRole("button",{name:"확인·수정만 보기 (2)"}).click();
+      const crops = page.getByRole("img", {name:/^원본 \d+번 답란$/});
+      await expect(crops).toHaveCount(2);
+      const ink = await crops.evaluateAll(nodes => nodes.map(node => {
+        const c = node as HTMLCanvasElement;
+        const pixels = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+        return { upright:c.width > c.height, dark:pixels.some((v, i) => i%4 === 0 && v < 100 && pixels[i+3] === 255) };
+      }));
+      expect(ink).toEqual([{upright:true,dark:true},{upright:true,dark:false}]);
+      await first.selectOption({label:"복수표시"});
+      await expect(preview).toBeDisabled();
+      await blank.selectOption({label:"무응답"});
+      await expect(preview).toBeDisabled();
+      await check.check();
+      await expect(preview).toBeEnabled();
+      await page.getByRole("button",{name:"전체 보기", exact:true}).click();
+      const second = page.getByLabel("2번 답안", {exact:true});
+      await second.selectOption("3");
+      await expect(page.getByText("판독 1 → 수정")).toBeVisible();
+      await expect(check).not.toBeChecked();
+      await second.selectOption("1");
+      await expect(preview).toBeDisabled();
+      await check.check();
+      await page.screenshot({path:testInfo.outputPath(`thirty-review-${width}.png`),animations:"disabled"});
+    } else await first.selectOption("2");
+    if (!special && width === 390) {
       await preview.click();
       await expect(page.getByText("1~30번 객관식 문항과 정답을 먼저 등록하세요.")).toBeVisible();
       expect(previews).toBe(0);
@@ -211,6 +298,19 @@ for (const width of [1366, 390]) {
     await expect(confirm).toBeEnabled();
     expect(previews).toBe(1);
     expect(applied).toBe(0);
+    if (special) {
+      revision = "v2";
+      await confirm.click();
+      await expect(page.getByRole("alert").filter({hasText:"정답이 변경됐습니다."}).first()).toBeVisible();
+      expect(applied).toBe(0);
+      await page.getByRole("button",{name:"파일 변경", exact:true}).click();
+      await expect(check).not.toBeChecked();
+      await expect(preview).toBeDisabled();
+      await check.check();
+      await preview.click();
+      await expect(confirm).toBeEnabled();
+      expect(previews).toBe(2);
+    }
     await confirm.click();
     await expect(page.getByText("채점 결과를 반영했습니다",{exact:true})).toBeVisible();
     expect(applied).toBe(1);
