@@ -232,6 +232,12 @@
   text-overflow: ellipsis;
 }
 
+/* 40px 선택 열에서 체크박스와 키보드 초점 테두리가 잘리지 않게 한다. */
+.scores-entry-page .ds-table-wrap .ds-table.ds-scores-table :is(th, td)[data-col-type="select"] {
+  padding-inline: 4px !important;
+  text-overflow: clip;
+}
+
 .scores-toolbar-main .scores-quick-select {
   min-width: 8.5em;
 }
@@ -1013,6 +1019,8 @@
   }
 }
 @media (max-width: 520px) {
+  .scores-search-field:focus-within > svg { display: none; }
+  .scores-search-field:focus-within .ds-input { padding-left: var(--space-2); }
   .scores-entry-page .domain-list-toolbar .ds-button { min-height: 44px !important; }
   .scores-view-controls button { min-height: 44px; }
   .scores-primary-actions > .ds-button { flex: 1; justify-content: center; }

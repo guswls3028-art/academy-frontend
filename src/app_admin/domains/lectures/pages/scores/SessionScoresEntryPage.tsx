@@ -1664,7 +1664,7 @@ export default function SessionScoresEntryPage({
                 <input
                   type="search"
                   className="ds-input"
-                  placeholder="이름 검색"
+                  placeholder={isMobile ? "이름" : "이름 검색"}
                   title="학생 이름이나 초성으로 검색합니다."
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}

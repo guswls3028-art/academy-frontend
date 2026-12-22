@@ -2019,8 +2019,21 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const sendBefore = (await send.boundingBox())!;
       const searchBefore = (await search.boundingBox())!;
-      if (width > 390) expect(Math.abs(sendBefore.y - searchBefore.y)).toBeLessThan(6);
-      else expect(sendBefore.height).toBeGreaterThanOrEqual(44);
+      if (width > 390) {
+        expect(Math.abs(sendBefore.y - searchBefore.y)).toBeLessThan(6);
+      } else {
+        expect(sendBefore.height).toBeGreaterThanOrEqual(44);
+        await expect(search).toHaveAttribute("placeholder", "이름");
+      }
+      for (const checkbox of [first, page.getByRole("checkbox", { name: "전체 선택", exact: true })]) {
+        await expect(checkbox).toBeVisible();
+        expect(await checkbox.evaluate(node => {
+          const cell = node.closest("th, td")!;
+          const style = getComputedStyle(cell);
+          return cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            - node.getBoundingClientRect().width;
+        })).toBeGreaterThanOrEqual(0);
+      }
       await page.screenshot({ path: testInfo.outputPath(`score-send-start-${width}.png`), animations: "disabled" });
 
       await select.press("Enter");
