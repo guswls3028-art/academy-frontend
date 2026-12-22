@@ -717,10 +717,19 @@ test.describe.serial("[real-use] 학생과 학부모의 시험 제출", () => {
         const comment = "2번과 5번의 풀이 과정을 다시 확인하세요.";
         await report.getByRole("textbox", { name: /선생님 총평/ }).fill(comment);
         await report.getByRole("button", { name: "총평 접기" }).click();
+        await report.getByRole("button", { name: "단원 설정", exact: true }).click();
+        const unitInput = staffPage.getByLabel("문항 번호와 단원명", { exact: true });
+        await unitInput.fill("1-2 식의 계산\n3 함수\n4-5 인수분해");
+        await staffPage.getByRole("button", { name: "저장하고 적용", exact: true }).click();
+        await expect(unitInput).toBeHidden();
         await report.getByRole("checkbox", { name: "반 비교" }).check();
         const preview = report.frameLocator("iframe");
         await expect(preview.locator(".teacher-comment")).toContainText(comment);
         await expect(preview.locator(".compare-values")).toContainText("40점");
+        await expect(preview.locator(".rank-position")).toContainText("1등 / 2명");
+        await expect(preview.locator(".unit-radar")).toBeVisible();
+        await expect(preview.locator(".unit-table tbody tr")).toHaveCount(3);
+        await expect(preview.locator(".unit-table tbody tr").first()).toContainText("50%");
         await expect(preview.locator(".band")).toHaveCount(5);
         await expect(preview.locator(".item-table tbody tr")).toHaveCount(5);
         await expect(preview.locator(".accuracy")).toHaveCount(5);
@@ -731,7 +740,15 @@ test.describe.serial("[real-use] 학생과 학부모의 시험 제출", () => {
           await expect.poll(() => preview.locator("html").evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
           await preview.locator(".analysis").scrollIntoViewIfNeeded();
           await staffPage.screenshot({ path: testInfo.outputPath(`real-exam-report-${width}.png`), animations: "disabled" });
+          await preview.locator(".unit-analysis").scrollIntoViewIfNeeded();
+          await staffPage.screenshot({ path: testInfo.outputPath(`real-exam-units-${width}.png`), animations: "disabled" });
         }
+        await report.getByRole("button", { name: "닫기", exact: true }).click();
+        await expect(report).toBeHidden();
+        await entry.click();
+        await report.getByRole("combobox", { name: "성적표 학생 선택" }).selectOption(String(created.primaryEnrollmentId));
+        await expect(preview.locator(".unit-table tbody tr")).toHaveCount(3);
+        await expect(preview.locator(".rank-position")).toHaveCount(0);
         await report.getByRole("button", { name: "닫기", exact: true }).click();
         await expect(report).toBeHidden();
         staffBoundary.assertClean();

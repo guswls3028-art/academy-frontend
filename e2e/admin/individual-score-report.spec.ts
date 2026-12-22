@@ -449,8 +449,25 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
       if (pathname.endsWith("/analysis-insights/")) {
         analysisReads++;
         await fulfill(policy === "error" ? {} : {
-          scored_count: 28, score_summary: { average: 72.4, highest: 98, distribution_counts: [1, 2, 7, 13, 5] },
+          scored_count: 28, score_summary: { average: 72.4, median: 75.75, highest: 98, distribution_counts: [1, 1, 4, 17, 5] },
           trends: [{ enrollment_id: 9101, current_rate: 85 }],
+        });
+        return;
+      }
+      if (pathname.endsWith("/results/")) {
+        expect(policy).toBe("published");
+        const scores = [
+          98, 95, 92, 90, 85, 80, 79.5, 79, 78.5, 78, 77.5, 77, 76.5, 76,
+          75.5, 75, 74.5, 74, 73.5, 73, 71.7, 64, 60, 58, 56, 50, 40, 20,
+        ];
+        await fulfill({
+          selected_lecture_id: LECTURE_ID, count: scores.length, next: null, previous: null,
+          results: scores.map((score, index) => ({
+            lecture_id: LECTURE_ID, enrollment_id: score === 85 ? 9101 : score === 64 ? 9102 : 9300 + index,
+            result_status: "DONE", is_provisional: false, exam_score: score, exam_max_score: 100,
+            rank: index + 1, ranking_score: score, percentile: Number(((index + 1) / scores.length * 100).toFixed(1)),
+            cohort_size: scores.length, cohort_avg: 72.4,
+          })),
         });
         return;
       }
@@ -801,9 +818,28 @@ test.describe("개인 성적표", () => {
     await selector.selectOption("9101");
     await expect(input).toHaveValue(comment);
     await dialog.getByRole("button", { name: "총평 접기" }).click();
+    await dialog.getByRole("button", { name: "단원 설정", exact: true }).click();
+    const unitInput = page.getByLabel("문항 번호와 단원명", { exact: true });
+    const saveUnits = page.getByRole("button", { name: "저장하고 적용", exact: true });
+    await unitInput.fill("1-4 다항식의 연산\n4-9 인수분해");
+    await expect(unitInput).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByRole("alert").filter({ hasText: "4번이 중복됩니다" })).toBeVisible();
+    await expect(saveUnits).toBeDisabled();
+    await unitInput.fill("1-4 다항식의 연산\n5-9 인수분해\n10-13 복소수\n14-17 나머지정리\n18-20 이차방정식");
+    await expect(page.getByText("5개 단원 · 20 / 20문항 배정")).toBeVisible();
+    await saveUnits.click();
+    await expect(unitInput).toBeHidden();
+    const units = frame.locator(".unit-table tbody tr");
+    const factoring = units.filter({ hasText: "인수분해" });
+    await expect(units).toHaveCount(5);
+    await expect(factoring).toContainText("60%");
+    await expect(frame.locator(".unit-priority")).toContainText("인수분해 · 감점 10점");
+    await expect(frame.locator(".unit-radar")).toBeVisible();
+    const position = frame.locator(".rank-position");
     const compare = dialog.getByRole("checkbox", { name: "반 비교" });
     await compare.check();
     await expect(dialog.getByText(/비교할 시험이 없습니다/)).toBeVisible();
+    await expect(position).toHaveCount(0);
     expect(api.analysisReads()).toBe(0);
     await compare.uncheck();
     api.setPolicy("error");
@@ -812,11 +848,16 @@ test.describe("개인 성적표", () => {
     api.setPolicy("sizeHidden");
     await dialog.getByRole("button", { name: "비교 다시 불러오기" }).click();
     await expect(frame.locator(".compare-values")).toContainText("72.4점");
+    await expect(frame.locator(".compare-values")).not.toContainText("중앙값");
     await expect(frame.locator(".score-bands")).toHaveCount(0);
+    await expect(position).toHaveCount(0);
     await compare.uncheck();
     api.setPolicy("published");
     await compare.check();
     await expect(frame.locator(".band--mine")).toContainText("나 · 5명");
+    await expect(frame.locator(".compare-values")).toContainText("중앙값 75.75점");
+    await expect(position).toContainText("5등");
+    await expect(position).toContainText("상위 17.9%");
     await expect(frame.locator(".teacher-comment")).toContainText(comment);
     await expect(frame.locator(".review-note")).toContainText("6번, 7번, 20번");
     await expect(frame.locator(".item-table tbody tr")).toHaveCount(20);
@@ -824,6 +865,23 @@ test.describe("개인 성적표", () => {
     await expect(frame.locator(".item-table tbody tr").last()).toContainText("64%");
     await expect(frame.locator(".student-report-page")).toHaveCount(2);
     await expect(frame.locator("body")).not.toContainText("박도윤");
+    // Capture the exact desktop document outside the modal's scrolling viewport.
+    const html = await page.locator('iframe[title="김서윤 개인 성적표 미리보기"]').getAttribute("srcdoc");
+    if (!html) throw new Error("개인 성적표 미리보기를 읽지 못했습니다.");
+    const proof = await page.context().newPage();
+    try {
+      await proof.setViewportSize({ width: 1366, height: 1300 });
+      const proofUrl = new URL("/individual-report-print-preview.html", page.url()).href;
+      await proof.route(proofUrl, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+      await proof.goto(proofUrl);
+      const sheets = proof.locator(".student-report-page");
+      await expect(sheets).toHaveCount(2);
+      for (const i of [0, 1]) {
+        await sheets.nth(i).screenshot({ path: testInfo.outputPath(`analysis-desktop-page-${i + 1}.png`), animations: "disabled" });
+      }
+    } finally {
+      await proof.close();
+    }
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(frame.locator(".history-table")).toHaveCSS("display", width === 390 ? "block" : "table");
@@ -851,6 +909,10 @@ test.describe("개인 성적표", () => {
     await expect(frame.locator("h1")).toHaveText("김서윤");
     await expect(frame.locator(".teacher-comment")).toHaveCount(0);
     await expect(compare).not.toBeChecked();
+    await expect(position).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "단원 수정", exact: true })).toBeVisible();
+    await expect(units).toHaveCount(5);
+    await expect(factoring).toContainText("60%");
   });
 
 
