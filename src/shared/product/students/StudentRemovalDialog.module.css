@@ -1,4 +1,4 @@
-.body { display: grid; gap: 12px; min-width: 0; font-size: 14px; line-height: 1.55; text-align: left; }
+.body { display: grid; gap: 12px; min-width: 0; padding-bottom: 12px; word-break: keep-all; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; text-align: left; }
 .body p { margin: 0; }
 .targets { margin: 0; padding: 0; list-style: none; max-height: min(17dvh, 128px); overflow-y: auto; overflow-wrap: anywhere; }
 .targets li { padding: 4px 0; font-weight: 600; }

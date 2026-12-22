@@ -104,29 +104,6 @@
   gap: 8px;
 }
 
-.duplicateFixButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--color-border-divider);
-  border-radius: 6px;
-  background: var(--color-bg-surface);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.duplicateFixButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.duplicateFixingText {
-  font-size: 12px;
-}
-
 .searchInput {
   max-width: 360px;
 }

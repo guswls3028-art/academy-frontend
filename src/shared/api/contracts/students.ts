@@ -790,12 +790,6 @@ export async function checkDeletedStudentDuplicates() {
   return res.data as { duplicate_groups: number; records_to_remove: number };
 }
 
-/** 삭제된 학생 중복 정리 — 그룹당 1명만 유지, 나머지 영구 삭제 */
-export async function fixDeletedStudentDuplicates() {
-  const res = await api.post("/students/deleted_duplicates_fix/");
-  return res.data as { removed: number };
-}
-
 /** 충돌 해결 후 재등록 (삭제된 학생과 번호 충돌 시 복원 또는 즉시 삭제 후 재등록) */
 export async function bulkResolveConflicts(
   password: string,

@@ -1402,3 +1402,33 @@ for (const width of [1366, 390]) {
     expect(writes).toEqual([]);
   });
 }
+
+test("보관함의 중복 확인은 읽기만 하고 선택한 학생만 최종 동의 후 삭제한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDetail(page);
+  const requests: string[] = [];
+  await page.route("**/api/v1/students/deleted_duplicates_check/", route =>
+    route.fulfill({ json: { duplicate_groups: 1, records_to_remove: 1 } }));
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().includes("/students/")) requests.push(new URL(request.url()).pathname);
+  });
+  await page.route("**/api/v1/students/bulk_permanent_delete/", route => {
+    expect(route.request().postDataJSON()).toEqual({ ids: [1002] });
+    return route.fulfill({ json: { deleted: 1, storage_cleanup: { pending: 1, failed: 0 } } });
+  });
+  await gotoAndSettle(page, BASE + "/workspace/students/deleted", { timeout: 45_000 });
+  await page.getByRole("button", { name: "중복 확인" }).click();
+  await expect(page.getByText(/같은 그룹이 1개 있습니다/).first()).toBeVisible();
+  expect(requests).toEqual([]);
+  await page.getByRole("checkbox", { name: "클리닉학생 선택" }).check();
+  await page.getByRole("button", { name: "영구 삭제", exact: true }).click();
+  const final = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인" });
+  await expect(final).toContainText("클리닉학생");
+  const submit = final.getByRole("button", { name: "1명 영구 삭제" });
+  await expect(submit).toBeDisabled();
+  expect(requests).toEqual([]);
+  await final.getByRole("checkbox").check();
+  await submit.click();
+  await expect(page.getByText(/일부 파일 정리는 재시도 대기 중입니다/).first()).toBeVisible();
+  expect(requests).toEqual(["/api/v1/students/bulk_permanent_delete/"]);
+});

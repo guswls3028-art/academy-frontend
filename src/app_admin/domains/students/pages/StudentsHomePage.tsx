@@ -1,6 +1,9 @@
 import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
+import { Plus } from "lucide-react";
+import AcademyRosterToolbar from "./AcademyRosterToolbar";
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/students/pages/StudentsHomePage.tsx
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
@@ -9,7 +12,6 @@ import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
 import { useStudentsQuery } from "../hooks/useStudentsQuery";
 import {
   checkDeletedStudentDuplicates,
-  fixDeletedStudentDuplicates,
   fetchStudentCustomFields,
   toggleStudentActive,
   type ClientStudent,
@@ -27,7 +29,7 @@ import RestoreStudentsModal from "../components/RestoreStudentsModal";
 import { useSendMessageModal } from "@admin/domains/messages/context/SendMessageModalContext";
 import { adminStudentsQueryKeys } from "../queryKeys";
 
-import { Button, EmptyState } from "@/shared/ui/ds";
+import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { DomainListToolbar, useTableColumnPrefs, TableColumnPicker } from "@/shared/ui/domain";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import NotificationPreviewModal from "@/shared/ui/notifications/NotificationPreviewModal";
@@ -66,6 +68,8 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   const location = useLocation();
   const qc = useQueryClient();
   const isMobile = useIsMobile();
+  const academyRoster = useJeongseongwonProgram();
+  const rosterScroll = useRef<HTMLDivElement>(null);
   const { openSendMessageModal } = useSendMessageModal();
 
   const isDeletedTab = location.pathname.includes("/deleted");
@@ -85,7 +89,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [showRemoval, setShowRemoval] = useState(false);
   const [withdrawalNotif, setWithdrawalNotif] = useState<{ open: boolean; ids: number[] }>({ open: false, ids: [] });
-  const [duplicateFixing, setDuplicateFixing] = useState(false);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const [bulkUploadProgress, setBulkUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [showTagModal, setShowTagModal] = useState(false);
   const [showPasswordResetModal, setShowPasswordResetModal] = useState(false);
@@ -156,8 +160,8 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   );
 
   const studentsColumnsDef = useMemo(
-    () => getStudentsTableColumnsDef(isDeletedTab, activeCustomFieldDefinitions),
-    [isDeletedTab, activeCustomFieldDefinitions]
+    () => getStudentsTableColumnsDef(isDeletedTab, activeCustomFieldDefinitions, academyRoster, isMobile),
+    [isDeletedTab, activeCustomFieldDefinitions, academyRoster, isMobile]
   );
   const tablePrefs = useTableColumnPrefs(
     isDeletedTab ? "students-deleted" : "students-home",
@@ -272,7 +276,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
               disabled={selectedCount === 0 || showRemoval}
               onClick={() => setShowRemoval(true)}
             >
-              삭제
+              {academyRoster ? "퇴원 처리" : "삭제"}
             </Button>
           </>
         )}
@@ -292,7 +296,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
               disabled={selectedCount === 0 || showRemoval}
               onClick={() => setShowRemoval(true)}
             >
-              즉시 삭제
+              영구 삭제
             </Button>
           </>
         )}
@@ -341,10 +345,83 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
     </div>
   );
 
+  const hasCriteria = Boolean(search || activeFilterCount);
+  const countText = academyRoster && hasCriteria ? `검색 결과 ${totalCount}명` : `총 ${totalCount}명`;
+  const checkDuplicates = async () => {
+    setCheckingDuplicates(true);
+    try {
+      const { duplicate_groups: groups, records_to_remove: extra } = await checkDeletedStudentDuplicates();
+      feedback.info(extra > 0
+        ? `전체 퇴원생 중 이름과 학부모 전화번호가 같은 그룹이 ${groups}개 있습니다. 기록을 확인한 뒤 필요한 항목만 선택하세요.`
+        : "전체 퇴원생 중 이름과 학부모 전화번호가 같은 기록이 없습니다.");
+    } catch {
+      feedback.error("중복 확인에 실패했습니다. 잠시 후 다시 시도하세요.");
+    } finally {
+      setCheckingDuplicates(false);
+    }
+  };
+
+  const filterButton = (
+    <Button intent="secondary" onClick={() => setShowFilter(true)}>
+      {academyRoster ? "필터" : "고급 필터"}{activeFilterCount ? ` (${activeFilterCount})` : ""}
+    </Button>
+  );
+  const columnTools = (
+    <div className="flex flex-wrap items-center gap-2">
+      {!isDeletedTab && (
+        <Button intent="secondary" onClick={() => setShowCustomFields(true)}>
+          맞춤 컬럼 관리
+        </Button>
+      )}
+      <TableColumnPicker
+        allColumns={tablePrefs.allColumns}
+        visibleKeys={tablePrefs.visibleKeys}
+        onToggle={tablePrefs.setColumnVisible}
+        onReset={tablePrefs.resetToDefaults}
+        triggerLabel="컬럼 표시"
+      />
+    </div>
+  );
+  const toolbar = {
+    totalLabel: isError ? "인원 확인 불가" : isLoading ? (
+      "…"
+    ) : isDeletedTab ? (
+      <span className={styles.deletedTotalInline}>
+        <span>{countText} · {academyRoster ? "퇴원 기록 계속 보관" : "자동 삭제 없음"}</span>
+        <Button size="sm" intent="secondary" disabled={showRemoval || checkingDuplicates} onClick={checkDuplicates}>
+          {checkingDuplicates ? "확인 중…" : "중복 확인"}
+        </Button>
+      </span>
+    ) : (
+      countText
+    ),
+    searchSlot: (
+      <input
+        data-guide="students-search"
+        type={academyRoster ? "search" : "text"}
+        aria-label={academyRoster ? "학생 검색" : undefined}
+        placeholder={academyRoster && isMobile ? "이름·아이디·전화·학교" : "이름 / 아이디 / 전화번호 / 학교 검색"}
+        autoComplete="off"
+        value={searchInput}
+        onChange={(e) => {
+          setSearchInput(e.target.value);
+          rememberSearch(e.target.value);
+        }}
+        className={isMobile ? `ds-input ${styles.searchInput} ${styles.searchInputMobile}` : `ds-input ${styles.searchInput}`}
+      />
+    ),
+    primaryAction: !isDeletedTab ? (
+      <Button data-guide="students-add-btn" leftIcon={academyRoster ? <Plus size={ICON_FOR_BUTTON.sm} aria-hidden /> : undefined} intent="primary" onClick={() => setShowCreate(true)}>
+        학생 추가
+      </Button>
+    ) : null,
+    belowSlot: selectedCount > 0 || totalPages > 1 ? selectionBar : undefined,
+  };
+
   return (
     <>
       <div className="flex flex-col gap-4">
-        {!isDeletedTab && <AccountPasswordSettings />}
+        {!academyRoster && !isDeletedTab && <AccountPasswordSettings />}
         {isAlimtalkComposeEntry && !isDeletedTab && (
           <section className={styles.alimtalkComposeGuide} aria-label="알림톡 발송 안내">
             <div className={styles.alimtalkComposeGuideText}>
@@ -362,90 +439,13 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
             </Button>
           </section>
         )}
-        <DomainListToolbar
-          totalLabel={
-            isLoading ? (
-              "…"
-            ) : isDeletedTab ? (
-              // SSOT 디자인 예외: 보관함에서만 총계 좌측에 중복 정리(새로고침) 아이콘 노출
-              <span className={styles.deletedTotalInline}>
-                <button
-                  type="button"
-                  title="중복 정리"
-                  aria-label="중복 정리"
-                  disabled={showRemoval || duplicateFixing}
-                  onClick={async () => {
-                    try {
-                      const r = await checkDeletedStudentDuplicates();
-                      if (r.records_to_remove === 0) return;
-                      setDuplicateFixing(true);
-                      await fixDeletedStudentDuplicates();
-                      qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.students });
-                    } catch (err) {
-                      console.warn("중복 정리 실패:", err);
-                      feedback.error("중복 정리 중 오류가 발생했습니다.");
-                    } finally {
-                      setDuplicateFixing(false);
-                    }
-                  }}
-                  className={styles.duplicateFixButton}
-                >
-                  {duplicateFixing ? (
-                    <span className={styles.duplicateFixingText}>…</span>
-                  ) : (
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M23 4v6h-6M1 20v-6h6" />
-                      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                    </svg>
-                  )}
-                </button>
-                <span>총 {totalCount}명 (자동 삭제 없음)</span>
-              </span>
-            ) : (
-              `총 ${totalCount}명`
-            )
-          }
-          searchSlot={
-            <input
-              data-guide="students-search"
-              placeholder="이름 / 아이디 / 전화번호 / 학교 검색"
-              autoComplete="off"
-              value={searchInput}
-              onChange={(e) => {
-                setSearchInput(e.target.value);
-                rememberSearch(e.target.value);
-              }}
-              className={isMobile ? `ds-input ${styles.searchInput} ${styles.searchInputMobile}` : `ds-input ${styles.searchInput}`}
-            />
-          }
-          filterSlot={
-            <div className="flex items-center gap-2">
-              <Button intent="secondary" onClick={() => setShowFilter(true)}>
-                고급 필터{activeFilterCount ? ` (${activeFilterCount})` : ""}
-              </Button>
-              {!isDeletedTab && (
-                <Button intent="secondary" onClick={() => setShowCustomFields(true)}>
-                  맞춤 컬럼 관리
-                </Button>
-              )}
-              <TableColumnPicker
-                allColumns={tablePrefs.allColumns}
-                visibleKeys={tablePrefs.visibleKeys}
-                onToggle={tablePrefs.setColumnVisible}
-                onReset={tablePrefs.resetToDefaults}
-                triggerLabel="컬럼 표시"
-              />
-            </div>
-          }
-          primaryAction={
-            !isDeletedTab ? (
-              <Button data-guide="students-add-btn" intent="primary" onClick={() => setShowCreate(true)}>
-                학생 추가
-              </Button>
-            ) : null
-          }
-          belowSlot={selectedCount > 0 || totalPages > 1 ? selectionBar : undefined}
-        />
+        {academyRoster ? (
+          <AcademyRosterToolbar {...toolbar} fields={columnTools} filterSlot={filterButton}
+            scrollRef={data.length && !isError && !isLoading ? rosterScroll : undefined}
+            deleted={isDeletedTab} filters={filters} onFilterChange={setFilters} />
+        ) : (
+          <DomainListToolbar {...toolbar} filterSlot={<div className="flex items-center gap-2">{filterButton}{columnTools}</div>} />
+        )}
 
         {/* 엑셀 업로드 진행바 (모달 닫고 진행 중일 때) */}
         {bulkUploadProgress && !showCreate && (
@@ -498,6 +498,9 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
               selectedIds={selectedIds}
               onSelectionChange={setSelectedIds}
               isDeletedTab={isDeletedTab}
+              academyRoster={academyRoster}
+              scrollRef={academyRoster ? rosterScroll : undefined}
+              rowOffset={(page - 1) * pageSize}
               onToggleActive={
                 !isDeletedTab
                   ? (id, nextActive) => toggleActiveMutation.mutate({ id, nextActive })
@@ -516,14 +519,18 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
             <EmptyState
               scope="panel"
               tone="empty"
-              title={isDeletedTab ? "보관한 학생이 없습니다" : "학생이 없습니다"}
+              title={academyRoster && hasCriteria ? "조건에 맞는 학생이 없습니다" : isDeletedTab ? (academyRoster ? "퇴원생이 없습니다" : "보관한 학생이 없습니다") : "학생이 없습니다"}
               description={
-                isDeletedTab
-                  ? "학생을 보관하면 여기에서 복원하거나 영구 삭제할 수 있습니다."
+                academyRoster && hasCriteria ? "검색어나 적용한 필터를 확인하세요." : isDeletedTab
+                  ? (academyRoster ? "퇴원생의 기록은 여기에 보관되며 복원할 수 있습니다." : "보관한 학생은 여기에서 복원하거나 영구 삭제할 수 있습니다.")
                   : "학생을 등록하면 목록/검색/이력 관리가 가능합니다."
               }
               actions={
-                !isDeletedTab ? (
+                academyRoster && hasCriteria ? (
+                  <Button intent="secondary" onClick={() => {
+                    setSearchInput(""); setSearch(""); rememberSearch(""); setFilters({});
+                  }}>검색·필터 초기화</Button>
+                ) : !isDeletedTab ? (
                   <Button intent="primary" onClick={() => setShowCreate(true)}>
                     학생 추가
                   </Button>

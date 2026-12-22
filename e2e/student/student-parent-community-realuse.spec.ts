@@ -546,7 +546,11 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
         await adminPage.screenshot({ path: testInfo.outputPath(`qna-attachment-development-${width}.png`) });
       }
       await adminPage.setViewportSize({ width: 1366, height: 900 });
-      await gotoAndSettle(adminPage, QA_BASE + "/workspace/students/" + primary.id);
+      await gotoAndSettle(adminPage, QA_BASE + "/workspace/students/home");
+      await adminPage.locator('[data-guide="students-search"]').fill(primary.ps_number);
+      const studentRow = adminPage.locator(`tr[data-student-detail-trigger="${primary.id}"]`);
+      await expect(studentRow).toBeVisible();
+      await studentRow.press("Enter");
       const detail = adminPage.getByTestId("student-detail-overlay");
       await detail.getByRole("tab", { name: /^질문/ }).click();
       await expect(detail.getByText(qnaTitle, { exact: true })).toBeVisible();

@@ -36,7 +36,7 @@ import { useWrongCompletionDisplay } from "@/shared/scoring/assessmentStatusDisp
 import { learningDate, useLearningClock } from "@student/shared/hooks/useLearningClock";
 import styles from "./DashboardPage.module.css";
 import { StudentAssistant } from "../assistant/StudentAssistant";
-import ReviewAttendance from "./ReviewAttendance";
+import { ReviewAttendance } from "@student/domains/attendance/public/ReviewAttendance";
 import todayStyles from "./StudentToday.module.css";
 
 /* ============================================================================

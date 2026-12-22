@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 // PATH: src/app_admin/domains/students/overlays/StudentsDetailOverlay.tsx
 // 학생 상세 팝업 — URL/뒤로가기를 유지하면서 현재 업무 화면 위에 표시
@@ -147,6 +148,7 @@ function StudentDetailContent({
     navigate(-1);
   }, [closeOverride, location.key, navigate]);
   const qc = useQueryClient();
+  const academyRoster = useJeongseongwonProgram();
   const studentQueryKey = ["student", id] as const;
   const studentsQueryKey = ["students"] as const;
 
@@ -442,7 +444,7 @@ function StudentDetailContent({
                     비밀번호 초기화
                   </Button>
                   <Button type="button" intent="danger" size="sm" onClick={() => { void memo.save().then((saved) => { if (saved) setDeleteConfirmOpen(true); }); }}>
-                    삭제
+                    {academyRoster ? "퇴원 처리" : "삭제"}
                   </Button>
             </div>
           </header>
@@ -614,6 +616,7 @@ function StudentDetailContent({
             </aside>
             <div className={profileStyles.records}>
               <StudentStatTabs
+                quickJump={academyRoster}
                 id={tabId}
                 activeTab={tab}
                 onTabChange={setTab}
@@ -801,8 +804,8 @@ function StudentDetailShell({
 
   return (
     <>
-      <div className={`ds-overlay-backdrop${elevated ? ` ${styles.modalBackdrop}` : ""}`} onClick={onClose} aria-hidden />
-      <div className={`ds-overlay-wrap${elevated ? ` ${styles.modalWrap}` : ""}`}>
+      <div className={`ds-overlay-backdrop ${elevated ? styles.modalBackdrop : styles.workspaceBackdrop}`} onClick={onClose} aria-hidden />
+      <div className={`ds-overlay-wrap ${elevated ? styles.modalWrap : styles.workspaceWrap}`}>
         <div
           ref={panelRef}
           className={"ds-overlay-panel ds-overlay-panel--student-detail " + profileStyles.detailPanel}
@@ -885,6 +888,7 @@ function InfoRow({
 
 /** Stat-Tab 네비게이터: 요약 숫자 + 탭 전환 통합 */
 function StudentStatTabs({
+  quickJump,
   id,
   activeTab,
   onTabChange,
@@ -900,6 +904,7 @@ function StudentStatTabs({
   questionsLoading,
   questionsError,
 }: {
+  quickJump: boolean;
   id: string;
   activeTab: StatTabKey;
   onTabChange: (tab: StatTabKey) => void;
@@ -933,8 +938,27 @@ function StudentStatTabs({
     { key: "activity", label: "활동" },
   ];
 
-  return (
-    <div className={`ds-record-tabs ${styles.studentTabs}`} role="tablist" aria-label="학생 활동 요약">
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = rail.current;
+    if (!quickJump || !node) return;
+    const selected = node.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!selected) return;
+    const reveal = () => {
+      const edge = node.getBoundingClientRect();
+      const tab = selected.getBoundingClientRect();
+      if (tab.right > edge.right) node.scrollLeft += tab.right - edge.right;
+      else if (tab.left < edge.left) node.scrollLeft += tab.left - edge.left;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(node);
+    for (const child of node.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [quickJump, activeTab]);
+
+  const bar = (
+    <div ref={rail} className={`ds-record-tabs ${styles.studentTabs}`} role="tablist" aria-label="학생 활동 요약">
       {tabs.map((t) => {
         const active = activeTab === t.key;
         return (
@@ -962,6 +986,22 @@ function StudentStatTabs({
           </button>
         );
       })}
+    </div>
+  );
+
+  if (!quickJump) return bar;
+  return (
+    <div className={styles.tabRail}>
+      {bar}
+      <label className={styles.jump}>
+        전체 <ChevronDown size={ICON.sm} aria-hidden />
+        <select aria-label="학생 기록 바로 이동" value={activeTab}
+          onChange={event => onTabChange(event.target.value as StatTabKey)}>
+          {tabs.map(item => <option key={item.key} value={item.key}>
+            {[item.label, item.count].filter(Boolean).join(" ")}
+          </option>)}
+        </select>
+      </label>
     </div>
   );
 }
