@@ -9,10 +9,10 @@
  * 2026-05-12: 범용 발송 버튼 제거 — 학원장 임근혁 보고. 단일 알림톡 경로로 통일.
  */
 
-import { lazy, Suspense, useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from "react";
+import { lazy, Suspense, useId, useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ChartColumn, ChevronDown, ClipboardCheck, FileText, HeartPulse, LayoutGrid, LockKeyhole, Pencil, Plus, Printer, ScanLine, Trophy, Upload, UserRound, Users } from "lucide-react";
+import { AlertCircle, ChartColumn, ChevronDown, ClipboardCheck, FileText, HeartPulse, LayoutGrid, LockKeyhole, Pencil, Plus, Printer, ScanLine, Send, Trophy, Upload, UserRound, Users } from "lucide-react";
 import { useConfirm } from "@/shared/ui/confirm";
 
 import SessionScoresPanel, { type SessionScoresPanelHandle } from "@admin/domains/scores/public/SessionScoresPanel";
@@ -167,6 +167,7 @@ export default function SessionScoresEntryPage({
     program?.feature_flags?.score_summary_column_default === "exam_wrong" ? "exam_wrong" : "verdict";
   const [searchInput, setSearchInput] = useState("");
   const [selectedEnrollmentIds, setSelectedEnrollmentIds] = useState<number[]>([]);
+  const scoreAlimtalkHintId = useId();
   const [isDownloadingScoreExcel, setIsDownloadingScoreExcel] = useState(false);
   const [isPreparingScoreAlimtalk, setIsPreparingScoreAlimtalk] = useState(false);
   const [scoreAlimtalkError, setScoreAlimtalkError] = useState<string | null>(null);
@@ -640,6 +641,7 @@ export default function SessionScoresEntryPage({
 
   const isBlankScoreSheet = useMemo(() => isCompletelyBlankScoreSheet(data), [data]);
 
+  const activeReviewFilter = summaryColumnMode === "exam_wrong" ? examReviewFilter : "all";
   const examReviewOverview = useMemo(() => {
     const searchedRows = (data?.rows ?? [])
       .filter((row) => matchesSessionScoreStudentSearch(row.student_name ?? "", searchInput));
@@ -649,12 +651,12 @@ export default function SessionScoresEntryPage({
       const kind = getSessionRowExamReviewSummary(row).kind;
       if (kind === "incomplete" || kind === "pending") counts[kind] += 1;
       if (kind === "complete" || kind === "clear") counts.resolved += 1;
-      if (row.assessment_todo_eligible !== false && matchesSessionRowExamReviewFilter(row, examReviewFilter)) {
+      if (row.assessment_todo_eligible !== false && matchesSessionRowExamReviewFilter(row, activeReviewFilter)) {
         selectableEnrollmentIds.push(row.enrollment_id);
       }
     }
     return { counts, selectableEnrollmentIds };
-  }, [data?.rows, examReviewFilter, searchInput]);
+  }, [data?.rows, activeReviewFilter, searchInput]);
 
   const hasSubjectiveExam = useMemo(
     () => (data?.meta?.exams ?? []).some((exam) => Number(exam.subjective_max_score ?? 0) > 0),
@@ -790,7 +792,12 @@ export default function SessionScoresEntryPage({
   };
 
   const hasSelection = selectedEnrollmentIds.length > 0;
-  const showSelectionActions = hasSelection;
+  const selectableIds = examReviewOverview.selectableEnrollmentIds;
+  const filteredList = searchInput.trim() !== "" || activeReviewFilter !== "all";
+  const selectedIdSet = useMemo(() => new Set(selectedEnrollmentIds), [selectedEnrollmentIds]);
+  const hiddenSelectionCount = hasSelection && filteredList
+    ? selectedIdSet.size - selectableIds.filter(id => selectedIdSet.has(id)).length
+    : 0;
   const recoveryBlocked =
     draft.isRecoveryCheckPending ||
     draft.recoveryCheckFailed ||
@@ -837,30 +844,32 @@ export default function SessionScoresEntryPage({
     return true;
   }, managementReadiness);
   const selectedHasSubjectivePending = (data?.rows ?? []).some((row) => (
-    selectedEnrollmentIds.includes(row.enrollment_id)
+    selectedIdSet.has(row.enrollment_id)
     && isScoreAlimtalkAttendance(row, includeVideoInScoreAlimtalk)
     && row.exams.some((exam) => exam.block.grading_status === "subjective_pending")
   ));
-  const scoreAlimtalkDisabled = selectedEnrollmentIds.length === 0
-    || (selectedHasSubjectivePending && (
+  const scoreAlimtalkBlock = (() => {
+    if (selectedHasSubjectivePending && (
       includeVideoInScoreAlimtalk || !(data?.rows ?? []).some((row) => (
-        selectedEnrollmentIds.includes(row.enrollment_id) && row.attendance_status === "ONLINE"
+        selectedIdSet.has(row.enrollment_id) && row.attendance_status === "ONLINE"
       ))
-    ))
-    || isEditMode
-    || isSaving
-    || recoveryBlocked;
-  const scoreAlimtalkTitle = selectedEnrollmentIds.length === 0
-    ? "학생을 선택하세요."
-    : selectedHasSubjectivePending && scoreAlimtalkDisabled
-      ? "서술형 점수 입력을 완료한 뒤 알림톡을 발송할 수 있습니다."
-    : recoveryBlocked
-      ? "이전 입력 복구 여부를 먼저 확인해 주세요."
-    : isEditMode
-      ? "점수 입력을 마친 뒤 알림톡을 발송할 수 있습니다."
-      : includeVideoInScoreAlimtalk
-        ? "선택한 출석·지각·영상 학생의 수업결과를 확인합니다."
-        : "선택한 학생의 수업결과와 영상 학생 과제 안내를 확인합니다.";
+    )) return "서술형 점수 입력을 완료한 뒤 알림톡을 발송할 수 있습니다.";
+    if (draft.isRecoveryCheckPending) return "이전 입력을 확인하고 있습니다.";
+    if (draft.editLockConflict) return "다른 화면에서 점수 입력을 마친 뒤 다시 확인하세요.";
+    if (recoveryBlocked) return "이전 입력 복구 여부를 먼저 확인해 주세요.";
+    if (isSaving) return "점수를 저장하고 있습니다.";
+    if (isEditMode) return "발송하려면 먼저 ‘점수 입력 마침’을 누르세요.";
+    if (hasSelection) return null;
+    if (isError) return "성적표를 다시 불러온 뒤 학생을 선택하세요.";
+    if (!selectableIds.length) return filteredList
+      ? "선택할 학생이 없습니다. 검색어나 필터를 확인하세요."
+      : "선택할 학생이 없습니다. 출결을 확인하세요.";
+    return "개별 선택은 이름 왼쪽을 체크하세요.";
+  })();
+  const scoreAlimtalkDisabled = scoreAlimtalkBlock !== null;
+  const scoreAlimtalkTitle = scoreAlimtalkBlock ?? (includeVideoInScoreAlimtalk
+    ? "선택한 출석·지각·영상 학생의 수업결과를 확인합니다."
+    : "선택한 학생의 수업결과와 영상 학생 과제 안내를 확인합니다.");
   const handleDownloadScoreExcel = async () => {
     if (isDownloadingScoreExcel || recoveryBlocked || !selectedEnrollmentIds.length) return;
     setIsDownloadingScoreExcel(true);
@@ -884,7 +893,7 @@ export default function SessionScoresEntryPage({
     setIsPreparingScoreAlimtalk(true);
     setScoreAlimtalkError(null);
     const isCurrentRequest = () => scoreAlimtalkRequestRef.current === request;
-    const selectedIds = new Set(selectedEnrollmentIds);
+    const selectedIds = selectedIdSet;
     const selectAttendees = (snapshot: SessionScoresResponse) => snapshot.rows.filter(
       (row) => selectedIds.has(row.enrollment_id) && isScoreAlimtalkAttendance(row, includeVideoInScoreAlimtalk),
     );
@@ -1185,53 +1194,49 @@ export default function SessionScoresEntryPage({
   // 학생 선택 작업과 표 표시·입력 설정을 분리한다.
   const selectionBar = (
     <div className="scores-selection-bar">
-      {showSelectionActions && <div className="scores-selection-bar__row" role="group" aria-label="선택 학생 작업">
-        {showSelectionActions && (
-          <span
-            className="text-[13px] font-semibold whitespace-nowrap"
-            style={{ color: hasSelection ? "var(--color-brand-primary)" : "var(--color-text-muted)" }}
-          >
-            {`${selectedEnrollmentIds.length}명 선택됨`}
-          </span>
-        )}
-
-        {/* ── 그룹 1: primary 액션 ── */}
-        {/*
-          범용 발송 버튼 제거 (2026-05-12) — 학원장 임근혁 보고:
-          "메세지 발송기능 프로그램에서 그냥 지워". 알림톡 발송은 "수업결과 알림톡 발송" 단일 경로.
-        */}
-        {weeklyGuide && isWeeklyGuideSession(sessionData) && showSelectionActions && <Button intent="primary" size="sm" disabled={!selectedEnrollmentIds.length}
-          onClick={() => navigate(`../weekly-guide${schedule == null ? "" : "?schedule=" + schedule}`, { relative: "path", state: { weeklyEnrollments: selectedEnrollmentIds } })}>
-          주간 리포트 작성
-        </Button>}
-        {showSelectionActions && (
+      {displayCount > 0 && <div className="scores-selection-bar__row" role="group" aria-label="선택 학생 작업">
+        <Button
+          intent={weeklyGuide && isWeeklyGuideSession(sessionData) ? "secondary" : "primary"}
+          size="sm"
+          leftIcon={<Send size={ICON_FOR_BUTTON.sm} />}
+          title={scoreAlimtalkTitle}
+          aria-describedby={scoreAlimtalkHintId}
+          onClick={handleOpenScoreAlimtalk}
+          loading={isPreparingScoreAlimtalk}
+          aria-busy={isPreparingScoreAlimtalk}
+          disabled={scoreAlimtalkDisabled}
+        >
+          수업결과 알림톡 발송
+        </Button>
+        {(hasSelection || (selectableIds.length > 0 && !isEditMode && !recoveryBlocked && !isSaving && !isError)) && (
           <Button
-            intent={weeklyGuide && isWeeklyGuideSession(sessionData) ? "secondary" : "primary"}
+            intent={hasSelection ? "ghost" : "secondary"}
             size="sm"
-            title={scoreAlimtalkTitle}
-            onClick={handleOpenScoreAlimtalk}
-            loading={isPreparingScoreAlimtalk}
-            aria-busy={isPreparingScoreAlimtalk}
-            disabled={scoreAlimtalkDisabled}
+            onClick={() => changeScoreSelection(hasSelection ? [] : selectableIds)}
           >
-            수업결과 알림톡 발송
+            {hasSelection ? "선택 해제" : `${filteredList ? "결과" : "전체"} 선택 (${selectableIds.length}명)`}
           </Button>
         )}
-
-        {/* ── 디바이더 ── */}
-        {showSelectionActions && <span className="h-5 w-px bg-[var(--color-border-divider)] scores-action-divider" aria-hidden="true" />}
-
-        {/* ── 그룹 2: secondary 액션 ── */}
-        {showSelectionActions && (
+        <span id={scoreAlimtalkHintId} className="scores-selection-bar__status" aria-live="polite" aria-atomic="true">
+          {hasSelection && <strong>{selectedEnrollmentIds.length}명 선택됨</strong>}
+          {hiddenSelectionCount > 0 && <span>현재 목록 밖 {hiddenSelectionCount}명 포함</span>}
+          {scoreAlimtalkBlock}
+        </span>
+        {hasSelection && (
           <>
+            {weeklyGuide && isWeeklyGuideSession(sessionData) && <Button intent="primary" size="sm"
+              onClick={() => navigate(`../weekly-guide${schedule == null ? "" : "?schedule=" + schedule}`, { relative: "path", state: { weeklyEnrollments: selectedEnrollmentIds } })}>
+              주간 리포트 작성
+            </Button>}
+            <span className="h-5 w-px bg-[var(--color-border-divider)] scores-action-divider" aria-hidden="true" />
             <Button
               intent="secondary"
               size="sm"
               onFocus={preloadBulkScoreModal}
               onPointerEnter={preloadBulkScoreModal}
               onClick={() => setShowBulkScoreModal(true)}
-              disabled={selectedEnrollmentIds.length === 0 || !isEditMode}
-              title={!isEditMode ? "수정을 누른 뒤 사용할 수 있습니다." : selectedEnrollmentIds.length === 0 ? "학생을 선택하세요." : "선택한 학생의 시험·과제 점수를 한번에 변경합니다."}
+              disabled={!isEditMode}
+              title={!isEditMode ? "수정을 누른 뒤 사용할 수 있습니다." : "선택한 학생의 시험·과제 점수를 한번에 변경합니다."}
             >
               성적 일괄 변경
             </Button>
@@ -1240,27 +1245,19 @@ export default function SessionScoresEntryPage({
               size="sm"
               onClick={handleDownloadScoreExcel}
               loading={isDownloadingScoreExcel}
-              disabled={selectedEnrollmentIds.length === 0 || recoveryBlocked}
+              disabled={recoveryBlocked}
               title={recoveryBlocked ? "이전 입력 복구 여부를 먼저 확인해 주세요." : undefined}
             >
               엑셀 다운로드
             </Button>
           </>
         )}
-
-        {/* 선택 해제는 선택 학생 작업 바로 옆에 둔다. */}
-        {showSelectionActions && (
-          <Button
-            intent="ghost"
-            size="sm"
-            onClick={() => changeScoreSelection([])}
-            disabled={!hasSelection}
-          >
-            선택 해제
-          </Button>
-        )}
-
       </div>}
+      {scoreAlimtalkError && (
+        <p className="m-0 px-1 text-sm text-[var(--color-error)]" role="alert">
+          {scoreAlimtalkError}
+        </p>
+      )}
       <div className="scores-view-controls" role="group" aria-label="표 보기와 입력 설정">
         {hasExamsOrHomeworks && (
           <>
@@ -1335,6 +1332,7 @@ export default function SessionScoresEntryPage({
             ) : (
               <ul>
                 <li>학생 행을 누르면 개별 성적 상세를 볼 수 있습니다.</li>
+                <li>이름 왼쪽에서 학생을 선택한 뒤 수업결과 알림톡 발송을 누르면 받는 사람과 내용을 확인할 수 있습니다.</li>
                 <li>시험명을 눌러 채점·OMR·시험 설정·삭제를, 과제명을 눌러 과제 수정·삭제를 선택할 수 있습니다.</li>
                 <li>머리글이나 합산 설정에서 시험·과제 순서를 바꿀 수 있습니다. 숨긴 총점 열은 표시 옵션에서 다시 켤 수 있습니다.</li>
                 <li>회색 <strong>-</strong>는 해당 시험·과제에 아직 배정되지 않은 상태입니다.</li>
@@ -1343,12 +1341,6 @@ export default function SessionScoresEntryPage({
           </InlineHelp>
         </div>
       </div>
-
-      {scoreAlimtalkError && (
-        <p className="m-0 px-1 text-sm text-[var(--color-error)]" role="alert">
-          {scoreAlimtalkError}
-        </p>
-      )}
 
       {/* 표시 옵션 펼침 — selectionBar 다음 줄로 inline expand. */}
       {hasExamsOrHomeworks && viewOptionsExpanded && (

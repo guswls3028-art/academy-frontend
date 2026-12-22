@@ -520,7 +520,11 @@ test.describe("성적 알림톡 학생별 개인화", () => {
       await expect(modal).toBeHidden();
       expect(preflights).toHaveLength(0);
 
-      await page.getByRole("checkbox", { name: "전체 선택", exact: true }).check();
+      await page.getByRole("button", { name: "선택 해제", exact: true }).click();
+      await page.getByRole("button", { name: "전체 선택 (5명)", exact: true }).click();
+      await expect(page.getByRole("checkbox", { name: "전체 선택", exact: true })).toBeChecked();
+      expect(preflights).toHaveLength(0);
+      expect(sends).toHaveLength(0);
       // Another staff member records the absence after this selection.
       attendanceStatuses[2] = "ABSENT";
       await open.click();

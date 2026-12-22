@@ -216,9 +216,25 @@
 .scores-selection-bar__row {
   min-height: 42px;
   padding: var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 72%, transparent);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--scale-Neutral100) 76%, var(--color-bg-surface));
+  background: var(--scores-ui-soft);
+}
+
+.scores-selection-bar__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.scores-selection-bar__status strong {
+  color: var(--color-brand-primary);
+  animation: scores-selection-enter 140ms ease-out;
 }
 
 .scores-selection-bar__options {
@@ -838,7 +854,12 @@
 }
 
 @media (max-width: 1023px) {
-  .scores-selection-bar__row,
+  .scores-selection-bar__row {
+    padding: 0;
+    background: transparent;
+    row-gap: var(--space-1);
+  }
+
   .scores-selection-bar__options {
     gap: var(--space-2);
     padding-left: 0;
@@ -989,8 +1010,10 @@
   .scores-view-controls button { min-height: 44px; }
   .scores-primary-actions > .ds-button { flex: 1; justify-content: center; }
   .scores-selection-bar__row > .ds-button { flex: 1 1 auto; justify-content: center; }
+  .scores-selection-bar__status { flex-basis: 100%; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .scores-selection-bar__row { animation: none; }
+  .scores-selection-bar__row,
+  .scores-selection-bar__status strong { animation: none; }
   .scores-table-exam-link__icon { transition: none; }
 }
