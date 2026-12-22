@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { useJeongseongwonProgram } from "@/shared/program";
+import { useLearningFeatures } from "@/shared/program";
 import { journalDefaults, type DocumentOptions, type WorkbookFormat } from "@/shared/api/contracts/wrongNoteDocument";
 import { Button } from "@/shared/ui/ds";
 import styles from "./WorkbookOptions.module.css";
@@ -12,7 +12,7 @@ export default function WorkbookOptions({ value = journalDefaults, onChange, dis
 }) {
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState("");
-  if (!useJeongseongwonProgram()) return null;
+  if (!useLearningFeatures()) return null;
   const accent = { backgroundColor: value.accent };
   return <fieldset className={styles.options} disabled={disabled}>
     <legend>오답노트 양식</legend>

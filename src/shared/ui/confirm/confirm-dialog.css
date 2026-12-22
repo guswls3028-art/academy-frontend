@@ -214,6 +214,11 @@
   background: var(--color-brand-primary, #6366f1);
 }
 
+.confirm-dialog__button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
 .confirm-dialog__button--danger {
   color: var(--color-semantic-contrast);
   background: var(--color-danger-solid);

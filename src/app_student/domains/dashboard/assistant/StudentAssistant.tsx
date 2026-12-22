@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
 import { ArrowUp, ChevronRight, MessageCircleMore, X } from "lucide-react";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { ICON } from "@/shared/ui/ds";
 import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 import { replyTo, suggestions, type Reply } from "./answers";
@@ -47,10 +48,11 @@ export function StudentAssistant(audience: Audience) {
   </>;
 }
 
-const parentSuggestions = ["출결 어떻게 봐요?", "주간지 분석표", "시험 성적", "선생님께 문의"];
-function parentReply(question: string): Exclude<Reply, "pending"> {
+const parentSuggestions = (weekly: boolean) => ["출결 어떻게 봐요?", weekly ? "주간지 분석표" : "과제 현황", "시험 성적", "선생님께 문의"];
+function parentReply(question: string, weekly: boolean): Exclude<Reply, "pending"> {
   const q = question.replace(/\s+/g, "");
   if (/출결|출석|지각|결석/.test(q)) return { text: "날짜별 출석 상태를 확인할 수 있어요.", links: [["출결 확인", "/student/attendance"]] };
+  if (!weekly && /주간지|과제|숙제|코멘트/.test(q)) return { text: "과제 현황에서 제출 여부와 선생님 피드백을 확인하세요.", links: [["과제 현황", "/student/grades?view=homework"]] };
   if (/주간지|과제|숙제|코멘트/.test(q)) return { text: "숙제에서 해당 주차를 열면 채점 결과와 선생님 코멘트를 볼 수 있어요.", links: [["주간지 보기", "/student/submit/assignment"], ["과제 현황", "/student/grades?view=homework"]] };
   if (/시험|성적|점수|오답|실모/.test(q)) return { text: "공개된 시험을 선택해 성적과 문항별 결과를 확인하세요.", links: [["시험 성적", "/student/grades"]] };
   if (/시간|수업|일정/.test(q)) return { text: "수업 일정을 날짜별로 확인하세요.", links: [["수업 일정", "/student/sessions"]] };
@@ -59,6 +61,7 @@ function parentReply(question: string): Exclude<Reply, "pending"> {
 }
 
 function Conversation({ study, fromPush, parentName }: Audience & { fromPush: boolean }) {
+  const weekly = useJeongseongwonProgram();
   const [input, setInput] = useState("");
   const [turns, setTurns] = useState<Turn[]>(() =>
     fromPush ? [{ id: 0, question: suggestions[0], reply: "pending" }] : []);
@@ -71,7 +74,7 @@ function Conversation({ study, fromPush, parentName }: Audience & { fromPush: bo
   function ask(value: string) {
     const question = value.trim();
     if (!question) return;
-    const reply = study ? replyTo(question) : parentReply(question);
+    const reply = study ? replyTo(question) : parentReply(question, weekly);
     if (reply === "pending") study?.refresh();
     const next = { question, reply, id: ++id.current };
     // Keep only one live list so a later question can't leave stale submission links.
@@ -102,7 +105,7 @@ function Conversation({ study, fromPush, parentName }: Audience & { fromPush: bo
         </div>
       ))}
       <div className={styles.suggestions} aria-label="추천 질문">
-        {(study ? suggestions : parentSuggestions).map(text => <button type="button" key={text} onClick={() => ask(text)}>{text}</button>)}
+        {(study ? suggestions : parentSuggestions(weekly)).map(text => <button type="button" key={text} onClick={() => ask(text)}>{text}</button>)}
       </div>
     </div>
     <form className={styles.form} onSubmit={e => {

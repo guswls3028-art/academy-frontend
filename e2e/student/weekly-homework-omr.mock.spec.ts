@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
 import { createLocalJwt } from "../helpers/localAuthApiStubs";
 import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
@@ -5,16 +6,22 @@ import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 const tenant = "jeongseongwon-lab";
 
+async function installStudent(page: Page, tenantCode: string, hostname?: string) {
+  const token = createLocalJwt(tenantCode);
+  const origin = await installPreviewOrigin(page, base, hostname, { token, role: "student" });
+  await page.addInitScript(({ token, tenantCode }) => {
+    localStorage.setItem("access", token);
+    localStorage.setItem("refresh", token);
+    localStorage.setItem("tenant_code", tenantCode);
+  }, { token, tenantCode });
+  return origin;
+}
+
 test.use({ serviceWorkers: "block" });
 for (const width of [1366, 390]) {
   test(`주간지 Day 답안 직접 입력·재시도·제출본 재열람 ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 850 });
-    const origin = await installPreviewOrigin(page, base, undefined, { token:createLocalJwt(tenant), role:"student" });
-    await page.addInitScript(({ token, tenantCode }) => {
-      localStorage.setItem("access", token);
-      localStorage.setItem("refresh", token);
-      localStorage.setItem("tenant_code", tenantCode);
-    }, { token: createLocalJwt(tenant), tenantCode: tenant });
+    const origin = await installStudent(page, tenant);
     const day = {
       homework_id: 33, enrollment_id: 71, session_id: 51, lecture: "QA 영어", title: "QA 주간지",
       week: 1, day: 2, first_number: 4, count: 3, threshold: 60, online: true, revision: "q1", due_date: "2026-12-05",
@@ -123,3 +130,23 @@ for (const width of [1366, 390]) {
     await expect(panel.getByLabel("제출한 답안")).toBeVisible();
   });
 }
+
+test("학원플러스 과제 제출에는 정성원영어 주간지 조회와 답안이 없다", async ({ page }) => {
+  const code = "hakwonplus";
+  const origin = await installStudent(page, code, "hakwonplus.com");
+  const requests: string[] = [];
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (path.includes("/weekly-omr/")) requests.push(path);
+    if (path === "/core/program/") return route.fulfill({ json: { tenantCode: code, display_name: "QA", is_active: true, learning_features_enabled: true, ui_config: {}, feature_flags: { jsw_academy: true } } });
+    if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
+    if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
+    if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [] } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(origin + "/student/submit/assignment?homeworkId=33");
+  await expect(page.getByRole("heading", { name: "제출할 과제·시험", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "주간지 숙제 OMR" })).toHaveCount(0);
+  expect(requests).toEqual([]);
+});

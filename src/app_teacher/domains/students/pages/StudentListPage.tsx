@@ -20,7 +20,7 @@ import { extractApiError } from "@/shared/utils/extractApiError";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
 import {
   fetchStudents, exportStudentsExcel, uploadStudentBulkExcel,
-  bulkDeleteStudents, bulkAttachTag, fetchTags, createTag, sendPasswordReset,
+  bulkAttachTag, fetchTags, createTag, sendPasswordReset,
 } from "../api";
 import type { ClientStudent } from "@/shared/api/contracts/students";
 import CreateStudentSheet from "../components/CreateStudentSheet";
@@ -29,7 +29,7 @@ import { fetchAllTemplates, preflightMessage, sendMessage, type MessageSendPrefl
 import { teacherMessageTemplatesQueryKey } from "@/shared/notifications/messageTemplateQueryKey";
 import { stripInternalAlimtalkMemoToken } from "@/shared/notifications/teacherMemo";
 import MessageBodyEditor from "@/shared/messaging/MessageBodyEditor";
-import { useConfirm } from "@/shared/ui/confirm";
+import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 import { useRegistrationPasswordConfirmation } from "@/shared/product/students/RegistrationPasswordConfirmation";
 import {
   parseStudentExcel,
@@ -78,7 +78,7 @@ export default function StudentListPage() {
   const { user } = useAuth();
   const canSend = canSendManualAlimtalk(user?.tenantRole);
   const qc = useQueryClient();
-  const confirm = useConfirm();
+  const [showRemoval, setShowRemoval] = useState(false);
   const [search, setSearch] = useState("");
   const [showFilter, setShowFilter] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -159,16 +159,6 @@ export default function StudentListPage() {
     setPreferredMessageTiming("now");
     clearSelection();
   };
-
-  const deleteMut = useMutation({
-    mutationFn: (ids: number[]) => bulkDeleteStudents(ids),
-    onSuccess: (_, ids) => {
-      qc.invalidateQueries({ queryKey: teacherStudentsQueryKeys.students });
-      teacherToast.success(`${ids.length}명을 삭제했습니다. (30일 이내 복구 가능)`);
-      exitSelectMode();
-    },
-    onError: () => teacherToast.error("삭제에 실패했습니다."),
-  });
 
   return (
     <div className="flex flex-col gap-3">
@@ -416,12 +406,29 @@ export default function StudentListPage() {
             <BulkBtn icon={<Tag size={ICON.xs} />} label="태그" onClick={() => setBulkAction("tag")} />
             <BulkBtn icon={<Lock size={ICON.xs} />} label="비번초기화" onClick={() => setBulkAction("password")} />
             <BulkBtn icon={<Trash2 size={ICON.xs} />} label="삭제" tone="danger"
-              onClick={async () => {
-                const ok = await confirm({ title: `학생 ${selectedCount}명 삭제`, message: "30일 동안 계정 로그인을 정지합니다. 수강·학습 데이터와 삭제 전 수강 상태는 보존됩니다.", confirmText: "삭제", danger: true });
-                if (ok) deleteMut.mutate(Array.from(selectedIds));
+              onClick={() => {
+                if (selectedCount !== selectedStudents.length) {
+                  teacherToast.error("현재 목록에서 학생을 다시 선택해 주세요.");
+                  return;
+                }
+                setShowRemoval(true);
               }} />
           </div>
         </div>
+      )}
+
+      {showRemoval && (
+        <StudentRemovalDialog
+          students={selectedStudents}
+          onClose={() => setShowRemoval(false)}
+          onRefresh={() => void qc.invalidateQueries({ queryKey: teacherStudentsQueryKeys.students })}
+          onSuccess={({ message }) => {
+            setShowRemoval(false);
+            void qc.invalidateQueries({ queryKey: teacherStudentsQueryKeys.students });
+            teacherToast.success(message);
+            exitSelectMode();
+          }}
+        />
       )}
 
       {/* Filter bottom sheet */}

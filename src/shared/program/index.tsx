@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
 import { getTenantBranding, getTenantIdFromCode, resolveTenantCode } from "@/shared/tenant";
+import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import "@/shared/tenant/jeongseongwon.css";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
@@ -10,6 +11,7 @@ import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 export type Program = {
   tenantCode: string;
   isPlatformAdmin?: boolean;
+  learning_features_enabled?: boolean;
   display_name: string;
 
   ui_config: {
@@ -177,6 +179,14 @@ export function ProgramProvider({ children }: { children: React.ReactNode }) {
     return () => { delete root.dataset.jswWorkspace; };
   }, [program]);
 
+  const learning = hasLearningFeatures(program);
+  useEffect(() => {
+    if (!learning) return;
+    const root = document.documentElement;
+    root.dataset.learningWorkspace = "true";
+    return () => { delete root.dataset.learningWorkspace; };
+  }, [learning]);
+
   const value = useMemo<ProgramState>(
     () => ({ program, isLoading, error, refetch: load }),
     [program, isLoading, error, load],
@@ -192,6 +202,10 @@ export function ProgramProvider({ children }: { children: React.ReactNode }) {
 // Standalone shared tools have no program provider. Opt in only for the resolved tenant.
 export function useJeongseongwonProgram() {
   return isJeongseongwon(useContext(ProgramContext)?.program ?? null);
+}
+
+export function useLearningFeatures() {
+  return hasLearningFeatures(useContext(ProgramContext)?.program ?? null);
 }
 
 export function useProgram() {

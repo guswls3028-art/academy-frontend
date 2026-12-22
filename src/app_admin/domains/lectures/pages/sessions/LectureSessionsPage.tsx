@@ -11,7 +11,7 @@ import { DomainListToolbar, DomainTable, TABLE_COL, ResizableTh, useTableColumnP
 import type { TableColumnDef } from "@/shared/ui/domain";
 import { isSupplementSession } from "@/shared/product/sessions/sessionOrdering";
 import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { formatSessionBlockLabel, SessionBlockView } from "@/shared/ui/session-block";
 import styles from "./LectureSessionsPage.module.css";
 
@@ -190,7 +190,7 @@ export default function LectureSessionsPage() {
           />
         ) : (
           <>
-            {isJeongseongwon(program) && (
+            {hasLearningFeatures(program) && (
               <nav className={styles.rounds} aria-label="차시 바로가기">
                 {sessions.map(s => <SessionBlockView key={s.id} compact
                   variant={isSupplementSession(s) ? "supplement" : "n1"}

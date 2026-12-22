@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import api from "@/shared/api/axios";
-import { useJeongseongwonProgram } from "@/shared/program";
+import { useLearningFeatures } from "@/shared/program";
 import { AssessmentNumberInput } from "@/shared/ui/assessment/AssessmentNumberInput";
 import { parseAssessmentNumber } from "@/shared/ui/assessment/parseAssessmentNumber";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter, MODAL_WIDTH } from "@/shared/ui/modal";
@@ -66,7 +66,7 @@ export default function CreateRegularExamModal({
   const [manualGradingMethod, setManualGradingMethod] =
     useState<ManualGradingMethod>("correctness");
   const [choiceQuestionCount, setChoiceQuestionCount] = useState("");
-  const jsw = useJeongseongwonProgram();
+  const learning = useLearningFeatures();
   const [manualCut, setManualCut] = useState(false);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const guidedSubmitLockRef = useRef(false);
@@ -208,7 +208,7 @@ export default function CreateRegularExamModal({
     }
 
     setError(null);
-    if (manualCut && (!jsw || !sourceFile || !/\.(pdf|jpe?g|png)$/i.test(sourceFile.name)
+    if (manualCut && (!learning || !sourceFile || !/\.(pdf|jpe?g|png)$/i.test(sourceFile.name)
       || sourceFile.size === 0 || sourceFile.size > 50 * 1024 * 1024)) {
       setError("직접 자를 PDF, JPG 또는 PNG 파일을 선택하세요. 최대 50MB까지 열 수 있습니다.");
       return;
@@ -823,7 +823,7 @@ export default function CreateRegularExamModal({
                 </label>
               )}
 
-              {jsw && (
+              {learning && (
                 <fieldset className="flex flex-wrap gap-3 text-sm" disabled={submitting}>
                   <legend className="mb-2 font-semibold">문제지 처리 방식</legend>
                   {(["auto", "cut"] as const).map(mode => (
