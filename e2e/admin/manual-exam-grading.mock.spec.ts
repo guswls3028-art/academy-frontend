@@ -4548,6 +4548,13 @@ test.describe("문항별 직접 채점", () => {
       let releaseAnalysisModule!: () => void;
       const analysisModuleReady = new Promise<void>((resolve) => { releaseAnalysisModule = resolve; });
       page.once("close", releaseAnalysisModule);
+      if (width === 390) {
+        // Let the compact session picker move the trigger during the press.
+        await page.route("**/SessionBlock.tsx*", async (route) => {
+          await analysisModuleReady;
+          await route.continue();
+        });
+      }
       await page.route("**/SessionExamAnalysisAction.tsx*", async (route) => {
         await analysisModuleReady;
         await route.continue();
@@ -4561,6 +4568,8 @@ test.describe("문항별 직접 채점", () => {
       await expect(analysis).toBeDisabled();
       const analysisWidth = () => analysis.evaluate((button) => button.getBoundingClientRect().width);
       const loadingAnalysisWidth = await analysisWidth();
+      const management = page.locator(".scores-management");
+      if (width === 390) await expect(management.getByText("차시를 불러오는 중…")).toBeVisible();
       const trigger = page.getByRole("button", { name: "7월 진단평가 작업 선택" });
       await expect(trigger).toBeVisible();
       await trigger.click();
@@ -4587,6 +4596,9 @@ test.describe("문항별 직접 채점", () => {
       await page.mouse.down();
       releaseAnalysisModule();
       await expect(analysis).toBeEnabled();
+      if (width === 390) {
+        await expect(management.getByRole("group", { name: "수업 보기 방식" })).toBeVisible();
+      }
       expect(await pointerHitsPressedItem(), "Pointer must stay on the pressed action before motion finishes").toBe(true);
       await menu.evaluate(async (element) => {
         for (const animation of element.closest(".ant-popover")!.getAnimations()) animation.finish();
@@ -4597,6 +4609,7 @@ test.describe("문항별 직접 채점", () => {
       await page.mouse.up();
       expect(Math.abs(await analysisWidth() - loadingAnalysisWidth)).toBeLessThan(1);
       expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+      if (width === 390) expect(Math.abs(after.y - before.y)).toBeLessThan(1);
       expect(Math.abs(after.yInPopup - before.yInPopup)).toBeLessThan(1);
       expect(Math.abs(after.width - before.width)).toBeLessThan(1);
       const dialog = page.getByRole("dialog").filter({ hasText: "7월 진단평가 문항별 점수 입력" });
