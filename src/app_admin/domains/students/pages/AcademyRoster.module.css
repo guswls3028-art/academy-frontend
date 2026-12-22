@@ -144,6 +144,7 @@
 }
 @keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }
 @media (max-width: 760px) {
+  .workspace :global(.domain-layout__header .domain-header__tabs-wrap) { width: 100%; }
   .workspace :global(.domain-header__tabs-wrap .ds-tabs.ds-tabs--flat) {
     width: 100%;
     display: grid;

@@ -91,7 +91,12 @@ for (const width of [1366, 1100, 390]) {
     if (width < 1366) {
       await page.getByRole("button", { name: "표 오른쪽 보기" }).click();
       await expect(first.locator('[data-student-column="active"]')).toBeInViewport({ ratio: 0.98 });
-      await expect(first.locator('[data-student-column="name"]')).toBeInViewport({ ratio: 0.98 });
+      const name = first.locator('[data-student-column="name"]');
+      await expect(name).toBeInViewport({ ratio: 0.98 });
+      await expect.poll(async () => {
+        const [identity, status] = await Promise.all([name.boundingBox(), account.boundingBox()]);
+        return Boolean(identity && status && identity.x + identity.width <= status.x + 1);
+      }).toBe(true);
       await snap("roster-end");
       await page.getByRole("button", { name: "표 처음으로" }).click();
       await expect(first.locator('input[type="checkbox"]')).toBeInViewport({ ratio: 0.98 });

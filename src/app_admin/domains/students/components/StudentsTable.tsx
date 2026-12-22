@@ -60,9 +60,10 @@ export function getStudentsTableColumnsDef(
       defaultWidth: TABLE_COL.medium,
       minWidth: 80,
     },
-    ...(academyRoster ? [{ key: "account", label: "계정 상태", defaultWidth: 98, minWidth: 88 }] : []),
-    { key: "tags", label: "태그", defaultWidth: academyRoster ? 78 : TABLE_COL.tag, minWidth: 60 },
-    ...(isDeletedTab ? [] : [{ key: "active", label: "관리 대상", defaultWidth: TABLE_COL.status, minWidth: 72 }]),
+    { key: "tags", label: "태그", defaultWidth: mobileRoster && isDeletedTab ? 102 : academyRoster ? 78 : TABLE_COL.tag, minWidth: 60 },
+    // In the phone layout the pinned name and both statuses fit together at the right edge.
+    ...(academyRoster ? [{ key: "account", label: "계정 상태", defaultWidth: mobileRoster ? 104 : 98, minWidth: 88 }] : []),
+    ...(isDeletedTab ? [] : [{ key: "active", label: "관리 대상", defaultWidth: mobileRoster ? 102 : TABLE_COL.status, minWidth: 72 }]),
     ...customFieldDefinitions
       .filter((definition) => definition.active)
       .map((definition) => ({
