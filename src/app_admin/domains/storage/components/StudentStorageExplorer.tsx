@@ -26,6 +26,7 @@ import {
 import { storageQueryKeys } from "../queryKeys";
 import Breadcrumb from "@/shared/ui/navigation/PathBreadcrumb";
 import FolderTree from "./FolderTree";
+import { useStorageFolders } from "./useStorageFolders";
 import UploadModal from "./UploadModal";
 import MoveDuplicateModal from "./MoveDuplicateModal";
 import InventoryMoveDialog, {
@@ -53,6 +54,10 @@ type StudentStorageExplorerProps = {
 };
 
 export default function StudentStorageExplorer({ studentPs }: StudentStorageExplorerProps) {
+  return <StudentStorageContent key={studentPs} studentPs={studentPs} />;
+}
+
+function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -110,9 +115,9 @@ export default function StudentStorageExplorer({ studentPs }: StudentStorageExpl
 
   const folders = useMemo(() => data?.folders ?? [], [data?.folders]);
   const files = useMemo(() => data?.files ?? [], [data?.files]);
-  const subFolders = folders.filter((f) => f.parentId === currentFolderId);
+  const folderTree = useStorageFolders(folders, currentFolderId, "인벤토리");
+  const { subFolders } = folderTree;
   const subFiles = files.filter((f) => (f.folderId ?? null) === currentFolderId);
-  const breadcrumbPath = useBreadcrumbPath(folders, currentFolderId);
 
   const handleCreateFolder = useCallback(async () => {
     if (!newFolderName.trim()) return;
@@ -239,6 +244,12 @@ export default function StudentStorageExplorer({ studentPs }: StudentStorageExpl
     setSelectedFolderIds(new Set());
     setSelectedFileIds(new Set());
   }, []);
+
+  function openFolder(folderId: string | null) {
+    if (currentFolderId === folderId) return;
+    clearSelection();
+    setCurrentFolderId(folderId);
+  }
 
   const openMoveDialog = useCallback((source: InventoryMoveSource) => {
     moveDialogFenceRef.current = readInventoryGuard().fence;
@@ -450,7 +461,7 @@ export default function StudentStorageExplorer({ studentPs }: StudentStorageExpl
         </span>
       )}
       <div className={panelStyles.toolbar}>
-        <Breadcrumb path={breadcrumbPath} onSelect={setCurrentFolderId} />
+        <Breadcrumb path={folderTree.path} onSelect={openFolder} />
         <div className={panelStyles.actions}>
           {inventoryReady && hasSelection && (
             <>
@@ -496,7 +507,7 @@ export default function StudentStorageExplorer({ studentPs }: StudentStorageExpl
             <span className={panelStyles.treeNavTitle}>폴더</span>
           </div>
           <div className={panelStyles.treeScroll}>
-            <FolderTree folders={folders} currentFolderId={currentFolderId} onSelect={setCurrentFolderId} />
+            <FolderTree tree={folderTree} ariaLabel="학생 인벤토리 폴더" onSelect={openFolder} />
           </div>
         </aside>
         <div className={panelStyles.gridWrap}>
@@ -537,7 +548,7 @@ export default function StudentStorageExplorer({ studentPs }: StudentStorageExpl
                     }
                   }}
                   title={f.name}
-                  onDoubleClick={() => { clearSelection(); setCurrentFolderId(f.id); }}
+                  onDoubleClick={() => openFolder(f.id)}
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ type: "folder" as const, sourceId: f.id })); e.dataTransfer.effectAllowed = "move"; }}
                   onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropTargetFolderId(f.id); }}
                   onDragLeave={() => setDropTargetFolderId((id) => (id === f.id ? null : id))}
@@ -692,22 +703,4 @@ export default function StudentStorageExplorer({ studentPs }: StudentStorageExpl
       )}
     </div>
   );
-}
-
-function useBreadcrumbPath(
-  folders: InventoryFolder[],
-  folderId: string | null
-): { id: string | null; name: string }[] {
-  const path: { id: string | null; name: string }[] = [{ id: null, name: "인벤토리" }];
-  let currentId: string | null = folderId;
-  const seen = new Set<string>();
-  while (currentId && !seen.has(currentId)) {
-    seen.add(currentId);
-    const folder = folders.find((f) => f.id === currentId);
-    if (!folder) break;
-    path.push({ id: folder.id, name: folder.name });
-    currentId = folder.parentId;
-  }
-  path.reverse();
-  return path;
 }

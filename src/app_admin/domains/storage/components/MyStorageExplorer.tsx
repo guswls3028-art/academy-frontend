@@ -41,6 +41,7 @@ function isMatchupSupported(file: InventoryFile): boolean {
 }
 import Breadcrumb from "@/shared/ui/navigation/PathBreadcrumb";
 import FolderTree from "./FolderTree";
+import { useStorageFolders } from "./useStorageFolders";
 import UploadModal from "./UploadModal";
 import MoveDuplicateModal from "./MoveDuplicateModal";
 import InventoryMoveDialog, {
@@ -117,14 +118,12 @@ export default function MyStorageExplorer() {
   inventoryGuardRef.current = { ready: inventoryReady, fence: inventoryFence };
   const folders = useMemo(() => data?.folders ?? [], [data?.folders]);
   const files = useMemo(() => data?.files ?? [], [data?.files]);
-  const subFolders = folders.filter((f) => f.parentId === currentFolderId);
+  const folderTree = useStorageFolders(folders, currentFolderId, "내 저장소");
+  const { subFolders } = folderTree;
   const subFiles = files.filter((f) => (f.folderId ?? null) === currentFolderId);
 
-  const allFoldersForTree = folders;
-  const breadcrumbPath = useBreadcrumbPath(allFoldersForTree, currentFolderId);
-
   // 매치업 자동등록/업로드 폴더 안에 있는지 — banner 노출 조건
-  const isInMatchupFolder = breadcrumbPath.some(
+  const isInMatchupFolder = folderTree.path.some(
     (p) => p.name === "매치업-자동등록" || p.name === "매치업-업로드",
   );
 
@@ -289,6 +288,12 @@ export default function MyStorageExplorer() {
     setSelectedFolderIds(new Set());
     setSelectedFileIds(new Set());
   }, []);
+
+  function openFolder(folderId: string | null) {
+    if (currentFolderId === folderId) return;
+    clearSelection();
+    setCurrentFolderId(folderId);
+  }
 
   const openMoveDialog = useCallback((source: InventoryMoveSource) => {
     moveDialogFenceRef.current = readInventoryGuard().fence;
@@ -776,7 +781,7 @@ export default function MyStorageExplorer() {
         </span>
       )}
       <div className={panelStyles.toolbar}>
-        <Breadcrumb path={breadcrumbPath} onSelect={setCurrentFolderId} />
+        <Breadcrumb path={folderTree.path} onSelect={openFolder} />
         <div className={panelStyles.actions}>
           {inventoryReady && hasSelection && (
             <>
@@ -850,9 +855,8 @@ export default function MyStorageExplorer() {
           </div>
           <div className={panelStyles.treeScroll}>
             <FolderTree
-              folders={allFoldersForTree}
-              currentFolderId={currentFolderId}
-              onSelect={setCurrentFolderId}
+              tree={folderTree}
+              onSelect={openFolder}
               onDelete={inventoryReady ? handleDeleteFolderRecursive : undefined}
             />
           </div>
@@ -930,7 +934,7 @@ export default function MyStorageExplorer() {
                     }
                   }}
                   title={f.name}
-                  onDoubleClick={() => { clearSelection(); setCurrentFolderId(f.id); }}
+                  onDoubleClick={() => openFolder(f.id)}
                   onDragStart={(e) => {
                     e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ type: "folder" as const, sourceId: f.id }));
                     e.dataTransfer.effectAllowed = "move";
@@ -1260,22 +1264,4 @@ export default function MyStorageExplorer() {
       )}
     </div>
   );
-}
-
-function useBreadcrumbPath(
-  folders: InventoryFolder[],
-  folderId: string | null
-): { id: string | null; name: string }[] {
-  const path: { id: string | null; name: string }[] = [{ id: null, name: "내 저장소" }];
-  let currentId: string | null = folderId;
-  const seen = new Set<string>();
-  while (currentId && !seen.has(currentId)) {
-    seen.add(currentId);
-    const folder = folders.find((f) => f.id === currentId);
-    if (!folder) break;
-    path.push({ id: folder.id, name: folder.name });
-    currentId = folder.parentId;
-  }
-  path.reverse();
-  return path;
 }

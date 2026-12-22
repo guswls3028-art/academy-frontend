@@ -30,6 +30,8 @@ import {
   TreeNav,
   TreeRow,
   TreeStaticRow,
+  TreeSearch,
+  treeMatches,
 } from "@/shared/ui/domain";
 import styles from "./AutoSendSectionTree.module.css";
 
@@ -211,6 +213,10 @@ export default function AutoSendSectionTree({
   onSelectSection,
 }: AutoSendSectionTreeProps) {
   const [expandedSection, setExpandedSection] = useState<AutoSendSectionId | null>(null);
+  const [query, setQuery] = useState("");
+  const [searchSection, setSearchSection] = useState<AutoSendSectionId | null | undefined>();
+  const sections = AUTO_SEND_SECTIONS.filter((section) => treeMatches(query, section.label)
+    || section.children?.some((child) => treeMatches(query, section.label, child.label)));
 
   return (
     <div className={styles.root}>
@@ -219,9 +225,16 @@ export default function AutoSendSectionTree({
       </div>
       <div className={panelStyles.treeScroll}>
         <TreeNav ariaLabel="자동발송 구간">
-          {AUTO_SEND_SECTIONS.map((section) => {
+          <TreeSearch value={query} placeholder="구간 또는 발송 항목 검색" onChange={(value) => {
+            setQuery(value);
+            setSearchSection(undefined);
+          }} />
+          {!sections.length && <TreeStaticRow label="검색 결과가 없습니다" tone="muted" />}
+          {sections.map((section) => {
             const isActive = selectedSection === section.id;
-            const isExpanded = expandedSection === section.id;
+            const isExpanded = query.trim()
+              ? searchSection === undefined ? !treeMatches(query, section.label) : searchSection === section.id
+              : expandedSection === section.id;
             const hasChildren = section.children && section.children.length > 0;
 
             return (
@@ -236,7 +249,9 @@ export default function AutoSendSectionTree({
                   onClick={() => {
                     onSelectSection(section.id);
                     if (hasChildren) {
-                      setExpandedSection(isExpanded ? null : section.id);
+                      const next = isExpanded ? null : section.id;
+                      if (query.trim()) setSearchSection(next);
+                      else setExpandedSection(next);
                     }
                   }}
                   aria-expanded={hasChildren ? isExpanded : undefined}
@@ -244,7 +259,7 @@ export default function AutoSendSectionTree({
                 />
                 {hasChildren && isExpanded && (
                   <TreeChildren>
-                    {section.children!.map((child) => (
+                    {section.children!.filter((child) => treeMatches(query, section.label, child.label)).map((child) => (
                       <TreeStaticRow
                         key={child.trigger}
                         label={child.label}

@@ -8,13 +8,11 @@
   display: flex;
   flex-direction: column;
   min-height: 460px;
-  border-radius: var(--radius-xl, 16px);
-  border: 1px solid color-mix(in srgb, var(--color-border-divider) 70%, transparent);
+  min-width: 0;
+  border-radius: var(--radius-lg, 12px);
+  border: 1px solid var(--color-border-divider);
   background: var(--color-bg-surface);
   overflow: hidden;
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.04),
-    0 4px 16px rgba(0, 0, 0, 0.03);
 }
 
 /* ━━━ 상단 헤더 (자동발송/템플릿형) ━━━ */
@@ -44,19 +42,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-5);
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--color-border-divider);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-brand-primary) 4%, var(--color-bg-surface)) 0%,
-    var(--color-bg-surface) 100%
-  );
+  background: var(--color-bg-surface);
   flex-shrink: 0;
 }
 
+.toolbar > *, .body, .content, .gridWrap { min-width: 0; }
+
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -70,15 +68,11 @@
 
 /* ━━━ 좌측 트리 사이드바 ━━━ */
 .tree {
-  width: clamp(270px, 22vw, 320px);
+  width: clamp(270px, 22vw, 312px);
   min-width: 270px;
   border-right: 1px solid var(--color-border-divider);
   overflow: auto;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-brand-primary) 2%, var(--color-bg-surface-soft)) 0%,
-    var(--color-bg-surface-soft) 100%
-  );
+  background: var(--color-bg-surface);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -95,11 +89,9 @@
 }
 
 .treeNavTitle {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  color: var(--color-text-primary);
 }
 
 .treeNavMeta {
@@ -113,7 +105,9 @@
 .treeScroll {
   flex: 1;
   overflow-y: auto;
-  padding: var(--space-2) 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 /* ━━━ 우측 콘텐츠 영역 ━━━ */
@@ -207,11 +201,7 @@
   align-items: center;
   justify-content: center;
   margin-bottom: var(--space-5);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--color-brand-primary) 10%, var(--color-bg-surface)) 0%,
-    color-mix(in srgb, var(--color-brand-primary) 5%, var(--color-bg-surface-soft)) 100%
-  );
+  background: var(--color-bg-surface);
   border: 1px solid color-mix(in srgb, var(--color-brand-primary) 15%, transparent);
   color: var(--color-brand-primary);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--color-brand-primary) 8%, transparent);
@@ -296,6 +286,29 @@
   margin-top: 1px;
 }
 
+.explorer .treeScroll { flex: 1 1 auto; }
+.explorer .tree { overflow: hidden; }
+.explorer .treeScroll > nav { height: 100%; overflow: hidden; }
+.explorer .treeScroll > nav > .treeRows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 5px;
+  border-top: 1px solid var(--color-border-divider);
+}
+.treeRows > * { flex-shrink: 0; }
+.picker { display: none; }
+
+@media (min-width: 1024px) {
+  .explorer .body { height: clamp(420px, calc(100dvh - 305px), 950px); flex: none; }
+  .explorer .gridWrap { padding: var(--space-4) var(--space-5); }
+}
+
 @media (max-width: 1023px) {
   .root {
     min-height: 0;
@@ -330,6 +343,30 @@
     flex-wrap: wrap;
   }
 
+  .explorer .tree { max-height: none; }
+  .explorer .treeScroll { max-height: none; flex: none; }
+  .explorer .treeScroll > nav { height: clamp(265px, 41dvh, 360px); }
+  .explorer .treeScroll > nav[data-mobile-open="false"] { height: auto; padding-block: 2px; }
+  .explorer .treeScroll > nav[data-mobile-open="false"] > :not(.picker) { display: none; }
+  .picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 8px;
+    color: var(--color-brand-primary);
+    background: transparent;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .picker svg:last-child { margin-left: auto; }
+  .picker[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+  .picker:focus-visible { outline: 2px solid var(--color-brand-primary); }
+  @media (prefers-reduced-motion: no-preference) {
+    .picker svg:last-child { transition: transform 140ms ease; }
+  }
   .body {
     flex-direction: column;
   }
@@ -398,7 +435,7 @@
   }
 
   .treeScroll {
-    max-height: calc(min(38dvh, 300px) - 42px);
+    max-height: min(38dvh, 300px);
   }
 
   .treeNavHeader {
