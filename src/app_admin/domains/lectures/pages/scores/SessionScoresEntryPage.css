@@ -233,7 +233,7 @@
 }
 
 /* 40px 선택 열에서 체크박스와 키보드 초점 테두리가 잘리지 않게 한다. */
-.scores-entry-page .ds-table-wrap .ds-table.ds-scores-table :is(th, td)[data-col-type="select"] {
+.scores-entry-page .ds-table-wrap .ds-table.ds-scores-table .ds-checkbox-cell {
   padding-inline: 4px !important;
   text-overflow: clip;
 }
