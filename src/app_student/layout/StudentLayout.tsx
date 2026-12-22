@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import { useProgram } from "@/shared/program";
+import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import {
@@ -264,6 +265,7 @@ function StudentLayoutInner() {
       data-app="student"
       data-student-tenant={tenantCode || undefined}
       data-student-theme={studentTheme}
+      data-learning-student={(user?.tenantRole === "student" && hasLearningFeatures(program)) || undefined}
       data-jsw-student={academyStudent || undefined}
       data-video-page={isVideoPage ? "true" : undefined}
       data-student-dark={isDark ? "true" : undefined}

@@ -1,5 +1,5 @@
 // PATH: src/shared/ui/confirm/ConfirmDialog.tsx
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardCheck } from "lucide-react";
 import { useDraggableModal } from "@/shared/ui/modal/useDraggableModal";
@@ -39,6 +39,7 @@ export type ConfirmOptions = {
   /** 입력이 필요한 최종 확인. 검증 실패 시 확인창을 유지한다. */
   content?: React.ReactNode;
   validate?: () => boolean;
+  confirmDisabled?: boolean;
 };
 
 type Props = ConfirmOptions & {
@@ -57,6 +58,7 @@ export default function ConfirmDialog({
   review,
   content,
   validate,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: Props) {
@@ -73,19 +75,25 @@ export default function ConfirmDialog({
 
   const safeConfirm = useCallback(() => {
     if (settledRef.current) return;
-    if (validate && !validate()) return;
+    if (confirmDisabled || (validate && !validate())) return;
     settledRef.current = true;
     if (rememberKey && remember) {
       setLocalItem(rememberKey, "1");
     }
     onConfirm();
-  }, [onConfirm, remember, rememberKey, validate]);
+  }, [onConfirm, remember, rememberKey, validate, confirmDisabled]);
 
   const safeCancel = useCallback(() => {
     if (settledRef.current) return;
     settledRef.current = true;
     onCancel();
   }, [onCancel]);
+
+  // Changing a choice must not refocus Cancel or release the parent modal's inert state.
+  const keyboard = useRef({ safeConfirm, safeCancel });
+  useLayoutEffect(() => {
+    keyboard.current = { safeConfirm, safeCancel };
+  }, [safeConfirm, safeCancel]);
 
   const { offset, onMouseDown, onTouchStart } = useDraggableModal(
     ".confirm-drag-handle",
@@ -120,7 +128,7 @@ export default function ConfirmDialog({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        safeCancel();
+        keyboard.current.safeCancel();
       } else if (e.key === "Enter") {
         // Native buttons activate the focused action. Enter on Cancel must
         // never be redirected to the destructive confirmation action.
@@ -140,7 +148,7 @@ export default function ConfirmDialog({
         }
         e.preventDefault();
         e.stopImmediatePropagation();
-        safeConfirm();
+        keyboard.current.safeConfirm();
       } else if (e.key === "Tab") {
         const focusable = Array.from(
           cardRef.current?.querySelectorAll<HTMLElement>(
@@ -193,7 +201,7 @@ export default function ConfirmDialog({
       }
       previouslyFocused?.focus();
     };
-  }, [danger, requiresReview, safeCancel, safeConfirm]);
+  }, [danger, requiresReview]);
 
   const hasOffset = offset.x !== 0 || offset.y !== 0;
   return createPortal(
@@ -283,6 +291,7 @@ export default function ConfirmDialog({
             </button>
             <button
               ref={confirmBtnRef}
+              disabled={confirmDisabled}
               type="button"
               className={`confirm-dialog__button ${danger ? "confirm-dialog__button--danger" : "confirm-dialog__button--confirm"}`}
               onClick={(event) => {

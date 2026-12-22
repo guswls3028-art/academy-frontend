@@ -4,6 +4,7 @@ import { assessmentCommentQueryKeys, fetchAdminParentComments, saveParentComment
 import { AdminModal, ModalHeader, ModalBody, MODAL_WIDTH } from "@/shared/ui/modal";
 import { Button } from "@/shared/ui/ds";
 import { TeacherDraftButton } from "@/shared/ui/teacherDraft/TeacherDraftButton";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { loadExamFeedback } from "@admin/domains/results/public/examFeedback";
 import { useConfirm } from "@/shared/ui/confirm";
 import { readActiveAuthGenerationSafely } from "@/shared/auth/tokenSession";
@@ -96,6 +97,7 @@ function ScopedCommentsPanel(props: ParentAssessmentCommentsPanelProps & { draft
   </AdminModal>;
 }
 function CommentEditor({ row, sessionId, assessmentKind, assessmentId, onSaved, onDraft, onBusy, assignmentState, onRecheck, recovery }: ParentAssessmentCommentsPanelProps & { row: AdminParentComment; assignmentState: "assigned" | "unassigned" | "checking" | "error"; onRecheck: () => void; recovery?: CommentDraft; onSaved: () => void; onDraft: (draft: CommentDraft | null) => void; onBusy: (busy: boolean) => void }) {
+  const includeReviewLabels = useJeongseongwonProgram();
   const assigned = assignmentState === "assigned";
   const [text, setText] = useState(recovery?.text ?? row.text);
   const [savedText, setSavedText] = useState(recovery?.savedText ?? row.text);
@@ -160,7 +162,7 @@ function CommentEditor({ row, sessionId, assessmentKind, assessmentId, onSaved, 
           task="feedback"
           source={`feedback:${sessionId}:${assessmentId}:${row.enrollment_id}`}
           disabled={busy || refreshing || !assigned || conflict}
-          loadText={() => loadExamFeedback(assessmentId, row.enrollment_id)}
+          loadText={() => loadExamFeedback(assessmentId, row.enrollment_id, includeReviewLabels)}
           onApply={draft => {
             if (pending.current || !assigned || conflict) throw new Error("배정과 최신 코멘트를 먼저 확인해 주세요.");
             const next = [latestText.current, draft.text].filter(Boolean).join("\n\n");

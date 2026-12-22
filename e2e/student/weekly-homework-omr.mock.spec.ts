@@ -94,3 +94,23 @@ for (const width of [1366, 390]) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test("학원플러스 과제 제출에는 정성원영어 주간지 조회와 답안이 없다", async ({ page }) => {
+  const code = "hakwonplus";
+  const origin = await installPreviewOrigin(page, base, "hakwonplus.com", { token: createLocalJwt(code), role: "student" });
+  const requests: string[] = [];
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (path.includes("/weekly-omr/")) requests.push(path);
+    if (path === "/core/program/") return route.fulfill({ json: { tenantCode: code, display_name: "QA", is_active: true, learning_features_enabled: true, ui_config: {}, feature_flags: { jsw_academy: true } } });
+    if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
+    if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
+    if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [] } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(origin + "/student/submit/assignment?homeworkId=33");
+  await expect(page.getByRole("heading", { name: "제출할 과제·시험", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "주간지 숙제 OMR" })).toHaveCount(0);
+  expect(requests).toEqual([]);
+});

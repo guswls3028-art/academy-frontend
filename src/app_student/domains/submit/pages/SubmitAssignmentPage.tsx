@@ -21,6 +21,7 @@ import { useTrackedTask } from "@/shared/productAnalytics";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import { useProgram } from "@/shared/program";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import WeeklyOmrAssignments from "./WeeklyOmrAssignments";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import { useMyWeeklyOmrDays } from "../api/useMyWeeklyOmrDays";
@@ -107,7 +108,7 @@ export default function SubmitAssignmentPage() {
   const weeklyOmr = useMyWeeklyOmrDays(user?.id, showWeeklyOmr, user?.tenantRole === "parent");
   const weeklyOmrIds = useMemo(() => new Set(showWeeklyOmr ? weeklyOmr.data?.map((d) => d.homework_id) : []), [showWeeklyOmr, weeklyOmr.data]);
   const recordsStudentActivity = user?.tenantRole === "student";
-  const academyStudent = showWeeklyOmr && recordsStudentActivity;
+  const academyStudent = hasLearningFeatures(program) && recordsStudentActivity;
   const [showAlternatives, setShowAlternatives] = useState(false);
   const [searchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
@@ -651,7 +652,7 @@ export default function SubmitAssignmentPage() {
             {academyStudent ? <strong>이 차시의 제출 항목만 표시 중</strong> : (
               <div><strong>현재 차시의 제출 항목만 표시합니다</strong><span>다른 수업의 파일을 잘못 제출하지 않도록 범위를 고정했습니다.</span></div>
             )}
-            <Link to="/student/submit/assignment" className={styles.scopeLink}>{academyStudent ? "전체 목록 보기" : "전체 제출 대상 보기"}</Link>
+            <Link to="/student/submit/assignment" onClick={() => setShowAlternatives(true)} className={styles.scopeLink}>{academyStudent ? "전체 목록 보기" : "전체 제출 대상 보기"}</Link>
           </div>
         )}
         {!academyStudent && success}

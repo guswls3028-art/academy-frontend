@@ -11794,10 +11794,27 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description 선택 학생 일괄 소프트 삭제 (30일 보관)
+         * @description 선택 학생 일괄 퇴원 보관 (자동 영구 삭제 없음)
          *     POST body: { "ids": [1, 2, 3, ...] }
          */
         post: operations["students_bulk_delete_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/bulk_permanent_delete_active/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 확인한 재원생만 일괄 영구 삭제합니다. 보관 중이거나 소속이 다른 학생이 있으면 전체 취소합니다. */
+        post: operations["students_bulk_permanent_delete_active_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14089,6 +14106,10 @@ export interface components {
          * @enum {string}
          */
         ActionEnum: "check_in" | "check_out";
+        ActiveStudentDeletionRequest: {
+            confirmed_count: number;
+            ids: number[];
+        };
         /**
          * @description * `student` - student
          *     * `support` - support
@@ -17018,6 +17039,13 @@ export interface components {
          * @enum {string}
          */
         LockReasonEnum: "GRADING" | "PUBLISHED" | "MANUAL" | "OTHER";
+        /**
+         * @description * `hakwonplus` - HakwonPlus Admin
+         *     * `limglish` - Limglish Teacher
+         *     * `custom` - Custom
+         * @enum {string}
+         */
+        LoginVariantEnum: "hakwonplus" | "limglish" | "custom";
         ManagedShowcase: {
             description: string;
             /** Format: uuid */
@@ -18877,6 +18905,21 @@ export interface components {
             title?: string;
             version?: number;
         };
+        PatchedProgramUpdateRequest: {
+            /** @description 프론트 테마/리소스 로딩 키 */
+            brand_key?: string;
+            display_name?: string;
+            feature_flags?: unknown;
+            is_active?: boolean;
+            login_variant?: components["schemas"]["LoginVariantEnum"];
+            /**
+             * @description 단일 전체 기능 요금제
+             *
+             *     * `all` - 전체 기능
+             */
+            plan?: components["schemas"]["PlanEnum"];
+            ui_config?: unknown;
+        };
         PatchedPublicBoardPostWriteRequest: {
             category?: components["schemas"]["CategoryEccEnum"];
             content?: string;
@@ -19147,7 +19190,7 @@ export interface components {
             custom_fields?: unknown;
             /**
              * Format: date-time
-             * @description 삭제일시. 설정 시 30일 보관 후 자동 삭제
+             * @description 퇴원 보관 일시. 명시적으로 영구 삭제할 때까지 보관
              */
             deleted_at?: string | null;
             elementary_school?: string | null;
@@ -19382,6 +19425,11 @@ export interface components {
             /** Format: uri */
             url: string;
         };
+        /**
+         * @description * `all` - 전체 기능
+         * @enum {string}
+         */
+        PlanEnum: "all";
         PlaybackRefreshRequestRequest: {
             token: string;
         };
@@ -19687,6 +19735,18 @@ export interface components {
             role?: string;
             surface?: string;
             tenant_id?: number | null;
+        };
+        ProgramPublic: {
+            /** @description 프론트 테마/리소스 로딩 키 */
+            brand_key?: string;
+            display_name?: string;
+            feature_flags?: unknown;
+            is_active?: boolean;
+            readonly isPlatformAdmin: boolean;
+            readonly learning_features_enabled: boolean;
+            login_variant?: components["schemas"]["LoginVariantEnum"];
+            readonly tenantCode: string;
+            ui_config?: unknown;
         };
         ProgressPolicy: {
             /** Format: date-time */
@@ -22461,7 +22521,7 @@ export interface components {
             };
             /**
              * Format: date-time
-             * @description 삭제일시. 설정 시 30일 보관 후 자동 삭제
+             * @description 퇴원 보관 일시. 명시적으로 영구 삭제할 때까지 보관
              */
             readonly deleted_at: string | null;
             elementary_school?: string | null;
@@ -22598,7 +22658,7 @@ export interface components {
             custom_fields?: unknown;
             /**
              * Format: date-time
-             * @description 삭제일시. 설정 시 30일 보관 후 자동 삭제
+             * @description 퇴원 보관 일시. 명시적으로 영구 삭제할 때까지 보관
              */
             deleted_at?: string | null;
             elementary_school?: string | null;
@@ -22644,7 +22704,7 @@ export interface components {
             custom_fields?: unknown;
             /**
              * Format: date-time
-             * @description 삭제일시. 설정 시 30일 보관 후 자동 삭제
+             * @description 퇴원 보관 일시. 명시적으로 영구 삭제할 때까지 보관
              */
             deleted_at?: string | null;
             elementary_school?: string | null;
@@ -22958,7 +23018,7 @@ export interface components {
             custom_fields?: unknown;
             /**
              * Format: date-time
-             * @description 삭제일시. 설정 시 30일 보관 후 자동 삭제
+             * @description 퇴원 보관 일시. 명시적으로 영구 삭제할 때까지 보관
              */
             deleted_at?: string | null;
             elementary_school?: string | null;
@@ -22997,6 +23057,10 @@ export interface components {
             user: number;
             /** @description True면 학생 전화 없음, 식별자(010+8자리)로 가입. 표시 시 '식별자 XXXX-XXXX' */
             uses_identifier?: boolean;
+        };
+        StudentPermanentDeletionResult: {
+            deleted: number;
+            storage_cleanup: components["schemas"]["StudentStorageCleanup"];
         };
         StudentPushKey: {
             public_key: string;
@@ -23053,6 +23117,10 @@ export interface components {
             readonly parent_phone: string | null;
             readonly phone: string | null;
             readonly school_type: string | null;
+        };
+        StudentStorageCleanup: {
+            failed: number;
+            pending: number;
         };
         StudentSupportSessionEndedSchema: {
             ended: boolean;
@@ -28498,12 +28566,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ProgramPublic"];
+                };
             };
         };
     };
@@ -28514,14 +28583,21 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedProgramUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedProgramUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedProgramUpdateRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ProgramPublic"];
+                };
             };
         };
     };
@@ -43913,6 +43989,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudentDetail"];
+                };
+            };
+        };
+    };
+    students_bulk_permanent_delete_active_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveStudentDeletionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ActiveStudentDeletionRequest"];
+                "multipart/form-data": components["schemas"]["ActiveStudentDeletionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentPermanentDeletionResult"];
                 };
             };
         };

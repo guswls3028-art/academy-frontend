@@ -8,7 +8,7 @@ import { ChevronDown, ChevronUp, GripVertical, Plus, Search } from "lucide-react
 
 import api from "@/shared/api/axios";
 import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import DomainLayout from "@/shared/ui/layout/DomainLayout";
 import { EmptyState, Button, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { DomainListToolbar, DomainTable, ResizableTh, useTableColumnPrefs } from "@/shared/ui/domain";
@@ -170,7 +170,7 @@ function LectureSortableTh({
 export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const navigate = useNavigate();
   const { program } = useProgram();
-  const academyLayout = isJeongseongwon(program);
+  const academyLayout = hasLearningFeatures(program);
   const [showModal, setShowModal] = useState(false);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("");

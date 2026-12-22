@@ -1,4 +1,4 @@
-import { useJeongseongwonProgram } from "@/shared/program";
+import { useLearningFeatures } from "@/shared/program";
 import { journalDefaults, type DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
 import { WorkbookPreview } from "@/shared/ui/assessment/WorkbookPreview";
 import WorkbookOptions from "@/shared/ui/assessment/WorkbookOptions";
@@ -27,9 +27,9 @@ function sourceKey(source: WrongNoteSourceSelection): string {
 
 export default function StudentWrongNoteBuilder({ studentId }: { studentId: number }) {
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
-  const jsw = useJeongseongwonProgram();
+  const learning = useLearningFeatures();
   const [customOptions, setOptions] = useState<DocumentOptions>();
-  const options = jsw ? customOptions ?? journalDefaults : undefined;
+  const options = learning ? customOptions ?? journalDefaults : undefined;
   const [outputFormat, setOutputFormat] = useState<"pdf" | "hwpx">("pdf");
   const [jobId, setJobId] = useState<number | null>(null);
   const sourcesQuery = useQuery({
@@ -226,7 +226,7 @@ export default function StudentWrongNoteBuilder({ studentId }: { studentId: numb
             <div className={styles.actions}>
               <WorkbookOptions value={options} onChange={setOptions} format={outputFormat}
                   onFormat={setOutputFormat} disabled={create.isPending} />
-              {!jsw && <div className={styles.formatChoice} role="group" aria-label="문서 형식">
+              {!learning && <div className={styles.formatChoice} role="group" aria-label="문서 형식">
                 <button type="button" data-active={outputFormat === "pdf"} onClick={() => setOutputFormat("pdf")}>PDF</button>
                 <button type="button" data-active={outputFormat === "hwpx"} onClick={() => setOutputFormat("hwpx")}>한글(HWPX)</button>
               </div>}
@@ -247,7 +247,7 @@ export default function StudentWrongNoteBuilder({ studentId }: { studentId: numb
             {job.data?.status === "FAILED" && (
               <p className={styles.previewError} role="alert">{job.data.error_message || "문서를 만들지 못했습니다."}</p>
             )}
-            {jsw && jobId != null && job.data?.status === "DONE" &&
+            {learning && jobId != null && job.data?.status === "DONE" &&
               <WorkbookPreview key={jobId} id={jobId} format={outputFormat} />}
             {job.data?.status === "DONE" && job.data.file_url && (
               <a className={styles.download} href={job.data.file_url} target="_blank" rel="noreferrer">

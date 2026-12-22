@@ -177,6 +177,25 @@ export function getTenantCodeForHeader(): string | null {
  * - 그 외: 1) hostname(도메인) 2) /login/xxx 경로 3) sessionStorage
  */
 export function getTenantCodeForApiRequest(): string | null {
+  return resolveApiTenant(true);
+}
+
+/** Read the API tenant in render paths without mutating browser storage. */
+export function currentApiTenantCode(): string | null {
+  return resolveApiTenant(false);
+}
+
+function resolveApiTenant(persist: boolean): string | null {
+  function resolved(code: string) {
+    if (persist) {
+      try {
+        sessionStorage.setItem("tenantCode", code);
+      } catch {
+        // A blocked cache does not invalidate a host or path match.
+      }
+    }
+    return code;
+  }
   try {
     if (typeof window === "undefined") return null;
     const hostname = (window.location.hostname || "").trim().toLowerCase();
@@ -192,12 +211,7 @@ export function getTenantCodeForApiRequest(): string | null {
       const fromPath =
         loginIdx >= 0 && parts[loginIdx + 1] ? parts[loginIdx + 1] : null;
       if (fromPath) {
-        try {
-          sessionStorage.setItem("tenantCode", fromPath);
-        } catch {
-          // Session storage can be blocked in embedded browser contexts.
-        }
-        return fromPath;
+        return resolved(fromPath);
       }
       try {
         const stored = sessionStorage.getItem("tenantCode");
@@ -216,12 +230,7 @@ export function getTenantCodeForApiRequest(): string | null {
       const fromPath =
         loginIdx >= 0 && parts[loginIdx + 1] ? parts[loginIdx + 1] : null;
       if (fromPath) {
-        try {
-          sessionStorage.setItem("tenantCode", fromPath);
-        } catch {
-          // Preview routing must still work when session storage is blocked.
-        }
-        return fromPath;
+        return resolved(fromPath);
       }
       const fromEnv = getTenantCodeFromEnv();
       if (fromEnv) return fromEnv;
@@ -232,12 +241,7 @@ export function getTenantCodeForApiRequest(): string | null {
       HOSTNAME_TO_TENANT_CODE[hostname] ||
       HOSTNAME_TO_TENANT_CODE[hostname.replace(/^www\./, "")];
     if (fromHost) {
-      try {
-        sessionStorage.setItem("tenantCode", fromHost);
-      } catch {
-        // Host-derived tenant code is enough when session storage is blocked.
-      }
-      return fromHost;
+      return resolved(fromHost);
     }
     // 서브도메인(예: student.hakwonplus.com) → 부모 도메인 테넌트 코드 사용 (학생앱 403 방지)
     const parts = hostname.split(".");
@@ -245,12 +249,7 @@ export function getTenantCodeForApiRequest(): string | null {
       const parentDomain = parts.slice(-2).join(".");
       const fromParent = HOSTNAME_TO_TENANT_CODE[parentDomain];
       if (fromParent) {
-        try {
-          sessionStorage.setItem("tenantCode", fromParent);
-        } catch {
-          // Parent-domain fallback is still valid without storage persistence.
-        }
-        return fromParent;
+        return resolved(fromParent);
       }
     }
     const pathname = window.location.pathname || "";
@@ -259,12 +258,7 @@ export function getTenantCodeForApiRequest(): string | null {
     const fromPath =
       loginIdx >= 0 && pathParts[loginIdx + 1] ? pathParts[loginIdx + 1] : null;
     if (fromPath) {
-      try {
-        sessionStorage.setItem("tenantCode", fromPath);
-      } catch {
-        // Path-derived tenant code is returned even if it cannot be cached.
-      }
-      return fromPath;
+      return resolved(fromPath);
     }
     try {
       return sessionStorage.getItem("tenantCode");

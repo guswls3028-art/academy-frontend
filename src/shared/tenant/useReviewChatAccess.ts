@@ -1,11 +1,11 @@
 import { useAuthContext } from "@/auth/context/AuthContext";
 import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "./jeongseongwon";
+import { hasLearningFeatures } from "./learningFeatures";
 
 export function useReviewChatAccess() {
   const { user } = useAuthContext();
   const { program, isLoading, error, refetch } = useProgram();
-  const review = isJeongseongwon(program);
+  const review = hasLearningFeatures(program);
   const role = user?.tenantRole;
   return {
     user, isLoading, error, refetch,

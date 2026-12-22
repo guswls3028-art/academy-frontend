@@ -3,7 +3,6 @@ import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import { createLocalJwt } from "../helpers/localAuthApiStubs";
 import { installWorkspaceReadApiStubs } from "../helpers/workspaceReadApiStubs";
 
-const tenant = "jeongseongwon-lab";
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 const jobs = "/tools/teacher-drafts/jobs/";
 const scores = "/workspace/lectures/9001/sessions/9002/scores";
@@ -24,8 +23,10 @@ test.use({ serviceWorkers: "block" });
 
 async function install(page: Page, task: Task, width: number) {
   await page.setViewportSize({ width, height: 900 });
+  const tenant = width === 390 ? "hakwonplus" : "jeongseongwon-lab";
+  const academyName = width === 390 ? "학원플러스" : "정성원영어";
   const token = createLocalJwt(tenant);
-  const origin = await installPreviewOrigin(page, base, undefined, { token, role: "teacher" });
+  const origin = await installPreviewOrigin(page, base, width === 390 ? "hakwonplus.com" : undefined, { token, role: "teacher" });
   await page.addInitScript(({ token, tenant }) => {
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", token);
@@ -113,9 +114,9 @@ async function install(page: Page, task: Task, width: number) {
       return json({ detail: "예상하지 않은 변경" }, 405);
     }
 
-    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} });
-    if (path.startsWith("/core/og-meta/")) return json({ title: "정성원영어" });
-    if (path === "/core/tenant-info/") return json({ id: 12, code: tenant, name: "정성원영어", pass_label: "통과", fail_label: "미통과" });
+    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: academyName, is_active: true, learning_features_enabled: true, ui_config: {}, feature_flags: {} });
+    if (path.startsWith("/core/og-meta/")) return json({ title: academyName });
+    if (path === "/core/tenant-info/") return json({ id: width === 390 ? 1 : 12, code: tenant, name: academyName, pass_label: "통과", fail_label: "미통과" });
     if (path === "/core/me/") return json({ id: 12, username: "qa-teacher", name: "시험교사", tenantRole: "teacher",
       is_staff: true, linkedStudents: [], must_change_password: false });
     if (path === "/clinic/settings/") return json({ booking_mode: "fixed_slot", booking_interval_minutes: 60,
@@ -321,4 +322,19 @@ test("AI 일정 390px · 초안 적용 후 최종 확인해야 클리닉을 생�
   await expect(editor.getByPlaceholder("장소 / 룸")).toHaveValue("영어실");
   await expect(editor.getByRole("button", { name: /AI 일정/ })).toHaveCount(0);
   expect(state).toMatchObject({ jobs: 1, writes: 1, unexpected: [] });
+});
+
+test("일반 학원 AI 피드백은 정성원영어 시험 설정을 불러오지 않는다", async ({ page }) => {
+  const { origin } = await install(page, "feedback", 390);
+  const settings: string[] = [];
+  page.on("request", request => { if (request.url().includes("/review-report/")) settings.push(request.url()); });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto(origin + scores, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "영어 진단 작업 선택", exact: true }).click({ timeout: 30_000 });
+  await page.getByRole("menuitem", { name: /학부모 코멘트/ }).click();
+  await page.locator(".parent-comment-row").filter({ hasText: student.student_name }).getByRole("button", { name: /AI 피드백/ }).click();
+  const summary = page.getByRole("textbox", { name: "성적 요약", exact: true });
+  await expect(summary).toHaveValue(/응답 2.*정답 2/);
+  await expect(summary).not.toHaveValue(/어법|개인출처/);
+  expect(settings).toEqual([]);
 });

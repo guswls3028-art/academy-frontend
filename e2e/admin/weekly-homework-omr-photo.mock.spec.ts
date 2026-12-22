@@ -4,7 +4,6 @@ import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
-const tenant = "jeongseongwon-lab";
 const path = "/workspace/lectures/81/sessions/82/assignments?assessment=homework%3A83";
 const answers = "12345".repeat(6);
 
@@ -19,7 +18,7 @@ function samplePhoto() {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="505"><rect width="100%" height="100%" fill="white"/><text x="25" y="20">QA OMR</text>${lines}</svg>`;
 }
 
-async function seed(page: Page, origin: string) {
+async function seed(page: Page, origin: string, tenant = "jeongseongwon-lab") {
   let key = "";
   let choices = "";
   let labels: string[] = [];
@@ -55,7 +54,7 @@ async function seed(page: Page, origin: string) {
     const path = new URL(request.url()).pathname.replace("/api/v1", "");
     const json = (value: unknown, status = 200) => route.fulfill({ status, json: value });
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
-    if (path === "/core/program/") return json({ tenantCode: tenant, isPlatformAdmin: false, display_name: "QA", is_active: true, feature_flags: {}, ui_config: {} });
+    if (path === "/core/program/") return json({ tenantCode: tenant, learning_features_enabled: true, isPlatformAdmin: false, display_name: "QA", is_active: true, feature_flags: {}, ui_config: {} });
     if (path === "/core/me/") return json({ id: 12, username: "qa-teacher", name: "QA 교사", is_staff: true, is_superuser: false, tenantRole: "teacher", must_change_password: false, first_login_guide_required: false });
     if (path === "/lectures/lectures/81/") return json(lecture);
     if (path === "/lectures/lectures/") return json([lecture]);
@@ -189,3 +188,16 @@ for (const width of [1366, 390]) {
     await expect(panel.getByLabel(/차시별 코멘트/)).toHaveValue("구문 분석을 다시 해 보세요.");
   });
 }
+
+test("학원플러스 일반 과제 설정은 전용 주간지를 요청하지 않는다", async ({ page }) => {
+  const origin = await installPreviewOrigin(page, base, "hakwonplus.com");
+  await seed(page, origin, "hakwonplus");
+  const requests: string[] = [];
+  page.on("request", r => { if (r.url().includes("/weekly-omr/")) requests.push(r.url()); });
+  await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "QA 주간지 과제", exact: true })).toBeVisible({ timeout: 30_000 });
+  await openAssessmentWorkAction(page, "policy", "settings");
+  await expect(page.getByText("과제명", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "주간지 숙제 OMR" })).toHaveCount(0);
+  expect(requests).toEqual([]);
+});

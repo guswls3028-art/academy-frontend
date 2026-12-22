@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useJeongseongwonProgram } from "@/shared/program";
+import { useLearningFeatures } from "@/shared/program";
 import { WorkbookPreview } from "@/shared/ui/assessment/WorkbookPreview";
 import { Button } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -13,7 +13,7 @@ export default function WrongNoteBatchResult({ id, scope, onEdit }: {
   id: number; scope: string; onEdit: () => void;
 }) {
   const client = useQueryClient();
-  const jsw = useJeongseongwonProgram();
+  const learning = useLearningFeatures();
   const key = adminLectureQueryKeys.wrongNoteBatch(scope, id);
   const status = useQuery({
     queryKey: key,
@@ -67,7 +67,7 @@ export default function WrongNoteBatchResult({ id, scope, onEdit }: {
         {failed && <Button intent="primary" loading={retry.isPending} onClick={() => retry.mutate()}>실패한 문서 다시 만들기</Button>}
         {(done || failed) && <Button disabled={retry.isPending} onClick={onEdit}>입력으로 돌아가기</Button>}
       </div>
-      {jsw && done && single && <WorkbookPreview batch id={id} format={hangul ? "hwpx" : "pdf"} />}
+      {learning && done && single && <WorkbookPreview batch id={id} format={hangul ? "hwpx" : "pdf"} />}
     </section>
   );
 }

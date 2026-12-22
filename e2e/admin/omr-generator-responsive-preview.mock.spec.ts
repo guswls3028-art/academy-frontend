@@ -50,6 +50,7 @@ async function installApi(page: Page) {
     if (path === "/core/program/") {
       return json({
         tenantCode: "hakwonplus",
+        learning_features_enabled: true,
         isPlatformAdmin: true,
         display_name: "학원플러스",
         feature_flags: {},
@@ -247,5 +248,22 @@ for (const width of [1366, 390]) {
     expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
     await option.getByRole("radio", { name: "사용 안 함", exact: true }).click();
     await expect(option.getByRole("radio", { name: "사용 안 함" })).toBeChecked();
+  });
+}
+
+for (const width of [1366, 390]) {
+  test("학원플러스에서 직접 고른 30문항도 공용 OMR 생성기로 출력한다 " + width + "px", async ({ page }) => {
+    await seed(page);
+    await installApi(page);
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(BASE + "/workspace/tools/omr", { waitUntil: "domcontentloaded" });
+    await page.getByRole("spinbutton", { name: "객관식 문항 수" }).fill("29");
+    const preview = page.waitForRequest(r => r.url().endsWith("/tools/omr/preview/") && r.postDataJSON().mc_count === 30);
+    await page.getByRole("spinbutton", { name: "객관식 문항 수" }).fill("30");
+    const expected = (await preview).postDataJSON();
+    const pdf = page.waitForRequest(r => r.url().endsWith("/tools/omr/pdf/"));
+    await page.getByRole("button", { name: "OMR PDF 다운로드" }).click();
+    expect((await pdf).postDataJSON()).toEqual(expected);
+    await expect(page.getByText(/정성원|모의고사 OMR 읽기/)).toHaveCount(0);
   });
 }

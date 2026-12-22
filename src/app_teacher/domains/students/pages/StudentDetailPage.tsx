@@ -1,3 +1,4 @@
+import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/students/pages/StudentDetailPage.tsx
 // 학생 상세 — 학습 기록 우선, 기본정보·계정·메모는 정보 탭에서 관리
@@ -15,7 +16,7 @@ import { Badge, AchievementBadge, ClinicStatusBadge } from "@teacher/shared/ui/B
 import BottomSheet from "@teacher/shared/ui/BottomSheet";
 import { EmptyActionButton } from "@teacher/shared/ui/EmptyActionButton";
 import { fetchStudentQuestionPage, fetchStudentClinicPage, type StudentQuestionRow, type StudentClinicRow } from "../api";
-import { fetchStudent, fetchStudentCustomFields, fetchStudentGrades, updateStudent, toggleStudentActive, fetchTags, attachTag, detachTag, createTag, updateStudentMemo, deleteStudent, sendPasswordReset, sendStudentAccountGuidance } from "../api";
+import { fetchStudent, fetchStudentCustomFields, fetchStudentGrades, updateStudent, toggleStudentActive, fetchTags, attachTag, detachTag, createTag, updateStudentMemo, sendPasswordReset, sendStudentAccountGuidance } from "../api";
 import type { TeacherStudentExamResult } from "../api";
 import type { StudentExamTrendPoint, StudentHomeworkGrade } from "@/shared/api/contracts/studentGrades";
 import { teacherStudentsQueryKeys } from "../queryKeys";
@@ -397,7 +398,7 @@ export default function StudentDetailPage() {
         student={student}
         studentId={sid}
         customFieldDefinitions={customFieldDefinitions}
-        onDelete={() => { deleteStudent(sid).then(() => { navigate(-1); }); }}
+        onDelete={() => navigate(-1)}
         onOpenPasswordReset={() => { setEditOpen(false); setPwResetOpen(true); }}
       />
 
@@ -827,6 +828,7 @@ function EditStudentSheet({
   onOpenPasswordReset: () => void;
 }) {
   const qc = useQueryClient();
+  const [showRemoval, setShowRemoval] = useState(false);
   const confirm = useConfirm();
   const [name, setName] = useState(student?.name ?? "");
   const [phone, setPhone] = useState(student?.studentPhone ?? "");
@@ -975,11 +977,22 @@ function EditStudentSheet({
           <Lock size={ICON.sm} /> 비밀번호 초기화
         </button>
 
-        {/* Delete */}
-        <button onClick={async () => {
-            const ok = await confirm({ title: "학생 삭제", message: "30일 동안 계정 로그인을 정지합니다. 수강·학습 데이터와 삭제 전 수강 상태는 보존되며 기간 내 복구할 수 있습니다.", confirmText: "삭제", danger: true });
-            if (ok) onDelete();
-          }}
+        {showRemoval && (
+          <StudentRemovalDialog
+            detail
+            students={[student]}
+            onClose={() => setShowRemoval(false)}
+            onRefresh={() => void qc.invalidateQueries({ queryKey: teacherStudentsQueryKeys.student(studentId) })}
+            onSuccess={({ message }) => {
+              setShowRemoval(false);
+              void qc.invalidateQueries({ queryKey: teacherStudentsQueryKeys.students });
+              teacherToast.success(message);
+              onClose();
+              onDelete();
+            }}
+          />
+        )}
+        <button onClick={() => setShowRemoval(true)}
           className="w-full text-sm font-semibold cursor-pointer"
           style={{ padding: "10px", borderRadius: "var(--tc-radius)", border: "1px solid var(--tc-danger)", background: "none", color: "var(--tc-danger)" }}>
           학생 삭제

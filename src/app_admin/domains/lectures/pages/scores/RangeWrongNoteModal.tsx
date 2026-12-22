@@ -1,4 +1,4 @@
-import { useJeongseongwonProgram } from "@/shared/program";
+import { useLearningFeatures } from "@/shared/program";
 import { journalDefaults, type DocumentOptions } from "@/shared/api/contracts/wrongNoteDocument";
 import WorkbookOptions from "@/shared/ui/assessment/WorkbookOptions";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -38,10 +38,10 @@ function restore(scope: string): Draft {
 export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClose }: {
   lectureId: number; sessionId: number; scope: string; onClose: () => void;
 }) {
-  const jsw = useJeongseongwonProgram();
+  const learning = useLearningFeatures();
   const [draft, setDraft] = useState(() => restore(scope));
-  const options = jsw ? draft.options ?? journalDefaults : undefined;
-  const outputFormat = jsw ? draft.format ?? "pdf" : "pdf";
+  const options = learning ? draft.options ?? journalDefaults : undefined;
+  const outputFormat = learning ? draft.format ?? "pdf" : "pdf";
   const setOptions = (value: DocumentOptions) => setDraft(prev => ({ ...prev, options: value, range }));
   const setOutputFormat = (format: "pdf" | "hwpx") => setDraft(prev => ({ ...prev, format, range }));
   const [storageFailed, setStorageFailed] = useState(false);
@@ -78,7 +78,7 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
   ), [selection]);
   const source = catalog.data?.sources.find(s => sourceKey(s) === activeKey) ?? catalog.data?.sources[0];
   const create = useMutation({
-    mutationFn: (students: Selection[]) => createBatch(lectureId, range, students, options, jsw ? outputFormat : undefined),
+    mutationFn: (students: Selection[]) => createBatch(lectureId, range, students, options, learning ? outputFormat : undefined),
     onSuccess: batch => {
       client.setQueryData(adminLectureQueryKeys.wrongNoteBatch(scope, batch.id), batch);
       setDraft(prev => ({ ...prev, range, batchId: batch.id }));
@@ -111,7 +111,7 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
 
   return (
     <AdminModal open size={draft.batchId ? "wide" : "full"} onClose={onClose} closeDisabled={create.isPending} noMinimize trapFocus>
-      <ModalHeader title="차시별 오답노트" description={jsw
+      <ModalHeader title="차시별 오답노트" description={learning
         ? "학생별로 오답 번호를 입력하고 한 명의 결과를 먼저 확인하세요. 두 명부터 학생별 ZIP과 한글 합본을 만들 수 있습니다."
         : "시험·과제에서 틀린 번호를 입력하면 학생마다 문제와 정답을 한 PDF로 묶습니다."} noIcon />
       <ModalBody>
@@ -194,8 +194,8 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                               }} />
                             {error && <p id={`wrong-note-${id}`} className={styles.error}>{error}</p>}
                           </> : <span className={styles.muted}>이 자료 미배정</span>}</div>
-                          <Button size="sm" disabled={!individual || hasError || create.isPending} aria-label={`${student.name} ${jsw ? "미리보기" : "개인 PDF 만들기"}`}
-                            onClick={() => individual && create.mutate([individual])}>{jsw ? "미리보기" : "개인 PDF"}</Button>
+                          <Button size="sm" disabled={!individual || hasError || create.isPending} aria-label={`${student.name} ${learning ? "미리보기" : "개인 PDF 만들기"}`}
+                            onClick={() => individual && create.mutate([individual])}>{learning ? "미리보기" : "개인 PDF"}</Button>
                         </div>;
                       })}
                     </div>

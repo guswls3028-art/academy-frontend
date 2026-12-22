@@ -760,6 +760,41 @@ for (const width of [1366, 390]) {
 
 
 for (const width of [1366, 390]) {
+  test(`학생 보관 기본값·영구 삭제 취소와 명단 충돌 복구 ${width}px`, async ({ page }) => {
+    await installMocks(page);
+    await page.setViewportSize({ width, height: 900 });
+    const writes: unknown[] = [];
+    await page.route("**/api/v1/students/bulk_permanent_delete_active/**", route => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ status: 409, json: { detail: "학생 목록이 변경되었습니다. 다시 확인해 주세요." } });
+    });
+    await gotoAndSettle(page, BASE + "/workspace/students/home", { timeout: 30_000 });
+    await page.getByRole("checkbox", { name: "김알림 선택" }).check();
+    const remove = page.getByRole("button", { name: "삭제", exact: true });
+    const dialog = page.getByRole("alertdialog", { name: "학생 삭제" });
+    for (const cancel of [true, false]) {
+      await remove.click();
+      await expect(dialog.getByRole("radio", { name: /보관 \(아카이브\)/ })).toBeChecked();
+      await expect(dialog).toContainText("김알림");
+      await dialog.getByRole("radio", { name: /영구 삭제/ }).check();
+      await dialog.getByRole("button", { name: "삭제 전 확인" }).click();
+      const final = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인" });
+      const submit = final.getByRole("button", { name: "1명 영구 삭제" });
+      await expect(submit).toBeDisabled();
+      expect(writes).toHaveLength(0);
+      if (cancel) {
+        await final.getByRole("button", { name: "취소" }).click();
+        await expect(final).toHaveCount(0);
+      } else {
+        await final.getByRole("checkbox").check();
+        await submit.click();
+        await expect(dialog.getByRole("alert")).toContainText("학생 목록이 변경되었습니다");
+        await expect(dialog.getByRole("radio", { name: /보관 \(아카이브\)/ })).toBeChecked();
+        expect(writes).toEqual([{ ids: [expect.any(Number)], confirmed_count: 1 }]);
+      }
+    }
+  });
+
   test(`퇴원 안내 조회 재시도와 응답 유실 복구는 완료로 오인시키지 않는다 ${width}px`, async ({ page }, testInfo) => {
     await installMocks(page);
     await page.setViewportSize({ width, height: 900 });
@@ -786,7 +821,7 @@ for (const width of [1366, 390]) {
     await gotoAndSettle(page, `${BASE}/workspace/students/home`, { timeout: 30_000 });
     await page.getByRole("checkbox", { name: "김알림 선택" }).check();
     await page.getByRole("button", { name: "삭제", exact: true }).click();
-    await page.getByRole("alertdialog").filter({ hasText: "학생 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
+    await page.getByRole("alertdialog").filter({ hasText: "학생 삭제" }).getByRole("button", { name: "보관하기", exact: true }).click();
     const modal = page.getByRole("dialog").filter({ hasText: "퇴원 처리 완료 안내 발송" });
     await expect(modal.getByRole("alert")).toContainText("미리보기 일시 오류");
     await modal.getByRole("button", { name: "미리보기 다시 불러오기" }).click();
@@ -812,7 +847,7 @@ for (const width of [1366, 390]) {
 async function openWithdrawalNotice(page: Page) {
   await page.getByRole("checkbox", { name: "김알림 선택" }).check();
   await page.getByRole("button", { name: "삭제", exact: true }).click();
-  await page.getByRole("alertdialog").filter({ hasText: "학생 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
+  await page.getByRole("alertdialog").filter({ hasText: "학생 삭제" }).getByRole("button", { name: "보관하기", exact: true }).click();
   return page.getByRole("dialog").filter({ hasText: "퇴원 처리 완료 안내 발송" });
 }
 

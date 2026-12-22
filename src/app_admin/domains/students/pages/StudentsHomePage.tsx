@@ -1,17 +1,13 @@
-import { useProgram } from "@/shared/program";
-import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
+import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 // PATH: src/app_admin/domains/students/pages/StudentsHomePage.tsx
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
 import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
-import { useConfirm } from "@/shared/ui/confirm";
 
 import { useStudentsQuery } from "../hooks/useStudentsQuery";
 import {
-  bulkDeleteStudents,
-  bulkPermanentDeleteStudents,
   checkDeletedStudentDuplicates,
   fixDeletedStudentDuplicates,
   fetchStudentCustomFields,
@@ -35,7 +31,6 @@ import { Button, EmptyState } from "@/shared/ui/ds";
 import { DomainListToolbar, useTableColumnPrefs, TableColumnPicker } from "@/shared/ui/domain";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import NotificationPreviewModal from "@/shared/ui/notifications/NotificationPreviewModal";
-import { getApiErrorMessage } from "@/shared/api/errorMessage";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import styles from "./StudentsHomePage.module.css";
 
@@ -70,11 +65,9 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
-  const confirm = useConfirm();
   const isMobile = useIsMobile();
   const { openSendMessageModal } = useSendMessageModal();
 
-  const retainRecords = isJeongseongwon(useProgram().program);
   const isDeletedTab = location.pathname.includes("/deleted");
   const isAlimtalkComposeEntry = useMemo(
     () => new URLSearchParams(location.search).get("compose") === "alimtalk",
@@ -90,7 +83,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   const [sort, setSort] = useState("name");
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [deleting, setDeleting] = useState(false);
+  const [showRemoval, setShowRemoval] = useState(false);
   const [withdrawalNotif, setWithdrawalNotif] = useState<{ open: boolean; ids: number[] }>({ open: false, ids: [] });
   const [duplicateFixing, setDuplicateFixing] = useState(false);
   const [bulkUploadProgress, setBulkUploadProgress] = useState<{ current: number; total: number } | null>(null);
@@ -276,36 +269,10 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
             <Button
               intent="danger"
               size="sm"
-              disabled={selectedCount === 0 || deleting}
-              onClick={async () => {
-                if (visibleSelectedIds.length === 0) return;
-                const parts = visibleSelectedStudents.map((s) => {
-                  const activeEnrollmentCount = Array.isArray(s.enrollments)
-                    ? s.enrollments.filter((enrollment) => enrollment.status === "ACTIVE").length
-                    : 0;
-                  return `${s.displayName ?? s.name}(현재 ${activeEnrollmentCount}개 강의 수강 중)`;
-                });
-                const msg =
-                  parts.length > 0
-                    ? `${parts.join(", ")}\n\n위 ${visibleSelectedIds.length}명의 로그인을 ${retainRecords ? "복원할 때까지" : "30일간"} 정지하시겠습니까? 수강·학습 데이터와 삭제 전 수강 상태는 보존됩니다.`
-                    : `선택한 ${visibleSelectedIds.length}명의 로그인을 ${retainRecords ? "복원할 때까지" : "30일간"} 정지하시겠습니까? 수강·학습 데이터와 삭제 전 수강 상태는 보존됩니다.`;
-                if (!(await confirm({ title: "학생 삭제", message: msg, confirmText: "삭제", danger: true }))) return;
-                setDeleting(true);
-                try {
-                  const deletedIds = [...visibleSelectedIds];
-                  const { deleted } = await bulkDeleteStudents(visibleSelectedIds);
-                  setSelectedIds([]);
-                  qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.students });
-                  feedback.success(`${deleted}명 삭제되었습니다.`);
-                  if (deleted > 0) setWithdrawalNotif({ open: true, ids: deletedIds });
-                } catch (e: unknown) {
-                  feedback.error(e instanceof Error ? e.message : "삭제 중 오류가 발생했습니다.");
-                } finally {
-                  setDeleting(false);
-                }
-              }}
+              disabled={selectedCount === 0 || showRemoval}
+              onClick={() => setShowRemoval(true)}
             >
-              {deleting ? "삭제 중…" : "삭제"}
+              삭제
             </Button>
           </>
         )}
@@ -314,33 +281,18 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
             <Button
               intent="primary"
               size="sm"
-              disabled={selectedCount === 0 || deleting}
+              disabled={selectedCount === 0 || showRemoval}
               onClick={() => setShowRestoreModal(true)}
             >
-              {deleting ? "복원 중…" : "복원"}
+              복원
             </Button>
             <Button
               intent="danger"
               size="sm"
-              disabled={selectedCount === 0 || deleting}
-              onClick={async () => {
-                if (visibleSelectedIds.length === 0) return;
-                if (!(await confirm({ title: "영구 삭제", message: `선택한 ${visibleSelectedIds.length}명을 즉시 영구 삭제하시겠습니까? 복구할 수 없습니다.`, confirmText: "영구 삭제", danger: true }))) return;
-                setDeleting(true);
-                try {
-                  const { deleted } = await bulkPermanentDeleteStudents(visibleSelectedIds);
-                  setSelectedIds([]);
-                  qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.students });
-                  feedback.success(`${deleted}명 영구 삭제되었습니다.`);
-                } catch (e: unknown) {
-                  const msg = getApiErrorMessage(e, "삭제 중 오류가 발생했습니다.");
-                  feedback.error(msg);
-                } finally {
-                  setDeleting(false);
-                }
-              }}
+              disabled={selectedCount === 0 || showRemoval}
+              onClick={() => setShowRemoval(true)}
             >
-              {deleting ? "삭제 중…" : "즉시 삭제"}
+              즉시 삭제
             </Button>
           </>
         )}
@@ -415,13 +367,13 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
             isLoading ? (
               "…"
             ) : isDeletedTab ? (
-              // SSOT 디자인 예외: 삭제된 학생 탭에서만 총계 좌측에 중복 정리(새로고침) 아이콘 노출
+              // SSOT 디자인 예외: 보관함에서만 총계 좌측에 중복 정리(새로고침) 아이콘 노출
               <span className={styles.deletedTotalInline}>
                 <button
                   type="button"
                   title="중복 정리"
                   aria-label="중복 정리"
-                  disabled={deleting || duplicateFixing}
+                  disabled={showRemoval || duplicateFixing}
                   onClick={async () => {
                     try {
                       const r = await checkDeletedStudentDuplicates();
@@ -447,7 +399,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
                     </svg>
                   )}
                 </button>
-                <span>총 {totalCount}명 ({retainRecords ? "퇴원 기록 계속 보관" : "30일 후 자동 삭제"})</span>
+                <span>총 {totalCount}명 (자동 삭제 없음)</span>
               </span>
             ) : (
               `총 ${totalCount}명`
@@ -564,10 +516,10 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
             <EmptyState
               scope="panel"
               tone="empty"
-              title={isDeletedTab ? "삭제된 학생이 없습니다" : "학생이 없습니다"}
+              title={isDeletedTab ? "보관한 학생이 없습니다" : "학생이 없습니다"}
               description={
                 isDeletedTab
-                  ? (retainRecords ? "퇴원생의 기록은 여기에 보관되며 복원할 수 있습니다." : "삭제한 학생은 30일간 여기에 보관됩니다.")
+                  ? "학생을 보관하면 여기에서 복원하거나 영구 삭제할 수 있습니다."
                   : "학생을 등록하면 목록/검색/이력 관리가 가능합니다."
               }
               actions={
@@ -583,6 +535,21 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
       </div>
 
       {/* MODALS */}
+      {showRemoval && (
+        <StudentRemovalDialog
+          archivedOnly={isDeletedTab}
+          students={visibleSelectedStudents}
+          onClose={() => setShowRemoval(false)}
+          onRefresh={() => void qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.students })}
+          onSuccess={({ archived, ids, message }) => {
+            setShowRemoval(false);
+            setSelectedIds([]);
+            void qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.students });
+            feedback.success(message);
+            if (archived) setWithdrawalNotif({ open: true, ids });
+          }}
+        />
+      )}
       <StudentCreateModal
         open={showCreate}
         onClose={() => setShowCreate(false)}

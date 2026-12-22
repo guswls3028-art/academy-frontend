@@ -1139,7 +1139,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
     const otherTitle = `QA 동명 강좌 과제 ${runStamp}`;
     const pendingHomework = todo.getByRole("link", { name: /^과제 제출 필요 2건/ });
     await expect(pendingHomework).toBeVisible();
-    const shortcuts = page.getByText("자주 쓰는 일", { exact: true });
+    const shortcuts = page.getByText("전체 바로가기", { exact: true });
     const submitShortcut = page.getByRole("link", { name: /^자료 제출·확인/ });
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 844 });
@@ -1195,8 +1195,8 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
     const targetList = page.locator("[data-guide='submit-target']");
     const initialTarget = targetList.getByRole("button").filter({ has: page.getByText(homeworkTitle, { exact: true }) });
     const otherTarget = targetList.getByRole("button").filter({ has: page.getByText(otherTitle, { exact: true }) });
-    const submissionSummary = page.locator('[class*="submitSummary"]');
-    const allTargets = page.getByRole("link", { name: "전체 제출 대상 보기" });
+    const submissionSummary = targetList.getByRole("button", { pressed: true });
+    const allTargets = page.getByRole("link", { name: "전체 목록 보기" });
     const uploadRequests: string[] = [];
     const observeUpload = (entry: import("@playwright/test").Request) => {
       const pathname = new URL(entry.url()).pathname;
@@ -1229,7 +1229,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
       ),
     });
     await expect(page.getByText(otherDraftName, { exact: true })).toBeVisible();
-    await expect(page.getByText(/이 기기에 임시 보관했습니다/)).toBeVisible();
+    await expect(page.getByText(/아직 제출 전이에요.*이 기기에서.*24시간 보관/)).toBeVisible();
     await page.getByRole("button", { name: "학생 사용 가이드", exact: true }).click();
     await page.getByRole("dialog", { name: "학생 사용 가이드" }).getByRole("button", { name: "풀이 사진 제출하기" }).click();
     await page.getByRole("button", { name: "가이드 닫기" }).click();
@@ -1542,7 +1542,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
         enrollment_id: created.enrollmentId, teacher_reviewed: true, teacher_review_source: "manual",
       })]));
       await waitForHomeworkSummary(request, studentTokens.access, (row) => row.score === null && row.submission_media_locked === true);
-      await page.getByText("자주 쓰는 일", { exact: true }).click();
+      await page.getByText("전체 바로가기", { exact: true }).click();
       await page.getByRole("link", { name: /^자료 제출·확인/ }).click();
       await page.getByRole("link", { name: "과제 확인 결과", exact: true }).click();
       await expect(submittedCard).toContainText("교사 확인 완료");

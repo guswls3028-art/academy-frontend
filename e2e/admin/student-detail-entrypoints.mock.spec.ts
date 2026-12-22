@@ -1365,3 +1365,37 @@ test("학생 제출물에서 파일 없는 상태와 조회 오류를 구분하�
   await expect(detail.getByText("통과 인정됨", { exact: true })).toBeVisible();
   expect(attempts).toBe(2);
 });
+
+for (const width of [1366, 390]) {
+  test("학생 상세에서 삭제를 취소하고 다시 열면 보관이 기본값이다 " + width + "px", async ({ page }) => {
+    await prepareDetail(page);
+    await page.setViewportSize({ width, height: 844 });
+    const writes: string[] = [];
+    page.on("request", request => {
+      if (request.method() === "DELETE" || request.url().includes("/bulk_permanent_delete")) writes.push(request.url());
+    });
+    const mobile = width === 390;
+    await gotoAndSettle(page, BASE + (mobile ? "/workspace/mobile/students/1001" : "/workspace/students/1001"), { timeout: 45_000 });
+    if (mobile) await page.getByRole("button", { name: "편집", exact: true }).click();
+    const remove = mobile
+      ? page.getByRole("button", { name: "학생 삭제", exact: true })
+      : page.getByTestId("student-detail-overlay").getByRole("button", { name: "삭제", exact: true });
+    await remove.click();
+    const dialog = page.getByRole("alertdialog", { name: "학생 삭제" });
+    await expect(dialog).toContainText("테스트학생");
+    await expect(dialog.getByRole("radio", { name: /보관/ })).toBeChecked();
+    await expect(dialog).toContainText("퇴원 알림톡");
+    await expect.poll(() => dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await dialog.getByRole("radio", { name: /영구 삭제/ }).check();
+    await dialog.getByRole("button", { name: "삭제 전 확인" }).click();
+    const final = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인" });
+    await expect(final).toContainText("수강료·청구·납부");
+    await expect(final.getByRole("button", { name: "1명 영구 삭제" })).toBeDisabled();
+    await final.getByRole("checkbox").check();
+    await final.getByRole("button", { name: "취소" }).click();
+    await remove.click();
+    await expect(dialog.getByRole("radio", { name: /보관/ })).toBeChecked();
+    await dialog.getByRole("button", { name: "취소" }).click();
+    expect(writes).toEqual([]);
+  });
+}

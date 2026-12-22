@@ -226,7 +226,7 @@ test.describe.serial("[real-use] 퇴원 알림 접수와 개발 mock worker", ()
       await page.getByRole("button", { name: "삭제", exact: true }).click();
       const previewResponse = page.waitForResponse((response) => response.request().method() === "POST"
         && new URL(response.url()).pathname.endsWith("/messaging/manual-notification/preview/"));
-      await page.getByRole("alertdialog").filter({ hasText: "학생 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
+      await page.getByRole("alertdialog").filter({ hasText: "학생 삭제" }).getByRole("button", { name: "보관하기", exact: true }).click();
       const preview = await previewResponse;
       expect(preview.status()).toBe(200);
       const payload = await preview.json() as { preview_token: string; total_count: number };
@@ -269,6 +269,56 @@ test.describe.serial("[real-use] 퇴원 알림 접수와 개발 mock worker", ()
       expect(persisted.results.filter((row) => row.notification_type === "withdrawal_complete"
         && row.target_id === String(student.id)).map((row) => row.id)).toEqual([logId]);
       await assertNoHorizontalOverflow(page);
+    }
+    // Use only this scenario's own students. Confirm the archive survived a reload,
+    // restore it, then explicitly remove that exact active student in each viewport.
+    const program = await expectApi<{ learning_features_enabled: boolean }>(request, "GET", "/core/program/", access);
+    expect(program.learning_features_enabled).toBe(true);
+    for (const width of [1366, 390]) {
+      const target = family.students[0];
+      await page.setViewportSize({ width, height: 900 });
+      await gotoAndSettle(page, QA_BASE + "/workspace/students/deleted");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      const check = page.getByRole("checkbox", { name: target.name + " 선택", exact: true });
+      await page.locator('[data-guide="students-search"]').fill(target.name);
+      await check.check();
+      await page.getByRole("button", { name: "복원", exact: true }).click();
+      const restore = page.getByRole("dialog", { name: "학생 복원" });
+      await restore.getByRole("button", { name: "복원", exact: true }).click();
+      const verify = page.getByRole("alertdialog", { name: "학생 복원 최종 확인" });
+      await verify.getByRole("group", { name: "학부모 초기 비밀번호", exact: true })
+        .getByRole("radio", { name: "전화번호 뒤 4자리", exact: true }).check();
+      const restored = page.waitForResponse(r => r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/students/bulk_restore/"));
+      await verify.getByRole("button", { name: "복원", exact: true }).click();
+      expect(await (await restored).json()).toMatchObject({ restored: 1 });
+      await gotoAndSettle(page, QA_BASE + "/workspace/students/home");
+      await page.locator('[data-guide="students-search"]').fill(target.name);
+      await check.check();
+      await page.getByRole("button", { name: "삭제", exact: true }).click();
+      const options = page.getByRole("alertdialog", { name: "학생 삭제" });
+      await expect(options.getByRole("radio", { name: /보관 \(아카이브\)/ })).toBeChecked();
+      await options.getByRole("radio", { name: /영구 삭제/ }).check();
+      await options.getByRole("button", { name: "삭제 전 확인" }).click();
+      const final = page.getByRole("alertdialog", { name: "영구 삭제 최종 확인" });
+      await expect(final).toContainText(target.name);
+      const submit = final.getByRole("button", { name: "1명 영구 삭제" });
+      await expect(submit).toBeDisabled();
+      await assertNoHorizontalOverflow(page);
+      await final.getByRole("checkbox").check();
+      const removed = page.waitForResponse(r => r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/students/bulk_permanent_delete_active/"));
+      await submit.click();
+      const deletion = await removed;
+      expect(deletion.request().postDataJSON()).toEqual({ ids: [target.id], confirmed_count: 1 });
+      expect(deletion.status()).toBe(200);
+      expect(await deletion.json()).toMatchObject({ deleted: 1, storage_cleanup: { pending: 0, failed: 0 } });
+      expect((await api(request, "GET", "/students/" + target.id + "/", access)).status).toBe(404);
+      family.students.shift();
+      await expect(final).toHaveCount(0);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.locator('[data-guide="students-search"]')).toBeVisible();
+      await expect(check).toHaveCount(0);
     }
     boundary.assertClean();
     browser.assertZeroDefects();
