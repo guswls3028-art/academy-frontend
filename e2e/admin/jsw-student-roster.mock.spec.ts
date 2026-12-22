@@ -83,10 +83,17 @@ for (const width of [1366, 1100, 390]) {
       await page.screenshot({ path: info.outputPath(`jsw-${name}-${width}.png`), animations: "disabled" });
     };
     await expect(first.getByText("로그인 가능", { exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /설문·성적 취합/ })).toBeInViewport({ ratio: 0.99 });
+    await expect(first.locator('[data-student-column="parentPhone"]')).toBeInViewport({ ratio: 0.99 });
+    const account = first.locator('[data-student-column="account"]');
+    expect(await account.evaluate(cell => cell.scrollWidth <= cell.clientWidth + 1)).toBe(true);
     await snap("roster");
     await first.press("Enter");
     const detail = page.getByTestId("student-detail-overlay");
     await expect(detail.getByRole("tab")).toHaveCount(9);
+    const backdrop = detail.locator("../..").locator(".ds-overlay-backdrop").last();
+    await expect(backdrop).toBeVisible();
+    expect((await backdrop.boundingBox())?.x).toBe(0);
     if (width === 390) {
       await detail.getByRole("combobox", { name: "학생 기록 바로 이동" }).selectOption("question");
       const question = detail.getByRole("tab", { name: /^질문/ });

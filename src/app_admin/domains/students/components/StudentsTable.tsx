@@ -42,14 +42,17 @@ export function getStudentsTableColumnsDef(
   isDeletedTab: boolean,
   customFieldDefinitions: ClientStudentCustomFieldDefinition[] = [],
   academyRoster = false,
+  compact = false,
 ): TableColumnDef[] {
+  const mobileRoster = academyRoster && compact;
   return [
-    ...(academyRoster ? [{ key: "number", label: "No", defaultWidth: 48, minWidth: 42 }] : []),
-    { key: "name", label: "이름", defaultWidth: academyRoster ? 160 : TABLE_COL.name, minWidth: 80 },
-    { key: "parentPhone", label: "학부모 전화", defaultWidth: TABLE_COL.phone, minWidth: 90 },
+    ...(academyRoster ? [{ key: "number", label: "No", defaultWidth: mobileRoster ? 36 : 48, minWidth: 36 }] : []),
+    { key: "name", label: "이름", defaultWidth: mobileRoster ? 124 : academyRoster ? 146 : TABLE_COL.name, minWidth: 80 },
+    { key: "parentPhone", label: "학부모 전화", defaultWidth: mobileRoster ? 124 : TABLE_COL.phone, minWidth: 90 },
     { key: "studentPhone", label: "학생 전화", defaultWidth: TABLE_COL.phone, minWidth: 90 },
-    { key: "school", label: "학교", defaultWidth: TABLE_COL.medium, minWidth: 70 },
-    { key: "schoolClass", label: "반", defaultWidth: TABLE_COL.short, minWidth: 50 },
+    { key: "school", label: "학교", defaultWidth: academyRoster ? 96 : TABLE_COL.medium, minWidth: 70 },
+    ...(academyRoster ? [{ key: "grade", label: "학년", defaultWidth: TABLE_COL.short, minWidth: 52 }] : []),
+    { key: "schoolClass", label: academyRoster ? "학교 반" : "반", defaultWidth: academyRoster ? 80 : TABLE_COL.short, minWidth: 50 },
     ...(academyRoster ? [{ key: "gender", label: "성별", defaultWidth: TABLE_COL.short, minWidth: 52 }] : []),
     {
       key: isDeletedTab ? "deletedAt" : "registeredAt",
@@ -57,8 +60,8 @@ export function getStudentsTableColumnsDef(
       defaultWidth: TABLE_COL.medium,
       minWidth: 80,
     },
-    ...(academyRoster ? [{ key: "account", label: "계정 상태", defaultWidth: TABLE_COL.medium, minWidth: 88 }] : []),
-    { key: "tags", label: "태그", defaultWidth: TABLE_COL.tag, minWidth: 60 },
+    ...(academyRoster ? [{ key: "account", label: "계정 상태", defaultWidth: 98, minWidth: 88 }] : []),
+    { key: "tags", label: "태그", defaultWidth: academyRoster ? 78 : TABLE_COL.tag, minWidth: 60 },
     ...(isDeletedTab ? [] : [{ key: "active", label: "관리 대상", defaultWidth: TABLE_COL.status, minWidth: 72 }]),
     ...customFieldDefinitions
       .filter((definition) => definition.active)
@@ -132,11 +135,12 @@ export default function StudentsTable({
   }
 
   // TABLE_COL SSOT + 전역 컬럼 프리프(표시/너비) — 컬럼 목록은 getStudentsTableColumnsDef와 동일한 def 기반
+  const checkboxWidth = academyRoster ? 40 : TABLE_COL.checkbox;
   const columns = useMemo(() => {
     const def = getStudentsTableColumnsDef(isDeletedTab, customFieldDefinitions, academyRoster);
     if (columnPrefs) {
       return [
-        { key: "_checkbox", label: "", w: TABLE_COL.checkbox },
+        { key: "_checkbox", label: "", w: checkboxWidth },
         ...columnPrefs.visibleColumns.map((c) => ({
           key: c.key,
           label: c.label,
@@ -145,10 +149,10 @@ export default function StudentsTable({
       ];
     }
     return [
-      { key: "_checkbox", label: "", w: TABLE_COL.checkbox },
+      { key: "_checkbox", label: "", w: checkboxWidth },
       ...def.map((c) => ({ key: c.key, label: c.label, w: c.defaultWidth })),
     ];
-  }, [isDeletedTab, columnPrefs, customFieldDefinitions, academyRoster]);
+  }, [isDeletedTab, columnPrefs, customFieldDefinitions, academyRoster, checkboxWidth]);
   const tableWidth = useMemo(
     () => columns.reduce((sum, c) => sum + c.w, 0),
     [columns]
@@ -222,7 +226,7 @@ export default function StudentsTable({
       case "number":
         return rowOffset + index + 1;
       case "account":
-        return <Badge tone={s.accountState === "ACTIVE" ? "success" : "muted"} size="sm">
+        return <Badge tone="muted" size="sm">
           {s.accountState === "DELETED" ? "로그인 정지" : studentAccountStateLabel(s.accountState)}
         </Badge>;
       case "name":
@@ -240,7 +244,7 @@ export default function StudentsTable({
                   }))
                 : undefined
             }
-            chipSize={16}
+            chipSize={academyRoster ? 26 : 16}
             highlight={(text) => highlight(text, search)}
             clinicHighlight={s.nameHighlightClinicTarget === true}
           />
@@ -251,6 +255,8 @@ export default function StudentsTable({
         return highlight(formatStudentPhoneDisplay(s.studentPhone), search);
       case "school":
         return s.school || "-";
+      case "grade":
+        return s.grade ?? "—";
       case "schoolClass":
         return s.schoolClass || "-";
       case "gender":
@@ -314,14 +320,16 @@ export default function StudentsTable({
   const dataColumns = columns.filter((c) => c.key !== "_checkbox");
   const cellClass = (key: string) => {
     if (key === "name") return "text-[15px] font-bold leading-6 text-[var(--color-text-primary)] truncate";
-    if (key === "active") return "";
+    if (key === "active" || key === "account") return "";
     if (key === "tags") return "text-[12px] leading-5";
     if (key === "registeredAt" || key === "deletedAt") return "text-[13px] leading-6 font-semibold text-[var(--color-text-muted)] truncate";
     return "text-[14px] leading-6 text-[var(--color-text-secondary)] truncate";
   };
 
   return (
-    <DomainTable tableClassName="ds-table--flat ds-table--center" tableStyle={{ tableLayout: "fixed", width: tableWidth }}>
+    <DomainTable tableClassName="ds-table--flat ds-table--center"
+      scrollLabel={academyRoster ? "학생 명단, 좌우로 이동해 다른 열 보기" : undefined}
+      tableStyle={{ tableLayout: "fixed", width: tableWidth, minWidth: academyRoster ? "100%" : tableWidth }}>
       <colgroup>
         {columns.map((c) => (
           // eslint-disable-next-line no-restricted-syntax
@@ -334,7 +342,7 @@ export default function StudentsTable({
           {columns.map((c) =>
             c.key === "_checkbox" ? (
               // eslint-disable-next-line no-restricted-syntax
-              <th key="_checkbox" scope="col" style={{ width: TABLE_COL.checkbox }} className="ds-checkbox-cell" onClick={(e) => e.stopPropagation()}>
+              <th key="_checkbox" scope="col" style={{ width: checkboxWidth }} className="ds-checkbox-cell" onClick={(e) => e.stopPropagation()}>
                 {onSelectionChange ? (
                   <input
                     type="checkbox"
@@ -351,7 +359,7 @@ export default function StudentsTable({
                   key={c.key}
                   columnKey={c.key}
                   width={c.w}
-                  minWidth={c.key === "number" ? 42 : c.key === "account" ? 88 : 60}
+                  minWidth={c.key === "number" ? 36 : c.key === "account" ? 88 : 60}
                   maxWidth={400}
                   onWidthChange={columnPrefs.setColumnWidth}
                   className="cursor-default"
@@ -390,7 +398,7 @@ export default function StudentsTable({
             className={`group ${archive ? "" : "cursor-pointer"} focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]/40 ${selectedSet.has(s.id) ? "ds-row-selected" : ""}`}
           >
             {/* eslint-disable-next-line no-restricted-syntax */}
-            <td onClick={(e) => e.stopPropagation()} style={{ width: TABLE_COL.checkbox }} className="ds-checkbox-cell">
+            <td onClick={(e) => e.stopPropagation()} style={{ width: checkboxWidth }} className="ds-checkbox-cell">
               {onSelectionChange ? (
                 <input
                   type="checkbox"

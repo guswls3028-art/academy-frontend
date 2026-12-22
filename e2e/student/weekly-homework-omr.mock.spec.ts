@@ -116,7 +116,9 @@ for (const width of [1366, 390]) {
     await expect(summaries.first()).toContainText("DAY 1");
     await expect(summaries.last()).toContainText("제출본 보기");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`weekly-groups-${width}.png`), animations: "disabled" });
+    await testInfo.attach(`weekly-groups-${width}`, {
+      body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+    });
     await summaries.last().click();
     await expect(panel.getByLabel("제출한 답안")).toBeVisible();
   });

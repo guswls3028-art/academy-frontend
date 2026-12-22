@@ -802,8 +802,8 @@ function StudentDetailShell({
 
   return (
     <>
-      <div className={`ds-overlay-backdrop${elevated ? ` ${styles.modalBackdrop}` : ""}`} onClick={onClose} aria-hidden />
-      <div className={`ds-overlay-wrap${elevated ? ` ${styles.modalWrap}` : ""}`}>
+      <div className={`ds-overlay-backdrop ${elevated ? styles.modalBackdrop : styles.workspaceBackdrop}`} onClick={onClose} aria-hidden />
+      <div className={`ds-overlay-wrap ${elevated ? styles.modalWrap : styles.workspaceWrap}`}>
         <div
           ref={panelRef}
           className={"ds-overlay-panel ds-overlay-panel--student-detail " + profileStyles.detailPanel}

@@ -769,7 +769,9 @@ test.describe("정성원영어 검토본 학생 홈", () => {
       await expect(history.getByRole("link", { name: /21차시/ })).toHaveCount(0);
       await expect(history).not.toContainText(/미공개 시험|채점 전|채점 중|임시 채점|미응시 시험|다른 차시/);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({ path: testInfo.outputPath(`attendance-results-${width}.png`), animations: "disabled", fullPage: true });
+      await testInfo.attach(`attendance-results-${width}`, {
+        body: await page.screenshot({ animations: "disabled", fullPage: true }), contentType: "image/png",
+      });
       const zero = history.getByRole("link", { name: /어법 확인.*0점/ });
       await zero.click();
       await expect(page).toHaveURL(`${origin}/student/exams/501/result`);

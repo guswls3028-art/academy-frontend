@@ -2,6 +2,8 @@
   padding: 24px;
 }
 
+:global(html[data-jsw-workspace]) .workspaceBackdrop,
+:global(html[data-jsw-workspace]) .workspaceWrap,
 .modalBackdrop,
 .modalWrap {
   left: 0;
@@ -29,6 +31,11 @@
 .headerTitleBlock {
   gap: var(--ds-space-1);
   padding: 0;
+}
+
+/* Keep active management legible without changing the academy account-state label. */
+:global(html[data-jsw-workspace]:not([data-theme="focus-dark"])) .identityMeta :global(.ds-badge--success) {
+  --color-success: #15603b;
 }
 
 .identityMeta {

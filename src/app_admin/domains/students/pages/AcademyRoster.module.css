@@ -66,11 +66,28 @@
   width: 100%;
   max-width: 100%;
   margin: 0;
+  padding: 0;
   border-radius: 14px;
   border: 1px solid var(--color-border-divider);
   overflow-x: auto;
 }
-.workspace [data-guide="students-table"] :global(.ds-table) { min-width: 100%; }
+.workspace [data-guide="students-table"] :global(.ds-table.ds-table--flat) :is(thead th, tbody td) {
+  padding-inline: 10px;
+}
+.workspace [data-guide="students-table"] :global(.ds-table.ds-table--flat) :is(thead th, tbody td):is(:first-child,:nth-child(2)) {
+  text-align: center;
+  padding-inline: 3px;
+}
+.workspace [data-student-column="name"] :global(.student-name-chip),
+.workspace [data-student-column="name"] :global(.student-name-chip__body) { gap: 5px; }
+.workspace [data-guide="students-table"] td[data-student-column="number"] { font-size: 12px; }
+:global(html:not([data-theme="focus-dark"])) .workspace [data-student-column="active"] [data-status="active"] {
+  --color-success: #15603b;
+}
+.workspace [data-guide="students-table"] [data-student-column="active"] button {
+  min-height: 32px;
+  min-width: 64px;
+}
 .workspace [data-guide="students-table"] :global(.ds-table) thead th {
   height: 44px;
   background: var(--layout-page-bg);
@@ -90,7 +107,23 @@
 }
 @keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }
 @media (max-width: 760px) {
-  .workspace :global(.ds-tabs) :global(.ds-tab), .chips button, .retry, .summary button { min-height: 44px; }
+  .workspace :global(.domain-header__tabs-wrap .ds-tabs.ds-tabs--flat) {
+    width: 100%;
+    display: grid;
+    gap: 4px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspace :global(.domain-header__tabs-wrap .ds-tabs.ds-tabs--flat .ds-tab) {
+    min-width: 0;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+  .workspace [data-guide="students-table"] :global(.ds-table.ds-table--flat) :is(thead th, tbody td) {
+    padding-inline: 6px;
+  }
+  .workspace [data-guide="students-table"] [data-student-column="active"] button,
+  .chips button, .retry, .summary button { min-height: 44px; }
   .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .search { max-width: none; }
   .workspace .search input { font-size: 16px; }

@@ -165,8 +165,8 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   );
 
   const studentsColumnsDef = useMemo(
-    () => getStudentsTableColumnsDef(isDeletedTab, activeCustomFieldDefinitions, retainRecords),
-    [isDeletedTab, activeCustomFieldDefinitions, retainRecords]
+    () => getStudentsTableColumnsDef(isDeletedTab, activeCustomFieldDefinitions, retainRecords, isMobile),
+    [isDeletedTab, activeCustomFieldDefinitions, retainRecords, isMobile]
   );
   const tablePrefs = useTableColumnPrefs(
     isDeletedTab ? "students-deleted" : "students-home",
@@ -487,7 +487,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
         data-guide="students-search"
         type={retainRecords ? "search" : "text"}
         aria-label={retainRecords ? "학생 검색" : undefined}
-        placeholder="이름 / 아이디 / 전화번호 / 학교 검색"
+        placeholder={retainRecords && isMobile ? "이름·아이디·전화·학교" : "이름 / 아이디 / 전화번호 / 학교 검색"}
         autoComplete="off"
         value={searchInput}
         onChange={(e) => {
