@@ -7,7 +7,7 @@ import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 
-type AttendanceSummary = {
+export type AttendanceSummary = {
   summary: {
     total: number;
     present: number;

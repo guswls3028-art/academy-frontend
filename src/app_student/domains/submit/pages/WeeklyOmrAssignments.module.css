@@ -12,20 +12,62 @@
   border-radius: 12px;
   font-size: 13px;
 }
-.panel > details { padding-block: 8px 0; }
-.panel > details > summary {
+.week {
+  min-width: 0;
+  border-top: 1px solid var(--stu-border);
+}
+.week > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+.week > summary::-webkit-details-marker { display: none; }
+.week > summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+.week > summary > span:first-child {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.week > summary small { display: block; color: var(--stu-text-muted); font-size: 12px; }
+.week > summary svg { flex: none; color: var(--stu-text-muted); }
+.week[open] > summary { padding-bottom: 12px; }
+.week[open] > summary svg { transform: rotate(180deg); }
+.progress {
+  padding: 4px 9px;
+  border-radius: 9px;
+  font-weight: 650;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--stu-warn) 10%, var(--stu-surface-1));
+  color: var(--stu-warn-text);
+}
+.progress[data-complete=true], .panel .dayItem > summary span[data-submitted=true]:last-child {
+  background: color-mix(in srgb, var(--stu-success) 10%, var(--stu-surface-1));
+  color: var(--stu-success-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .week > summary svg { transition: transform .15s ease; }
+}
+.panel .dayItem { padding-block: 4px 0; }
+.panel .dayItem > summary {
   padding-block: 12px;
   line-height: 1.7;
   font-size: 15px;
 }
-.panel > details > summary::marker { color: var(--accent-ink); }
-.panel > details > summary span:first-child {
+.panel .dayItem > summary::marker { color: var(--accent-ink); }
+.panel .dayItem > summary span:first-child {
   margin-right: 6px;
   font-size: 12px;
   font-weight: 700;
   color: var(--accent-ink);
 }
-.panel > details > summary span:last-child {
+.panel .dayItem > summary span:last-child {
   display: inline-block;
   margin-left: 4px;
   padding: 2px 8px;
@@ -33,8 +75,8 @@
   background: var(--stu-surface-soft);
   font-size: 12px;
 }
-.panel > details > p { font-size: 13px; color: var(--stu-text-muted); line-height: 1.7; }
-.panel > details > div { min-width: 0; }
+.panel .dayItem > p { font-size: 13px; color: var(--stu-text-muted); line-height: 1.7; }
+.panel .dayItem > div { min-width: 0; }
 .panel .modes {
   display: grid;
   grid-template-columns: 1fr 1fr;
