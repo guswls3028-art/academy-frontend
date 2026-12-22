@@ -74,6 +74,7 @@ async function installMocks(
   page: Page,
   options: {
     available?: boolean;
+    canManageMessaging?: boolean;
     missingStudentPhone?: boolean;
     failInfo?: boolean;
     channelStatus?: MessagingState["channelStatus"];
@@ -141,6 +142,7 @@ async function installMocks(
       if (state.failInfo) return json(route, { detail: "temporary failure" }, 503);
       return json(route, {
         alimtalk_available: state.available && state.channelStatus !== "suspended",
+        can_manage_messaging: options.canManageMessaging,
         delivery_policy: "verified_tenant_or_common_alimtalk",
         messaging_provider: "solapi",
         messaging_disabled: !state.available,
@@ -152,6 +154,16 @@ async function installMocks(
         custom_channel_required_templates: 10,
         custom_channel_test_available: state.channelStatus !== "not_configured",
         custom_channel_last_test_status: "sent",
+      });
+    }
+    if (path === "/messaging/test-credentials/" && request.method() === "POST") {
+      if (!options.canManageMessaging) return json(route, { detail: "관리 권한이 필요합니다." }, 403);
+      return json(route, {
+        provider: "solapi",
+        all_ok: true,
+        summary: "모든 설정이 정상입니다.",
+        checks: ["operational_policy", "api_credentials", "sender_number", "alimtalk_channel", "approved_templates"]
+          .map((name) => ({ test: name, ok: true, message: "정상" })),
       });
     }
     if (path === "/messaging/send/preflight/" && request.method() === "POST") {
@@ -438,6 +450,71 @@ test("알림톡 운영 중지 상태는 발송 진입을 비활성화하고 설�
     "/workspace/message/settings",
   );
   expect(state.requests.filter(({ method }) => method !== "GET")).toEqual([]);
+});
+
+for (const { width, role, permission } of [
+  { width: 390, role: "teacher", permission: { canManageMessaging: false } },
+  { width: 1100, role: "owner", permission: {} },
+] as const) {
+  test(`발송 상태 확인은 관리 권한이 ${role === "teacher" ? "없으면" : "누락되면"} 최신 정보만 조회한다 (${width}px)`, async ({ page }) => {
+    const state = await installMocks(page, { available: false, ...permission });
+    state.role = role;
+    await page.setViewportSize({ width, height: 844 });
+    await gotoAndSettle(page, `${BASE}/workspace/message/settings`, { timeout: 30_000 });
+    const send = page.getByRole("button", { name: "알림톡 보내기", exact: true });
+    await expect(send).toHaveAttribute("title", "운영 중지 상태입니다.");
+    const compose = page.getByRole("link", { name: "학생 목록에서 보내기" });
+    await expect(compose).toHaveCount(0);
+
+    const beforeCheck = state.requests.length;
+    state.available = true;
+    await page.getByRole("button", { name: "발송 상태 확인", exact: true }).click();
+    const status = page.locator('[data-accent="success"]').getByRole("status");
+    await expect(status).toBeVisible();
+    await expect(status).toContainText("알림톡을 보낼 수 있습니다.");
+    await expect(send).toBeEnabled();
+    await expect(compose).toHaveAttribute("href", "/workspace/students/home?compose=alimtalk");
+    expect(state.requests.slice(beforeCheck)).toContainEqual({ method: "GET", path: "/messaging/info/" });
+    expect(state.requests.filter(({ method }) => method !== "GET")).toEqual([]);
+    expect(state.sends).toHaveLength(0);
+    await expectNoHorizontalOverflow(page);
+    await compose.click();
+    await expect(page).toHaveURL(/\/workspace\/students\/home\?compose=alimtalk$/);
+    expect(state.sends).toHaveLength(0);
+  });
+}
+
+test("설정 조회 후 관리 권한이 회수되면 최신 권한으로 다시 확인한다", async ({ page }) => {
+  const permissions = { canManageMessaging: true };
+  const state = await installMocks(page, permissions);
+  await gotoAndSettle(page, `${BASE}/workspace/message/settings`, { timeout: 30_000 });
+  const check = page.getByRole("button", { name: "발송 상태 확인", exact: true });
+  await expect(check).toBeEnabled();
+  permissions.canManageMessaging = false;
+  await check.click();
+  const status = page.locator('[data-accent="success"]').getByRole("status");
+  await expect(status).toHaveText("알림톡을 보낼 수 있습니다.");
+  state.available = false;
+  await check.click();
+  await expect(status).toHaveText("운영 중지 상태입니다.");
+  expect(state.requests.filter(({ method }) => method !== "GET")).toEqual([
+    { method: "POST", path: "/messaging/test-credentials/" },
+  ]);
+  expect(state.sends).toHaveLength(0);
+});
+
+test("관리자의 발송 상태 확인은 실제 발송 없이 연동 진단 결과를 보여준다", async ({ page }) => {
+  const state = await installMocks(page, { canManageMessaging: true });
+  await page.setViewportSize({ width: 1366, height: 844 });
+  await gotoAndSettle(page, `${BASE}/workspace/message/settings`, { timeout: 30_000 });
+  await page.getByRole("button", { name: "발송 상태 확인", exact: true }).click();
+  await expect(page.getByText("알림톡 발송 서비스가 연결되어 있습니다.", { exact: true })).toBeVisible();
+  await expect(page.getByText("카카오 채널이 연결되어 있습니다.", { exact: true })).toBeVisible();
+  expect(state.requests.filter(({ method }) => method !== "GET")).toEqual([
+    { method: "POST", path: "/messaging/test-credentials/" },
+  ]);
+  expect(state.sends).toHaveLength(0);
+  await expectNoHorizontalOverflow(page);
 });
 
 test("등록된 우리 학원 채널의 양식 준비 상태를 내부 ID 없이 보여준다", async ({ page }) => {
