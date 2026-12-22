@@ -1,4 +1,5 @@
 /** The real API/outbox/development mock worker journey; never a provider send. */
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
 import {
   api, expectApi, assertNoHorizontalOverflow, assertQaStudentParentRuntime,
@@ -12,6 +13,21 @@ import { openTeacherAlimtalkComposer } from "../helpers/teacherAlimtalkComposer"
 
 test.setTimeout(420_000);
 test.use({ serviceWorkers: "block", screenshot: "off", trace: "off", video: "off" });
+
+async function searchRoster(page: Page, student: { id: number; name: string }, archived = false, present = true) {
+  const response = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return r.request().method() === "GET" && url.pathname.endsWith("/students/")
+      && url.searchParams.get("search") === student.name
+      && (url.searchParams.get("deleted") === "true") === archived;
+  });
+  await page.locator('[data-guide="students-search"]').fill(student.name);
+  const roster = await response;
+  expect(roster.status()).toBe(200);
+  const data = await roster.json() as { id: number }[] | { results: { id: number }[] };
+  const rows = Array.isArray(data) ? data : data.results;
+  expect(rows.some(row => row.id === student.id)).toBe(present);
+}
 
 type Config = { trigger: string; template: number | null; enabled: boolean };
 type Receipt = { batch_id: string; accepted_count: number; failed_count: number; blocked_count: number };
@@ -221,7 +237,7 @@ test.describe.serial("[real-use] 퇴원 알림 접수와 개발 mock worker", ()
       expect(rendered.preview_recipients[0].full_message_body).toContain(mobileBody);
       expect(rendered.preview_recipients[0].full_message_body).not.toContain("예전에 저장한 합성 안내문");
       await gotoAndSettle(page, `${QA_BASE}/workspace/students/home`);
-      await page.locator('[data-guide="students-search"]').fill(student.name);
+      await searchRoster(page, student);
       await page.getByRole("checkbox", { name: `${student.name} 선택`, exact: true }).check();
       await page.getByRole("button", { name: "삭제", exact: true }).click();
       const previewResponse = page.waitForResponse((response) => response.request().method() === "POST"
@@ -280,7 +296,7 @@ test.describe.serial("[real-use] 퇴원 알림 접수와 개발 mock worker", ()
       await gotoAndSettle(page, QA_BASE + "/workspace/students/deleted");
       await page.reload({ waitUntil: "domcontentloaded" });
       const check = page.getByRole("checkbox", { name: target.name + " 선택", exact: true });
-      await page.locator('[data-guide="students-search"]').fill(target.name);
+      await searchRoster(page, target, true);
       await check.check();
       await page.getByRole("button", { name: "복원", exact: true }).click();
       const restore = page.getByRole("dialog", { name: "학생 복원" });
@@ -293,7 +309,7 @@ test.describe.serial("[real-use] 퇴원 알림 접수와 개발 mock worker", ()
       await verify.getByRole("button", { name: "복원", exact: true }).click();
       expect(await (await restored).json()).toMatchObject({ restored: 1 });
       await gotoAndSettle(page, QA_BASE + "/workspace/students/home");
-      await page.locator('[data-guide="students-search"]').fill(target.name);
+      await searchRoster(page, target);
       await check.check();
       await page.getByRole("button", { name: "삭제", exact: true }).click();
       const options = page.getByRole("alertdialog", { name: "학생 삭제" });
@@ -317,7 +333,7 @@ test.describe.serial("[real-use] 퇴원 알림 접수와 개발 mock worker", ()
       family.students.shift();
       await expect(final).toHaveCount(0);
       await page.reload({ waitUntil: "domcontentloaded" });
-      await expect(page.locator('[data-guide="students-search"]')).toBeVisible();
+      await searchRoster(page, target, false, false);
       await expect(check).toHaveCount(0);
     }
     boundary.assertClean();

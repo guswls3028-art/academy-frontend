@@ -186,7 +186,7 @@ export function currentApiTenantCode(): string | null {
 }
 
 function resolveApiTenant(persist: boolean): string | null {
-  function resolved(code: string) {
+  function cacheTenant(code: string) {
     if (persist) {
       try {
         sessionStorage.setItem("tenantCode", code);
@@ -194,7 +194,6 @@ function resolveApiTenant(persist: boolean): string | null {
         // A blocked cache does not invalidate a host or path match.
       }
     }
-    return code;
   }
   try {
     if (typeof window === "undefined") return null;
@@ -211,7 +210,8 @@ function resolveApiTenant(persist: boolean): string | null {
       const fromPath =
         loginIdx >= 0 && parts[loginIdx + 1] ? parts[loginIdx + 1] : null;
       if (fromPath) {
-        return resolved(fromPath);
+        cacheTenant(fromPath);
+        return fromPath;
       }
       try {
         const stored = sessionStorage.getItem("tenantCode");
@@ -230,7 +230,8 @@ function resolveApiTenant(persist: boolean): string | null {
       const fromPath =
         loginIdx >= 0 && parts[loginIdx + 1] ? parts[loginIdx + 1] : null;
       if (fromPath) {
-        return resolved(fromPath);
+        cacheTenant(fromPath);
+        return fromPath;
       }
       const fromEnv = getTenantCodeFromEnv();
       if (fromEnv) return fromEnv;
@@ -241,7 +242,8 @@ function resolveApiTenant(persist: boolean): string | null {
       HOSTNAME_TO_TENANT_CODE[hostname] ||
       HOSTNAME_TO_TENANT_CODE[hostname.replace(/^www\./, "")];
     if (fromHost) {
-      return resolved(fromHost);
+      cacheTenant(fromHost);
+      return fromHost;
     }
     // 서브도메인(예: student.hakwonplus.com) → 부모 도메인 테넌트 코드 사용 (학생앱 403 방지)
     const parts = hostname.split(".");
@@ -249,7 +251,8 @@ function resolveApiTenant(persist: boolean): string | null {
       const parentDomain = parts.slice(-2).join(".");
       const fromParent = HOSTNAME_TO_TENANT_CODE[parentDomain];
       if (fromParent) {
-        return resolved(fromParent);
+        cacheTenant(fromParent);
+        return fromParent;
       }
     }
     const pathname = window.location.pathname || "";
@@ -258,7 +261,8 @@ function resolveApiTenant(persist: boolean): string | null {
     const fromPath =
       loginIdx >= 0 && pathParts[loginIdx + 1] ? pathParts[loginIdx + 1] : null;
     if (fromPath) {
-      return resolved(fromPath);
+      cacheTenant(fromPath);
+      return fromPath;
     }
     try {
       return sessionStorage.getItem("tenantCode");
