@@ -327,7 +327,7 @@ function buildItemSummary(items: ReportItem[]): string {
       return `<span class="mark-${key}" aria-label="${item.number}번 ${item.result}">${item.number}<b>${{ unknown: "–", full: "○", partial: "△", zero: "×" }[key]}</b></span>`;
     }).join("")}</div>` : "";
   return `<div class="item-summary">
-    <h3>유형별 득점 <span>만점 문항 ${scored.length - review.length} / ${scored.length}</span></h3>
+    <h3>유형별 득점 <span>${map ? "○ 만점 · △ 부분득점 · × 0점" : "기록된 문항 기준"}</span></h3>
     ${groups.map((label) => {
       const group = scored.filter((item) => item.kindLabel === label);
       const score = group.reduce((sum, item) => sum + item.score, 0);
@@ -410,7 +410,9 @@ function buildAnalysis(exam: ExamSection, primary: string): string {
   const comparison = buildComparison(exam);
   if (!summary && !comparison) return "";
   return `<div class="section analysis">
-    <div class="section-heading"><h2>${escapeHtml(exam.title)}</h2><span>${summary ? "기록된 문항 기준" : "원점수 기준"}</span></div>
+    <div class="section-heading"><h2>${escapeHtml(exam.title)}</h2><span>${summary
+      ? `만점 문항 ${exam.items.filter(item => item.valid && item.result === "만점").length} / ${exam.items.filter(item => item.valid).length}`
+      : "원점수 기준"}</span></div>
     <div class="analysis-grid">${summary}${comparison}</div>
   </div>${renderUnitAnalysis(exam.groups, primary, exam.items.length)}`;
 }

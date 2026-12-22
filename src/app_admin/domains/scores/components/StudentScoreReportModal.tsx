@@ -30,7 +30,8 @@ import {
 } from "../utils/studentScoreReportGenerator";
 import { resolveStudentScoreReportTheme } from "../utils/studentScoreReportTheme";
 import { fetchReportComparison } from "../utils/studentScoreReportComparison";
-import { useReportUnits } from "./ReportUnitEditor";
+import { useReportUnits } from "../hooks/useReportUnits";
+import { ReportUnitEditor } from "./ReportUnitEditor";
 import "./StudentScoreReportModal.css";
 
 type Props = {
@@ -445,7 +446,7 @@ export default function StudentScoreReportModal({
         noIcon
       />
       <ModalBody>
-        {unitSettings.editor}
+        {unitSettings.editor && <ReportUnitEditor key={unitSettings.editor.identity} {...unitSettings.editor} />}
         {(omrCheckBusy || omrCheckFailed || omrIssuesTotal > 0) && (
           <div role={omrCheckFailed || omrIssuesTotal > 0 ? "alert" : "status"} className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
             {omrCheckBusy ? "출력 전 OMR 검토 상태를 확인하는 중…" : omrCheckFailed ? (
@@ -538,7 +539,11 @@ export default function StudentScoreReportModal({
                   {editingComment ? "총평 접기" : comment.trim() ? "총평 수정" : "총평 쓰기"}
                 </Button>
               )}
-              {unitSettings.button(downloading)}
+              {unitSettings.available && (
+                <Button type="button" size="sm" intent="secondary" disabled={downloading} onClick={unitSettings.edit}>
+                  {unitSettings.configured ? "단원 수정" : "단원 설정"}
+                </Button>
+              )}
               {selectedReportRows.length > 1 && (
                 <label className="student-score-report-compare">
                   <input type="checkbox" checked={separateFiles} disabled={downloading}

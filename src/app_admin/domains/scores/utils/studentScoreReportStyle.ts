@@ -525,6 +525,8 @@ export const REPORT_STYLE = `
     .unit-table th b { min-width: 10px; }
     .unit-priority { line-height: 1.6; }
     .unit-note { line-height: 1.5; }
+    .score-map { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; }
+    .score-map span { max-width: none; font-size: 10px; }
     .item-table.with-units td { padding: 6px 2px; }
     body { background: #e9eef4; }
     .student-report-page {

@@ -719,6 +719,9 @@ test.describe.serial("[real-use] 학생과 학부모의 시험 제출", () => {
         await report.getByRole("button", { name: "총평 접기" }).click();
         await report.getByRole("button", { name: "단원 설정", exact: true }).click();
         const unitInput = staffPage.getByLabel("문항 번호와 단원명", { exact: true });
+        await expect(unitInput).toBeVisible();
+        const unitExam = staffPage.getByRole("combobox", { name: "단원을 설정할 시험" });
+        if (await unitExam.isVisible()) await unitExam.selectOption(String(created.examId));
         await unitInput.fill("1-2 식의 계산\n3 함수\n4-5 인수분해");
         await staffPage.getByRole("button", { name: "저장하고 적용", exact: true }).click();
         await expect(unitInput).toBeHidden();
@@ -745,6 +748,7 @@ test.describe.serial("[real-use] 학생과 학부모의 시험 제출", () => {
         }
         await report.getByRole("button", { name: "닫기", exact: true }).click();
         await expect(report).toBeHidden();
+        await staffPage.setViewportSize({ width: 1366, height: 900 });
         await entry.click();
         await report.getByRole("combobox", { name: "성적표 학생 선택" }).selectOption(String(created.primaryEnrollmentId));
         await expect(preview.locator(".unit-table tbody tr")).toHaveCount(3);
