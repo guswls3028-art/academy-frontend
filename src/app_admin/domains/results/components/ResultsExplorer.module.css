@@ -1,60 +1,84 @@
-/* 성적 탐색기 — 레이아웃은 PanelWithTreeLayout.module.css SSOT, 여기는 그리드·카드만 */
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--space-4);
+.preview {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  animation: appear 140ms ease-out;
 }
 
-.item {
+@keyframes appear {
+  from { opacity: 0.5; transform: translateY(3px); }
+}
+
+.heading, .tools, .filters {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.heading h2 { font-size: 17px; font-weight: 700; margin: 0; }
+.heading span { color: var(--color-text-muted); }
+.tools { justify-content: space-between; margin: 16px 0 12px; }
+.tools > div { max-width: 100%; }
+.filters { gap: 3px; }
+.filters button, .table button {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-3);
-  padding: var(--space-5) var(--space-4);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border-divider);
-  background: var(--color-bg-surface);
-  cursor: pointer;
-  font-size: 13px;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border-radius: 6px;
   font-weight: 600;
-  color: var(--color-text-primary);
-  transition: all 0.2s ease;
-  min-height: 100px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
 }
-
-.item:hover {
-  background: color-mix(in srgb, var(--color-brand-primary) 4%, var(--color-bg-surface));
-  border-color: color-mix(in srgb, var(--color-brand-primary) 30%, var(--color-border-divider));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-  transform: translateY(-1px);
+.filters button:hover, .table button:hover { background: var(--color-bg-surface-hover); }
+.filters [aria-pressed="true"] {
+  color: color-mix(in srgb, var(--color-brand-primary) 78%, var(--color-text-primary));
+  background: color-mix(in srgb, var(--color-brand-primary) 10%, var(--color-bg-surface));
 }
+.filters b { font-weight: 700; }
+.filters button:focus-visible, .table button:focus-visible { outline: 2px solid var(--color-brand-primary); }
 
-.itemAdd {
-  border-style: dashed;
-  color: var(--color-text-muted);
-  border-color: color-mix(in srgb, var(--color-border-divider) 80%, transparent);
-}
-
-.itemAdd:hover {
-  color: var(--color-brand-primary);
-  border-color: color-mix(in srgb, var(--color-brand-primary) 40%, transparent);
-  background: color-mix(in srgb, var(--color-brand-primary) 4%, var(--color-bg-surface));
-}
-
-.itemLabel {
-  text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.table {
   width: 100%;
-  line-height: 1.3;
+  table-layout: fixed;
+  border-spacing: 0;
+  line-height: 1.45;
+}
+.table thead { color: var(--color-text-secondary); background: var(--color-bg-surface-soft); }
+.table th, .table td {
+  border-bottom: 1px solid var(--color-border-divider);
+  padding: 10px 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.table th:first-child { text-align: left; width: 32%; padding-left: 10px; }
+.table thead th { font-weight: 600; padding-block: 2px; }
+.table button { padding-inline: 0; font: inherit; }
+.table button svg { flex-shrink: 0; }
+.table tbody tr:hover { background: var(--color-bg-surface-hover); }
+.table td { color: var(--color-text-muted); }
+.table strong { color: var(--color-text-primary); font-size: 14px; }
+.table small { display: block; font-size: 12px; margin-top: 2px; color: var(--color-text-muted); }
+
+@media (max-width: 639px) {
+  .tools { margin: 10px 0; }
+  .tools > div { width: 100%; }
+  .filters button { padding: 4px; flex: auto; min-height: 40px; font-size: 12px; }
+  .table { font-size: 12px; }
+  .table th, .table td, .table th:first-child { padding-inline: 2px; }
+  .table th:first-child { width: 31%; }
+  .table :global(.student-name-chip__body) { flex-wrap: wrap; gap: 3px; }
+  .table :global(.student-name-chip__name) { white-space: normal; overflow-wrap: anywhere; }
+  .table button { gap: 2px; min-height: 40px; }
+  .table small { font-size: 11px; }
+  .table strong { font-size: 13px; }
 }
 
-.itemMeta {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--color-text-muted);
-  line-height: 1.4;
+@media (prefers-reduced-motion: reduce) {
+  .preview { animation: none; }
 }

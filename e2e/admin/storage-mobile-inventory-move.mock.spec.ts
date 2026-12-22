@@ -1131,6 +1131,69 @@ test.describe("저장소 데스크톱 drag 계약", () => {
 });
 
 for (const width of [1366, 390]) {
+  test.describe(`저장소 폴더 탐색 ${width}px @storage-folder-tree`, () => {
+    test.use({ viewport: { width, height: 900 }, serviceWorkers: "block" });
+
+    test("상위 경로 검색, 접힘 복원, 선택한 하위 폴더와 경로 동기화", async ({ page }, info) => {
+      const harness = await installStorageMocks(page);
+      await page.goto(`${BASE}/workspace/storage/files`, { waitUntil: "domcontentloaded" });
+      const tree = page.getByRole("navigation", { name: "저장소 폴더", exact: true });
+      const search = tree.getByRole("searchbox", { name: "폴더 검색" });
+      const child = tree.getByTitle("관리자 하위 폴더", { exact: true });
+      const other = tree.getByTitle("관리자 이동 대상", { exact: true });
+      const file = page.getByRole("button", { name: "파일 관리자 모바일 파일.pdf 선택" });
+      await file.press("Space");
+      await tree.getByRole("button", { name: "관리자 원본 폴더 접기" }).press("Enter");
+      await expect(child).toHaveCount(0);
+      await search.fill("원본 하위");
+      await expect(tree.getByTitle("관리자 원본 폴더", { exact: true })).toBeVisible();
+      await expect(child).toBeVisible();
+      await expect(other).toHaveCount(0);
+      await expect(file).toHaveAttribute("aria-pressed", "true");
+      await search.fill("일치하지 않는 이름");
+      await expect(tree.getByRole("status")).toHaveText("일치하는 폴더가 없습니다.");
+      await search.press("Escape");
+      await expect(search).toHaveValue("");
+      await expect(child).toHaveCount(0);
+      await expect(other).toBeVisible();
+
+      await search.fill("하위");
+      await child.press("Enter");
+      await tree.getByRole("button", { name: "검색어 지우기" }).click();
+      await expect(search).toBeFocused();
+      await expect(child).toHaveAttribute("aria-current", "page");
+      await expect(page.getByTestId("storage-selection-move")).toHaveCount(0);
+      const path = page.getByRole("navigation", { name: "경로", exact: true });
+      await expect(path.getByRole("button")).toHaveText(["내 저장소", "관리자 원본 폴더", "관리자 하위 폴더"]);
+      await info.attach(`storage-tree-${width}.png`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+      await path.getByRole("button", { name: "관리자 원본 폴더" }).click();
+      await page.getByRole("button", { name: "폴더 관리자 하위 폴더 선택" }).press("Space");
+      await path.getByRole("button", { name: "내 저장소" }).click();
+      await expect(file).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByRole("button", { name: "선택 해제" })).toHaveCount(0);
+      await expectNoDocumentOverflow(page);
+      expect(harness.moveRequests).toEqual([]);
+      expect(harness.unexpectedMutations).toEqual([]);
+    });
+
+    test("학생을 바꾸면 이전 학생의 검색과 폴더 위치를 초기화한다", async ({ page }) => {
+      const harness = await installStorageMocks(page, { withSiblingInventory: true });
+      await page.goto(`${BASE}/workspace/storage/students/PS-001`, { waitUntil: "domcontentloaded" });
+      const tree = page.getByRole("navigation", { name: "학생 인벤토리 폴더" });
+      const search = tree.getByRole("searchbox", { name: "폴더 검색" });
+      await search.fill("하위");
+      await tree.getByTitle("학생 하위 폴더", { exact: true }).click();
+      await expect(tree.getByTitle("학생 하위 폴더", { exact: true })).toHaveAttribute("aria-current", "page");
+      await page.getByRole("button", { name: "다른 학생 사용자 PS-002" }).click();
+      await expect(page.getByRole("button", { name: "파일 다른 학생 모바일 파일.pdf 선택" })).toBeVisible();
+      await expect(search).toHaveValue("");
+      await expect(tree.getByTitle("학생 하위 폴더", { exact: true })).toHaveCount(0);
+      await expect(tree.getByRole("button", { name: "하위 포함 삭제" })).toHaveCount(0);
+      await expectNoDocumentOverflow(page);
+      expect(harness.unexpectedMutations).toEqual([]);
+    });
+  });
+
   test.describe(`inventory deletion ${width}px @inventory-delete-durability`, () => {
     test.use({ viewport: { width, height: 900 }, serviceWorkers: "block" });
     for (const scope of ["admin", "student"] as const) {
@@ -1183,7 +1246,8 @@ for (const width of [1366, 390]) {
           const treeFolder = page.locator("aside").getByTitle("관리자 원본 폴더", { exact: true });
           await treeFolder.click();
           await expect(page.getByRole("button", { name: "파일 관리자 모바일 파일.pdf 선택" })).toBeVisible();
-          const treeDelete = treeFolder.locator("..").getByRole("button", { name: "하위 포함 삭제", exact: true });
+          const treeDelete = page.getByRole("group", { name: "관리자 원본 폴더 작업" })
+            .getByRole("button", { name: "하위 포함 삭제", exact: true });
           await treeDelete.focus();
           await treeDelete.press("Enter");
         } else {

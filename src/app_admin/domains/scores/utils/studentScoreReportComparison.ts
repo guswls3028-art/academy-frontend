@@ -4,9 +4,19 @@ import { isApiRecord } from "@/shared/api/response";
 import { readAuthTokenEnvelopeSafely } from "@/shared/auth/tokenSession";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 
+type ReportRanking = {
+  rank: number;
+  cohortSize: number;
+  percentile: number;
+  score: number;
+  maxScore: number;
+};
+
 export type ReportComparison = {
   average: number;
   highest: number;
+  median?: number;
+  rankings?: Record<number, ReportRanking>;
   counts: number[] | null;
   accuracy: Record<number, number>;
   rates?: Record<number, number>;
@@ -20,6 +30,57 @@ function publishedFlag(row: unknown, field: string): boolean {
 
 function validId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function validScore(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+// The session can show a retake. The class ranking always belongs to the first attempt.
+export function reportRankingForScore(
+  comparison: ReportComparison | undefined,
+  enrollmentId: number,
+  score: number | null,
+  maxScore: number | null,
+): ReportRanking | undefined {
+  const ranking = comparison?.rankings?.[enrollmentId];
+  return ranking && ranking.score === score && ranking.maxScore === maxScore ? ranking : undefined;
+}
+
+// The insights and results endpoints can see different rosters during grading.
+// Keep the server's ranks only for a complete, matching lecture cohort.
+function lectureRankings(
+  data: unknown, lectureId: number, cohort: number, average: number, highest: number,
+): ReportComparison["rankings"] {
+  if (!isApiRecord(data) || data.selected_lecture_id !== lectureId || !Array.isArray(data.results)
+    || data.next !== null || data.previous !== null || data.count !== data.results.length) {
+    throw new Error("현재 반의 시험 결과를 확인하지 못했습니다. 다시 조회해 주세요.");
+  }
+  const rankings: Record<number, ReportRanking> = {};
+  const seen = new Set<number>();
+  let rankedCount = 0;
+  let hasHighest = false;
+  for (const row of data.results) {
+    if (!isApiRecord(row) || row.lecture_id !== lectureId || !validId(row.enrollment_id) || seen.has(row.enrollment_id)) {
+      throw new Error("현재 반의 수강 정보를 확인하지 못했습니다. 다시 조회해 주세요.");
+    }
+    seen.add(row.enrollment_id);
+    if (row.result_status !== "DONE") continue;
+    const { rank, percentile, ranking_score: score, exam_max_score: maxScore, cohort_avg: cohortAverage } = row;
+    // Server means are rounded to two decimals, top percentages to one.
+    if (row.is_provisional !== false || row.cohort_size !== cohort
+      || !validScore(cohortAverage) || Math.abs(cohortAverage - average) > 0.005001
+      || !validScore(score) || row.exam_score !== score || score > highest
+      || !validScore(maxScore) || !maxScore || score > maxScore
+      || !validId(rank) || rank > cohort || (rank === 1) !== (score === highest)
+      || !validScore(percentile) || percentile > 100 || Math.abs(percentile - rank / cohort * 100) > 0.050001) {
+      return undefined;
+    }
+    rankedCount++;
+    if (rank === 1) hasHighest = true;
+    rankings[row.enrollment_id] = { rank, cohortSize: cohort, percentile, score, maxScore };
+  }
+  return rankedCount === cohort && hasHighest ? rankings : undefined;
 }
 
 function questionAccuracy(data: unknown, cohort: number): Record<number, number> {
@@ -84,9 +145,8 @@ export async function fetchReportComparison(
       if (cohort < 2) return;
       const summary = data.score_summary;
       if (!isApiRecord(summary)) throw new Error("시험 비교 정보를 확인하지 못했습니다. 다시 조회해 주세요.");
-      const { average, highest } = summary;
-      if (typeof average !== "number" || !Number.isFinite(average)
-        || typeof highest !== "number" || !Number.isFinite(highest)) {
+      const { average, highest, median } = summary;
+      if (!validScore(average) || !validScore(highest) || average > highest) {
         throw new Error("반 평균과 최고점을 확인하지 못했습니다. 다시 조회해 주세요.");
       }
       const bands = summary.distribution_counts;
@@ -94,10 +154,15 @@ export async function fetchReportComparison(
         && Array.isArray(bands) && bands.length === 5
         && bands.every((value) => Number.isSafeInteger(value) && value >= 0)
         && bands.reduce((sum, value) => sum + value, 0) === cohort ? bands : null;
-      const questions = await api.get<unknown>(`${base}/questions/`, config);
+      const [questions, results] = await Promise.all([
+        api.get<unknown>(`${base}/questions/`, config),
+        counts ? api.get<unknown>(`${base}/results/`, config) : undefined,
+      ]);
       comparisons[exam.id] = {
         average,
         highest,
+        median: counts && cohort >= 3 && validScore(median) && median <= highest ? median : undefined,
+        rankings: results ? lectureRankings(results.data, lectureId, cohort, average, highest) : undefined,
         counts,
         rates: counts ? enrollmentRates(data.trends) : undefined,
         accuracy: questionAccuracy(questions.data, cohort),

@@ -46,13 +46,17 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
   const chapterIndex = book.chapters.indexOf(chapter);
   const page = chapter.pages[index];
   const sections = handbookSections(chapter);
+  const activeSection = sections.find(group => index >= group.start && index < group.start + group.pages.length);
+  const previous = chapter.pages[index - 1]?.title ?? book.chapters[chapterIndex - 1]?.title;
+  const next = chapter.pages[index + 1]?.title ?? book.chapters[chapterIndex + 1]?.title;
   const resultLabel = page.resultImage?.linkLabel ?? "등록 완료 화면 보기";
   const chapterPdf = chapterPdfs[`./documents/chapters/${chapter.id}.pdf`];
   const menu = key === "teacher" && menuItems?.find(({ to }) =>
     page.menuPath === to || page.menuPath?.startsWith(`${to}/`));
   const headingId = useId();
   const sheetHeading = useRef<HTMLHeadingElement>(null);
-  const contents = useRef<HTMLElement>(null);
+  const contents = useRef<HTMLDivElement>(null);
+  const pager = useRef<HTMLElement>(null);
   const focusAfterTurn = useRef(false);
   const [featureOpen, setFeatureOpen] = useState(false);
   const legacyLink = params.has("guideBook") || params.has("guidePage");
@@ -69,7 +73,7 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
     const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
     if (nav && active && active.offsetHeight && nav.scrollHeight > nav.clientHeight) {
       const offset = active.getBoundingClientRect().top - nav.getBoundingClientRect().top;
-      if (offset < 90 || offset + active.offsetHeight > nav.clientHeight) {
+      if (offset < 36 || offset + active.offsetHeight > nav.clientHeight - 12) {
         nav.scrollTop += offset - nav.clientHeight / 2;
       }
     }
@@ -77,12 +81,21 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
     focusAfterTurn.current = false;
     const heading = sheetHeading.current;
     heading?.focus({ preventScroll: true });
-    if (heading && heading.getBoundingClientRect().top < 0) heading.scrollIntoView({ block: "start" });
+    if (heading && pager.current) {
+      const rect = heading.getBoundingClientRect();
+      if (rect.top < pager.current.getBoundingClientRect().bottom || rect.bottom > window.innerHeight - 80) {
+        heading.scrollIntoView({ block: "start" });
+      }
+    }
   }, [key, chapter.id, index]);
 
   function turn(nextKey: keyof typeof handbooks, nextIndex: number, chapterId = handbooks[nextKey].chapters[0].id) {
-    if (nextKey === key && nextIndex === index && chapterId === chapter.id) return;
     const next = new URLSearchParams(window.location.search);
+    const current = selection(next);
+    if (nextKey === current.key && nextIndex === current.index && chapterId === current.chapter.id) {
+      sheetHeading.current?.focus();
+      return;
+    }
     next.set("handbook", nextKey);
     if (chapterId === handbooks[nextKey].chapters[0].id) next.delete("chapter");
     else next.set("chapter", chapterId);
@@ -121,26 +134,28 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
         </div>
       </header>
       {key === "teacher" && <nav className={styles.shortcuts} aria-label="추천 읽기 순서">
-        {teacherShortcuts.map(item => <button type="button" key={item.chapterId} onClick={() => {
-          if (item.chapterId === chapter.id && item.index === index) sheetHeading.current?.focus();
-          else turn("teacher", item.index, item.chapterId);
-        }}>{item.label} <span aria-hidden="true">→</span></button>)}
+        {teacherShortcuts.map(item => <button type="button" key={item.chapterId}
+          onClick={() => turn("teacher", item.index, item.chapterId)}>{item.label} <span aria-hidden="true">→</span></button>)}
       </nav>}
       <div className={styles.paper}>
-        <nav ref={contents} className={styles.contents} aria-label={`${book.title} 목차`}>
-          {key === "teacher" ? <label className={styles.chapterPicker}>업무별 목차
+        <nav className={styles.contents} aria-label={`${book.title} 목차`}>
+          {key === "teacher" ? <label className={styles.chapterPicker}>
+            <span>업무별 목차</span>
             <select value={chapter.id} onChange={event => turn(key, 0, event.target.value)}>
-              {book.chapters.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+              {book.chapters.map((item, i) => <option key={item.id} value={item.id}>{i + 1}장 {item.title}</option>)}
             </select>
           </label> : <strong>목차</strong>}
-          {sections.map(group => <div className={styles.contentsGroup} key={group.start}>
-            {group.title && <p className={styles.groupTitle}>{group.title}</p>}
-            <ol start={group.start + 1}>{group.pages.map((entry, i) => <li key={entry.title}>
-              <button type="button" aria-current={group.start + i === index ? "page" : undefined}
-                onClick={() => turn(key, group.start + i, chapter.id)}><span>{String(group.start + i + 1).padStart(2, "0")}</span>{entry.title}</button>
-            </li>)}</ol>
-          </div>)}
-          <label className={styles.mobileContents}>{key === "teacher" ? "이 단원의 업무" : "목차"}
+          <div ref={contents} className={styles.pageList}>
+            {sections.map(group => <div className={styles.contentsGroup} key={group.start}>
+              {group.title && <p className={styles.groupTitle}>{group.title}</p>}
+              <ol start={group.start + 1}>{group.pages.map((entry, i) => <li key={entry.title}>
+                <button type="button" aria-current={group.start + i === index ? "page" : undefined}
+                  onClick={() => turn(key, group.start + i, chapter.id)}><span>{String(group.start + i + 1).padStart(2, "0")}</span>{entry.title}</button>
+              </li>)}</ol>
+            </div>)}
+          </div>
+          <label className={styles.mobileContents}>
+            <span>{key === "teacher" ? "이 단원의 업무" : "목차"}</span>
             <select value={index} onChange={event => turn(key, Number(event.target.value), chapter.id)}>
               {sections.map(group => {
                 const options = group.pages.map((entry, i) => <option value={group.start + i} key={entry.title}>{group.start + i + 1}. {entry.title}</option>);
@@ -150,23 +165,32 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
           </label>
         </nav>
         <div className={styles.sheet}>
-          <nav className={styles.pager} aria-label="가이드 쪽 이동">
-            <button type="button" disabled={index === 0 && chapterIndex === 0} onClick={() => step(-1)}>
-              {index === 0 && chapterIndex > 0 ? "← 이전 단원" : "← 이전 쪽"}
+          <nav ref={pager} className={styles.pager} aria-label="가이드 쪽 이동">
+            <button type="button" disabled={!previous} title={previous} onClick={() => step(-1)}>
+              {index === 0 && previous ? "← 이전 단원" : "← 이전 쪽"}
+              {previous && <small aria-hidden="true">{previous}</small>}
             </button>
-            <span aria-live="polite">{index + 1} / {chapter.pages.length}쪽</span>
-            <button type="button" disabled={index === chapter.pages.length - 1 && chapterIndex === book.chapters.length - 1} onClick={() => step(1)}>
-              {index === chapter.pages.length - 1 && chapterIndex < book.chapters.length - 1 ? "다음 단원 →" : "다음 쪽 →"}
+            <span aria-live="polite" aria-atomic="true">
+              {activeSection?.title && <b>{activeSection.title}</b>} {index + 1} / {chapter.pages.length}쪽
+            </span>
+            <button type="button" disabled={!next} title={next} onClick={() => step(1)}>
+              {index === chapter.pages.length - 1 && next ? "다음 단원 →" : "다음 쪽 →"}
+              {next && <small aria-hidden="true">{next}</small>}
             </button>
+            <div aria-hidden="true" className={styles.progress}>
+              {sections.flatMap(group => group.pages.map((entry, i) => (
+                <i key={entry.title} data-start={i === 0} data-filled={group.start + i <= index} />
+              )))}
+            </div>
           </nav>
           <div className={styles.spread} key={chapter.id + index}>
+            <h3 ref={sheetHeading} tabIndex={-1}>{page.title}</h3>
             <div className={styles.entry}>
               <p className={styles.route}>{page.start}</p>
               {menu && <a className={styles.menuLink} href={page.menuPath} target="_blank" rel="noreferrer">
                 {menu.label} 메뉴 열기 <span>(새 탭)</span>
               </a>}
             </div>
-            <h3 ref={sheetHeading} tabIndex={-1}>{page.title}</h3>
             {mobileTeacher && chapter.id === "first" && index === 0 &&
               <p className={styles.orientation}>PC 화면은 모바일 메뉴의 ‘전체 업무’에서 여세요.</p>}
             <div className={styles.lesson}>
