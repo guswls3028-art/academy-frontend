@@ -321,7 +321,7 @@ export default function VideoTreeView() {
                 <SessionExplorerTree
                   lectures={tree.groups}
                   extraRoot={extraRoot}
-                  selected={isPublicSelection ? tree.requested : selectedSession?.session.id.toString() ?? null}
+                  selected={publicRequested ? tree.requested : selectedSession?.session.id.toString() ?? null}
                   onSelect={selectFolder}
                   sessionIcon={FileVideo}
                 />

@@ -302,6 +302,7 @@
   border-top: 1px solid var(--color-border-divider);
 }
 .treeRows > * { flex-shrink: 0; }
+.picker { display: none; }
 
 @media (min-width: 1024px) {
   .explorer .body { height: clamp(420px, calc(100dvh - 305px), 950px); flex: none; }
@@ -342,8 +343,30 @@
     flex-wrap: wrap;
   }
 
-  .explorer .tree { height: clamp(210px, 34dvh, 285px); max-height: none; }
-  .explorer .treeScroll { max-height: none; }
+  .explorer .tree { max-height: none; }
+  .explorer .treeScroll { max-height: none; flex: none; }
+  .explorer .treeScroll > nav { height: clamp(265px, 41dvh, 360px); }
+  .explorer .treeScroll > nav[data-mobile-open="false"] { height: auto; padding-block: 2px; }
+  .explorer .treeScroll > nav[data-mobile-open="false"] > :not(.picker) { display: none; }
+  .picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 8px;
+    color: var(--color-brand-primary);
+    background: transparent;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .picker svg:last-child { margin-left: auto; }
+  .picker[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+  .picker:focus-visible { outline: 2px solid var(--color-brand-primary); }
+  @media (prefers-reduced-motion: no-preference) {
+    .picker svg:last-child { transition: transform 140ms ease; }
+  }
   .body {
     flex-direction: column;
   }

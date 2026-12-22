@@ -682,6 +682,7 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
       const clinicGuards = attachStrictBrowserGuards(clinicPage);
       await verifyClinicExamScore(clinicPage, request, testInfo, peer, examA, clinicScore);
       // Read the saved roster through the explorer using the same isolated artifact.
+      await clinicPage.setViewportSize({ width: 1366, height: 900 });
       await gotoAndSettle(clinicPage, `${QA_BASE}/workspace/results/tree`);
       const tree = clinicPage.getByRole("navigation", { name: "강의 차시 트리" });
       await tree.getByRole("searchbox").fill(`${STAMP} 1차시`);

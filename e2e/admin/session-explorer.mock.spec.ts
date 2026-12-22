@@ -88,12 +88,18 @@ for (const width of [1366, 1100, 390]) {
     await gotoAndSettle(page, `${base}/workspace/results/tree`);
     const nav = page.getByRole("navigation", { name: "강의 차시 트리" });
     await expect(page.getByText("이 차시에 등록된 학생이 없습니다")).toBeVisible();
+    const picker = nav.getByRole("button", { name: "강의·차시 찾기" });
+    if (width === 390) await picker.click();
     await expect(nav.getByRole("button", { name: /수학.*펼치기/ })).toBeVisible();
     const search = nav.getByRole("searchbox");
     await search.fill("수학 09.10");
     await expect(nav.getByText("과학 탐구")).toHaveCount(0);
     await nav.getByRole("button", { name: /^2차시/ }).press("Enter");
     await expect(page.getByText("이 차시의 성적을 불러오지 못했습니다")).toBeVisible();
+    if (width === 390) {
+      await expect(picker).toHaveAttribute("aria-expanded", "false");
+      await picker.click();
+    }
     await expect(search).toHaveValue("수학 09.10");
     state.fail = false;
     await page.getByRole("button", { name: "다시 시도", exact: true }).click();
@@ -102,6 +108,11 @@ for (const width of [1366, 1100, 390]) {
     await expect(table).toContainText("집계 중");
     await search.press("Escape");
     await expect(nav.locator('[aria-current="page"]')).toContainText("2차시");
+    if (width === 390) {
+      await capture(page, info, "results-picker");
+      await picker.click();
+      await expect(table.locator("tbody tr").first()).toBeInViewport();
+    }
     await capture(page, info, "results-tree");
     await table.getByRole("button", { name: "시험 합계" }).click();
     await expect(table.locator("tbody tr").first()).toContainText("최지우");
@@ -130,6 +141,7 @@ for (const width of [1366, 390]) {
     const state = await install(page);
     await gotoAndSettle(page, `${base}/workspace/videos/tree`);
     const nav = page.getByRole("navigation", { name: "영상 폴더 트리" });
+    if (width === 390) await nav.getByRole("button", { name: "폴더·차시 찾기" }).click();
     await nav.getByRole("searchbox").fill("자료 풀이");
     await nav.getByTitle("풀이 영상", { exact: true }).click();
     await expect(page).toHaveURL(/tree=folder-5$/);

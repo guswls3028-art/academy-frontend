@@ -194,7 +194,7 @@
 }
 .tools strong { margin-right: auto; }
 .tools > div { max-width: 100%; }
-.cardTitle { text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.cardTitle { text-align: left; cursor: pointer; overflow-wrap: anywhere; background: transparent; border: 0; padding: 0; }
 .cardTitle::after { content: ""; position: absolute; inset: 0; }
 .card:focus-within { outline: 2px solid var(--color-brand-primary); }
 .cardActions { position: relative; }

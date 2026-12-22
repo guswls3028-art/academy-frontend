@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronsDownUp, ChevronsUpDown, FileText, Folder, FolderOpen } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, FileText, Folder, FolderOpen, Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ICON } from "@/shared/ui/ds/iconSize";
 import { formatSessionBlockLabel, formatSessionTreeLabel } from "@/shared/ui/session-block";
@@ -85,6 +85,8 @@ export default function SessionExplorerTree({
   const [query, setQuery] = useState("");
   const filter = query.trim();
   const list = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLButtonElement>(null);
+  const [mobileOpen, setMobileOpen] = useState(selected == null);
   const nodes = useMemo(() => {
     const roots: Node[] = lectures.map((lecture) => ({
       key: `lecture-${lecture.id}`,
@@ -108,7 +110,9 @@ export default function SessionExplorerTree({
   const { all, path, matches } = useMemo(() => branchKeys(visible, selected), [visible, selected]);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [searchExpanded, setSearchExpanded] = useState<Set<string> | null>(null);
-  const open = filter ? searchExpanded ?? matches : expanded ?? path;
+  const open = useMemo(() => filter
+    ? searchExpanded ?? new Set([...matches, ...path])
+    : expanded ?? path, [filter, searchExpanded, expanded, matches, path]);
   const setOpen = filter ? setSearchExpanded : setExpanded;
 
   // Keep the selected path visible on reload, breadcrumb navigation and clearing a search.
@@ -131,7 +135,15 @@ export default function SessionExplorerTree({
     if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
       container.scrollTop += rect.top - bounds.top - container.clientHeight / 3;
     }
-  }, [filter, selected, open]);
+  }, [filter, selected, open, mobileOpen]);
+
+  function choose(value: string) {
+    onSelect(value);
+    if (picker.current?.offsetWidth) {
+      setMobileOpen(false);
+      picker.current.focus({ preventScroll: true });
+    }
+  }
 
   function toggle(key: string) {
     const next = new Set(open);
@@ -149,7 +161,7 @@ export default function SessionExplorerTree({
         <TreeRow key={key} label={label} meta={date}
           title={formatSessionTreeLabel({ title: label, date: node.date })}
           icon={<SessionIcon size={ICON.xs} />} selected={current}
-          onClick={() => onSelect(key)} />
+          onClick={() => choose(key)} />
       );
     }
     const expandable = children.length > 0;
@@ -174,7 +186,7 @@ export default function SessionExplorerTree({
           onClick={() => {
             if (!value) return toggle(key);
             if (expandable && !isOpen) toggle(key);
-            onSelect(value);
+            choose(value);
           }}
         />
         {isOpen && <TreeChildren>{children.map(renderNode)}</TreeChildren>}
@@ -187,7 +199,13 @@ export default function SessionExplorerTree({
   const total = groups.reduce((count, node) => count + (node.children?.length ?? 0), 0);
   const collapseLabel = path.size ? "선택만 남기고 접기" : "전체 접기";
   return (
-    <TreeNav ariaLabel={extraRoot ? "영상 폴더 트리" : "강의 차시 트리"}>
+    <TreeNav ariaLabel={extraRoot ? "영상 폴더 트리" : "강의 차시 트리"} data-mobile-open={mobileOpen}>
+      <button type="button" ref={picker} className={styles.picker} aria-expanded={mobileOpen}
+        onClick={() => setMobileOpen((prev) => !prev)}>
+        <Search size={ICON.sm} aria-hidden />
+        {extraRoot ? "폴더·차시 찾기" : "강의·차시 찾기"}
+        <ChevronDown size={ICON.sm} aria-hidden />
+      </button>
       <TreeSearch value={query} onChange={(next) => {
         if (list.current) list.current.scrollTop = 0;
         setQuery(next);
