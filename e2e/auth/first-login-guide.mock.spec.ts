@@ -708,6 +708,15 @@ test.describe("업무별 AtoZ 가이드", () => {
       const book = page.getByRole("region", { name: "그림으로 보는 사용 가이드" });
       const related = book.getByRole("navigation", { name: "함께 볼 업무", exact: true });
       await expect(book.getByRole("heading", { name: "제출물 검토와 직접 채점", exact: true })).toBeVisible();
+      const pager = book.getByRole("navigation", { name: "가이드 쪽 이동" });
+      await expect(pager).toContainText("답안 채점");
+      await expect(pager).toContainText("9 / 25쪽");
+      await expect(pager.getByRole("button", { name: "← 이전 쪽", exact: true })).toHaveAttribute("title", /답안 점검하기/);
+      if (width === 390) {
+        const pages = book.getByRole("combobox", { name: "이 단원의 업무" });
+        await expect(pages.locator("optgroup")).toHaveCount(3);
+        await expect(pages.locator('optgroup[label="답안 채점"] option')).toHaveCount(12);
+      }
       const essay = "서술형 부분점수를 입력하고 성적 확정하기";
       await expect(related.getByRole("button", { name: essay, exact: true })).toBeVisible();
       for (const [title, sheet] of [
@@ -716,7 +725,21 @@ test.describe("업무별 AtoZ 가이드", () => {
         await related.getByRole("button", { name: title, exact: true }).click();
         await expect(book.getByRole("heading", { name: title, exact: true })).toBeFocused();
         expect(new URL(page.url()).searchParams.get("sheet")).toBe(sheet);
-        if (title === essay) await expect(book.getByText(/아직 답안을 받지 않은 학생의 칸은 비워 두세요/)).toBeVisible();
+        if (title === essay) {
+          await expect(book.getByText(/아직 답안을 받지 않은 학생의 칸은 비워 두세요/)).toBeVisible();
+          if (width === 1366) {
+            const current = book.getByRole("navigation", { name: "선생님용 가이드 목차" }).locator('[aria-current="page"]');
+            await expect(current).toContainText(essay);
+            await expect(current).toBeInViewport({ ratio: 0.95 });
+          }
+          await pager.getByRole("button", { name: "다음 쪽 →" }).press("Enter");
+          await expect(pager).toContainText("성적표와 출력");
+          await expect(pager).toContainText("21 / 25쪽");
+          await expect(book.getByRole("heading", { name: "성적 입력·결과·출력" })).toBeFocused();
+          await page.goBack();
+          await expect(pager).toContainText("답안 채점");
+          await expect(pager).toContainText("20 / 25쪽");
+        }
       }
 
       await book.getByRole("combobox", { name: "업무별 목차" }).selectOption("mobile");
