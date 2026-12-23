@@ -21,6 +21,8 @@ export type OMRDefaults = {
 };
 
 export type OMRParams = {
+  packet_pages?: number;
+  copies?: number;
   print_options?: { symbols: string; ink: string; identifier: string; note: string; start: number };
   essay_score_grid?: "auto" | "paper" | "exam";
   exam_title?: string;
@@ -125,6 +127,13 @@ export async function downloadOMRPdfForTarget(target: OMRTarget, params: OMRPara
     responseType: "blob",
     timeout: 5 * 60_000,
   });
+  if (params.packet_pages) {
+    const { PDFDocument } = await import("pdf-lib");
+    const pdf = await PDFDocument.load(await (data as Blob).arrayBuffer(), { updateMetadata: false });
+    if (pdf.getPageCount() !== params.packet_pages * (params.copies ?? 1)) {
+      throw new Error("묶음 번호가 있는 PDF를 확인하지 못했습니다.");
+    }
+  }
   const { downloadBlob } = await import("@/shared/utils/safeDownload");
   downloadBlob(data as Blob, `${filename || params.exam_title || "OMR"}_OMR.pdf`);
 }

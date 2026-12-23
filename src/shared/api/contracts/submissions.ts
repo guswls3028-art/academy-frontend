@@ -438,6 +438,7 @@ export async function uploadOmrBatchApi(input: {
   sessionId?: number | null;
   batchId?: string;
   itemOrdinals?: number[];
+  packetFronts?: string[];
 }): Promise<OmrUploadBatchUploadResult> {
   const examId = Number(input.examId);
   if (!Number.isFinite(examId) || examId <= 0) throw new Error("유효하지 않은 examId");
@@ -448,6 +449,10 @@ export async function uploadOmrBatchApi(input: {
   const fd = new FormData();
   for (const f of files) fd.append("files", f);
   if (input.batchId) fd.append("batch_id", input.batchId);
+  if (input.packetFronts?.some(Boolean)) {
+    if (!input.batchId || input.packetFronts.length !== files.length) throw new Error("묶음 파일을 다시 확인해 주세요.");
+    for (const front of input.packetFronts) fd.append("packet_fronts", front);
+  }
   if (input.itemOrdinals) {
     if (input.itemOrdinals.length !== files.length) {
       throw new Error("files and itemOrdinals must have the same length");

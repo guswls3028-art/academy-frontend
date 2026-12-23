@@ -1,3 +1,4 @@
+import { packetScan } from "../helpers/packetScan";
 import { revealScoreManagement } from "../helpers/revealScoreManagement";
 import { expectOmrUploadRetry } from "../helpers/omrUploadRetry";
 import type { Page, Route } from "@playwright/test";
@@ -1180,6 +1181,35 @@ test.describe("OMR durable batch progress", () => {
     await expect(task.getByText("접수 완료 22", { exact: true })).toBeVisible();
     await expect(task.getByText("완료 22", { exact: true })).toHaveCount(0);
   });
+
+  for (const width of [1366, 390]) {
+    test(`여러 쪽 조립 · 중복 제거와 누락 보완 후 한 부 접수 ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const api = await installDashboardApi(page, { uploadFlow: true });
+      await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`,
+        { waitUntil: "domcontentloaded" });
+      await openOmrUpload(page);
+      const dialog = page.getByRole("dialog").filter({ hasText: "OMR 스캔 등록" });
+      await dialog.getByText("여러 쪽 답안지 조립 · Beta").click();
+      const file = dialog.getByLabel("묶음 스캔 PDF");
+      await file.setInputFiles(await packetScan(2, 2));
+      const duplicate = dialog.getByText(/1쪽 누락, 2쪽 중복/);
+      await expect(duplicate).toBeVisible({ timeout: 20_000 });
+      await duplicate.click();
+      await dialog.getByRole("button", { name: "빼기", exact: true }).first().click();
+      await expect(dialog.getByText(/묶음 ABCDE012345678 · 1쪽 누락$/)).toBeVisible();
+      await file.setInputFiles(await packetScan(1));
+      const add = dialog.getByRole("button", { name: "완성된 1부를 등록 목록에 추가" });
+      await expect(add).toBeEnabled({ timeout: 15_000 });
+      expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
+      await add.click();
+      await expect(dialog.locator(".admin-omr-upload__file")).toHaveCount(1);
+      await dialog.getByRole("button", { name: "올리고 채점하기" }).click();
+      await expect.poll(() => api.uploadState().uploadPosts).toBe(1);
+      const body = api.uploadState().uploadBodies[0];
+      expect(multipartFieldValues(body, "packet_fronts")).toEqual(["H1:801:ABCDE012345678:12:AAAABBBBCCCCDDDDEEEE"]);
+    });
+  }
 
   test("등록 전 파일을 이동·회전·삭제한 순서와 이미지로 접수한다", async ({ page }) => {
     const api = await installDashboardApi(page, { uploadFlow: true });

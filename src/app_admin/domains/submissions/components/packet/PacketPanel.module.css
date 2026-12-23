@@ -1,0 +1,21 @@
+.panel, .card {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-divider);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.panel summary { cursor: pointer; font-weight: 650; transition: color 120ms ease; }
+.panel summary:hover, .panel a { color: var(--color-primary); }
+.panel p, .panel small { color: var(--color-text-muted); }
+.panel input { min-width: 0; max-width: 100%; }
+.panel[open] > * + *, .card[open] > * + * { margin-top: 8px; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.row span { flex: 1 1 150px; }
+.panel a { text-decoration: underline; padding: 8px 0; }
+@media (max-width: 480px) {
+  .row span { flex-basis: 100%; }
+  .panel .card { padding: 8px; }
+}
