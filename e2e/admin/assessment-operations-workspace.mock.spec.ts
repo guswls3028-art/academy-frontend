@@ -1,4 +1,4 @@
-import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
+import { verifySelectiveReminder, verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
 import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 import type { Locator, Page, Route } from "@playwright/test";
 import type { ManualGradeSheet } from "../../src/app_admin/domains/results/api/manualExamGrading";
@@ -1526,6 +1526,7 @@ for (const width of [1366, 1100]) {
     await expect(submissions).toBeVisible({ timeout: 30_000 });
     if (await submissions.getAttribute("aria-expanded") === "false") await submissions.click();
     await verifyStudentPushSchedule(page, "exam/" + EXAM_ID + "/", "재조회 복구 평가", /모든 차시의 응시 대상/);
+    await verifySelectiveReminder(page, "exam/" + EXAM_ID + "/");
     expect(state.examPatchPayloads).toEqual([]);
   });
 }
