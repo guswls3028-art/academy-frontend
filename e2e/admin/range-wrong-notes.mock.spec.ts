@@ -124,11 +124,14 @@ test("학생 제출은 교사 입력을 보존하며 이전 버전으로 출력�
   await expect(dialog.getByText(/학생 제출이 변경되었습니다/)).toHaveCount(2);
   await dialog.getByRole("group", { name: "다온", exact: true }).getByRole("button", { name: "반영 취소하고 비우기" }).click();
   await expect(dialog.getByText(/학생 제출이 변경되었습니다/)).toBeVisible();
-  const print = dialog.getByRole("button", { name: /오답노트 묶음 만들기/ });
-  await expect(print).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "오답노트 만들기", exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: /오답노트 묶음 만들기/ })).toHaveCount(0);
+  expect(api.payloads).toHaveLength(0);
   await dialog.getByRole("button", { name: "나래 학생 제출 반영" }).click();
   await page.getByRole("button", { name: "반영", exact: true }).click();
   await expect(dialog.getByLabel("나래 오답 번호")).toHaveValue("1, 7");
+  const print = dialog.getByRole("button", { name: "2명 오답노트 묶음 만들기", exact: true });
+  await expect(print).toBeEnabled();
   await print.click();
   await expect.poll(() => api.payloads.length).toBe(1);
   expect(api.payloads[0].students).toEqual([
