@@ -180,12 +180,14 @@ for (const role of ["admin", "teacher"] as const) {
     const path = mobile ? "/workspace/mobile/guide" : "/workspace/guide";
     await gotoAndSettle(page, base + path + "?topic=school-report");
     const article = page.getByRole("article");
+    await expect(article).toContainText("원본 필수");
     await article.locator("details").first().locator("summary").click();
     await expect(article.getByText(/남은 대상 다시 시도/)).toBeVisible();
     const action = article.getByRole("link", { name: /화면 열기/ });
     await expect(action).toHaveAttribute("href", mobile ? "/workspace/mobile/results?tab=school-report" : "/workspace/students/surveys/collection");
     await action.click();
     await expect(page.getByRole("button", { name: /^재알림/ })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "원본 필수" })).not.toBeChecked();
     expect(state.reminders).toHaveLength(0);
     expect(state.alimtalkConfirms).toHaveLength(0);
   });

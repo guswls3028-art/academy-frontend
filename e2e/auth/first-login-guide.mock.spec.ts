@@ -594,6 +594,7 @@ test.describe("업무별 AtoZ 가이드", () => {
   const cases = [
     { role: "admin" as const, path: "/workspace/guide", topic: "homework", title: "과제 배정·제출 확인·평가", query: "자동 배정", target: "/workspace/lectures" },
     { role: "student" as const, path: "/student/guide", topic: "submit-assignment", title: "과제 사진·동영상 제출", query: "실패한 파일", target: "/student/submit/assignment" },
+    { role: "student" as const, path: "/student/guide", topic: "wrong-notes", title: "틀린 번호 제출과 수정", query: "오답노트 전부정답", target: "/student/submit/wrong-notes" },
     { role: "teacher" as const, path: "/workspace/mobile/guide", topic: "attendance", title: "모바일 출결 입력", query: "스와이프", target: "/workspace/mobile/classes" },
   ];
 
@@ -902,7 +903,7 @@ test.describe("업무별 AtoZ 가이드", () => {
 
   for (const scenario of cases) {
     for (const width of [390, 1366]) {
-      test(`${scenario.role} ${width}px 검색 → 안내 → 복구 → 새로고침 → 다음 안내`, async ({ page }, testInfo) => {
+      test(`${scenario.role} ${scenario.topic} ${width}px 검색 → 안내 → 복구 → 새로고침 → 다음 안내`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 900 });
         if (scenario.role === "student" && width === 390) {
           await page.addInitScript(() => localStorage.setItem("hakwonplus:student-theme-mode", "dark"));
