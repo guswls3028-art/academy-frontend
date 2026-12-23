@@ -1,6 +1,7 @@
+import type { BookingRuleInput, BookingRules } from "@/shared/clinic/bookingRules";
 import type { ClinicSessionUpdateNotice } from "./clinicScheduleConfirmation";
 
-type ClinicSessionFormSource = {
+type ClinicSessionFormSource = BookingRules & {
   title?: string;
   date: string;
   start_time: string;
@@ -19,7 +20,7 @@ type ClinicSessionFormSource = {
   booking_max_stay_minutes?: number;
 };
 
-export type ClinicCreateSessionInput = {
+export type ClinicCreateSessionInput = BookingRuleInput & {
   title?: string;
   date: string;
   start_time: string;

@@ -2,6 +2,8 @@
 import api from "@/shared/api/axios";
 
 export type ClinicStudentLecture = {
+  lectureId?: number;
+  enrollmentId?: number;
   lectureName: string;
   color?: string | null;
   chipLabel?: string | null;
@@ -48,6 +50,8 @@ function normalizeOne(raw: unknown): ClinicStudent {
   const lectures: ClinicStudentLecture[] = enrollments
     .filter((e) => e.status === "ACTIVE")
     .map((e) => ({
+      lectureId: asId(e.lecture),
+      enrollmentId: asId(e.id),
       lectureName: asString(e.lecture_name),
       color: asString(e.lecture_color, "") || null,
       chipLabel: asString(e.lecture_chip_label, "") || null,

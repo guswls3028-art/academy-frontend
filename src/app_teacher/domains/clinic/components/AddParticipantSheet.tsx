@@ -3,6 +3,7 @@
 // 클리닉 세션 참가자 추가 — 학생 검색 + 다중 선택 + 일괄 등록
 // PC ClinicCreatePanel + ClinicTargetSelectModal 의 모바일 단순화 버전 (student 모드만).
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useStaffClinicSeats } from "@/shared/ui/clinic/useStaffClinicSeats";
 import { ICON } from "@/shared/ui/ds";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ClientStudent } from "@/shared/api/contracts/students";
@@ -154,10 +155,16 @@ export default function AddParticipantSheet({
   }, [studentsQ.data, alreadyParticipantStudentIds]);
   const selectedIds = useMemo(() => new Set(selected.map((student) => student.id)), [selected]);
 
+  const seats = useStaffClinicSeats(
+    open ? selectedSessions : [], selected, fetchClinicAvailability,
+    () => { setBookingStart(""); setBookingEnd(""); },
+  );
   const mutation = useMutation({
     mutationFn: () => createClinicParticipantsBulk({
       session_ids: selectedSessionIds,
-      student_ids: selected.map((student) => student.id),
+      ...(seats.enrollmentIds
+        ? { enrollment_ids: seats.enrollmentIds }
+        : { student_ids: selected.map((student) => student.id) }),
       ...(isTimeRange ? {
         booking_start_time: bookingStart,
         booking_end_time: bookingEnd,
@@ -180,7 +187,11 @@ export default function AddParticipantSheet({
       setSearch("");
       onClose();
     },
-    onError: (e) => teacherToast.error(extractApiError(e, "학생 추가에 실패했습니다.")),
+    onError: (e) => {
+      seats.refresh();
+      if (isTimeRange) void availabilityQ.refetch();
+      teacherToast.error(extractApiError(e, "학생 추가에 실패했습니다."));
+    },
     onSettled: () => { submitRef.current = false; },
   });
 
@@ -259,9 +270,10 @@ export default function AddParticipantSheet({
               {selectedSessionIds.length}개 시간대
             </span>}
           </section>
+          {seats.fields}
           {isTimeRange && (
             <ClinicActualTimePicker
-              availability={availabilityQ.data}
+              availability={seats.available(availabilityQ.data)}
               loading={availabilityQ.isLoading}
               error={availabilityQ.isError}
               bookingStart={bookingStart}
@@ -360,7 +372,7 @@ export default function AddParticipantSheet({
         {selected.length === 0 && <p className={styles.hint}>추가할 학생을 선택해 주세요. 검색어를 바꿔도 선택은 유지됩니다.</p>}
 
         {/* Submit */}
-        <button type="button" onClick={() => { if (submitRef.current) return; submitRef.current = true; mutation.mutate(); }} disabled={selected.length === 0 || selectedSessionIds.length === 0 || mutation.isPending || (isTimeRange && (!bookingStart || !bookingEnd || availabilityQ.isLoading || availabilityQ.isError))}
+        <button type="button" onClick={() => { if (submitRef.current) return; submitRef.current = true; mutation.mutate(); }} disabled={seats.missing || selected.length === 0 || selectedSessionIds.length === 0 || mutation.isPending || (isTimeRange && (!bookingStart || !bookingEnd || availabilityQ.isLoading || availabilityQ.isError))}
           className="w-full text-sm font-bold cursor-pointer mt-1"
           style={{ padding: "12px", borderRadius: "var(--tc-radius)", border: "none", background: selected.length > 0 ? "var(--tc-primary)" : "var(--tc-surface-soft)", color: selected.length > 0 ? "var(--tc-primary-contrast)" : "var(--tc-text-muted)" }}>
           {mutation.isPending

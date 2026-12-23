@@ -6,11 +6,14 @@ import { clinicTimeLabel } from "./clinicTimeRange";
 
 import styles from "./ClinicActualTimePicker.module.css";
 
-export type ClinicBookingAvailability = {
+import type { BookingRules } from "@/shared/clinic/bookingRules";
+
+export type ClinicBookingAvailability = BookingRules & {
+  eligible_enrollments?: { student_id: number; lecture_id: number; enrollment_id: number }[];
   interval_minutes: 30 | 60;
   max_stay_minutes: number;
   window: { start_time: string; end_time: string; start_date?: string; end_date?: string };
-  slots: Array<{ start_time: string; end_time: string; start_date?: string; end_date?: string; remaining_capacity: number; canEndHere?: boolean }>;
+  slots: Array<{ start_time: string; end_time: string; start_date?: string; end_date?: string; remaining_capacity: number; lecture_remaining?: Record<string, number>; canEndHere?: boolean }>;
 };
 
 const EMPTY_SLOTS: ClinicBookingAvailability["slots"] = [];

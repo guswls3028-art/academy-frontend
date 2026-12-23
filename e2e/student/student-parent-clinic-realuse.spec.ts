@@ -218,6 +218,21 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
     expect(enrollmentId).toBeGreaterThan(0);
     const available = await expectApi(request, "GET", sessionsPath, studentTokens.access);
     expect(listFrom(available).map((session) => session.id)).toContain(sessionId);
+    const detail = await expectApi<{ updated_at: string }>(request, "GET", `/clinic/sessions/${sessionId}/`, adminAccess);
+    const split = { lecture_id: lectureId, max_participants: 10 };
+    await expectApi(request, "PATCH", `/clinic/sessions/${sessionId}/`, adminAccess, {
+      expected_updated_at: detail.updated_at, target_lecture_ids: [lectureId], lecture_limits: [split],
+      booking_opens_at: new Date(Date.now() - 60_000).toISOString(),
+      booking_closes_at: `${clinicDate}T23:59:00+09:00`,
+    });
+    const readSeat = async () => expectApi<{
+      lecture_availability: Array<{ enrollment_id: number; remaining_capacity: number }>;
+      slots: Array<{ start_time: string; lecture_remaining: Record<string, number> }>;
+    }>(request, "GET", `/clinic/sessions/${sessionId}/availability/`, studentTokens.access);
+    expect((await readSeat()).lecture_availability).toMatchObject([{ ...split, enrollment_id: enrollmentId }]);
+    const remainingAt = async () => (await readSeat()).slots.find((s) =>
+      s.start_time.slice(0, 5) === "00:30")?.lecture_remaining[String(lectureId)];
+    expect(await remainingAt()).toBe(10);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await loginThroughUi(page, student.ps_number, student.password);
@@ -246,6 +261,7 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
     expect(participant.status).toBe("booked");
     expect(participant.student_name).toBe(student.name);
     expect(participant).toMatchObject({ booking_start_date: bookingDate, booking_end_date: bookingDate });
+    expect(await remainingAt()).toBe(9);
     expect(participant.booking_start_time?.slice(0, 5)).toBe("00:30");
     expect(participant.booking_end_time?.slice(0, 5)).toBe("01:00");
     const reminderEnd = Date.parse(participant.manual_reminder_until ?? "");
@@ -434,6 +450,7 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
     await page.getByRole("tab", { name: /내 일정/ }).click();
     await expect(page.locator("article").filter({ hasText: sessionTitle })).toHaveCount(0);
 
+    expect(await remainingAt()).toBe(10);
     // Cancelled participation remains an auditable history item for staff.
     const historical = await expectApi<ClinicParticipant>(
       request, "GET", `/clinic/participants/${participantId}/`, admin.access,

@@ -1,3 +1,4 @@
+import { bookingWindow } from "@/shared/clinic/bookingRules";
 import type { ClinicSession } from "./api/clinicBooking.api";
 
 const DAY = 86_400_000;
@@ -10,7 +11,14 @@ function kst(date: string, time: string) {
   return Date.parse(`${date}T${time.slice(0, 5)}:00+09:00`);
 }
 
-type Cutoff = { deadline: number; blocked: boolean; pending: boolean };
+type Cutoff = { deadline: number; blocked: boolean; pending: boolean; window?: "before" | "closed" };
+
+function windowBlock(session: ClinicSession, now: number): Cutoff | null {
+  const state = bookingWindow(session, now);
+  if (state === "open") return null;
+  const deadline = Date.parse((state === "before" ? session.booking_opens_at : session.booking_closes_at) ?? "");
+  return { deadline, window: state, blocked: true, pending: false };
+}
 
 function cutoffForInstant(session: ClinicSession, now: number, start: number): Cutoff | null {
   if (!session.booking_cutoff_at || !session.booking_cutoff_mode || session.booking_cutoff_mode === "none") return null;
@@ -28,6 +36,8 @@ function cutoffForInstant(session: ClinicSession, now: number, start: number): C
 }
 
 export function clinicCutoffForStart(session: ClinicSession, now: number, time: string, date?: string) {
+  const block = windowBlock(session, now);
+  if (block) return block;
   if (!time || !session.booking_cutoff_at) return null;
   const start = kst(date ?? session.date, time);
   const overnight = !date && time.slice(0, 5) < session.start_time.slice(0, 5);
@@ -36,6 +46,8 @@ export function clinicCutoffForStart(session: ClinicSession, now: number, time: 
 
 /** The session stays discoverable as long as its last possible arrival can be requested. */
 export function clinicSessionCutoff(session: ClinicSession, now: number) {
+  const block = windowBlock(session, now);
+  if (block) return block;
   if (!session.booking_cutoff_at) return null;
   const start = kst(session.date, session.start_time);
   if (session.booking_mode !== "time_range") return cutoffForInstant(session, now, start);
@@ -47,5 +59,6 @@ export function clinicSessionCutoff(session: ClinicSession, now: number) {
 }
 
 export function describeClinicCutoff(cutoff: Cutoff) {
-  return `신청 마감 ${displayTime.format(cutoff.deadline)} (한국 시간)`;
+  const label = cutoff.window === "before" ? "접수 시작" : "신청 마감";
+  return Number.isFinite(cutoff.deadline) ? `${label} ${displayTime.format(cutoff.deadline)} (한국 시간)` : label;
 }

@@ -5,13 +5,16 @@ import { currentClinicCountDates } from "../admin/clinic-remediation-missing.fix
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 type Role = "admin" | "teacher";
 
-async function installApi(page: Page, role: Role) {
+async function installApi(page: Page, role: Role, limited = false) {
   const { today } = currentClinicCountDates();
   const sessions = [
     { id: 701, title: "기존 클리닉", start_time: "15:00:00", end_time: "16:00:00", booking_mode: "fixed_slot" },
     { id: 702, title: "자유지정 보충", start_time: "17:00:00", end_time: "21:00:00", booking_mode: "time_range" },
     { id: 703, title: "고정 보충", start_time: "21:00:00", end_time: "22:00:00", booking_mode: "fixed_slot" },
   ].map((session) => ({
+    ...(limited && session.id === 702 ? { lecture_limits: [
+      { lecture_id: 1, max_participants: 5 }, { lecture_id: 2, max_participants: 3 },
+    ] } : {}),
     ...session, date: today, duration_minutes: session.id === 702 ? 240 : 60,
     location: "QA 학습실", max_participants: 8, participant_count: 1, booked_count: 1,
     booking_interval_minutes: 60, booking_max_stay_minutes: 180, is_full: false,
@@ -56,9 +59,20 @@ async function installApi(page: Page, role: Role) {
     if (/^\/clinic\/sessions\/\d+\/$/.test(path) && method === "GET") return json(sessions.find((session) => path.includes(`/${session.id}/`)));
     if (path === "/clinic/sessions/702/availability/" && method === "GET") {
       if (state.failAvailability) return json({ detail: "시간 조회 실패" }, 503);
-      return json({ interval_minutes: 60, max_stay_minutes: 180, window: { start_time: "17:00", end_time: "21:00" }, slots: [
-        { start_time: "17:00", end_time: "18:00", remaining_capacity: 2 },
-        { start_time: "18:00", end_time: "19:00", remaining_capacity: 2 },
+      return json({
+        ...(limited ? {
+          lecture_availability: [
+            { lecture_id: 1, lecture_title: "대수", max_participants: 5, remaining_capacity: 1 },
+            { lecture_id: 2, lecture_title: "기하", max_participants: 3, remaining_capacity: 1 },
+          ],
+          eligible_enrollments: url.searchParams.get("student_ids") === "901" ? [
+            { student_id: 901, enrollment_id: 3001, lecture_id: 1 },
+            { student_id: 901, enrollment_id: 3002, lecture_id: 2 },
+          ] : [],
+        } : {}),
+        interval_minutes: 60, max_stay_minutes: 180, window: { start_time: "17:00", end_time: "21:00" }, slots: [
+        { start_time: "17:00", end_time: "18:00", remaining_capacity: 2, lecture_remaining: { 1: 1, 2: 0 } },
+        { start_time: "18:00", end_time: "19:00", remaining_capacity: 2, lecture_remaining: { 1: 0, 2: 1 } },
         { start_time: "19:00", end_time: "20:00", remaining_capacity: 0 },
         { start_time: "20:00", end_time: "21:00", remaining_capacity: 1 },
       ] });
@@ -120,6 +134,19 @@ async function selectRange(dialog: Locator, start = "17:00", end = "19:00") {
 test.use({ serviceWorkers: "block" });
 
 for (const role of ["admin", "teacher"] as const) {
+  test(`${role} 강의별로 남은 시간을 확인하고 예약을 옮긴다`, async ({ page }) => {
+    const { state } = await installApi(page, role, true);
+    await page.setViewportSize({ width: role === "admin" ? 1366 : 390, height: 860 });
+    const dialog = await openChange(page, role);
+    await dialog.getByLabel("이동할 일정").selectOption("702");
+    await dialog.getByRole("combobox", { name: /예약 강의/ }).selectOption("3002");
+    await expect(dialog.getByRole("button", { name: /^17:00 시작,/ })).toBeDisabled();
+    await selectRange(dialog, "18:00", "19:00");
+    await dialog.getByRole("button", { name: role === "admin" ? "일정 변경" : "일정 이동", exact: true }).click();
+    await expect.poll(() => state.changes).toHaveLength(1);
+    expect(state.changes[0]).toMatchObject({ new_session_id: 702, enrollment_id: 3002, booking_start_time: "18:00" });
+  });
+
   for (const width of [1366, 390]) {
     test(`${role} 일정 변경은 실제 구간을 저장하고 실패 후 복구한다 ${width}px`, async ({ page }, info) => {
       const { state } = await installApi(page, role);
