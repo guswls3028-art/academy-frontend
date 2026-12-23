@@ -186,3 +186,33 @@
 @media (max-width: 520px) {
   .reviewShortcuts .quickActionDetail { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+[data-home-size] .quickAction .quickActionLabel { font-size: var(--home-body); flex-wrap: wrap; }
+[data-home-size] .quickAction .quickActionDetail { font-size: var(--home-meta); }
+:is([data-home-layout], [data-home-size]) .quickAction :is(.quickActionLabelText, .quickActionDetail) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-home-accent] .reviewShortcuts .quickAction .quickActionIcon svg {
+  stroke: var(--stu-primary);
+  fill: color-mix(in srgb, var(--stu-primary) 20%, var(--stu-surface-1));
+}
+[data-home-layout="list"] .reviewShortcuts .quickAction {
+  flex-direction: row;
+  justify-content: flex-start;
+  min-height: 56px;
+  padding-inline: 12px;
+}
+[data-home-layout="list"] .reviewShortcuts .quickActionBody { flex: 1; text-align: left; }
+[data-home-layout="list"] .reviewShortcuts .quickActionBadge { position: static; }
+@media (max-width: 520px) {
+  [data-home-layout="grid"] .quickAction {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+  }
+  [data-home-layout="grid"] .quickActionLabel { justify-content: center; }
+  [data-home-layout="grid"] .quickActionChevron { display: none; }
+  [data-home-size]:not([data-home-layout]) .reviewShortcuts { grid-template-columns: minmax(0, 1fr); }
+}

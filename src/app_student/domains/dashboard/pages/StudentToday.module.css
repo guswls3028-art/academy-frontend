@@ -253,3 +253,16 @@
   .academyHome .homeAction { grid-template-columns: minmax(0, 1fr); }
   .academyHome .homeAction .actionLink { grid-area: auto; margin-top: 8px; }
 }
+
+[data-home-size] .todayHeading h1 { font-size: calc(var(--home-title) + .375rem); overflow-wrap: anywhere; }
+[data-home-size] .todayHeading > div { min-width: 0; max-width: 100%; }
+[data-home-size] :is(.homeAction, .homeReceipt, .taskOverview) h2 { font-size: var(--home-title); }
+[data-home-size] :is(.otherActions summary, .todaySchedule strong, .quietState, .actionLink, .receiptLink),
+[data-home-size] .homeAction .actionLink { font-size: var(--home-body); }
+[data-home-size] :is(.todayHeading time, .todaySchedule a > span, .homeAction p, .homeReceipt p,
+  .homeworkHint, .actionLabel, .taskOverview span) { font-size: var(--home-meta); }
+@media (max-width: 520px) {
+  .academyHome[data-home-size] .homeAction { grid-template-columns: minmax(0, 1fr); }
+  .academyHome[data-home-size] .homeAction .actionLink { grid-area: auto; margin-top: 8px; }
+  [data-home-size] .taskOverview { flex-wrap: wrap; }
+}

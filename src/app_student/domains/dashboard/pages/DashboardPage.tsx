@@ -7,6 +7,9 @@ import type { CSSProperties, ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import HomeResumeVideo from "@student/domains/video/components/HomeResumeVideo";
 import { useProgram } from "@/shared/program";
+import { homeAttributes } from "@/shared/program/studentHome";
+import home from "@/shared/program/studentHome.module.css";
+import { currentApiTenantCode } from "@/shared/tenant";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { useAuthContext } from "@/auth/context/AuthContext";
@@ -497,7 +500,10 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className={jswHome ? [styles.page, styles.academyHome, todayStyles.academyHome].join(" ") : styles.page}>
+    <div
+      className={[home.home, styles.page, ...(jswHome ? [styles.academyHome, todayStyles.academyHome] : [])].join(" ")}
+      {...homeAttributes(program?.ui_config?.student_home, currentApiTenantCode() === program?.tenantCode)}
+    >
       <div className={todayStyles.todayHeading}>
         <div><h1>{jswHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1>
           {learningHome && !gradesQ.isError && !gradesQ.isPending && failedHomeworks.length > 0 ? (
@@ -563,7 +569,7 @@ export default function DashboardPage() {
           {!todaySessions.length && nextSession && <CountdownCard session={nextSession.session} dt={nextSession.dt} />}
           <ReviewAttendance exams={gradesQ.isError ? [] : grades?.exams ?? []} today={today} />
           <section className={styles.quickSection} aria-label="자주 쓰는 일">
-            <div className={jswHome ? actions.reviewShortcuts : actions.learningShortcuts}>
+            <div className={[home.shortcutGroup, jswHome ? actions.reviewShortcuts : actions.learningShortcuts].join(" ")}>
               <QuickAction to="/student/sessions" icon={jswHome ? <CalendarDays aria-hidden /> : <IconCalendar />} label="일정" detail="수업 일정 보기" />
               <QuickAction to="/student/qna" icon={jswHome ? <MessageSquareText aria-hidden /> : <IconBoard />} label="질의응답" detail="질문과 답변 보기"
                 badge={countsLoading || countsError ? undefined : notificationCounts?.qna} />
@@ -702,7 +708,7 @@ export default function DashboardPage() {
       </section>}
       <details className={todayStyles.otherActions}>
         <summary>{learningHome ? "전체 바로가기" : "자주 쓰는 일"}</summary>
-        <div className={`${styles.quickGrid} ${todayStyles.shortcutGrid}`}>
+        <div className={`${styles.quickGrid} ${todayStyles.shortcutGrid} ${home.shortcutGroup}`}>
           <QuickAction to="/student/submit/assignment" icon={<IconClipboard />} label="과제 사진 제출" detail="사진 찍기·앨범에서 선택" wideOnMobile />
           <QuickAction to="/student/submit" icon={<IconFolder />} label="자료 제출·확인" detail="과제·성적표·설문" wideOnMobile />
           <QuickAction to="/student/qna" icon={<IconBoard />} state={{ openQnaForm: true }} label="질문하기" detail="선생님께 질문" />
@@ -789,6 +795,7 @@ function ParentDashboardView({
   feesEnabled,
   wrongCompletionOnly,
 }: ParentDashboardViewProps) {
+  const { program } = useProgram();
   const supportCount = failedExams.length + failedHomeworks.length;
   const attentionCount = todoCount;
   const qnaC = notificationCounts?.qna ?? 0;
@@ -796,7 +803,10 @@ function ParentDashboardView({
   const answerTab = qnaC >= counselC ? "qna" : "counsel";
 
   return (
-    <div className={styles.page}>
+    <div
+      className={`${styles.page} ${home.home}`}
+      {...homeAttributes(program?.ui_config?.student_home, currentApiTenantCode() === program?.tenantCode)}
+    >
       {hasUrgentNotice && (
         <UrgentNotice notices={notices.filter((n) => n.is_urgent)} />
       )}
@@ -844,7 +854,7 @@ function ParentDashboardView({
 
       <section className={styles.quickSection} aria-label="학부모 주요 확인">
         <div className={styles.sectionLabel}>바로 확인</div>
-        <div className={styles.quickGrid}>
+        <div className={`${styles.quickGrid} ${home.shortcutGroup}`}>
           <QuickAction to="/student/submit" icon={<IconClipboard />} label="자료 제출·확인" detail="자녀의 과제·성적표·설문" wideOnMobile />
           <QuickAction
             to="/student/qna"

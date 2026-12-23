@@ -882,3 +882,25 @@
 .academyHome .countdownTitle { color: white; white-space: normal; overflow-wrap: anywhere; }
 .academyHome .countdownValue { color: white; font-size: 14px; }
 .academyHome .countdownLabel, .academyHome .countdownTimeText { color: #d3d7da; }
+
+.page[data-home-size] :is(.parentHeroTitle, .heroTitle) { font-size: var(--home-title); }
+.page[data-home-size] :is(.parentHeroTitle, .sessionTitle, .countdownTitle, .contactName,
+  .contactTitle, .noticeTitle, .rowTitle, .heroDoneTitle, .urgentTitle, .sectionLabel) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.page[data-home-size] :is(.sessionTitle, .countdownTitle, .contactName, .contactTitle, .noticeTitle,
+  .rowTitle, .heroDoneTitle, .urgentTitle, .sectionLabel, .surfaceEyebrow) { font-size: var(--home-body); }
+.page[data-home-size] :is(.contactPhone, .sessionTime, .rowDetail, .countdownTimeText, .countdownLabel,
+  .parentMetricLabel, .heroDescription, .heroDoneText, .statLabel, .statScope, .surfaceMeta) {
+  font-size: var(--home-meta);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.page[data-home-size] :is(.parentHeroTop, .contactRow, .countdownInner, .retryBanner, .surfaceHeader) {
+  flex-wrap: wrap;
+}
+.page[data-home-size] .countdownCopy { flex: 1 1 136px; }
+.page[data-home-size] .contactPhone { display: inline-block; max-width: 100%; }
+.page[data-home-size] .stat { min-width: 0; }

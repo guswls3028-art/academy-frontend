@@ -6,6 +6,7 @@ export const productionReadOnlySpecs = [
 ];
 
 export const routeMockSpecs = [
+  "e2e/admin/student-home-appearance.mock.spec.ts",
   "e2e/admin/session-explorer.mock.spec.ts",
   "e2e/admin/session-schedules.mock.spec.ts",
   "e2e/student/session-schedules.mock.spec.ts",

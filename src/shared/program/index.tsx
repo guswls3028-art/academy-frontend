@@ -7,6 +7,7 @@ import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import "@/shared/tenant/jeongseongwon.css";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
+import type { StudentHome } from "./studentHome";
 
 export type Program = {
   tenantCode: string;
@@ -15,6 +16,7 @@ export type Program = {
   display_name: string;
 
   ui_config: {
+    student_home?: StudentHome;
     logo_url?: string;
     primary_color?: string;
     login_title?: string;
