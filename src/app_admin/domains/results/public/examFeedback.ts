@@ -1,14 +1,37 @@
 import api from "@/shared/api/axios";
+import { readCatalog, readLinks } from "@admin/domains/exams/public/questionTypes";
 import { fetchAdminExamResultDetail } from "../api/adminExamResultDetail";
 import { choiceAnswerSets } from "../utils/choiceAnswerMatching";
 
 // Teacher labels can include free-form source references. Only send recognized skill words.
-const SKILLS = /빈칸|주제|요지|제목|목적|주장|어법|어휘|문법|순서|삽입|요약|무관|일치|추론|듣기|독해|영작|문맥|심경|분위기|함축/;
+const SKILLS = /빈칸|주제|요지|제목|목적|주장|어법|어휘|문법|순서|삽입|요약|무관|일치|추론|듣기|독해|영작|문맥|심경|분위기|함축|시제|철자|문장 구조|독서|문학|비문학|방정식|이차함수|함수|확률|통계|도형|수열|미분|적분|벡터|수학|영어|과학|국어|물리|화학|생명과학|지구과학/;
 const choices = (value: string) => choiceAnswerSets(value).map(set => set.join(",")).join(" 또는 ");
 
+async function confirmedTypes(examId: number) {
+  const [catalog, links] = await Promise.all([readCatalog(), readLinks(examId)]);
+  const definitions = new Map(catalog.items.map((row) => [row.id, row]));
+  const groups = new Map<number, number>();
+  const skills = new Map<number, { number: number; label: string }>();
+  for (const link of links.questions) {
+    if (!link.type_id) continue;
+    const definition = definitions.get(link.type_id);
+    if (!definition) continue;
+    // Never include a free-form label, source, school, contact or catalog ID.
+    const words = [definition.subject, definition.unit, definition.name]
+      .map((value) => value?.match(SKILLS)?.[0]).filter(Boolean);
+    if (!groups.has(definition.id)) groups.set(definition.id, groups.size + 1);
+    skills.set(link.question_id, {
+      number: link.question_number,
+      label: [`유형 ${groups.get(definition.id)}`, ...new Set(words)].join(" "),
+    });
+  }
+  return skills;
+}
+
 export async function loadExamFeedback(examId: number, enrollmentId: number, includeReviewLabels = false): Promise<string> {
-  const [detail, settings] = await Promise.all([
+  const [detail, confirmed, settings] = await Promise.all([
     fetchAdminExamResultDetail(examId, enrollmentId),
+    confirmedTypes(examId).catch(() => null),
     includeReviewLabels ? api.get<{ enabled: boolean; questions: { id: number; label: string }[] }>(
       `/results/admin/exams/${examId}/review-report/settings/`,
     ).then(({ data }) => data).catch(() => null) : null,
@@ -22,6 +45,8 @@ export async function loadExamFeedback(examId: number, enrollmentId: number, inc
   const questions = new Map(detail.questions?.map(q => [q.question_id, q]));
   const strengths: number[] = [];
   const weaknesses: number[] = [];
+  const partial: number[] = [];
+  const byType = new Map<string, { wrong: number[]; partial: number[]; correct: number[] }>();
   const lines: string[] = [];
   for (const item of detail.items) {
     const q = questions.get(item.question_id);
@@ -29,9 +54,20 @@ export async function loadExamFeedback(examId: number, enrollmentId: number, inc
     if (number == null || !Number.isInteger(number) || item.grading_status === "pending" ||
         item.score == null || !Number.isFinite(item.score) || !Number.isFinite(item.max_score)) continue;
     const kind = item.question_kind ?? q?.kind;
-    const fields = [`${number}번`, skills.get(item.question_id), `${item.score}/${item.max_score}점`];
-    if (item.is_correct === true) strengths.push(number);
-    if (item.is_correct === false) weaknesses.push(number);
+    if (item.max_score <= 0 || item.score < 0 || item.score > item.max_score) continue;
+    const assigned = confirmed?.get(item.question_id);
+    const skill = assigned?.number === number ? assigned.label : skills.get(item.question_id);
+    const fields = [`${number}번`, skill, `${item.score}/${item.max_score}점`];
+    const status = item.score > 0 && item.score < item.max_score ? "partial"
+      : item.is_correct === true ? "correct" : item.is_correct === false ? "wrong" : null;
+    if (status && skill) {
+      const group = byType.get(skill) ?? { wrong: [] as number[], partial: [] as number[], correct: [] as number[] };
+      group[status].push(number);
+      byType.set(skill, group);
+    }
+    if (status === "correct") strengths.push(number);
+    if (status === "wrong") weaknesses.push(number);
+    if (status === "partial") partial.push(number);
     if (kind === "choice") {
       const selected = choices(item.answer);
       const key = choices(item.correct_answer ?? detail.correct_answers?.[String(item.question_id)] ?? "");
@@ -43,7 +79,14 @@ export async function loadExamFeedback(examId: number, enrollmentId: number, inc
   const summary = [
     strengths.length && `강점 · 맞힌 문항 ${strengths.join(", ")}`,
     weaknesses.length && `복습할 문항 ${weaknesses.join(", ")}`,
-    !settings && "유형 설정을 불러오지 못해 문항별 성적만 표시합니다.",
+    partial.length && `부분점수 문항 ${partial.join(", ")}`,
+    ...Array.from(byType, ([label, group]) => [
+      label,
+      group.correct.length && `정답 ${group.correct.join(", ")}번`,
+      group.wrong.length && `오답 ${group.wrong.join(", ")}번`,
+      group.partial.length && `부분점수 ${group.partial.join(", ")}번`,
+    ].filter(Boolean).join(" · ")),
+    !byType.size && "확인된 문항 유형이 없어 점수와 응답만 사용합니다.",
     ...lines,
   ].filter(Boolean).join("\n");
   if (summary.length > 8000) throw new Error("분석할 문항이 너무 많습니다. 문항 수가 적은 시험을 선택해 주세요.");

@@ -7,6 +7,7 @@ import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/mod
 import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import type { TeacherDraftProps } from "./TeacherDraftButton";
+import { MultipleAnswerReview } from "./MultipleAnswerReview";
 import styles from "./TeacherDraft.module.css";
 
 const explain = {
@@ -32,6 +33,9 @@ export default function TeacherDraftDialog(props: Props) {
   const [refresh, setRefresh] = useState(0);
   const [text, setText] = useState(props.initialText ?? "");
   const [note, setNote] = useState("");
+  const [reference, setReference] = useState("");
+  const [verified, setVerified] = useState(false);
+  const [multiple, setMultiple] = useState(false);
   const [answer, setAnswer] = useState(props.answerKey ?? "");
   const [question, setQuestion] = useState("");
   const [photo, setPhoto] = useState<File>();
@@ -101,12 +105,12 @@ export default function TeacherDraftDialog(props: Props) {
 
   function restart() {
     removeSessionItem(scope);
-    setDraft(undefined); setTicket(null); setScore(""); setError(""); setConsent(false);
+    setDraft(undefined); setTicket(null); setScore(""); setError(""); setConsent(false); setVerified(false);
     if (reader.current && !text) setLoading(true);
   }
 
   const ready = !props.disabled && !loading && !posting && consent && Boolean(text.trim())
-    && text.length <= limits[task] && (!grading || (Boolean(photo) && answer.length <= 1000));
+    && (!reference.trim() || verified) && text.length <= limits[task] && (!grading || (Boolean(photo) && answer.length <= 1000));
 
   async function request() {
     if (!ready || busy.current || !current()) return;
@@ -117,7 +121,13 @@ export default function TeacherDraftDialog(props: Props) {
     data.set("privacy_confirmed", "true");
     const field = { feedback: "assessment", grading: "rubric", reply: "question", clinic: "instruction" };
     data.set(field[task], text.trim());
-    if (task === "feedback" || task === "reply") data.set("note", note);
+    if (task === "feedback" || task === "reply") {
+      data.set("note", note);
+      if (reference.trim() && verified) {
+        data.set("reference", reference.trim());
+        data.set("reference_confirmed", "true");
+      }
+    }
     if (grading && photo) {
       data.set("image", photo, "answer");
       data.set("max_score", String(maxScore));
@@ -152,6 +162,8 @@ export default function TeacherDraftDialog(props: Props) {
     }
   }
   const pending = Boolean(ticket && !draft);
+  if (multiple && grading && maxScore) return <MultipleAnswerReview
+    {...props} maxScore={maxScore} current={current} onBack={() => setMultiple(false)} />;
   return <AdminModal open size="wide" onClose={onClose} zIndex={1320} closeDisabled={posting} noMinimize trapFocus>
     <ModalHeader title={props.title + " · Beta"} description={explain[task]} />
     <ModalBody>
@@ -194,6 +206,7 @@ export default function TeacherDraftDialog(props: Props) {
           {task === "clinic" && <p>기존 날짜와 시간, 장소를 변경합니다. 등록은 클리닉 화면에서 최종 확인 후 진행합니다.</p>}
         </div> : !pending && <>
           {grading && <>
+            <Button size="sm" intent="secondary" onClick={() => { setMultiple(true); setConsent(false); }}>여러 답안 · 부분점수 검토 Beta</Button>
             <label>답안 사진<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="답안 사진"
               onChange={event => {
                 const selected = event.target.files?.[0];
@@ -205,17 +218,28 @@ export default function TeacherDraftDialog(props: Props) {
                 setError(selected && !valid ? "8MB 이하의 JPG, PNG, WEBP 사진을 선택해 주세요." : "");
               }} /></label>
             <p>이름과 주변 문항을 제외한 한 칸만 올려 주세요. JPG·PNG·WEBP, 최대 8MB입니다.</p>
-            <label>모범 답안 (선택)<textarea rows={2} maxLength={1000} value={answer} onChange={e => setAnswer(e.target.value)} /></label>
-            <label>문제 (선택)<textarea rows={2} maxLength={2000} value={question} onChange={e => setQuestion(e.target.value)} /></label>
+            <label>모범 답안 (선택)<textarea rows={2} maxLength={1000} value={answer} onChange={e => { setAnswer(e.target.value); setConsent(false); }} /></label>
+            <label>문제 (선택)<textarea rows={2} maxLength={2000} value={question} onChange={e => { setQuestion(e.target.value); setConsent(false); }} /></label>
           </>}
           <label>{label[task]}{grading && " · " + maxScore + "점 만점"}
             <textarea rows={task === "feedback" ? 6 : 4} maxLength={limits[task]} value={text} disabled={loading}
-              placeholder={loading ? "채점 결과를 불러오는 중…" : hints[task]} onChange={event => setText(event.target.value)} />
+              placeholder={loading ? "채점 결과를 불러오는 중…" : hints[task]} onChange={event => { setText(event.target.value); setConsent(false); setVerified(false); }} />
           </label>
           {(text.length > limits[task] || answer.length > 1000) && <p className={styles.error}>입력 길이를 줄여 주세요.</p>}
           {editable && <label>선생님 메모 (선택)
-            <textarea rows={2} value={note} maxLength={1500} placeholder="문제의 핵심이나 강조할 내용을 적어 주세요." onChange={e => setNote(e.target.value)} />
+            <textarea rows={2} value={note} maxLength={1500} placeholder="문제의 핵심이나 강조할 내용을 적어 주세요." onChange={e => { setNote(e.target.value); setConsent(false); }} />
           </label>}
+          {editable && <>
+            <label>검토한 해설 근거 (선택)
+              <textarea rows={3} value={reference} maxLength={1800}
+                placeholder={task === "feedback" ? "예) 2번은 yesterday를 보고 과거형을 고릅니다." : "문제 조건과 확인한 풀이를 직접 적어 주세요."}
+                onChange={(e) => { setReference(e.target.value); setVerified(false); setConsent(false); }} />
+            </label>
+            {reference.trim() && <label className={styles.consent}>
+              <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
+              <span>문제와 해설이 일치하는지 확인했습니다.</span>
+            </label>}
+          </>}
           <label className={styles.consent}><input type="checkbox" checked={consent}
             onChange={event => setConsent(event.target.checked)} />
             <span>외부 AI에 보낼 내용에서 이름, 연락처 등 개인정보를 제외했습니다.</span></label>

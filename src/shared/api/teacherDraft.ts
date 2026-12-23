@@ -6,6 +6,7 @@ export type TeacherDraft = {
   text: string;
   transcript?: string;
   score?: number | null;
+  breakdown?: { criterion: string; maximum: number; earned: number; deduction: number; reason: string }[];
   confidence?: "high" | "medium" | "low";
   date?: string;
   start_time?: string;

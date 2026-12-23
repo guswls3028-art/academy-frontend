@@ -16,6 +16,8 @@ export type TeacherDraftProps = {
   initialText?: string;
   maxScore?: number;
   answerKey?: string;
+  // Used to confirm the score target on screen only. Never submitted to the worker.
+  gradingStudent?: string;
   disabled?: boolean;
   onApply: (result: TeacherDraft) => void;
 };

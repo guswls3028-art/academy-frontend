@@ -618,6 +618,7 @@ export default function StudentResultDrawer({ examId, enrollmentId, studentName,
                     <StudentResultAnswerEditor
                       key={`${scoreSessionId}:${examId}:${enrollmentId}`}
                       sessionId={scoreSessionId}
+                      studentName={studentName}
                       examId={examId}
                     enrollmentId={enrollmentId}
                     choiceItems={choiceItems}
