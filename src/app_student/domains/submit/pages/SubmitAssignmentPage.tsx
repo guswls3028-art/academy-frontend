@@ -167,7 +167,7 @@ export default function SubmitAssignmentPage() {
     const exams = new Map<number, MyExamGradeSummary>();
     for (const exam of grades?.exams ?? []) {
       if (requestedSessionId != null && !selectedSession?.exam_ids?.includes(exam.exam_id)) continue;
-      if (exam.lecture_active === false || exam.submission_pending || exam.grading_status === "subjective_pending"
+      if (exam.lecture_active === false || exam.online_allowed === false || exam.submission_pending || exam.grading_status === "subjective_pending"
         || exam.achievement === "REMEDIATED") continue;
       if (exam.is_pass === false || exam.achievement === "FAIL" || exam.achievement === "NOT_SUBMITTED"
         || exam.meta_status === "NOT_SUBMITTED" || exam.total_score == null) {

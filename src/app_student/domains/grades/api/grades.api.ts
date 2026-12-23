@@ -16,6 +16,7 @@ import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 export type Achievement = "PASS" | "REMEDIATED" | "FAIL" | "NOT_SUBMITTED";
 
 export type MyExamGradeSummary = {
+  online_allowed?: boolean;
   exam_id: number;
   enrollment_id: number;
   session_id?: number | null;

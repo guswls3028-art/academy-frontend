@@ -428,6 +428,32 @@ test(`B의 확인 중 A가 먼저 제출하면 B 초안을 보존한다 ${width}
 });
 }
 
+test("작성 중 현장으로 전환되면 직접 주소와 제출을 차단하고 허용 후 답안을 복원한다", async ({ page }) => {
+  await installApi(page);
+  let restricted = false;
+  await page.route("**/api/v1/student/exams/901/", route => restricted
+    ? route.fulfill({ json: { id: 901, title: "응시 전환", online_allowed: false } })
+    : route.fallback());
+  await page.route("**/api/v1/student/exams/901/submit/", route => {
+    restricted = true;
+    return route.fulfill({ status: 403, json: { code: "exam_in_person_only" } });
+  });
+  await page.goto(`${BASE}/student/exams/901/submit?entry_session_id=202`);
+  const answer = page.getByLabel("1번 답", { exact: true });
+  await answer.fill("2");
+  await page.getByRole("button", { name: "제출하기", exact: true }).click();
+  await page.getByRole("button", { name: "제출", exact: true }).click();
+  const notice = page.getByText("이번 응시는 현장에서 진행합니다", { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  await page.reload();
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("link", { name: "시험 정보 보기" })).toHaveAttribute("href", "/student/exams/901?entry_session_id=202");
+  restricted = false;
+  await page.getByRole("button", { name: /다시 시도/ }).click();
+  await expect(answer).toHaveValue("2");
+});
+
 test("거절된 응시 차시는 답안을 유지하고 다시 선택할 수 있다", async ({ page }) => {
   await installApi(page);
   await page.route("**/api/v1/student/exams/901/submit/", route => route.fulfill({ status: 403,

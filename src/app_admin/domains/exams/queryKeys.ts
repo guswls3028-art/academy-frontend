@@ -27,6 +27,7 @@ export const adminExamsQueryKeys = {
   examAssignmentLectures: () => ["exam-assignment-lectures"] as const,
   examAssignmentSessions: (lectureId: number | null) =>
     ["exam-assignment-sessions", lectureId] as const,
+  examOnlineAccess: (examId: number) => ["exam-online-access", examId] as const,
   examEnrollmentRoot: (examId: number) => ["exam-enrollment", examId] as const,
 
   adminExamSummary: (examId: number) => ["admin-exam-summary", examId] as const,

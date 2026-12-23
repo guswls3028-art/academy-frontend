@@ -522,6 +522,52 @@ test("서술형 별도 번호 결과는 문항 조회를 기다리고 실패 시
   await expect(page.getByRole("region", { name: "시험 학생별 결과" })).toBeVisible();
 });
 
+test("온라인 응시 일괄 변경에서 다른 교사가 먼저 바꾼 학생만 다시 확인한다", async ({ page }) => {
+  const state = examResultState("continuous");
+  state.selectedEnrollmentIds = [601, 602];
+  state.failQuestionRead = false;
+  await page.setViewportSize({ width: 390, height: 900 });
+  await openExamRoute(page, state, `?assessment=exam%3A${EXAM_ID}`);
+  let saves = 0;
+  const rows = ["김민준", "이서윤"].map((student_name, i) => ({
+    student_name, student_id: i + 1, enrollment_id: 601 + i, school: "한빛고", grade: 1,
+    online_allowed: true, next_attempt: 1, can_change: true, reason: null, version: "v1",
+  }));
+  await page.route(`**/api/v1/exams/${EXAM_ID}/online-access/`, route => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      if (saves++ === 0) {
+        expect(body.items).toHaveLength(2);
+        rows[1].version = "v2";
+        rows[1].next_attempt = 2;
+        return route.fulfill({ status: 409, json: { detail: "응시 상태 변경" } });
+      }
+      expect(body.items).toEqual([{ enrollment_id: 601, online_allowed: false, expected_version: "v1" }]);
+      rows[0].online_allowed = false;
+    }
+    return route.fulfill({ json: { items: rows } });
+  });
+  await openAssessmentWorkAction(page, "audience", "students");
+  const open = page.getByRole("button", { name: "온라인 응시 설정" });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "온라인 응시 설정" });
+  await dialog.getByRole("button", { name: "현장만 일괄 적용" }).click();
+  await dialog.getByRole("button", { name: "2명 변경 확인" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "2명 변경 저장" }).click();
+  await dialog.getByRole("button", { name: "최신 명단 불러오기" }).click();
+  await expect(dialog.getByRole("checkbox", { name: /김민준/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /이서윤.*2차/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "1명 변경 확인" }).click();
+  expect(await dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByRole("button", { name: "1명 변경 저장" }).click();
+  await expect(dialog).toBeHidden();
+  await open.click();
+  await expect(dialog.getByRole("checkbox", { name: /김민준/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /이서윤/ })).toBeChecked();
+  expect(saves).toBe(2);
+});
+
 test("시험 준비 상태와 전체 운영 정책을 저장·재조회하고 모바일에서도 정돈된 순서를 유지한다", async ({ page }, testInfo) => {
   const state: MockState = {
     exam: {

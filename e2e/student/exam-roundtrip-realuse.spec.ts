@@ -11,6 +11,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeFirstLoginGuideIfVisible } from "../helpers/firstLoginGuide";
+import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
 import { gotoAndSettle, waitForCondition, waitForRenderSettled } from "../helpers/wait";
 
@@ -274,6 +275,22 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
       [200],
     );
 
+    // Restrict only the first student's next sitting. The peer can still submit.
+    type AccessItem = { enrollment_id: number; online_allowed: boolean; student_name: string; version: string };
+    const accessPath = `/exams/${created.examId}/online-access/`;
+    const accessRows = async () => (await expectApi<{ items: AccessItem[] }>(request, "GET", accessPath, admin.access)).items;
+    const subject = (await accessRows()).find(row => row.enrollment_id === primaryEnrollment!.id)!;
+    expect(subject.online_allowed).toBe(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openAssessmentWorkAction(page, "audience", "students");
+    await page.getByRole("button", { name: "온라인 응시 설정" }).click();
+    const modal = page.getByRole("dialog", { name: "온라인 응시 설정" });
+    await modal.getByRole("listitem").filter({ hasText: subject.student_name }).getByRole("checkbox").uncheck();
+    await modal.getByRole("button", { name: "1명 변경 확인" }).click();
+    await modal.getByRole("button", { name: "1명 변경 저장" }).click();
+    await expect(modal).toBeHidden();
+    const restricted = (await accessRows()).find(row => row.enrollment_id === primaryEnrollment!.id)!;
+    expect(restricted.online_allowed).toBe(false);
     const peerSubmission = await expectApi<{ submission_id: number }>(
       request,
       "POST",
@@ -294,6 +311,12 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoAndSettle(page, `${BASE}/student/exams/${created.examId}/submit`, { timeout: 30_000 });
     await acknowledgeFirstLoginGuideIfVisible(page);
+    await expect(page.getByText("이번 응시는 현장에서 진행합니다", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("1번 답")).toHaveCount(0);
+    await expectApi(request, "PUT", accessPath, admin.access, { items: [{
+      enrollment_id: restricted.enrollment_id, online_allowed: true, expected_version: restricted.version,
+    }] });
+    await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByText(EXAM_TITLE)).toBeVisible();
     for (const [index, answer] of ["1", "4", "3", "4", "1"].entries()) {
       await page.getByLabel(`${index + 1}번 답`).fill(answer);
