@@ -42,6 +42,7 @@ async function createStudentPost(data: {
   created_by?: number | null;
   node_ids: number[];
   category_label?: string | null;
+  qna_lecture_id?: number;
 }): Promise<PostEntity> {
   return createCommunityPost(studentApi, data);
 }
@@ -105,15 +106,23 @@ export function isAnswered(post: PostEntity): boolean {
   return isCommunityPostAnswered(post);
 }
 
+export async function fetchQuestionLectures() {
+  const { data } = await studentApi.get<{ lectures: { id: number; title: string }[] }>("/community/qna-lectures/");
+  if (!Array.isArray(data?.lectures)) throw new Error("수강 목록을 불러오지 못했습니다.");
+  return data;
+}
+
 /** 질문 등록 — post_type 기반 */
 export async function submitQuestion(
   title: string,
   content: string,
   studentId: number,
   categoryLabel?: string | null,
+  lectureId?: number | null,
 ): Promise<PostEntity> {
   return createStudentPost({
     post_type: "qna",
+    ...(lectureId ? { qna_lecture_id: lectureId } : {}),
     title,
     content,
     created_by: studentId,

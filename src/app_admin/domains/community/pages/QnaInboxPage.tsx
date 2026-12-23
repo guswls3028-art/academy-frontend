@@ -10,6 +10,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router";
+import useAuth from "@/auth/hooks/useAuth";
+import { assignmentLabel, type AssignmentFilter } from "@/shared/api/contracts/community";
+import { QnaRouting } from "../components/QnaRouting";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   fetchCommunityQuestions,
@@ -76,6 +79,8 @@ export default function QnaInboxPage() {
   const selectedIdParam = searchParams.get("id");
   const selectedId = selectedIdParam && /^\d+$/.test(selectedIdParam) ? Number(selectedIdParam) : null;
 
+  const { user } = useAuth();
+  const [assignment, setAssignment] = useState<AssignmentFilter>("all");
   const [filter, setFilter] = useState<QuestionFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const query = useDebouncedValue(searchQuery.trim());
@@ -88,8 +93,9 @@ export default function QnaInboxPage() {
     isError,
     refetch: refetchQuestions,
   } = useQuery({
-    queryKey: adminCommunityQueryKeys.questionPage(resolveTenantCodeString(), filter, query, page),
-    queryFn: ({ signal }) => fetchCommunityQuestions(page, filter, query, signal),
+    queryKey: adminCommunityQueryKeys.questionPage(resolveTenantCodeString(), filter, query, page, assignment, user?.id),
+    queryFn: ({ signal }) => fetchCommunityQuestions(page, filter, query, signal, assignment),
+    refetchInterval: assignment === "all" ? false : 15_000,
     enabled: searchQuery.trim() === query,
   });
   const questions = data?.results ?? [];
@@ -102,7 +108,7 @@ export default function QnaInboxPage() {
 
   useEffect(() => {
     listRef.current?.scrollTo(0, 0);
-  }, [page, query, filter]);
+  }, [page, query, filter, assignment]);
 
   const setSelectedId = useCallback(
     (id: number | null) => {
@@ -156,7 +162,19 @@ export default function QnaInboxPage() {
     <div className={`qna-inbox qna-inbox--viewport${selectedId != null ? " qna-inbox--has-selection" : ""}${expanded ? " qna-inbox--expanded" : ""}`}>
       <aside className="qna-inbox__list qna-inbox__questions">
         <div className="qna-inbox__list-header">
-          <h2 className="qna-inbox__list-title">질의응답</h2>
+          <div className="qna-inbox__route-controls">
+            <h2 className="qna-inbox__list-title">질의응답</h2>
+            <QnaRouting viewer={user?.id} />
+          </div>
+          <select aria-label="질문 담당 범위" className="ds-input" value={assignment} onChange={(event) => {
+            setAssignment(event.target.value as AssignmentFilter);
+            setPage(1);
+            setSelectedId(null);
+          }}>
+            <option value="all">모든 담당자</option>
+            <option value="mine">내 담당 질문</option>
+            <option value="unassigned">담당자 없는 질문</option>
+          </select>
           <div className="qna-inbox__filter-group">
             {QUESTION_FILTERS.map(([key, label]) => (
               <button
@@ -277,6 +295,7 @@ function QuestionCard({
             <div className="qna-inbox__card-title">{question.title}</div>
             <span className={`qna-inbox__status ${statusClass}`}>{statusLabel}</span>
           </div>
+          {question.qna_assignment && <small className="qna-inbox__assignment">{assignmentLabel(question.qna_assignment)}</small>}
           <div className="qna-inbox__card-meta">
             <StudentNameWithLectureChip
               name={studentName}
@@ -489,6 +508,7 @@ function ThreadView({
         <div className="qna-inbox__thread-title-row">
           <div className="qna-inbox__thread-title-group">
             <h1 className="qna-inbox__thread-title">{post.title}</h1>
+            {post.qna_assignment && <small className="qna-inbox__assignment">{assignmentLabel(post.qna_assignment)}</small>}
             <div className="qna-inbox__thread-meta">
               <StudentNameWithLectureChip
                 name={studentName}

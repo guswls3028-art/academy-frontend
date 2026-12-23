@@ -1,5 +1,7 @@
 import api from "@/shared/api/axios";
 import {
+  matchesAssignment,
+  type AssignmentFilter,
   bulkUpdateCommunityPostStatus,
   createCommunityAnswer,
   createCommunityPost,
@@ -111,14 +113,14 @@ export type QuestionFilter = "all" | "pending" | "resolved";
 export const QUESTIONS_PER_PAGE = 100;
 
 export async function fetchCommunityQuestions(
-  page: number, filter: QuestionFilter, query: string, signal: AbortSignal,
+  page: number, filter: QuestionFilter, query: string, signal: AbortSignal, assignment: AssignmentFilter = "all",
 ) {
   const { data } = await api.get<{
     results: PostEntity[];
     count: number;
     qna_counts?: Record<QuestionFilter, number>;
   }>("/community/admin/posts/", {
-    params: { post_type: "qna", page, page_size: QUESTIONS_PER_PAGE, qna_filter: filter, q: query || undefined },
+    params: { post_type: "qna", page, page_size: QUESTIONS_PER_PAGE, qna_filter: filter, q: query || undefined, qna_assignment: assignment === "all" ? undefined : assignment },
     signal,
   });
   if (!Array.isArray(data.results) || !Number.isSafeInteger(data.count) || data.count < 0) {
@@ -128,6 +130,9 @@ export async function fetchCommunityQuestions(
     ...postEntityToQuestion(post),
     is_answered: isCommunityPostAnswered(post),
   }));
+  if (results.some((item) => !matchesAssignment(item.qna_assignment, assignment))) {
+    throw new Error("질문 담당자 정보를 확인할 수 없습니다.");
+  }
   const counts = data.qna_counts;
   if (counts) {
     if (![counts.all, counts.pending, counts.resolved].every((n) => Number.isSafeInteger(n) && n >= 0)

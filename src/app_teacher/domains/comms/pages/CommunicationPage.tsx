@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { CounselScheduleEntry } from "@/shared/ui/counsel/CounselScheduleEntry";
 import { useSearchParams } from "react-router";
+import type { AssignmentFilter } from "@/shared/api/contracts/community";
 import { useQuery } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
 import { resolveTenantCodeString } from "@/shared/tenant";
@@ -61,6 +62,8 @@ export default function CommunicationPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [questionPage, setQuestionPage] = useState(1);
+  const [assignment, setAssignment] = useState<AssignmentFilter>("all");
 
   const { counts, failures, isLoading: pendingIsLoading, isError: pendingIsError } = useTeacherPendingCounts();
 
@@ -70,6 +73,8 @@ export default function CommunicationPage() {
 
   useEffect(() => {
     setTab(tabFromUrl);
+    setAssignment("all");
+    setQuestionPage(1);
     setSearchInput("");
     setSearchQuery("");
     setSearchOpen(false);
@@ -77,18 +82,21 @@ export default function CommunicationPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      if (searchInput.trim() !== searchQuery) setQuestionPage(1);
       setSearchQuery(searchInput.trim());
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, searchQuery]);
 
   const postsQ = useQuery({
-    queryKey: teacherCommsQueryKeys.postsList(tab, searchQuery),
-    queryFn: () => fetchPosts(postType, 50, searchQuery || undefined),
+    queryKey: teacherCommsQueryKeys.withViewerScope(
+      teacherCommsQueryKeys.postsList(tab, searchQuery, tab === "qna" ? assignment : "all", tab === "qna" ? questionPage : 1), viewerScope,
+    ),
+    queryFn: () => fetchPosts(postType, 50, searchQuery || undefined, tab === "qna" ? assignment : "all", questionPage),
     enabled: isPostTab,
     refetchInterval: tab === "qna" || tab === "counsel" ? 15_000 : false,
   });
-  const posts = postsQ.data;
+  const posts = postsQ.data?.rows;
   const postsLoading = postsQ.isLoading;
   const visiblePosts = (posts ?? []).filter((p) => {
     if (tab !== "counsel") return true;
@@ -242,6 +250,23 @@ export default function CommunicationPage() {
         </div>
       </div>
 
+      {tab === "qna" && <div className={styles.routing}>
+        <select aria-label="질문 담당 범위" className="ds-input" value={assignment}
+          onChange={(event) => { setQuestionPage(1); setAssignment(event.target.value as AssignmentFilter); }}>
+          <option value="all">모든 담당자</option>
+          <option value="mine">내 담당 질문</option>
+          <option value="unassigned">담당자 없는 질문</option>
+        </select>
+        {postsQ.isSuccess && postsQ.data.mine != null && postsQ.data.vacant != null &&
+          <small>답변 대기 · 내 담당 {postsQ.data.mine}건 · 미지정 {postsQ.data.vacant}건</small>}
+      </div>}
+      {tab === "qna" && (questionPage > 1 || postsQ.data?.hasNext) && <div className={styles.routing}>
+        <button className="ds-btn" type="button" disabled={questionPage <= 1 || postsQ.isFetching}
+          onClick={() => setQuestionPage((n) => Math.max(1, n - 1))}>이전</button>
+        <span>{questionPage}쪽</span>
+        <button className="ds-btn" type="button" disabled={!postsQ.data?.hasNext || postsQ.isFetching}
+          onClick={() => setQuestionPage((n) => n + 1)}>다음</button>
+      </div>}
       {pendingQnaCount > 0 && tab !== "qna" && (
         <button
           type="button"

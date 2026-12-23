@@ -1,3 +1,14 @@
+.routing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 16px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+.routing select { max-width: 210px; min-height: 40px; }
+
 .page {
   display: flex;
   flex-direction: column;

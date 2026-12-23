@@ -3,6 +3,9 @@
 import api from "@/shared/api/axios";
 import { countFromApiResponse, listFromApiResponse } from "@/shared/api/response";
 import {
+  matchesAssignment,
+  type AssignmentFilter,
+  type QuestionAssignment,
   createCommunityPhotoReply,
   deleteCommunityPost,
   deleteCommunityPostAttachment,
@@ -15,6 +18,7 @@ import {
 
 /* ─── Types ─── */
 export interface Post {
+  qna_assignment?: QuestionAssignment | null;
   id: number;
   post_type: string;
   title: string;
@@ -91,11 +95,21 @@ export async function fetchScopeNodes(): Promise<ScopeNode[]> {
 }
 
 /* ─── Community ─── */
-export async function fetchPosts(postType: string, pageSize = 30, search?: string): Promise<Post[]> {
+export async function fetchPosts(postType: string, pageSize = 30, search?: string, assignment: AssignmentFilter = "all", page = 1) {
+  const qna = postType === "qna";
   const res = await api.get("/community/posts/", {
-    params: { post_type: postType, page_size: pageSize, ordering: "-created_at", q: search || undefined },
+    params: {
+      post_type: postType, page_size: pageSize, ordering: "-created_at", q: search || undefined,
+      ...(qna ? { page, qna_assignments: 1, qna_assignment: assignment === "all" ? undefined : assignment } : {}),
+    },
   });
-  return listFromApiResponse<Post>(res.data);
+  const rows = listFromApiResponse<Post>(res.data);
+  if (qna && rows.some((post) => !matchesAssignment(post.qna_assignment, assignment))) {
+    throw new Error("담당자 정보를 확인할 수 없습니다.");
+  }
+  const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return { rows, mine: count(res.data?.my_pending), vacant: count(res.data?.unassigned_pending),
+    hasNext: qna && !!res.data?.next };
 }
 
 export async function fetchPostDetail(postId: number): Promise<Post> {

@@ -242,7 +242,8 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
       }
 
       if (path === "/community/posts/" && request.method() === "GET") {
-        return json({ results: [post], count: 1 });
+        const assigned = { ...post, qna_assignment: { lecture_id: 13, lecture_title: "과학반", state: "assigned", is_mine: true } };
+        return json({ results: [assigned], count: 1, my_pending: 1, unassigned_pending: 0 });
       }
 
       if (path === `/community/posts/${POST_ID}/replies/` && request.method() === "GET") {
@@ -282,6 +283,9 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
     });
 
     await page.goto(`${BASE}/workspace/mobile/comms?tab=qna`, { waitUntil: "load", timeout: 20_000 });
+    await expect(page.getByText("답변 대기 · 내 담당 1건 · 미지정 0건")).toBeVisible();
+    await page.getByRole("combobox", { name: "질문 담당 범위" }).selectOption("mine");
+    await expect(page.getByText("과학반 · 내 담당")).toBeVisible();
 
     await expect(page.getByText(post.title)).toBeVisible({ timeout: 10_000 });
     await page.getByText(post.title).click();

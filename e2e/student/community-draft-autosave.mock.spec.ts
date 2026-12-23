@@ -95,6 +95,7 @@ async function installStudentApi(
       writeHeaders.push({ studentId: request.headers()["x-student-id"], body });
       const post = {
         id: 901 + posts.length,
+        qna_lecture_id: body.qna_lecture_id ?? null,
         post_type: body.post_type,
         title: body.title,
         content: body.content,
@@ -310,6 +311,7 @@ test.describe("학생 커뮤니티 durable draft", () => {
       const { writeHeaders } = await installStudentApi(page);
       await openForm(page, "QnA");
       await page.getByPlaceholder("질문 제목").fill("서식 왕복 질문");
+      await page.getByRole("combobox", { name: "강의 (선택)", exact: true }).selectOption("71");
       const editor = page.locator(".ProseMirror");
       await editor.click();
       await page.getByTitle("굵게 (Ctrl+B)").click();
@@ -346,6 +348,7 @@ test.describe("학생 커뮤니티 durable draft", () => {
       await expect(editor.locator(":scope > p").last()).toHaveText("수정");
       await page.getByRole("button", { name: "질문 보내기", exact: true }).click();
       await expect.poll(() => writeHeaders.length).toBe(1);
+      expect(writeHeaders[0].body).toMatchObject({ qna_lecture_id: 71, category_label: "고1 수학", node_ids: [] });
       const submitted = String(writeHeaders[0].body.content);
       expect(submitted).toContain("<strong>강조 문장</strong>");
       expect(submitted).toMatch(/<ul[ >]/);
@@ -911,6 +914,7 @@ test.describe("학생 커뮤니티 durable draft", () => {
       await page.getByRole("button", { name: "질문 보내기", exact: true }).click();
       await expect(page.getByText("하늘이 질문", { exact: true })).toBeVisible();
       expect(harness.writeHeaders[0]).toMatchObject({ studentId: "12", body: { created_by: 12, post_type: "qna" } });
+      expect(harness.writeHeaders[0].body).not.toHaveProperty("qna_lecture_id");
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.getByRole("button", { name: "QnA", exact: true }).click();
       await expect(page.getByText("하늘이 질문", { exact: true })).toBeVisible();

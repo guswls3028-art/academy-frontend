@@ -330,6 +330,46 @@ test.describe("커뮤니티 QnA 작업대", () => {
     expect(state.uploadKeys).toHaveLength(0);
   });
 
+  test("담당자 공백을 확인하고 강의 담당을 바꾼 뒤 내 질문만 본다", async ({ page }) => {
+    let teacher: number | null = null;
+    const payload = () => ({
+      version: teacher ? "after" : "before", can_manage: true, my_pending: teacher ? 1 : 0,
+      unassigned_pending: teacher ? 0 : 1, teachers: [{ id: 42, name: "유선생" }],
+      lectures: [{ id: 10, title: "수학반", teacher_id: teacher, teacher_name: teacher ? "유선생" : "",
+        state: teacher ? "assigned" : "unassigned" }],
+    });
+    await page.route("**/api/v1/community/admin/qna-assignments/", async (route) => {
+      if (route.request().method() === "PUT") {
+        expect(route.request().postDataJSON()).toEqual({ expected_version: "before", items: [{ lecture_id: 10, teacher_id: 42 }] });
+        teacher = 42;
+      }
+      await route.fulfill({ headers: CORS_HEADERS, json: payload() });
+    });
+    await page.route("**/api/v1/community/admin/posts/**", async (route) => {
+      const mine = new URL(route.request().url()).searchParams.get("qna_assignment") === "mine";
+      const rows = [{
+        id: 67, title: mine ? "내 질문 수학" : "강의별 질문", post_type: "qna", content: "질문",
+        created_at: "2026-10-20T10:00:00Z", replies_count: 0, mappings: [],
+        qna_assignment: { lecture_id: 10, lecture_title: "수학반", teacher_id: teacher, is_mine: !!teacher,
+          teacher_name: teacher ? "유선생" : "", state: teacher ? "assigned" : "unassigned" },
+      }];
+      await route.fulfill({ headers: CORS_HEADERS, json: { count: 1, results: rows, qna_counts: { all: 1, pending: 1, resolved: 0 } } });
+    });
+    await gotoAndSettle(page, BASE + "/workspace/community/qna", { timeout: 60_000 });
+    await expect(page.getByText("수학반 · 담당자 없음")).toBeVisible();
+    await page.getByRole("button", { name: "강의별 담당", exact: true }).click();
+    const modal = page.getByRole("dialog").filter({ hasText: "강의별 질문 담당" });
+    await modal.getByRole("combobox").selectOption("42");
+    await modal.getByRole("button", { name: "1개 강의 저장" }).click();
+    await expect(modal.getByText(/내 답변 대기 1건/)).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await modal.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await modal.getByRole("button", { name: "닫기", exact: true }).last().click();
+    await page.getByRole("combobox", { name: "질문 담당 범위" }).selectOption("mine");
+    await expect(page.getByText("내 질문 수학")).toBeVisible();
+    await expect(page.getByText("수학반 · 내 담당")).toBeVisible();
+  });
+
   test("누적 질문은 100건을 넘어도 정확하고 다음 페이지·검색·답변 상태를 구분한다", async ({ page }, info) => {
     const counts = { all: 1234, pending: 101, resolved: 1133 };
     const requests: string[] = [];
