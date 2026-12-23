@@ -130,8 +130,9 @@ test.describe("학생 성적표 자발 제출", () => {
     expect(scoreProposals(tsv(["과목", "원점수", "평균", "등급", "과목석차"], ["수학", "87.5", "61", "2", "10/120"]))).toEqual({
       schoolRank: "", subjects: [{ subject: "수학", score: "87.5", maxScore: "", gradeRank: "2", subjectRank: "10" }],
     });
-    expect(scoreProposals(tsv(["수학", "95"], ["수학", "91"], ["국어", "958"], ["영어", "3등급"],
-      ["사회", "3", "2"], ["반석차", "4"], ["전교 1등급"]))).toEqual({ subjects: [], schoolRank: "" });
+    expect(scoreProposals(tsv(["수학", "95점"], ["수학", "91점"], ["국어", "958점"], ["영어", "3등급"],
+      ["사회", "3", "2"], ["화학", "3"], ["반석차", "4"], ["전교 1등급"], ["전교석차 15/10"]))).toEqual({ subjects: [], schoolRank: "" });
+    expect(scoreProposals(tsv(["과목", "원점수", "원점수"], ["국어", "72", "92"]))).toEqual({ subjects: [], schoolRank: "" });
     expect(scoreProposals(tsv(["과목", "원점수/과목평균(표준편차)", "등급"], ["국어", "65/76.3(9.5)", "4"]))).toEqual({
       schoolRank: "", subjects: [{ subject: "국어", score: "65", maxScore: "", gradeRank: "4", subjectRank: "" }],
     });

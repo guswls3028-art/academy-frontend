@@ -29,8 +29,8 @@ const subjectName = new RegExp("^(" + subjects.join("|") + ")(II|I|[12](?=[:：]
 const aliases: Record<string, string> = { math: "수학", english: "영어", korean: "국어", science: "과학" };
 
 function rank(text: string) {
-  const value = text.match(/^([1-9]\d{0,5})(?:등|위|명|\/\d+|\(\d+\))?$/)?.[1];
-  return value && Number(value) <= 100000 ? value : "";
+  const match = text.match(/^([1-9]\d{0,5})(?:등|위|\(\d+\))?(?:\/([1-9]\d{0,5}))?$/);
+  return match && Number(match[1]) <= 100000 && (!match[2] || Number(match[1]) <= Number(match[2])) ? match[1] : "";
 }
 
 function tableColumns(words: Word[]) {
@@ -75,11 +75,13 @@ export function scoreProposals(tsv: string): ScoreProposal {
   let scoreWithAverage = false;
   for (const words of lines.values()) {
     const text = words.map(word => word.text).join("");
-    for (const school of text.matchAll(/(?:전교(?:석차|등수)?|schoolrank)[:：]?([1-9]\d{0,5})(?=등(?!급)|위|\/|$)/gi)) {
+    for (const school of text.matchAll(/(?:전교석차|전교등수|schoolrank|전교(?=\d+(?:등(?!급)|위)))[:：]?([1-9]\d{0,5}(?:등(?!급)|위|\(\d+\))?(?:\/\d+)?)(?![\d/]|등급|명)/gi)) {
       schoolRanks.add(rank(school[1]));
     }
     const header = tableColumns(words);
     if (header) {
+      // Parallel terms are ambiguous without the user identifying the right column.
+      if (header.filter(field => field.name === "score").length !== 1) return { subjects: [], schoolRank: "" };
       columns = header;
       scoreWithAverage = /(?:원점수|점수)\/(?:과목)?평균/.test(text);
       continue;
@@ -88,6 +90,7 @@ export function scoreProposals(tsv: string): ScoreProposal {
     const raw = cells.subject || text;
     const match = raw.match(subjectName);
     if (!match) continue;
+    if (columns && raw !== match[0]) continue;
     const subject = (aliases[match[1].toLowerCase()] ?? match[1]) + (match[2] ?? "");
     const tail = text.slice(match[0].length);
     // Keep a separate numeric grade token from becoming part of the score or denominator.
@@ -95,11 +98,13 @@ export function scoreProposals(tsv: string): ScoreProposal {
     const labelled = gradeSuffix ? tail.replace(gradeSuffix[1] + "등급", "") : tail;
     if (!columns && !gradeSuffix && /\d\s+\d/.test(words.map(word => word.text).join(" "))) continue;
     const scoreString = columns
-      ? (scoreWithAverage ? cells.score?.split("/")[0] : cells.score)
+      ? (scoreWithAverage ? cells.score?.match(/^(\d+(?:\.\d{1,2})?)(?:\/\d+(?:\.\d+)?(?:\(\d+(?:\.\d+)?\))?)?$/)?.[1] : cells.score)
       : labelled.match(/^(?::|-)?(?:(?:원점수|점수|score):?)?(\d+(?:\.\d{1,2})?(?:\/\d+(?:\.\d{1,2})?)?)(?:점|$|등급\d|석차|과목|grade|rank)/i)?.[1];
     const points = scoreString?.match(/^(\d{1,4}(?:\.\d{1,2})?)(?:\/(\d{1,4}(?:\.\d{1,2})?))?(?:점)?$/);
     if (!points) continue;
     const score = points[1];
+    // An unlabelled digit after a course can be its credit count or course number.
+    if (!columns && !/(?:점|score|:)/i.test(labelled) && points[2] !== "100") continue;
     const maxScore = cells.maxScore?.replace(/점$/, "") ?? points[2] ?? "";
     if (maxScore && (!/^\d+(?:\.\d{1,2})?$/.test(maxScore) || Number(maxScore) <= 0 || Number(score) > Number(maxScore))) continue;
     if (!maxScore && Number(score) > 100) continue;

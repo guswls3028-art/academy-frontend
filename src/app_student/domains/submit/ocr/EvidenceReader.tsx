@@ -58,6 +58,7 @@ export default function EvidenceReader({ file, disabled, onApply }: Props) {
         : "원본을 읽지 못했어요. 파일은 그대로 두고 아래에 직접 입력하거나 다시 시도하세요.");
     } finally {
       window.clearTimeout(timeout);
+      controller.abort();
       if (request.current === controller) {
         request.current = null;
         setRunning(false);
