@@ -86,3 +86,39 @@
 @media (prefers-reduced-motion: reduce) {
   .reply-photo-draft li { animation: none; }
 }
+
+.reply-review {
+  min-width: 0;
+  max-height: 48dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  font-size: var(--ds-text-sm);
+  line-height: 1.5;
+  animation: reply-photo-appear 140ms ease-out;
+}
+
+.reply-review [role="alert"] {
+  font-weight: 700;
+}
+
+.reply-review article {
+  margin-block: 10px;
+  padding-block: 8px;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.reply-review > button {
+  min-height: var(--ds-touch-target, 44px);
+  padding: 6px 14px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reply-review { animation: none; }
+}

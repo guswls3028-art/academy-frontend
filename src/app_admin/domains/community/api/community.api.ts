@@ -28,6 +28,7 @@ import {
   uploadCommunityPostAttachments,
   type BulkStatusValue,
   type ReplyPhotoBatch,
+  type ReplyReview,
   type CommunityPostCreatePayload,
   communityRowsFromResponse,
   type PostEntity,
@@ -163,8 +164,8 @@ export async function fetchQuestionAnswer(questionId: number) {
   return replies.length > 0 ? replies[0] : null;
 }
 
-export function createAnswer(questionId: number, content: string, photos?: ReplyPhotoBatch) {
-  return createCommunityAnswer(api, questionId, content, photos);
+export function createAnswer(questionId: number, content: string, photos?: ReplyPhotoBatch, review?: ReplyReview) {
+  return createCommunityAnswer(api, questionId, content, photos, review);
 }
 
 export function deletePost(postId: number) {

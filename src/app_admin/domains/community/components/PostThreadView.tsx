@@ -14,7 +14,8 @@ import { feedback } from "@/shared/ui/feedback/feedback";
 import RichTextEditor from "@/shared/ui/editor/RichTextEditor";
 import { TeacherDraftButton } from "@/shared/ui/teacherDraft/TeacherDraftButton";
 import { ReplyPhotoDraft, ReplyPhotos } from "@/shared/ui/content/ReplyPhotos";
-import { useReplyPhotoDraft } from "@/shared/hooks/useReplyPhotoDraft";
+import { ReplyReviewPanel } from "@/shared/ui/content/ReplyReviewPanel";
+import { useReplyPhotoDraft, type ReplySource } from "@/shared/hooks/useReplyPhotoDraft";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { getCommunityStorageCleanupNotice } from "@/shared/api/contracts/community";
 import PostReadView from "./PostReadView";
@@ -101,9 +102,10 @@ export default function PostThreadView({
         emptyText={emptyText}
         invalidateKeys={invalidateKeys}
       />
-      {(!repliesQ.isError || repliesQ.data !== undefined) && (
+      {((!enableReplyPhotos && !repliesQ.isError) || repliesQ.data !== undefined) && (
         <ThreadComposer
           key={postId}
+          replySource={enableReplyPhotos ? { replies: repliesQ.data, refresh: repliesQ.refetch } : undefined}
           postId={postId}
           mode={mode}
           allowReply={allowReply}
@@ -301,6 +303,7 @@ function ReplyBlock({
 }
 
 function ThreadComposer({
+  replySource,
   postId,
   mode,
   allowReply,
@@ -311,6 +314,7 @@ function ThreadComposer({
   placeholder,
   onReplyCreated,
 }: {
+  replySource?: ReplySource;
   postId: number;
   mode: ThreadMode;
   allowReply: boolean;
@@ -323,11 +327,11 @@ function ThreadComposer({
 }) {
   const [content, setContent] = useState("");
   const [showAllTools, setShowAllTools] = useState(false);
-  const photos = useReplyPhotoDraft();
+  const photos = useReplyPhotoDraft(replySource);
   const qc = useQueryClient();
 
   const createMut = useMutation({
-    mutationFn: () => createAnswer(postId, content, photos.batch()),
+    mutationFn: () => createAnswer(postId, ...photos.prepare(content)),
     onSuccess: () => {
       onReplyCreated?.();
       qc.invalidateQueries({ queryKey: adminCommunityQueryKeys.postReplies(postId) });
@@ -353,6 +357,16 @@ function ThreadComposer({
     );
   }
 
+  if (photos.review) {
+    return (
+      <div className="qna-inbox__composer">
+        <div className="qna-inbox__composer-inner">
+          <ReplyReviewPanel draft={photos} onReviewed={createMut.reset} />
+        </div>
+      </div>
+    );
+  }
+
   // RichTextEditor 모드에서는 빈 P 태그 처리
   const isEmptyForRichText = !content.trim() || content.trim() === "<p></p>";
   const isEmpty = mode === "answer" ? isEmptyForRichText : !content.trim();
@@ -364,7 +378,7 @@ function ThreadComposer({
           <div className="qna-inbox__composer-editor">
             <RichTextEditor
               value={content}
-              onChange={setContent}
+              onChange={(value) => { photos.begin(); setContent(value); }}
               placeholder={placeholder ?? "답변을 작성하세요…"}
               minHeight={80}
               compact={mobileAnswer && !showAllTools}
@@ -428,6 +442,7 @@ function ThreadComposer({
               disabled={createMut.isPending || photos.locked}
               onApply={({ text }) => {
                 if (createMut.isPending || photos.locked) throw new Error("등록 상태를 먼저 확인해 주세요.");
+                photos.begin();
                 const html = text.split(/\r?\n/).map(line => {
                   const paragraph = document.createElement("p");
                   paragraph.textContent = line;
@@ -443,7 +458,7 @@ function ThreadComposer({
             onClick={() => createMut.mutate()}
             disabled={(isEmpty && photos.files.length === 0) || createMut.isPending}
           >
-            {createMut.isPending ? "등록 중…" : photos.locked ? "다시 등록" : mode === "answer" ? "답변 등록" : "댓글 등록"}
+            {createMut.isPending ? "등록 중…" : photos.locked ? "다시 등록" : photos.followup ? "후속 답변 등록" : mode === "answer" ? "답변 등록" : "댓글 등록"}
           </Button>
         </div>
       </div>

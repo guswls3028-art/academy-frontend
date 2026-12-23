@@ -514,6 +514,61 @@ test.describe("커뮤니티 QnA 작업대", () => {
   });
 
 
+  test("PC에서 새 답변을 확인한 뒤 후속 답변을 남기고 응답 유실을 복구한다", async ({ page }) => {
+    const existing = {
+      id: 912, question: QUESTION_ID, created_at: "2026-08-23T02:00:00Z", created_by_display: "담당 선생님",
+      author_role: "staff", content: "먼저 분모를 확인하세요.",
+    };
+    const draft = "분모를 통일해서 같은 식으로 정리해 보세요.";
+    const saved = { ...existing, id: 916, content: draft };
+    const writes: Array<{ content: string; idempotency_key: string; expected_reply_version: string }> = [];
+    let refreshFails = true;
+    await page.route(`**/api/v1/community/posts/${QUESTION_ID}/replies/`, async (route) => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS_HEADERS });
+      const json = (body: unknown, status = 200) => route.fulfill({ status, headers: CORS_HEADERS, json: body });
+      if (request.method() === "GET") {
+        if (!writes.length) return json([]);
+        if (refreshFails) return json({ detail: "다시 시도해 주세요." }, 400);
+        return json(writes.length === 1 ? [existing] : [existing, saved]);
+      }
+      writes.push(request.postDataJSON());
+      if (writes.length === 1) return json({ code: "qna_replies_changed", detail: "답변 목록이 변경되었습니다." }, 409);
+      if (writes.length === 2) return json({ detail: "결과를 확인할 수 없습니다." }, 503);
+      return json(saved);
+    });
+
+    await page.setViewportSize({ width: 1366, height: 850 });
+    await gotoAndSettle(page, `${BASE}/workspace/community/qna?id=${QUESTION_ID}`);
+    const editor = page.locator(".qna-inbox__answer-pane .ProseMirror");
+    await editor.fill(draft);
+    await page.getByRole("button", { name: "답변 등록", exact: true }).click();
+    const review = page.getByRole("region", { name: "최신 답변 확인" });
+    const retry = review.getByRole("button", { name: "최신 답변 다시 불러오기" });
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    await expect(review.getByRole("button", { name: "확인 후 계속 작성" })).toHaveCount(0);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].expected_reply_version).toBe("0:0");
+    expect(writes[0].idempotency_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+    refreshFails = false;
+    await retry.click();
+    await expect(review).toContainText(existing.content);
+    await page.screenshot({ path: test.info().outputPath("qna-reply-conflict-pc.png") });
+    await review.getByRole("button", { name: "확인 후 계속 작성" }).click();
+    await expect(editor).toContainText(draft);
+    await page.getByRole("button", { name: "후속 답변 등록", exact: true }).click();
+    await page.getByRole("button", { name: "다시 등록", exact: true }).click();
+    await expect(page.locator(".qna-inbox__reply-list")).toContainText(draft);
+    expect(writes).toHaveLength(3);
+    expect(writes[1].content).toContain(draft);
+    expect(writes[1].expected_reply_version).toBe("1:912");
+    expect(writes[1].idempotency_key).not.toBe(writes[0].idempotency_key);
+    expect(writes[2]).toEqual(writes[1]);
+    await page.reload();
+    await expect(page.locator(".qna-inbox__reply-list")).toContainText(draft);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
+
   test("390px에서 사진 선택·붙여넣기와 답변 등록 재시도", async ({ page, context, browserName }) => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGM4aFYDRww4OQBWkBFlOSF6ngAAAABJRU5ErkJggg==";
     const endpoint = `**/api/v1/community/posts/${QUESTION_ID}/replies/with-images/`;

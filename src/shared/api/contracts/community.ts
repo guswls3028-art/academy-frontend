@@ -169,6 +169,11 @@ export interface Answer {
   attachments?: PostAttachment[];
 }
 
+export interface ReplyReview {
+  idempotency_key: string;
+  expected_reply_version: string;
+}
+
 export interface ReplyPhotoBatch {
   files: File[];
   requestKey: string;
@@ -586,10 +591,12 @@ export async function createCommunityPhotoReply(
   postId: number,
   content: string,
   photos: ReplyPhotoBatch,
+  review?: ReplyReview,
 ) {
   const form = new FormData();
   form.append("content", content);
   form.append("idempotency_key", photos.requestKey);
+  if (review) form.append("expected_reply_version", review.expected_reply_version);
   for (const file of photos.files) form.append("files", file);
   const { data } = await client.post<Answer & { post: number }>(
     `${COMMUNITY_PREFIX}/posts/${postId}/replies/with-images/`,
@@ -604,8 +611,9 @@ export async function createCommunityAnswer(
   questionId: number,
   content: string,
   photos?: ReplyPhotoBatch,
+  review?: ReplyReview,
 ): Promise<Answer> {
-  if (photos) return createCommunityPhotoReply(client, questionId, content, photos);
+  if (photos) return createCommunityPhotoReply(client, questionId, content, photos, review);
   const res = await client.post<{
     id: number;
     post?: number;
@@ -613,7 +621,7 @@ export async function createCommunityAnswer(
     content: string;
     created_at: string;
     created_by_display?: string | null;
-  }>(`${COMMUNITY_PREFIX}/posts/${questionId}/replies/`, { content });
+  }>(`${COMMUNITY_PREFIX}/posts/${questionId}/replies/`, { content, ...review });
   return {
     id: res.data.id,
     question: res.data.question ?? res.data.post ?? questionId,
