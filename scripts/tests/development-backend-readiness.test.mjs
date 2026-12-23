@@ -301,6 +301,21 @@ test("waiting is bounded and metadata read failures are not swallowed", async ()
     persist: () => {}, sleep: async () => assert.fail("read failure must fail closed") }), /metadata unavailable/);
 });
 
+test("a retried canary cannot reuse a prior readiness result or wait on a backend waiting for it", async () => {
+  const observations = [];
+  const check = (value) => waitForBackend({
+    readSnapshot: async () => value, checkNow: true, persist: row => observations.push(row),
+    sleep: () => assert.fail("a canary already occupies the shared development runtime"),
+  });
+  await assert.rejects(check(snapshot({ running: true })), /backend_busy/);
+  assert.equal(observations.length, 1);
+  const stale = snapshot();
+  stale.instances = [];
+  await assert.rejects(check(stale), /host/);
+  const ready = snapshot();
+  assert.equal(await check(ready), ready);
+});
+
 test("readiness precedes expensive QA and keeps its credentials and timeout independent", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/quality-gate.yml", import.meta.url), "utf8");
   const readiness = workflow.split("\n  backend-readiness:")[1].split("\n  development-canary:")[0];
@@ -313,4 +328,8 @@ test("readiness precedes expensive QA and keeps its credentials and timeout inde
   assert.match(qa, /timeout-minutes: 120/);
   assert.match(qa, /role-duration-seconds: 7200/);
   assert.match(qa, /node scripts\/run-development-release-canary\.mjs/);
+  assert.match(qa, /if: github\.run_attempt != '1'\s+run: node scripts\/wait-development-backend\.mjs --check-now/);
+  assert.ok(qa.indexOf("Assume frontend development QA role") < qa.indexOf("--check-now"));
+  assert.ok(qa.indexOf("--check-now") < qa.indexOf("node scripts/run-development-release-canary.mjs"));
+  assert.match(qa, /test-results\/backend-readiness\.json/);
 });

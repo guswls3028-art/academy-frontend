@@ -678,6 +678,14 @@ runtime으로 프런트 실사용을 계속할 수 있다. GitHub의 같은 실�
 `backend-readiness-evidence`에 남긴다. 실패 시 고정된 단계·오류 코드와 해당되는 HTTP 상태만 추가한다. 대기 이후 새 release가 시작되어 다시
 불일치하면 기존 preflight가 실패하며 QA나 운영 승격을 강행하지 않는다.
 
+실패한 job만 재실행하면 이전 시도의 준비 결과가 남을 수 있다. 두 번째 시도부터
+`development-canary`는 SSM 연결과 테스트 학원 생성 전에 `--check-now`로 현재
+backend 실행, manifest, 개발 호스트를 다시 확인한다. 서버 배포도 진행 중인
+화면 검사의 종료를 기다리므로 여기서 서로 기다리지 않는다. `backend_busy`면
+작업을 시작하지 않고 종료한다. 서버 배포가 끝난 후 같은 후보를 재검증한다.
+이때의 확인 결과는 `development-release-evidence`에 함께 보존한다.
+서버 측 순서는 backend의 `docs/operations/persistent-development-runtime.md`에서 관리한다.
+
 `scripts/run-development-release-canary.mjs`는 공식 main CI/OIDC에서만 실행된다.
 public backend main을 immutable SHA로 resolve하여 successful manifest와 고정 SSM
 document 내용 및 host parameter deny를 읽고, unique active 인스턴스의 release/digest,
