@@ -176,9 +176,11 @@ test.describe("학생 성적표 자발 제출", () => {
   test("수행평가는 성적표 기재 시험명과 시험일을 함께 보낸다", async ({ page }) => {
     const { uploads } = await installApi(page);
     await page.goto(`${BASE}/student/submit/score`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByLabel("시험일 선택", { exact: true })).not.toHaveAttribute("required");
     await page.getByTestId("score-exam-round").selectOption("performance");
     await page.getByTestId("score-exam-name").fill("수학 주제탐구 수행평가");
-    await page.getByLabel("시험일 선택", { exact: true }).fill("2026-05-14");
+    const date = page.getByLabel("시험일 필수", { exact: true });
+    await expect(date).toHaveAttribute("required");
     await page.getByLabel("받은 점수").fill("18");
     await page.getByLabel("만점").fill("20");
     await page.locator('input[type="file"]').setInputFiles({
@@ -186,11 +188,17 @@ test.describe("학생 성적표 자발 제출", () => {
       mimeType: "image/jpeg",
       buffer: Buffer.from("score-card"),
     });
-    await page.getByRole("button", { name: "성적표 보내기" }).click();
+    const submit = page.getByRole("button", { name: "성적표 보내기" });
+    await expect(submit).toBeDisabled();
+    await date.fill("2026-05-14");
+    await expect(submit).toBeEnabled();
+    await submit.click();
 
     await expect.poll(() => uploads.length).toBe(1);
     expect(uploads[0]).toContain("performance");
     expect(uploads[0]).toContain("수학 주제탐구 수행평가");
+    expect(uploads[0]).toContain('name="exam_date"');
+    expect(uploads[0]).toContain("2026-05-14");
   });
 
   test("학부모가 선택 자녀의 성적표를 제출하고 reload 뒤 확인 대기 상태를 본다", async ({ page }) => {
