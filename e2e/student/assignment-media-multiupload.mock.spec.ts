@@ -123,7 +123,7 @@ async function installApi(
   reviewLockOnFirstUpload: boolean | number = false,
   backgroundMediaReadDelayMs = 0,
   positionRaceUploadAttempts: readonly number[] = [],
-  academy?: { tenantCode: string; token: string; learningFeatures?: boolean },
+  academy?: { tenantCode: string; token: string; learningFeatures?: boolean; legacyMedia?: boolean },
 ) {
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE),
@@ -245,8 +245,7 @@ async function installApi(
         files,
         limits: {
           max_files: 20,
-          max_pdf_size_bytes: 20 * 1024 * 1024,
-          max_pdf_pages: 100,
+          ...(!academy?.legacyMedia && { max_pdf_size_bytes: 20 * 1024 * 1024, max_pdf_pages: 100 }),
           max_file_size_bytes: 100 * 1024 * 1024,
           max_total_size_bytes: 500 * 1024 * 1024,
         },
@@ -1363,7 +1362,8 @@ for (const width of [1366, 390]) {
     await target.click();
     await expect(target).toHaveAttribute("aria-pressed", "true");
     await expect(target).toHaveCSS("background-image", /linear-gradient/);
-    await expect(page.getByText("2. 사진·동영상 준비")).toBeVisible();
+    await expect(page.getByText("2. 과제 파일 준비", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /PDF 선택/ })).toBeEnabled();
     await expect(page.getByText("기존 포함 1/20", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "사진 찍기" }).locator("svg")).toHaveCount(0);
     const saved = page.getByRole("region", { name: "이미 제출한 파일" });
@@ -1538,13 +1538,15 @@ test("정성원영어 홈 지정 과제·다른 항목 선택·임시 파일 구
 for (const viewer of ["student", "parent"] as const) {
   test(`정성원영어 외부 학원 학생·정성원 학부모의 원래 제출 화면 유지 (${viewer})`, async ({ page }) => {
     const tenantCode = viewer === "student" ? "hakwonplus" : "jeongseongwon-lab";
-    const academy = { tenantCode, token: fakeJwt(tenantCode) };
+    const academy = { tenantCode, token: fakeJwt(tenantCode), legacyMedia: true };
     const origin = await installPreviewOrigin(page, BASE, undefined, { token: academy.token, role: "student" });
     await installApi(page, 0, viewer, {}, false, 0, [], academy);
     await page.goto(`${origin}/student/submit/assignment`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("1. 제출 대상 선택")).toBeVisible();
     await page.getByRole("button", { name: /도형 풀이 인증/ }).click();
+    await expect(page.getByText("기존 제출.jpg", { exact: true })).toBeVisible();
     await expect(page.getByText("2. 사진·동영상 준비")).toBeVisible();
+    await expect(page.getByRole("button", { name: /PDF 선택/ })).toHaveCount(0);
     await expect(page.locator('[data-guide="submit-btn"]')).toBeDisabled();
   });
 }
