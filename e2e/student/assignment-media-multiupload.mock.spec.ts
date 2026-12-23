@@ -1288,9 +1288,15 @@ for (const width of [1366, 390]) {
     await expect(target).toHaveAttribute("aria-pressed", "true");
     await expect(target).toHaveCSS("background-image", /linear-gradient/);
     await expect(page.getByText("2. 사진·동영상 준비")).toBeVisible();
+    await expect(page.getByText("기존 포함 1/20", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "사진 찍기" }).locator("svg")).toHaveCount(0);
     const saved = page.getByRole("region", { name: "이미 제출한 파일" });
     await expect(saved.getByText("기존 제출.jpg")).toBeVisible();
+    for (const name of ["미리보기", "빼기"]) {
+      const action = await saved.getByRole("button", { name, exact: true }).boundingBox();
+      expect(action!.width).toBeGreaterThanOrEqual(44);
+      expect(action!.height).toBeGreaterThanOrEqual(44);
+    }
     await expect(page.locator('[data-guide="submit-btn"]')).toHaveCount(0);
     const [targets, media] = await Promise.all(["submit-target", "submit-file"].map(key =>
       page.locator(`[data-guide="${key}"]`).boundingBox()));

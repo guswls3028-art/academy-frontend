@@ -69,6 +69,7 @@ async function installStudentApi(
     profileId?: () => number;
     examId?: number;
     legacyHtml?: boolean;
+    sameIdClinic?: boolean;
     failDataRequests?: boolean;
     lectureNotices?: boolean;
     parentReadOnly?: boolean;
@@ -176,7 +177,10 @@ async function installStudentApi(
     if (path.endsWith("/student/dashboard/")) {
       await route.fulfill({ json: options.legacyHtml ? {
         notices: [{ id: 81, title: escapedHtml("이번 주 안내", "strong"), created_at: "2026-08-03T09:00:00+09:00", is_urgent: true }],
-        today_sessions: [{ id: 24, title: escapedHtml("정규 수업", "p"), date: "2026-08-03", status: "OPEN", type: "session", start_time: "18:00:00" }],
+        today_sessions: [
+          { id: 24, title: escapedHtml("정규 수업", "p"), date: "2026-08-03", status: "OPEN", type: "session", start_time: "18:00:00" },
+          ...(options.sameIdClinic ? [{ id: 24, title: "오답 보강", date: "2026-08-03", status: "OPEN", type: "clinic", start_time: "19:00:00" }] : []),
+        ],
         badges: {},
         tenant_info: { name: escapedHtml("학원플러스", "span"), phone: "02-0000-0000", headquarters_phone: "02-0000-0000", academies: [] },
       } : { notices: [], today_sessions: [], badges: {}, tenant_info: null } });
@@ -640,7 +644,7 @@ test.describe("학원플러스 공통 학습 홈", () => {
     test(`기존 카드·아이콘을 유지하고 일정·출석·숙제와 하단 메뉴를 제공한다 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
       const origin = await installPreviewOrigin(page, BASE, "hakwonplus.com");
-      await installStudentApi(page, { learningFeatures: true, legacyHtml: true });
+      await installStudentApi(page, { learningFeatures: true, legacyHtml: true, sameIdClinic: true });
       await page.goto(`${origin}/student/dashboard`, { waitUntil: "domcontentloaded" });
       const tabs = page.getByRole("navigation", { name: "하단 메뉴" });
       await expect(tabs.getByRole("link")).toHaveText(["홈", "영상", "자료", "숙제", "메시지"]);
@@ -650,7 +654,11 @@ test.describe("학원플러스 공통 학습 홈", () => {
       await expect(messages.locator("svg.stu-icon path")).toHaveCount(2);
       await expect(tabs.getByRole("link", { name: "숙제" })).toHaveAttribute("href", "/student/submit/assignment");
       await expect(page.getByRole("heading", { name: "오늘", exact: true })).toBeVisible();
-      await expect(page.getByRole("region", { name: "오늘 수업" }).locator("a.stu-panel")).toHaveAttribute("href", "/student/sessions/24");
+      const schedule = page.getByRole("region", { name: "오늘 수업" }).locator("a.stu-panel");
+      await expect(schedule.filter({ hasText: "정규 수업" })).toHaveAttribute("href", "/student/sessions/24");
+      const clinic = schedule.filter({ hasText: "오답 보강" });
+      await expect(clinic).toContainText("오늘 클리닉");
+      await expect(clinic).toHaveAttribute("href", "/student/clinic");
       await expect(page.getByRole("region", { name: "출석 · 성적" }).getByRole("link", { name: /중간고사.*80점/ })).toHaveAttribute("href", "/student/exams/501/result");
       await expect(page.getByRole("region", { name: "자주 쓰는 일" }).locator("a > span > svg.stu-icon")).toHaveCount(3);
       const submission = "/student/submit/assignment?sessionId=24&homeworkId=601";
@@ -658,6 +666,7 @@ test.describe("학원플러스 공통 학습 홈", () => {
       const action = page.getByRole("link", { name: "사진 제출하기", exact: true });
       await expect(action).toHaveAttribute("href", submission);
       await expect(action.locator("..")).toHaveCSS("border-top-width", "1px");
+      await expect(page.getByText("할 일을 확인하고 있어요")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       await page.screenshot({ path: testInfo.outputPath(`hakwonplus-home-${width}.png`), animations: "disabled", fullPage: true });
     });

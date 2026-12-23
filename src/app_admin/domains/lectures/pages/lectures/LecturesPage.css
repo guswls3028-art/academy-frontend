@@ -39,10 +39,17 @@
 .lecture-management .lecture-day__meter { display: grid; gap: 4px; }
 .lecture-management .lecture-day strong { font-size: 14px; color: var(--color-text-primary); }
 .lecture-management .lecture-day progress {
+  appearance: none;
   width: 100%;
   height: 6px;
-  accent-color: var(--color-brand-primary);
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-border-divider);
 }
+.lecture-management .lecture-day progress::-webkit-progress-bar { background: var(--color-border-divider); }
+.lecture-management .lecture-day progress::-webkit-progress-value { background: var(--color-brand-primary); }
+.lecture-management .lecture-day progress::-moz-progress-bar { background: var(--color-brand-primary); }
 .lecture-management .lecture-day__action { font-weight: 600; color: var(--color-brand-primary); }
 .lecture-management .lecture-day-note {
   display: flex;

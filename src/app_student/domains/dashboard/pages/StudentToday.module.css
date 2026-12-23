@@ -1,7 +1,6 @@
 .todayHeading {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -180,7 +179,7 @@
   color: var(--stu-text-subtle);
   line-height: 1.45;
 }
-.homeworkHint { display: inline-block; text-decoration: none; }
+.homeworkHint { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; text-decoration: none; }
 .homeworkHint:hover { text-decoration: underline; }
 .academyHome .todayHeading > :is(button, a) {
   background: transparent;

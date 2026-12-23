@@ -464,7 +464,7 @@ export default function DashboardPage() {
           const isClinic = s.type === "clinic";
           return (
             <Link
-              key={s.id}
+              key={`${s.type}:${s.id}`}
               to={isClinic ? "/student/clinic" : `/student/sessions/${s.id}`}
               className={`stu-panel stu-panel--pressable ${styles.sessionCard} ${isClinic ? "stu-panel--nav" : "stu-panel--action"}`}
             >
@@ -478,7 +478,8 @@ export default function DashboardPage() {
                   {s.title}
                   {s.start_time && <span className={styles.sessionTime}>{s.start_time.slice(0, 5)}</span>}
                 </div>
-                <div className="stu-muted">{s.schedule_configured && !s.date ? "수업일 미배정" : s.schedule_label ? `오늘 수업 · ${s.schedule_label}` : "오늘 수업"}</div>
+                <div className="stu-muted">{s.schedule_configured && !s.date ? "수업일 미배정" :
+                  [isClinic ? "오늘 클리닉" : "오늘 수업", s.schedule_label].filter(Boolean).join(" · ")}</div>
               </div>
             </Link>
           );
@@ -543,7 +544,7 @@ export default function DashboardPage() {
           {jswHome && todaySessions.length > 0 && (
             <section className={todayStyles.todaySchedule} aria-label="오늘 수업">
               {todaySessions.slice(0, 3).map(session => (
-                <Link key={session.id} to={session.type === "clinic" ? "/student/clinic" : `/student/sessions/${session.id}`}>
+                <Link key={`${session.type}:${session.id}`} to={session.type === "clinic" ? "/student/clinic" : `/student/sessions/${session.id}`}>
                   <div>
                     <Badge variant="solid" tone="danger" size="sm">
                       {session.type === "clinic" ? "오늘 클리닉" : "오늘 수업"}

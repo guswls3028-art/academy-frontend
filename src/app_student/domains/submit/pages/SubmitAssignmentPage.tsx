@@ -644,7 +644,7 @@ export default function SubmitAssignmentPage() {
         과제 확인 결과{jswStudent && <ChevronRight size={16} aria-hidden />}
       </Link>}
     >
-      <div className={jswStudent ? styles.academyContent : `stu-section stu-section--nested ${styles.section} ${learningStudent ? styles.learningContent : ""}`}>
+      <div className={jswStudent ? styles.academyContent : learningStudent ? styles.learningContent : `stu-section stu-section--nested ${styles.section}`}>
         {showWeeklyOmr && user && <WeeklyOmrAssignments query={weeklyOmr} readOnly={user.tenantRole !== "student"}
           studentName={user.tenantRole === "parent" ? user.linkedStudents?.find((s) => s.id === getParentStudentId())?.name : user.name ?? undefined}
           sessionId={requestedSessionId} homeworkId={requestedHomeworkId} />}
@@ -703,11 +703,11 @@ export default function SubmitAssignmentPage() {
           <div data-guide="submit-file" className={styles.mediaWorkspace}>
             <div className={styles.mediaHeading}>
               <div>{jswStudent ? <h2>사진·동영상 첨부</h2> : <div className={styles.stepLabel}>2. 사진·동영상 준비</div>}
-                {jswStudent ? mediaQ.data && !mediaQ.isError && (
-                  <p>파일당 {formatCompactFileSize(limits.max_file_size_bytes)} · 전체 {formatCompactFileSize(limits.max_total_size_bytes)}</p>
-                ) : <p>한 번에 최대 {limits.max_files}개 · 파일당 {formatCompactFileSize(limits.max_file_size_bytes)} · 전체 {formatCompactFileSize(limits.max_total_size_bytes)}</p>}</div>
+                {(!learningStudent || (mediaQ.data && !mediaQ.isError)) && (
+                  <p>{!learningStudent && `한 번에 최대 ${limits.max_files}개 · `}파일당 {formatCompactFileSize(limits.max_file_size_bytes)} · 전체 {formatCompactFileSize(limits.max_total_size_bytes)}</p>
+                )}</div>
               <span className={styles.fileCount}>{learningStudent && (!mediaQ.data || mediaQ.isError)
-                ? (mediaQ.isError ? "확인 필요" : "확인 중") : `${jswStudent ? "기존 포함 " : ""}${visibleServerFiles.length + pendingFiles.length}/${limits.max_files}`}</span>
+                ? (mediaQ.isError ? "확인 필요" : "확인 중") : `${learningStudent ? "기존 포함 " : ""}${visibleServerFiles.length + pendingFiles.length}/${limits.max_files}`}</span>
             </div>
             <input ref={fileInputRef} type="file" accept={ACCEPT} multiple onChange={onFileChange} className={styles.hiddenInput} disabled={filePickerDisabled} />
             <div className={styles.fileActions}>

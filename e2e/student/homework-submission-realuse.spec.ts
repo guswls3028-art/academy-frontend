@@ -305,8 +305,8 @@ test.describe.serial("[E2E] 학생 과제 제출 실사용 검증", () => {
     });
     await expect(page.getByText(`homework-${TS}.png`).first()).toBeVisible();
 
-    await page.getByRole("button", { name: "제출하기" }).click();
-    await expect(page.getByText("제출이 완료되었습니다.").first()).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "파일 1개 제출하기", exact: true }).click();
+    await expect(page.getByText("선택한 파일을 모두 제출했습니다.")).toBeVisible({ timeout: 30_000 });
 
     const scoreEditorHeaders = { "X-Score-Editor-Client": SCORE_EDITOR_CLIENT };
     await expectApi(

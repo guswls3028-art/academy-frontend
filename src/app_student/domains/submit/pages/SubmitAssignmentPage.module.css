@@ -629,17 +629,43 @@
   max-width: 1000px;
   margin-inline: auto;
 }
-.learningPage:global(.stu-section),
-.learningContent:global(.stu-section) { overflow: visible; }
-.section.learningContent {
+.learningPage:global(.stu-section) { overflow: visible; }
+.learningContent {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
+  gap: var(--ds-space-4);
 }
 .learningContent > * { min-width: 0; grid-column: 1 / -1; }
-.learningContent .mediaWorkspace { grid-template-columns: minmax(0, 1fr); }
+.learningContent .mediaWorkspace {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-3);
+  margin: 0;
+  padding: var(--ds-space-3);
+}
+.learningContent .fileCount {
+  min-height: 30px;
+  padding-inline: 8px;
+  border-radius: var(--stu-radius-md);
+  font-size: 12px;
+}
+.learningContent .fileActions { gap: var(--ds-space-2); }
+.learningContent :is(.fileActions,.submitRow) button {
+  padding: 8px 12px;
+  white-space: normal;
+}
+.learningContent .persistedActions button {
+  min-width: 44px;
+  padding-inline: 8px;
+}
+.learningContent .persistedActions button:first-child {
+  background: var(--stu-surface-1);
+  border-color: var(--stu-border);
+}
+.learningContent .persistedActions button:last-child { color: var(--stu-danger-text); }
 .learningContent .targetItem {
   display: grid;
+  padding: var(--ds-space-3);
   grid-template-columns: 36px minmax(0, 1fr);
   gap: var(--stu-space-1) var(--stu-space-3);
 }
