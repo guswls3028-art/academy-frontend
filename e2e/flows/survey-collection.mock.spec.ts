@@ -356,7 +356,9 @@ test.describe("설문 작성·응답·취합", () => {
     await expect(page.getByLabel("토요일", { exact: true })).toBeVisible({ timeout: 45_000 });
     await page.getByLabel("토요일", { exact: true }).check();
     await page.getByLabel("설문 첨부파일").setInputFiles({ name: "시험범위.pdf", mimeType: "application/pdf", buffer: evidence });
-    await expect(page.getByRole("button", { name: "응답 제출", exact: true })).toBeEnabled();
+    const sendAnswer = page.getByRole("button", { name: "응답 제출", exact: true });
+    await expect(sendAnswer).toBeEnabled();
+    await expect(sendAnswer).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.getByRole("button", { name: "응답 제출", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("연결이 잠시 끊겼습니다");
     await expect(page.getByLabel("토요일", { exact: true })).toBeChecked();
@@ -368,6 +370,7 @@ test.describe("설문 작성·응답·취합", () => {
     await page.reload();
     await expect(page.getByText("응답을 제출했습니다.", { exact: true })).toBeVisible();
     expect(state.studentHeaders).toEqual(["11", "11"]);
+    await expect(page.getByRole("button", { name: "응답 수정" })).toHaveCSS("border-top-width", "1px");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`survey-student-saved-${width}.png`), fullPage: true });
 
@@ -402,6 +405,7 @@ test.describe("설문 작성·응답·취합", () => {
     expect((await readFile((await (await csvDownload).path())!, "utf8"))).toContain("김학생,응답 완료");
     await page.getByRole("button", { name: "응답 마감", exact: true }).click();
     await expect(page.getByRole("button", { name: "다시 응답 받기", exact: true })).toBeVisible();
+    await expect(page.getByText("마감 없음", { exact: true })).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`survey-results-${width}.png`), fullPage: true });
   });

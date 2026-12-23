@@ -39,7 +39,7 @@ export function SurveyList({ surveys }: { surveys: Survey[] }) {
               {SURVEY_STATUS_LABEL[survey.status]}
             </Badge></div>
             <Rate survey={survey} />
-            <span className={ui.due}>{surveyDate(survey.closes_at)}</span>
+            <span className={ui.due}>{survey.status === "closed" && !survey.closes_at ? "—" : surveyDate(survey.closes_at)}</span>
             <ChevronRight size={ICON.sm} aria-hidden />
           </Link>
         );
