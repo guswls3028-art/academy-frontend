@@ -413,6 +413,7 @@ export default function VideoDetailPage() {
         open={permissionOpen}
         onClose={() => setPermissionOpen(false)}
         videoId={videoId}
+        courseVideo={video.visibility === "ENROLLED"}
         initialTab={permissionTab}
       />
 

@@ -402,6 +402,7 @@ export default function VideoDetailOverlay({
                   open={permissionOpen}
                   onClose={() => setPermissionOpen(false)}
                   videoId={videoId}
+                  courseVideo={video.visibility === "ENROLLED"}
                   initialTab={permissionTab}
                 />
               </>

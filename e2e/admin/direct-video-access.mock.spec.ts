@@ -67,6 +67,7 @@ async function installApp(page: Page, hlsUrl?: string): Promise<Evidence> {
       return json({
         video: {
           id: 901,
+          visibility: "ENROLLED",
           session: 801,
           session_id: 801,
           title: "2학기 중간고사 해설",
@@ -345,3 +346,57 @@ test("교직원은 명시 확인으로 영상 1개만 승인하고 사유와 함
     () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(1);
 });
+
+for (const width of [1366, 390]) {
+  test(`출결 배부 · 미시청만 요청하고 새로 열어 취소 ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await installApp(page);
+    let requested = false;
+    let rule: string[] | null = null;
+    let version = 1;
+    await page.route(/\/api\/v1\/media\/videos\/901\/(attendance-delivery|watch-requests)\/$/, async route => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (request.method() !== "GET") {
+        const body = request.postDataJSON();
+        expect(body.expected_version).toBe(String(version++));
+        if (request.method() === "PUT") {
+          expect(body.allowed_statuses).toEqual(["ABSENT"]);
+          rule = body.allowed_statuses;
+        } else {
+          expect(body.enrollment_ids).toEqual([82]);
+          requested = body.action === "request";
+        }
+      }
+      return route.fulfill({ json: {
+        version: String(version), allowed_statuses: rule, statuses: [{ value: "ABSENT", label: "결석" }],
+        students: [81, 82, 83].map((id) => ({
+          enrollment_id: id, student_id: id, student_name: "합성 학생 " + id, attendance_status: "ABSENT",
+          started: id === 81, override: id === 83 ? "blocked" : null, can_watch: id !== 83,
+          requested: id === 82 && requested, can_request: id === 82 && !requested,
+        })),
+      } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/videos/tree?videoId=901&lectureId=701&sessionId=801`);
+    await page.getByRole("region", { name: "학생 시청 현황" }).getByRole("button", { name: "권한 관리" }).click();
+    const tab = page.getByRole("button", { name: "출결 배부" });
+    await tab.click();
+    const panel = page.getByRole("region", { name: "출결 배부" });
+    await panel.getByLabel("출결 제한 없음").uncheck();
+    await panel.getByLabel("결석").check();
+    await panel.getByRole("button", { name: "배부 기준 저장" }).click();
+    await expect(panel.getByRole("status")).toContainText("저장했습니다");
+    await panel.getByRole("button", { name: "대상 1명 선택" }).click();
+    await panel.getByRole("button", { name: "1명 시청 요청" }).click();
+    await expect(panel.getByText("안내 중", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "권한 설정", exact: true }).click();
+    await tab.click();
+    await expect(panel.getByLabel("결석")).toBeChecked();
+    await panel.getByLabel("안내 취소 모드").check();
+    await panel.getByRole("button", { name: "대상 1명 선택" }).click();
+    await panel.getByRole("button", { name: "1명 요청 취소" }).click();
+    await expect(panel.getByRole("status")).toContainText("취소했습니다");
+    expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
+    expect(requested).toBe(false);
+  });
+}

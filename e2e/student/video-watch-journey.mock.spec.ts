@@ -834,8 +834,11 @@ for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const { state, youtube, vendorRequests } = await installWatchScenario(page);
     let statsFetches = 0;
-    await page.route("**/api/v1/student/video/me/", (route) => route.fulfill({
-      json: { public: null, lectures: [], archived_lectures: [] },
+    await page.route(/\/api\/v1\/student\/video\/me\/(?:\?.*)?$/, (route) => route.fulfill({
+      json: { public: null, lectures: [], archived_lectures: [], watch_requests: [{
+        video_id: 562, enrollment_id: 1304, title: "미시청 보강", session_id: 394,
+        session_title: "1차시", lecture_id: 7101, lecture_title: "합성 영상 강의",
+      }] },
     }));
     await page.route("**/api/v1/student/video/me/stats/", (route) => {
       statsFetches++;
@@ -846,6 +849,8 @@ for (const width of [1366, 390]) {
       } });
     });
     await page.goto(`${BASE}/student/video`, { waitUntil: "domcontentloaded" });
+    const prompt = page.getByRole("link", { name: /시청 요청 · 미시청 보강/ });
+    await expect(prompt).toHaveAttribute("href", "/student/video/play?video=562&session=394&enrollment=1304");
     await page.getByRole("tab", { name: "통계", exact: true }).click();
     await expect(page.locator(".video-stats-overview__title")).toHaveText("0% 완료");
     const notificationLink = page.getByRole("navigation", { name: "하단 메뉴" })

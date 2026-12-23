@@ -5,6 +5,7 @@ import { Badge, Button } from "@/shared/ui/ds";
 
 const TAB_ITEMS: { key: TabKey; label: string }[] = [
   { key: "permission", label: "권한 설정" },
+  { key: "delivery", label: "출결 배부" },
   { key: "direct", label: "수강 등록 없이 영상만" },
   { key: "achievement", label: "학습 성취도" },
   { key: "log", label: "시청 로그" },
@@ -13,11 +14,13 @@ const TAB_ITEMS: { key: TabKey; label: string }[] = [
 export default function PermissionHeader({
   tab,
   onChangeTab,
+  courseVideo,
   isFetching,
   focusEnrollment,
   onClearFocus,
 }: {
   tab: TabKey;
+  courseVideo?: boolean;
   onChangeTab: (t: TabKey) => void;
   isFetching: boolean;
   focusEnrollment: number | null;
@@ -27,7 +30,7 @@ export default function PermissionHeader({
     <div className="flex items-center gap-3">
       {/* Segmented tab bar */}
       <div className="permission-tab-bar">
-        {TAB_ITEMS.map(({ key, label }) => (
+        {TAB_ITEMS.filter(({ key }) => key !== "delivery" || courseVideo).map(({ key, label }) => (
           <button
             key={key}
             type="button"
