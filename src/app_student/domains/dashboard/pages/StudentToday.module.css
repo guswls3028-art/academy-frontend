@@ -181,6 +181,18 @@
 }
 .homeworkHint { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; text-decoration: none; }
 .homeworkHint:hover { text-decoration: underline; }
+.bookingPrompt {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: var(--stu-text);
+  font-size: var(--home-meta, 14px);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
 .academyHome .todayHeading > :is(button, a) {
   background: transparent;
   border: 0;

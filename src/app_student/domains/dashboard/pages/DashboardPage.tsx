@@ -490,6 +490,8 @@ export default function DashboardPage() {
       </div>
     </section>
   );
+  const prompt = user?.tenantRole === "student" && !getStudentSupportSessionInfo()
+    ? dashboard?.badges?.clinic_booking_prompt : undefined;
   const receipt = submitted && (
     <section className={todayStyles.homeReceipt} aria-label="제출 확인">
       <div className={todayStyles.actionLabel}>제출 완료</div>
@@ -504,6 +506,9 @@ export default function DashboardPage() {
       className={[home.home, styles.page, ...(jswHome ? [styles.academyHome, todayStyles.academyHome] : [])].join(" ")}
       {...homeAttributes(program?.ui_config?.student_home, currentApiTenantCode() === program?.tenantCode)}
     >
+      {prompt && <Link className={todayStyles.bookingPrompt} to={`/student/clinic?session=${prompt.id}`}>
+        선생님이 예약 확인을 요청했어요 · {prompt.date} {prompt.start} {prompt.title} <span aria-hidden="true">›</span>
+      </Link>}
       <div className={todayStyles.todayHeading}>
         <div><h1>{jswHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1>
           {learningHome && !gradesQ.isError && !gradesQ.isPending && failedHomeworks.length > 0 ? (

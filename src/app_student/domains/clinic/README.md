@@ -273,3 +273,7 @@ API 날짜가 없는 구버전 응답은 **익일** 표기로 호환한다. 중�
   `e2e/student/clinic-remediation-realuse.spec.ts`
 - 자유지정 시간 축·21:00–00:00·desktop/390px 가로 넘침 회귀:
   `e2e/clinic/clinic-booking-modes-visual.mock.spec.ts`
+
+## 학생 홈에서 안내받은 일정
+
+학생 본인의 홈에 선생님이 제안한 클리닉이 있으면 일정 링크로 해당 날짜를 연다. 직접 시간과 잔여석을 확인해야 신청할 수 있다. 이미 마감되거나 삭제된 일정은 다른 시간대를 선택할 수 있게 안내한다. 예약 후에는 다시 불러온 홈에서 안내가 사라진다. 보호자 및 대리 열람에는 안내를 표시하지 않는다. `clinic-booking-ux.mock.spec.ts`에서 안내를 열 때 자동 신청이 발생하지 않는지 확인한다.

@@ -5,7 +5,7 @@ import { isSessionFull } from "./clinicBookingPresentation";
 
 export function useClinicSlotSelection(
   orderedSessions: ClinicSession[], sessionGroups: { date: string }[],
-  myRequests: ClinicBookingRequest[], changingBooking: ClinicBookingRequest | null,
+  myRequests: ClinicBookingRequest[], changingBooking: ClinicBookingRequest | null, requestedSession?: number,
 ) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSessionIds, setSelectedSessionIds] = useState<number[]>([]);
@@ -29,8 +29,8 @@ export function useClinicSlotSelection(
       return;
     }
     if (selectedDate && sessionGroups.some((group) => group.date === selectedDate)) return;
-    setSelectedDate(sessionGroups[0].date);
-  }, [selectedDate, sessionGroups]);
+    setSelectedDate(sessionsById.get(requestedSession ?? 0)?.date ?? sessionGroups[0].date);
+  }, [requestedSession, selectedDate, sessionGroups, sessionsById]);
 
   useEffect(() => {
     setSelectedSessionIds((current) => {

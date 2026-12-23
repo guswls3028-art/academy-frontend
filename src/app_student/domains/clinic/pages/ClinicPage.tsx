@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { clinicDateTime, clinicTimeLabel, isClinicBookingCurrent, isClinicWindowOpen, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
 import { hasLectureLimits, windowLabel } from "@/shared/clinic/bookingRules";
@@ -58,6 +58,8 @@ export default function ClinicPage() {
   const { refreshAfterSave, refreshAfterFailure } = useClinicBookingUpdates();
   const now = useClinicClock();
   const today = clinicDateTime(now);
+  const [searchParams] = useSearchParams();
+  const requestedSession = Number(searchParams.get("session"));
   const runTrackedTask = useTrackedTask();
   const [activeTab, setActiveTab] = useState<ClinicTab>("book");
   const [savedBookingNotice, setSavedBookingNotice] = useState<string | null>(null);
@@ -172,7 +174,7 @@ export default function ClinicPage() {
   const {
     selectedDate, setSelectedDate, selectedSessionIds, setSelectedSessionIds, rangeStartSessionId,
     setRangeStartSessionId, sessionsById, activeRequestsBySession,
-  } = useClinicSlotSelection(orderedSessions, sessionGroups, myRequests, changingBooking);
+  } = useClinicSlotSelection(orderedSessions, sessionGroups, myRequests, changingBooking, requestedSession);
   const selectedSessionGroup = sessionGroups.find((group) => group.date === selectedDate) ?? null;
   const selectedDateParts = selectedSessionGroup ? clinicDateParts(selectedSessionGroup.date) : null;
   const selectedSessions = selectedSessionGroup?.sessions.filter((session) => (
@@ -668,6 +670,13 @@ export default function ClinicPage() {
                 </div>
               </header>
 
+              {requestedSession > 0 && !sessionsLoading && !sessionsError && !activeRequestsBySession.has(requestedSession) && (
+                <p role="status" className={styles.selectionNotice}>
+                  {sessionsById.has(requestedSession)
+                    ? `안내받은 일정 · ${sessionsById.get(requestedSession)?.date} ${sessionsById.get(requestedSession)?.start_time.slice(0, 5)} · 잔여석을 확인하고 신청해 주세요.`
+                    : "안내받은 일정이 더 이상 열려 있지 않습니다. 다른 일정을 선택해 주세요."}
+                </p>
+              )}
               {bookingError && selectedSessions.length === 0 && (
                 <p role="alert" className={styles.errorText}>{bookingError}</p>
               )}

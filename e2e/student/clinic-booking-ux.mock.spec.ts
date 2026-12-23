@@ -2106,3 +2106,18 @@ test.describe("학생 클리닉 예약 UX", () => {
     await expect.poll(() => passcard.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   });
 });
+
+test("홈의 안내 일정을 열어도 학생이 확인하기 전에는 예약하지 않는다", async ({ page }) => {
+  const state = createState();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, { role: "student" });
+  await installApi(page, state, "SUCCESS", undefined, { role: "student" });
+  await page.goto(`${BASE}/student/clinic?session=202`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText(/안내받은 일정 · .*17:00/)).toBeVisible();
+  const region = page.getByRole("region", { name: koreanDateLabel(openDate) });
+  await expect(region.getByRole("button", { name: /토요일 5시 클리닉/ })).toBeVisible();
+  expect(state.bookingPayloads).toHaveLength(0);
+  await page.goto(`${BASE}/student/clinic?session=999999`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText(/안내받은 일정이 더 이상 열려 있지 않습니다/)).toBeVisible();
+  expect(state.bookingPayloads).toHaveLength(0);
+});
