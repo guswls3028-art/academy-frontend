@@ -195,3 +195,123 @@
   color: var(--stu-text-muted);
   background: var(--stu-surface-soft);
 }
+
+.guide,
+.balance,
+.reminder,
+.account {
+  display: grid;
+  gap: var(--stu-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.guide {
+  gap: var(--stu-space-3);
+}
+
+.reminder,
+.balance {
+  padding: var(--stu-space-3);
+  border-radius: var(--stu-radius);
+  background: var(--stu-surface-soft);
+}
+
+.reminder {
+  background: var(--stu-warn-bg);
+  color: var(--stu-warn-text);
+}
+
+.reminder a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.invoiceCard {
+  scroll-margin-block: 90px;
+}
+
+.account {
+  user-select: text;
+  margin-block: var(--stu-space-2);
+}
+
+.balance > strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+.action {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 42px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: var(--stu-radius-sm);
+  border: 1px solid var(--stu-border);
+  color: var(--stu-primary);
+  background: var(--stu-surface-1);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--stu-primary);
+  outline-offset: 3px;
+}
+
+.action:disabled {
+  opacity: .7;
+  cursor: progress;
+}
+
+.action:hover {
+  border-color: var(--stu-primary);
+}
+
+.explain,
+.paymentMeta {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.explain {
+  font-size: 13px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--stu-text-muted);
+}
+
+.invoiceHeader,
+.currentMain,
+.invoiceItem,
+.paymentRow {
+  gap: var(--stu-space-2);
+  flex-wrap: wrap;
+}
+
+.paymentRow > div {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide {
+    animation: guide-in 140ms ease-out;
+  }
+
+  .action {
+    transition: border-color 140ms ease;
+  }
+}
+
+@keyframes guide-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
