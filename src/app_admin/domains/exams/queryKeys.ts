@@ -37,6 +37,7 @@ export const adminExamsQueryKeys = {
   clinicTargetsRoot: () => ["clinic-targets"] as const,
   adminExamResults: (examId: number, lectureId?: number | null) =>
     ["admin-exam-results", examId, lectureId ?? "all"] as const,
+  choiceAnalysis: (examId: number, lectureId: number) => ["exam-choice-analysis", examId, lectureId] as const,
   examAnalysisInsights: (examId: number, lectureId: number | null) =>
     ["admin-exam-results", examId, "analysis-insights", lectureId ?? "all"] as const,
   examQuestionStats: (examId: number, lectureId?: number | null) =>

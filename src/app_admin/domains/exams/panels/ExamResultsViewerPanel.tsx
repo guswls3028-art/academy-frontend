@@ -31,6 +31,7 @@ import {
 } from "@admin/domains/results/public/examResultExcel";
 import { adminExamsQueryKeys } from "../queryKeys";
 import { fetchExamLectureAssignments } from "../api/examLectureAssignments";
+import ExamChoiceAnalysis from "./ExamChoiceAnalysis";
 import styles from "./ExamResultsViewerPanel.module.css";
 import ExamScoreTrends, { type ExamAnalysisInsights } from "./ExamScoreTrends";
 import SubjectiveGradingEntry from "./SubjectiveGradingEntry";
@@ -167,6 +168,7 @@ function ExamResultsViewerContent({
   const selectedAssignment = assignments.find(
     (assignment) => assignment.lecture_id === selectedLectureId,
   );
+  const analysisLecture = selectedAssignment ?? (selectedLectureId == null && assignments.length === 1 ? assignments[0] : undefined);
   const passScore = selectedAssignment?.pass_score
     ?? (typeof exam?.pass_score === "number" ? exam.pass_score : 0);
   const hasMixedCutoffs = new Set(
@@ -331,6 +333,10 @@ function ExamResultsViewerContent({
           <div className={styles.headingCopy}>
             <h2 id="exam-analysis-title">시험 성적 분석</h2>
             <p>확정된 1차 점수로 집계합니다.</p>
+            {exam?.grading_mode !== "written" && (analysisLecture ? (
+              <ExamChoiceAnalysis key={analysisLecture.lecture_id} examId={examId}
+                lectureId={analysisLecture.lecture_id} title={analysisLecture.lecture_title} />
+            ) : assignments.length > 1 && <p>강의를 선택하면 선지 분포와 등급컷을 확인할 수 있습니다.</p>)}
           </div>
           <div className={styles.reportActions}>
             <Button

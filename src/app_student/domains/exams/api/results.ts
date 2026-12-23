@@ -1,6 +1,7 @@
 // PATH: src/app_student/domains/exams/api/results.ts
 
 import api from "@student/shared/api/student.api";
+import type { ChoiceAnalysisData } from "@/shared/api/contracts/choiceAnalysis";
 import type { Achievement } from "@/shared/scoring/achievement";
 
 export type AnswerVisibility = "hidden" | "after_closed" | "always";
@@ -38,6 +39,7 @@ type PublishedExamResult = {
   can_retake: boolean;
   answer_visibility?: AnswerVisibility;
   answers_visible?: boolean;
+  choice_analysis?: ChoiceAnalysisData | null;
   essay_numbering?: "continuous" | "separate";
   items?: MyExamResultItem[];
   // 석차 정보

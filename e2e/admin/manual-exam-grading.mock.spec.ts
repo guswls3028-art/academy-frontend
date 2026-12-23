@@ -503,6 +503,60 @@ for (const width of [390, 1366]) {
 }
 
 for (const width of [390, 1366]) {
+  test(`${width}px 선지 분포는 복수 응답을 표시하고 등급컷 저장 충돌과 공개 철회를 복구한다`, async ({ page }) => {
+    test.skip(!isLocalBase(BASE), "Local route-mock spec.");
+    await page.setViewportSize({ width, height: 900 });
+    await installApi(page, { gradingMode: "mixed", manualGradingMethod: "score", resultRows: [] });
+    await page.route(`**/exams/${EXAM_ID}/lecture-assignments/`, route => route.fulfill({ json: {
+      exam_id: EXAM_ID, total_selected_count: 10, assignments: [{
+        lecture_id: LECTURE_ID, lecture_title: "선택 강의", pass_score: 60, selected_count: 10, roster_count: 10, sessions: [],
+      }],
+    } }));
+    let revision = 1;
+    let published = false;
+    let bands: Array<{ min_score: number; label: string }> = [];
+    await page.route(`**/results/admin/exams/${EXAM_ID}/choice-analysis/**`, async route => {
+      const req = route.request();
+      expect(new URL(req.url()).searchParams.get("lecture_id")).toBe(String(LECTURE_ID));
+      if (req.method() === "PUT") {
+        const body = req.postDataJSON();
+        expect(body.expected_version).toBe(String(revision));
+        if (revision++ === 1) return route.fulfill({ status: 409, json: { detail: "설정 변경" } });
+        published = body.published;
+        if (body.grade_boundaries) bands = body.grade_boundaries;
+      }
+      return route.fulfill({ json: { lecture_id: LECTURE_ID, max_score: 100, version: String(revision),
+        items: [{ question_id: 4, question_number: 1, respondents: 10, marks: [3, 7, 0, 0, 0], blank: 2, multiple: 2, other: 0 }],
+        published, grade_boundaries: bands, needs_review: false } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`);
+    await openAssessmentWorkAction(page, "results", "results");
+    const open = page.getByRole("button", { name: "선지 분포와 등급컷" });
+    const modal = page.getByRole("dialog", { name: "선지 분포와 등급컷" });
+    await open.click();
+    await expect(modal).toContainText("무응답 2 · 복수 2");
+    await expect(modal).toContainText("70%");
+    await modal.getByRole("button", { name: "등급컷 입력" }).click();
+    await modal.getByLabel("1단계 최저점").fill("80.25");
+    await modal.getByRole("checkbox", { name: "학생·보호자에게 분석 공개" }).check();
+    const save = async () => {
+      await modal.getByRole("button", { name: "분석 설정 저장" }).click();
+      await page.getByRole("button", { name: "공개 저장", exact: true }).click();
+    };
+    await save();
+    await modal.getByRole("button", { name: "입력을 유지하고 최신 설정 불러오기" }).click();
+    await expect(modal.getByLabel("1단계 최저점")).toHaveValue("80.25");
+    await save();
+    await expect(modal).toBeHidden();
+    expect(published).toBe(true);
+    await open.click();
+    await expect(modal.getByLabel("1단계 최저점")).toHaveValue("80.25");
+    expect(await modal.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await modal.getByRole("button", { name: "저장된 분석 공개 해제" }).click();
+    await page.getByRole("button", { name: "공개 해제", exact: true }).click();
+    await expect(modal).toBeHidden();
+    expect(published).toBe(false);
+  });
   for (const initialMode of ["choice", "mixed", "auto"] as const) {
   test(`${width}px ${initialMode} 주관식 바로가기에서 확정한 점수가 강의별 문항 통계에 즉시 반영된다`, async ({ page }, testInfo) => {
     test.skip(!isLocalBase(BASE), "Local route-mock spec.");

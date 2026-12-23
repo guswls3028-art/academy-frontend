@@ -342,8 +342,32 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
     expect(primaryResult.answers_visible).toBe(false);
     await expect(page.getByTestId("wrong-number-chip")).toHaveText(["2번", "5번"]);
     await expect(page.getByText("정답 내용은 비공개입니다. 틀린 번호와 내 답만 확인할 수 있습니다.")).toBeVisible();
+    const analysisPath = `/results/admin/exams/${created.examId}/choice-analysis/?lecture_id=${LECTURE_ID}`;
+    type Settings = { version: string; published: boolean };
+    const before = await expectApi<Settings>(request, "GET", analysisPath, admin.access);
+    expect(before.published).toBe(false);
+    const limits = [{ label: "A", min_score: 60 }, { label: "B", min_score: 0 }];
+    await expectApi(request, "PUT", analysisPath, admin.access, { published: true, grade_boundaries: limits, expected_version: before.version });
+    expect((await waitForResult(request, primary.access, created.examId)).choice_analysis).toEqual({ grade_boundaries: [], items: [] });
+    const examPath = `/exams/${created.examId}/`;
+    const current = await expectApi<{ updated_at: string }>(request, "GET", examPath, admin.access);
+    const allowAnswers = await request.patch(`${API}/api/v1${examPath}`, {
+      headers: { ...headers(admin.access), "X-Expected-Updated-At": current.updated_at },
+      data: { answer_visibility: "always", student_rank_published: true, student_cohort_size_published: true },
+    });
+    expect(allowAnswers.status()).toBe(200);
+    // Only two participants. Neither person's choice distribution may be inferred.
+    expect((await waitForResult(request, primary.access, created.examId)).choice_analysis)
+      .toEqual({ grade_boundaries: limits, items: [] });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText("선지 분포와 등급컷", { exact: true }).click();
+    await expect(page.getByText("원점수 등급컷 · 내 등급 A")).toBeVisible();
+    const latest = await expectApi<Settings>(request, "GET", analysisPath, admin.access);
+    await expectApi(request, "PUT", analysisPath, admin.access, { published: false, expected_version: latest.version });
+    expect((await waitForResult(request, primary.access, created.examId)).choice_analysis).toEqual({ grade_boundaries: [], items: [] });
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForRenderSettled(page, { timeout: 20_000 });
+    await expect(page.getByText("선지 분포와 등급컷", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("wrong-number-chip")).toHaveText(["2번", "5번"]);
     expect(await page.locator("body").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
