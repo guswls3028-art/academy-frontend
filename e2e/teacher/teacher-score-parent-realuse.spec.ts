@@ -91,47 +91,56 @@ async function checkResponseScope(response: Response, expectedStatus: 200 | 204,
 async function seedFixture(request: APIRequestContext): Promise<void> {
   const admin = await loginAdmin(request);
   owned.adminAccess = admin.access;
-  owned.family = await createQaFamily(request, admin.access, `teacher-score-${STAMP}`, 2);
-  const lecture = await expectApi<{ id: number }>(request, "POST", "/lectures/lectures/", admin.access, {
-    title: LECTURE_TITLE, name: "QA 성적", subject: "수학", start_date: TODAY,
-    lecture_time: "수 19:00 ~ 21:00", is_active: true,
-    description: "qa-* teacher-app score write and selected-child projection",
-  });
-  owned.lectureId = lecture.id;
-  const session = await expectApi<{ id: number }>(request, "POST", "/lectures/sessions/", admin.access, {
-    lecture: lecture.id, title: "1차시", date: TODAY, order: 1,
-  });
-  owned.sessionId = session.id;
-  owned.enrollments = await expectApi<Enrollment[]>(request, "POST", "/enrollments/bulk_create/", admin.access, {
-    lecture: lecture.id, students: owned.family.students.map((student) => student.id),
-  });
-  expect(owned.enrollments).toHaveLength(2);
-  for (const student of owned.family.students) enrollmentFor(student);
-  const sessionEnrollments = await expectApi<Array<{ id: number }>>(
-    request, "POST", "/enrollments/session-enrollments/bulk_create/", admin.access,
-    { session: session.id, enrollments: owned.enrollments.map((row) => row.id) },
-  );
-  owned.sessionEnrollmentIds = sessionEnrollments.map((row) => row.id);
-  expect(owned.sessionEnrollmentIds).toHaveLength(2);
-  for (const title of [EXAM_A_TITLE, EXAM_B_TITLE]) {
-    const exam = await expectApi<Exam>(request, "POST", "/exams/", admin.access, {
-      title, description: "qa-* offline score entry, no online attempts",
-      exam_type: "regular", session_id: session.id, pass_score: 50, max_score: 100,
-      student_results_published: true, answer_visibility: "hidden",
+  const family = await test.step("first-lesson/students-api", () =>
+    createQaFamily(request, admin.access, `teacher-score-${STAMP}`, 2));
+  owned.family = family;
+  const { lecture, session } = await test.step("first-lesson/lecture-session-api", async () => {
+    const lecture = await expectApi<{ id: number }>(request, "POST", "/lectures/lectures/", admin.access, {
+      title: LECTURE_TITLE, name: "QA 성적", subject: "수학", start_date: TODAY,
+      lecture_time: "수 19:00 ~ 21:00", is_active: true,
+      description: "qa-* teacher-app score write and selected-child projection",
     });
-    owned.exams.push(exam);
-    await expectApi(request, "PUT", `/exams/${exam.id}/enrollments/?session_id=${session.id}`, admin.access,
-      { enrollment_ids: owned.enrollments.map((row) => row.id) }, [200]);
-  }
-  // No score/result/submission API writes in setup. The first score is entered through UI.
-  const sheet = await expectApi<SessionScoresResponse>(request, "GET",
-    `/results/admin/sessions/${session.id}/scores/`, admin.access);
-  expect(sheet.rows).toHaveLength(2);
-  for (const row of sheet.rows) {
-    for (const exam of owned.exams) {
-      expect(row.exams.find((entry) => entry.exam_id === exam.id)?.block.score ?? null).toBeNull();
+    owned.lectureId = lecture.id;
+    const session = await expectApi<{ id: number }>(request, "POST", "/lectures/sessions/", admin.access, {
+      lecture: lecture.id, title: "1차시", date: TODAY, order: 1,
+    });
+    owned.sessionId = session.id;
+    return { lecture, session };
+  });
+  await test.step("first-lesson/enroll-api", async () => {
+    owned.enrollments = await expectApi<Enrollment[]>(request, "POST", "/enrollments/bulk_create/", admin.access, {
+      lecture: lecture.id, students: family.students.map((student) => student.id),
+    });
+    expect(owned.enrollments).toHaveLength(2);
+    for (const student of family.students) enrollmentFor(student);
+    const sessionEnrollments = await expectApi<Array<{ id: number }>>(
+      request, "POST", "/enrollments/session-enrollments/bulk_create/", admin.access,
+      { session: session.id, enrollments: owned.enrollments.map((row) => row.id) },
+    );
+    owned.sessionEnrollmentIds = sessionEnrollments.map((row) => row.id);
+    expect(owned.sessionEnrollmentIds).toHaveLength(2);
+  });
+  await test.step("first-lesson/exam-assign-api", async () => {
+    for (const title of [EXAM_A_TITLE, EXAM_B_TITLE]) {
+      const exam = await expectApi<Exam>(request, "POST", "/exams/", admin.access, {
+        title, description: "qa-* offline score entry, no online attempts",
+        exam_type: "regular", session_id: session.id, pass_score: 50, max_score: 100,
+        student_results_published: true, answer_visibility: "hidden",
+      });
+      owned.exams.push(exam);
+      await expectApi(request, "PUT", `/exams/${exam.id}/enrollments/?session_id=${session.id}`, admin.access,
+        { enrollment_ids: owned.enrollments.map((row) => row.id) }, [200]);
     }
-  }
+    // No score/result/submission API writes in setup. The first score is entered through UI.
+    const sheet = await expectApi<SessionScoresResponse>(request, "GET",
+      `/results/admin/sessions/${session.id}/scores/`, admin.access);
+    expect(sheet.rows).toHaveLength(2);
+    for (const row of sheet.rows) {
+      for (const exam of owned.exams) {
+        expect(row.exams.find((entry) => entry.exam_id === exam.id)?.block.score ?? null).toBeNull();
+      }
+    }
+  });
 }
 
 async function cleanupFixture(request: APIRequestContext, testInfo: TestInfo): Promise<void> {
@@ -661,33 +670,39 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
         writes.push({ examId: Number(match[1]), enrollmentId: Number(match[2]), ...outgoing.postDataJSON() });
       }
     });
-    await openTeacherSessionThroughUi(page);
-    await mainButton(page, "시험별 조회").click();
-    await mainButton(page, `${examA.title} (100점)`).click();
-    await mainButton(page, "성적 입력").click();
-    await expect(page).toHaveURL(`${QA_BASE}/workspace/mobile/scores/${owned.sessionId}?exam=${examA.id}`);
-    await enterScoreThroughUi(page, primary, examA, 0);
-    await page.goBack({ waitUntil: "domcontentloaded" });
-    await expect(mainButton(page, `${examA.title} (100점)`)).toHaveAttribute("aria-pressed", "true");
-    await mainButton(page, `${examB.title} (100점)`).click();
-    await mainButton(page, "성적 입력").click();
-    await expect(page).toHaveURL(`${QA_BASE}/workspace/mobile/scores/${owned.sessionId}?exam=${examB.id}`);
-    await enterScoreThroughUi(page, primary, examB, 91);
-    await captureSurface(page, testInfo, "teacher-score-390-saved-91");
-    await enterScoreThroughUi(page, peer, examB, 37);
-    for (const width of [390, 768, 1366]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.reload({ waitUntil: "domcontentloaded" });
+    await test.step("first-lesson/teacher-open-ui", () => openTeacherSessionThroughUi(page));
+    await test.step("first-lesson/exam-select-ui", async () => {
+      await mainButton(page, "시험별 조회").click();
+      await mainButton(page, `${examA.title} (100점)`).click();
+      await mainButton(page, "성적 입력").click();
+      await expect(page).toHaveURL(`${QA_BASE}/workspace/mobile/scores/${owned.sessionId}?exam=${examA.id}`);
+    });
+    await test.step("first-lesson/score-save-ui", async () => {
+      await enterScoreThroughUi(page, primary, examA, 0);
+      await page.goBack({ waitUntil: "domcontentloaded" });
+      await expect(mainButton(page, `${examA.title} (100점)`)).toHaveAttribute("aria-pressed", "true");
+      await mainButton(page, `${examB.title} (100점)`).click();
+      await mainButton(page, "성적 입력").click();
       await expect(page).toHaveURL(`${QA_BASE}/workspace/mobile/scores/${owned.sessionId}?exam=${examB.id}`);
-      await page.getByRole("searchbox", { name: "학생 이름 검색", exact: true }).fill(primary.name);
-      await expect(page.locator('input[inputmode="decimal"]')).toHaveValue("91");
-      await waitForRenderSettled(page, { timeout: 20_000 });
-      await captureSurface(page, testInfo, `teacher-score-${width}-reloaded-91`);
-    }
-    await page.goBack({ waitUntil: "domcontentloaded" });
-    await expect(mainButton(page, `${examB.title} (100점)`)).toHaveAttribute("aria-pressed", "true");
-    await mainButton(page, "종합 조회").click();
-    await verifyTeacherOverview(page, request, testInfo);
+      await enterScoreThroughUi(page, primary, examB, 91);
+      await captureSurface(page, testInfo, "teacher-score-390-saved-91");
+      await enterScoreThroughUi(page, peer, examB, 37);
+    });
+    await test.step("first-lesson/score-reload-ui", async () => {
+      for (const width of [390, 768, 1366]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await expect(page).toHaveURL(`${QA_BASE}/workspace/mobile/scores/${owned.sessionId}?exam=${examB.id}`);
+        await page.getByRole("searchbox", { name: "학생 이름 검색", exact: true }).fill(primary.name);
+        await expect(page.locator('input[inputmode="decimal"]')).toHaveValue("91");
+        await waitForRenderSettled(page, { timeout: 20_000 });
+        await captureSurface(page, testInfo, `teacher-score-${width}-reloaded-91`);
+      }
+      await page.goBack({ waitUntil: "domcontentloaded" });
+      await expect(mainButton(page, `${examB.title} (100점)`)).toHaveAttribute("aria-pressed", "true");
+      await mainButton(page, "종합 조회").click();
+      await verifyTeacherOverview(page, request, testInfo);
+    });
 
     const clinicScore = 42;
     const clinicContext = await browser.newContext({ viewport: { width: 1366, height: 844 } });
@@ -723,9 +738,11 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
       const studentPage = await studentContext.newPage();
       const studentBoundary = await installQaStudentParentBoundary(studentPage, request);
       const studentGuards = attachStrictBrowserGuards(studentPage);
-      await loginThroughUi(studentPage, primary.ps_number, primary.password);
-      await verifyConsumer(studentPage, testInfo, primary, examA, 0, "student", 390);
-      await verifyConsumer(studentPage, testInfo, primary, examB, 91, "student", 390);
+      await test.step("first-lesson/student-result-ui", async () => {
+        await loginThroughUi(studentPage, primary.ps_number, primary.password);
+        await verifyConsumer(studentPage, testInfo, primary, examA, 0, "student", 390);
+        await verifyConsumer(studentPage, testInfo, primary, examB, 91, "student", 390);
+      });
       studentBoundary.assertClean(); studentGuards.assertZeroDefects();
     } finally { await studentContext.close(); }
     const parentContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -733,15 +750,17 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
       const parentPage = await parentContext.newPage();
       const parentBoundary = await installQaStudentParentBoundary(parentPage, request);
       const parentGuards = attachStrictBrowserGuards(parentPage);
-      await loginThroughUi(parentPage, owned.family!.parentPhone, owned.family!.parentPassword);
-      await selectParentStudentThroughUi(parentPage, primary);
-      await verifyConsumer(parentPage, testInfo, primary, examA, 0, "parent", 390);
-      for (const [student, score, width] of [[primary, 91, 390], [peer, 37, 768], [primary, 91, 1366]] as const) {
-        await selectParentStudentThroughUi(parentPage, student);
-        await verifyConsumer(parentPage, testInfo, student, examB, score, "parent", width);
-      }
-      await selectParentStudentThroughUi(parentPage, peer);
-      await verifyConsumer(parentPage, testInfo, peer, examA, clinicScore, "parent", 390);
+      await test.step("first-lesson/parent-result-ui", async () => {
+        await loginThroughUi(parentPage, owned.family!.parentPhone, owned.family!.parentPassword);
+        await selectParentStudentThroughUi(parentPage, primary);
+        await verifyConsumer(parentPage, testInfo, primary, examA, 0, "parent", 390);
+        for (const [student, score, width] of [[primary, 91, 390], [peer, 37, 768], [primary, 91, 1366]] as const) {
+          await selectParentStudentThroughUi(parentPage, student);
+          await verifyConsumer(parentPage, testInfo, student, examB, score, "parent", width);
+        }
+        await selectParentStudentThroughUi(parentPage, peer);
+        await verifyConsumer(parentPage, testInfo, peer, examA, clinicScore, "parent", 390);
+      });
       parentBoundary.assertClean(); parentGuards.assertZeroDefects();
     } finally { await parentContext.close(); }
     await verifyEditableScoreMessage(page, request, testInfo, primary, examB);
