@@ -1,5 +1,5 @@
 /**
- * 하단 탭바 - 5개: 홈 | 영상 | 일정 | 알림 | 커뮤니티
+ * 공통 학습 메뉴와 정성원영어 학생의 전용 아이콘은 독립적으로 선택한다.
  * 유튜브 모바일형, 아이콘 + 라벨
  */
 import type { ComponentType, SVGProps } from "react";
@@ -12,7 +12,7 @@ import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import type { NotificationCounts } from "@student/domains/notifications/api/notifications.api";
 import { useNotificationCounts } from "@student/domains/notifications/hooks/useNotificationCounts";
 import { cx } from "@/shared/utils/cx";
-import { IconBell, IconBoard, IconCalendar, IconClipboard, IconFolder, IconHome, IconPlay } from "../shared/ui/icons/Icons";
+import { IconBell, IconBoard, IconCalendar, IconClipboard, IconFolder, IconHome, IconMessage, IconPlay } from "../shared/ui/icons/Icons";
 import NotificationBadge from "../shared/ui/components/NotificationBadge";
 import styles from "./StudentTabBar.module.css";
 
@@ -22,6 +22,7 @@ type StudentTabItem = {
   to: string;
   label: string;
   Icon: TabIcon;
+  JswIcon?: TabIcon;
   badgeKey?: keyof NotificationCounts;
 };
 
@@ -33,19 +34,19 @@ const tabs: StudentTabItem[] = [
   { to: "/student/community", label: "커뮤니티", Icon: IconBoard },
 ];
 
-const studentIcons = [House, SquarePlay, Book, ClipboardList, MessageCircle];
-const reviewTabs: StudentTabItem[] = [
-  tabs[0], tabs[1],
-  { to: "/student/community?tab=materials", label: "자료", Icon: IconFolder },
-  { to: "/student/submit/assignment", label: "숙제", Icon: IconClipboard },
-  { to: "/student/messages", label: "메시지", Icon: IconBell },
+const learningTabs: StudentTabItem[] = [
+  { ...tabs[0], JswIcon: House },
+  { ...tabs[1], JswIcon: SquarePlay },
+  { to: "/student/community?tab=materials", label: "자료", Icon: IconFolder, JswIcon: Book },
+  { to: "/student/submit/assignment", label: "숙제", Icon: IconClipboard, JswIcon: ClipboardList },
+  { to: "/student/messages", label: "메시지", Icon: IconMessage, JswIcon: MessageCircle },
 ];
 
-export default function StudentTabBar() {
+export default function StudentTabBar({ jswStudent }: { jswStudent: boolean }) {
   const { program } = useProgram();
   const { user } = useAuthContext();
   const location = useLocation();
-  const review = (user?.tenantRole === "student" || user?.tenantRole === "parent") && hasLearningFeatures(program);
+  const learning = (user?.tenantRole === "student" || user?.tenantRole === "parent") && hasLearningFeatures(program);
   const { data: counts, isLoading, isError } = useNotificationCounts();
 
   return (
@@ -55,8 +56,8 @@ export default function StudentTabBar() {
       data-analytics-placement="student.bottom-tab"
     >
       <div className={styles.inner}>
-        {(review ? reviewTabs : tabs).map(({ to, label, Icon, badgeKey }, index) => {
-          const TabIcon = review && user?.tenantRole === "student" ? studentIcons[index] ?? Icon : Icon;
+        {(learning ? learningTabs : tabs).map(({ to, label, Icon, JswIcon, badgeKey }) => {
+          const TabIcon = jswStudent && JswIcon ? JswIcon : Icon;
           const badgeCount = !isLoading && !isError && badgeKey && counts ? counts[badgeKey] : 0;
           const [path, search] = to.split("?");
           const active = Boolean(matchPath({ path, end: false }, location.pathname)) && (!search ||

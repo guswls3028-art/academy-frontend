@@ -127,6 +127,17 @@
   color: var(--stu-text-subtle);
 }
 
+.learningShortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .learningShortcuts { grid-template-columns: minmax(0, 1fr); }
+  .learningShortcuts .quickAction { min-height: 56px; padding-block: 8px; }
+}
+
 .reviewShortcuts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

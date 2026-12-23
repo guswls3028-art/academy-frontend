@@ -74,10 +74,10 @@
 }
 
 @media (min-width: 1024px) {
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .root {
+  :global(html[data-sidebar="expanded"]) .root[data-icon-rail] {
     --sidebar-width: 96px;
   }
-  :global(html[data-learning-workspace]) .content:has(:global(.lecture-overview)) {
+  :global(html[data-jsw-workspace]) .content:has(:global(.lecture-overview)) {
     padding: 24px clamp(20px, 2.65vw, 40px);
   }
 }

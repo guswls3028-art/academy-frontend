@@ -7,10 +7,9 @@ import { Link, useNavigate } from "react-router";
 import { ChevronDown, ChevronUp, GripVertical, Plus, Search } from "lucide-react";
 
 import api from "@/shared/api/axios";
-import { useProgram } from "@/shared/program";
-import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
+import { useJeongseongwonProgram, useLearningFeatures } from "@/shared/program";
 import DomainLayout from "@/shared/ui/layout/DomainLayout";
-import { EmptyState, Button, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
+import { Badge, EmptyState, Button, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { DomainListToolbar, DomainTable, ResizableTh, useTableColumnPrefs } from "@/shared/ui/domain";
 import type { TableColumnDef } from "@/shared/ui/domain";
 import LectureChip from "@/shared/ui/chips/LectureChip";
@@ -22,17 +21,22 @@ import { feedback } from "@/shared/ui/feedback/feedback";
 import CurrentLectureSessions from "./CurrentLectureSessions";
 import { useLectureDay } from "./useLectureDay";
 import "./LecturesPage.css";
-import "./LectureOverview.css";
+import "./JeongseongwonLectures.css";
 
-/** 강의 목록 테이블 컬럼 정의 (useTableColumnPrefs SSOT) */
-const LECTURES_TABLE_COLUMN_DEFS: TableColumnDef[] = [
-  { key: "title", label: "강의 이름", defaultWidth: 240, minWidth: 120 },
-  { key: "active_enrollment_count", label: "수강생", defaultWidth: 92, minWidth: 80 },
-  { key: "subject", label: "과목", defaultWidth: 100, minWidth: 70 },
-  { key: "name", label: "강사", defaultWidth: 80, minWidth: 70 },
-  { key: "lecture_time", label: "강의 시간", defaultWidth: 120, minWidth: 100 },
-  { key: "dateRange", label: "기간", defaultWidth: 170, minWidth: 150 },
-];
+// Leave room for the settings column beside the 184px sidebar at 1100px.
+// These are defaults only. useTableColumnPrefs keeps the user's saved widths.
+function lectureColumns(jsw: boolean): TableColumnDef[] {
+  return [
+    { key: "title", label: "강의 이름", defaultWidth: jsw ? 240 : 196, minWidth: 120 },
+    { key: "active_enrollment_count", label: "수강생", defaultWidth: jsw ? 92 : 88, minWidth: 80 },
+    { key: "subject", label: "과목", defaultWidth: jsw ? 100 : 80, minWidth: 70 },
+    { key: "name", label: "강사", defaultWidth: 80, minWidth: 70 },
+    { key: "lecture_time", label: "강의 시간", defaultWidth: jsw ? 120 : 116, minWidth: 100 },
+    { key: "dateRange", label: "기간", defaultWidth: jsw ? 170 : 176, minWidth: 150 },
+  ];
+}
+const standardColumns = lectureColumns(false);
+const jswColumns = lectureColumns(true);
 
 type LecturesPageProps = {
   tab?: "active" | "past";
@@ -167,18 +171,31 @@ function LectureSortableTh({
   );
 }
 
+function LectureMarker({ marker, jsw }: {
+  marker: { live: boolean; text: string } | undefined;
+  jsw: boolean;
+}) {
+  if (!marker) return null;
+  return jsw ? (
+    <span className="lecture-overview__marker" data-live={marker.live}>{marker.text}</span>
+  ) : (
+    <Badge tone={marker.live ? "primary" : "neutral"} size="xs">{marker.text}</Badge>
+  );
+}
+
 export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const navigate = useNavigate();
-  const { program } = useProgram();
-  const academyLayout = hasLearningFeatures(program);
+  const jsw = useJeongseongwonProgram();
+  const learning = useLearningFeatures();
   const [showModal, setShowModal] = useState(false);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("");
   const [dragLectureId, setDragLectureId] = useState<number | null>(null);
   const [dragOverLectureId, setDragOverLectureId] = useState<number | null>(null);
-  const { columnWidths, setColumnWidth } = useTableColumnPrefs("lectures-v2-order", LECTURES_TABLE_COLUMN_DEFS);
+  const columns = jsw ? jswColumns : standardColumns;
+  const { columnWidths, setColumnWidth } = useTableColumnPrefs("lectures-v2-order", columns);
 
-  const { data = [], isPending, isLoading, error, isFetching, refetch } = useQuery({
+  const { data = [], isPending, error, isFetching, refetch } = useQuery({
     queryKey: adminLectureQueryKeys.lectures,
     queryFn: async (): Promise<LectureItem[]> => {
       const res = await api.get("/lectures/lectures/");
@@ -187,7 +204,6 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
         .filter((item): item is LectureItem => item != null);
     },
   });
-  const waitingForLectures = academyLayout ? isPending : isLoading;
 
   const { activeLectures, pastLectures } = useMemo(() => {
     const active: LectureItem[] = [];
@@ -206,7 +222,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
     return { activeLectures: active, pastLectures: past };
   }, [data]);
 
-  const showSchedule = academyLayout && tab === "active" && !error;
+  const showSchedule = learning && tab === "active" && !error;
   const day = useLectureDay(activeLectures, showSchedule);
   const [editLectureId, setEditLectureId] = useState<number | null>(null);
   const qc = useQueryClient();
@@ -340,9 +356,8 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   }, [dragLectureId, manualScopeList, persistMovedLecture]);
 
   const contentWidth = useMemo(
-    () =>
-      LECTURES_TABLE_COLUMN_DEFS.reduce((sum, column) => sum + (columnWidths[column.key] ?? column.defaultWidth), 0),
-    [columnWidths]
+    () => columns.reduce((sum, column) => sum + columnWidths[column.key], 0),
+    [columns, columnWidths]
   );
 
   const handleSort = useCallback((colKey: string) => {
@@ -356,7 +371,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const search = (
     <input
       data-guide="lectures-search"
-      placeholder={academyLayout ? "강의·과목·강사·기간" : "강의 검색 (강의명/과목/강사/기간)"}
+      placeholder={jsw ? "강의·과목·강사·기간" : "강의 검색 (강의명/과목/강사/기간)"}
       aria-label="강의 검색"
       value={q}
       onChange={(event) => setQ(event.target.value)}
@@ -365,13 +380,14 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   );
   const addLecture = (
     <Button data-guide="lectures-add-btn" intent="primary" onClick={() => setShowModal(true)}
-      leftIcon={academyLayout ? <Plus size={ICON_FOR_BUTTON.sm} aria-hidden /> : undefined}>
+      leftIcon={jsw ? <Plus size={ICON_FOR_BUTTON.sm} aria-hidden /> : undefined}>
       강의 추가
     </Button>
   );
-  const total = waitingForLectures ? "…" : isFetching ? "동기화 중…" : academyLayout && error
-    ? null : `강의 ${list.length}개 · 수강 등록 ${visibleEnrollmentCount}명`;
-  const orderHint = (
+  const total = isPending ? "…" : isFetching ? "동기화 중…" : error
+    ? "집계 불가" : `강의 ${list.length}개 · 수강 등록 ${visibleEnrollmentCount}명`;
+  const count = (lectures: LectureItem[]) => isPending || error ? "—" : `${lectures.length}개`;
+  const orderHint = !error && !isPending && (manualScopeList.length > 1 || sort) && (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]" aria-live="polite">
       <span>
         {reorderMutation.isPending
@@ -387,24 +403,36 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
       )}
     </div>
   );
-  const content = (
-    <>
+  return (
+    <DomainLayout
+      title="강의 관리"
+      description="강의 목록 · 지난 강의 · 수강생 · 출결 · 리포트"
+      className={jsw ? "lecture-overview" : "lecture-management"}
+      tabs={jsw ? undefined : [
+        { key: "list", label: "강의목록", path: "/workspace/lectures", exact: true, badge: learning ? count(activeLectures) : undefined },
+        { key: "past", label: "지난강의", path: "/workspace/lectures/past", badge: learning ? count(pastLectures) : undefined },
+      ]}
+      headerActions={jsw ? <>
+        <label className="lecture-overview__search"><Search size={ICON.sm} aria-hidden />{search}</label>
+        {addLecture}
+      </> : undefined}
+    >
       <div className="flex flex-col gap-4">
-        {showSchedule && <CurrentLectureSessions day={day} loading={isPending} />}
-        {academyLayout ? (
+        {showSchedule && <CurrentLectureSessions day={day} loading={isPending} jsw={jsw} />}
+        {jsw ? (
           <div className="lecture-overview__tools">
             <section aria-label="강의 현황" aria-busy={isPending}>
               <Link to="/workspace/lectures" aria-current={tab === "active" ? "page" : undefined}>
-                진행 중 <span>{isPending || error ? "—" : `${activeLectures.length}개`}</span>
+                진행 중 <span>{count(activeLectures)}</span>
               </Link>
               <Link to="/workspace/lectures/past" aria-current={tab === "past" ? "page" : undefined}>
-                지난 강의 <span>{isPending || error ? "—" : `${pastLectures.length}개`}</span>
+                지난 강의 <span>{count(pastLectures)}</span>
               </Link>
             </section>
             <div className="lecture-overview__meta">
               <span>{total}</span>
               {list.length > 0 && <span className="lecture-overview__swipe">옆으로 밀어 강사·기간·설정 보기</span>}
-              {!error && !waitingForLectures && (manualScopeList.length > 1 || sort) && orderHint}
+              {orderHint}
             </div>
           </div>
         ) : (
@@ -412,7 +440,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
         )}
 
         <div>
-          {waitingForLectures ? (
+          {isPending ? (
             <EmptyState scope="panel" tone="loading" title={isFetching ? "불러오는 중…" : "연결을 기다리는 중…"} />
           ) : error ? (
             <EmptyState scope="panel" tone="error" title="강의를 불러오지 못했습니다." actions={<Button intent="secondary" onClick={() => void refetch()}>다시 시도</Button>} />
@@ -420,15 +448,16 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
             <EmptyState scope="panel" tone="empty" title={q.trim() ? "검색한 강의가 없습니다." : tab === "past" ? "지난 강의가 없습니다." : "등록된 강의가 없습니다."} actions={q.trim() ? <Button intent="secondary" onClick={() => setQ("")}>검색 초기화</Button> : undefined} />
           ) : (
             <div className="lecture-list-table" data-guide="lectures-table">
+              {!jsw && learning && <span className="lecture-list-swipe">옆으로 밀어 강사·기간·설정 보기</span>}
               <DomainTable
-                scrollLabel={academyLayout ? "강의 목록과 설정" : undefined}
+                scrollLabel="강의 목록과 설정"
                 tableClassName="ds-table--flat ds-table--center ds-table--lectures"
                 tableStyle={{ tableLayout: "fixed", width: "100%", minWidth: contentWidth + CONTROL_COLUMNS_WIDTH }}
               >
                 <colgroup>
                   <col style={REORDER_COLUMN_STYLE} />
-                  {LECTURES_TABLE_COLUMN_DEFS.map((column) => {
-                    const width = columnWidths[column.key] ?? column.defaultWidth;
+                  {columns.map((column) => {
+                    const width = columnWidths[column.key];
                     const share = width / contentWidth;
                     const style = { width: `max(${width}px, calc(${share * 100}cqw - ${share * CONTROL_COLUMNS_WIDTH}px))` };
                     return <col key={column.key} style={style} />;
@@ -442,7 +471,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="title"
                       label="강의 이름"
                       widthKey="title"
-                      width={columnWidths.title ?? 240}
+                      width={columnWidths.title}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -451,7 +480,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="active_enrollment_count"
                       label="수강생"
                       widthKey="active_enrollment_count"
-                      width={columnWidths.active_enrollment_count ?? 92}
+                      width={columnWidths.active_enrollment_count}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -460,7 +489,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="subject"
                       label="과목"
                       widthKey="subject"
-                      width={columnWidths.subject ?? 100}
+                      width={columnWidths.subject}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -469,16 +498,16 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="name"
                       label="강사"
                       widthKey="name"
-                      width={columnWidths.name ?? 80}
+                      width={columnWidths.name}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
                     />
                     <LectureSortableTh
                       colKey="lecture_time"
-                      label={academyLayout ? "기본 시간" : "강의 시간"}
+                      label={learning ? "기본 시간" : "강의 시간"}
                       widthKey="lecture_time"
-                      width={columnWidths.lecture_time ?? 120}
+                      width={columnWidths.lecture_time}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -487,7 +516,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="dateRange"
                       label="기간"
                       widthKey="dateRange"
-                      width={columnWidths.dateRange ?? 170}
+                      width={columnWidths.dateRange}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -586,16 +615,12 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                             lectureName={lec.title}
                             color={lec.color ?? undefined}
                             chipLabel={lec.chip_label}
-                            size={academyLayout ? 25 : 32}
+                            size={jsw ? 25 : 32}
                           />
-                          {academyLayout ? (
-                            <span className="lecture-overview__identity">
+                          {learning ? (
+                            <span className="lecture-identity">
                               <span className="lecture-title-text" title={lec.title}>{lec.title}</span>
-                              {day.markers.has(lec.id) && (
-                                <span className="lecture-overview__marker" data-live={day.markers.get(lec.id)?.live}>
-                                  {day.markers.get(lec.id)?.text}
-                                </span>
-                              )}
+                              <LectureMarker marker={day.markers.get(lec.id)} jsw={jsw} />
                               <small>{[lec.subject, lec.lecture_time && `기본 ${lec.lecture_time}`].filter(Boolean).join(" · ")}</small>
                             </span>
                           ) : <span className="lecture-title-text" title={lec.title}>{lec.title}</span>}
@@ -651,21 +676,6 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
         />
       )}
 
-    </>
-  );
-
-  if (!academyLayout) return content;
-  return (
-    <DomainLayout
-      className="lecture-overview"
-      title="강의 관리"
-      description="강의 목록 · 지난 강의 · 수강생 · 출결 · 리포트"
-      headerActions={<>
-        <label className="lecture-overview__search"><Search size={ICON.sm} aria-hidden />{search}</label>
-        {addLecture}
-      </>}
-    >
-      {content}
     </DomainLayout>
   );
 }

@@ -119,14 +119,15 @@ async function seedLectureAdmin(page: Page, options?: {
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
-  }, createLocalJwt(options?.preview?.origin === "https://xn--oj4bo6fugp3an0c.com" ? "jeongseongwon-lab" : "hakwonplus"));
+  }, createLocalJwt(options?.preview?.origin === "https://xn--oj4bo6fugp3an0c.com" ? "jeongseongwon-lab"
+    : options?.preview?.origin === "https://ymath.co.kr" ? "ymath" : "hakwonplus"));
 
   return { reorderPayloads, edits, deletes, recoverDetail: () => { failDetail = false; }, updateSubject: (subject: string) => { lectures[0].subject = subject; } };
 }
 
 test.describe("공통 강의 현황", () => {
   test.use({ serviceWorkers: "block" });
-  for (const width of [1366, 390]) {
+  for (const width of [1366, 1100, 390]) {
     test("학원플러스의 현재 수업에서 해당 차시 출결로 이동한다 " + width + "px", async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
       await page.clock.install({ time: new Date("2026-08-02T15:10:00Z") });
@@ -144,13 +145,104 @@ test.describe("공통 강의 현황", () => {
       await expect(current).toHaveAccessibleName(/종료까지 10분/);
       await expect(live.getByRole("progressbar")).toHaveAttribute("value", /^5\d$/);
       await expect(page.locator("html[data-jsw-workspace]")).toHaveCount(0);
-      await expect(page.locator("html[data-learning-workspace]")).toHaveCount(1);
+      await expect(page.locator("main .lecture-overview, html[data-learning-workspace]")).toHaveCount(0);
+      await expect(page.getByRole("tab", { name: "강의목록 3개" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: "지난강의 0개" })).toBeVisible();
+      await expect(page.locator(".domain-list-toolbar").getByRole("button", { name: "강의 추가" })).toBeVisible();
+      await expect(live.getByText("LIVE", { exact: true })).toHaveCount(0);
+      await expect(current).toContainText("출결 열기");
+      await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toContainText("수업 중");
+      expect(await live.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      const sidebar = page.locator("#admin-workspace-sidebar");
+      const table = page.getByRole("region", { name: "강의 목록과 설정" });
+      if (width === 390) {
+        await expect(page.getByText("과학 · 기본 09:00~10:00", { exact: true })).toBeVisible();
+        expect(await table.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+        await expect(sidebar).toHaveCount(0);
+        await page.getByRole("button", { name: "메뉴 열기", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "메뉴", exact: true });
+        await expect(drawer.getByRole("link", { name: "강의", exact: true })).toHaveAttribute("aria-current", "page");
+        await page.keyboard.press("Escape");
+        await expect(drawer).toBeHidden();
+      } else {
+        await expect(sidebar).toHaveCSS("width", "184px");
+        expect(await table.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        await expect(table.getByRole("button", { name: "Alpha 설정", exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(sidebar.getByText("운영 현황", { exact: true })).toBeVisible();
+        await expect(sidebar.getByText("학생·수업", { exact: true })).toBeVisible();
+        const lectures = sidebar.getByRole("link", { name: "강의", exact: true });
+        await expect(lectures).toHaveCSS("flex-direction", "row");
+        await expect(lectures).toHaveAttribute("aria-current", "page");
+      }
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       await page.screenshot({ path: testInfo.outputPath("academy-current-session-" + width + ".png"), animations: "disabled" });
       await current.click();
       await expect(page).toHaveURL(/\/workspace\/lectures\/101\/sessions\/201\/attendance(?:[?#]|$)/);
     });
   }
+
+  test("다른 학원도 공통 메뉴를 유지하고 일정 오류 후 재시도와 강의 순서 저장이 가능하다", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    const origin = await installPreviewOrigin(page, BASE, "ymath.co.kr");
+    const { reorderPayloads } = await seedLectureAdmin(page, {
+      preview: { origin, tenantCode: "ymath", learningFeatures: true },
+    });
+    let fail = true;
+    await page.route("**/api/v1/lectures/sessions/?*", route => {
+      if (!new URL(route.request().url()).searchParams.has("date")) return route.fallback();
+      return fail ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: [] });
+    });
+    await page.goto(origin + "/workspace/lectures", { waitUntil: "domcontentloaded" });
+    const live = page.getByRole("region", { name: "현재 수업" });
+    await expect(live.getByRole("alert")).toBeVisible();
+    await expect(page.locator("#admin-workspace-sidebar")).toHaveCSS("width", "184px");
+    await expect(page.locator("html[data-jsw-workspace], main .lecture-overview")).toHaveCount(0);
+    const search = page.getByRole("textbox", { name: "강의 검색" });
+    await search.fill("Beta");
+    await expect(page.getByText("강의 1개 · 수강 등록 7명", { exact: true })).toBeVisible();
+    fail = false;
+    await live.getByRole("button", { name: "오늘 일정 다시 불러오기" }).click();
+    await expect(live).toContainText("지금 수업 중인 강의가 없습니다");
+    await expect(search).toHaveValue("Beta");
+    await expect(page.getByRole("tab", { name: "강의목록 3개" })).toBeVisible();
+    await search.clear();
+    const handle = page.getByRole("button", { name: "Alpha 순서 이동" });
+    await handle.press("ArrowDown");
+    await expect.poll(() => reorderPayloads).toEqual([{ scope: "ACTIVE", ordered_ids: [102, 101, 103] }]);
+    await expect(handle).toHaveAttribute("draggable", "true");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect.poll(() => normalizedRowTitles(page)).toEqual(["Beta", "Alpha", "Gamma"]);
+    await page.getByRole("tab", { name: "지난강의 0개" }).click();
+    await expect(page.getByText("지난 강의가 없습니다.", { exact: true })).toBeVisible();
+    await expect(live).toHaveCount(0);
+  });
+
+  test("학원플러스 사이드바 접기를 기억하고 분류 선택 시 가로형으로 돌아간다", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 768 });
+    const origin = await installPreviewOrigin(page, BASE, "hakwonplus.com");
+    await seedLectureAdmin(page, { preview: { origin, tenantCode: "hakwonplus", learningFeatures: true } });
+    await page.goto(origin + "/workspace/lectures", { waitUntil: "domcontentloaded" });
+    const sidebar = page.locator("#admin-workspace-sidebar");
+    const learning = sidebar.getByRole("button", { name: "학습·운영", exact: true });
+    await page.getByRole("button", { name: "사이드바 토글" }).click();
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await page.setViewportSize({ width: 1023, height: 768 });
+    await expect(sidebar).toHaveCount(0);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await learning.press("Enter");
+    await expect(sidebar).toHaveCSS("width", "184px");
+    await expect(learning).toHaveAttribute("aria-expanded", "true");
+    const exams = sidebar.getByRole("link", { name: "시험", exact: true });
+    await expect(exams).toHaveCSS("flex-direction", "row");
+    await exams.click();
+    await expect(page).toHaveURL(/\/workspace\/exams(?:[/?#]|$)/);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(sidebar).toHaveCSS("width", "184px");
+    await expect(exams).toHaveAttribute("aria-current", "page");
+  });
 });
 
 test.describe("정성원영어 개발 강의 현황", () => {
@@ -259,6 +351,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
         expect((await row.boundingBox())!.y).toBeLessThan(420);
         const rail = page.locator("#admin-workspace-sidebar");
         await expect(rail).toHaveCSS("width", "96px");
+        await expect(rail.getByRole("link", { name: "강의", exact: true })).toHaveCSS("flex-direction", "column");
         await expect(rail.getByRole("link", { name: "강의", exact: true })).toHaveAttribute("aria-current", "page");
       }
       await expect(page.getByRole("button", { name: "강의 추가", exact: true })).toBeInViewport();
@@ -311,11 +404,14 @@ test.describe("정성원영어 개발 강의 현황", () => {
     await expect(handle).toBeEnabled();
   });
 
-  for (const wrong of ["host", "tenant"] as const) {
-    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다 @jsw-current-session`, async ({ page }) => {
+  for (const { wrong, learningFeatures } of [
+    { wrong: "host" }, { wrong: "tenant" },
+    { wrong: "host", learningFeatures: true }, { wrong: "tenant", learningFeatures: true },
+  ]) {
+    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다 · 기능 ${learningFeatures ? "활성" : "미지정"} @jsw-current-session`, async ({ page }) => {
       const origin = await installPreviewOrigin(page, BASE, wrong === "host" ? new URL(BASE).host : undefined);
       const tenantCode = wrong === "tenant" ? "hakwonplus" : "jeongseongwon-lab";
-      await seedLectureAdmin(page, { preview: { origin, tenantCode } });
+      await seedLectureAdmin(page, { preview: { origin, tenantCode, learningFeatures } });
       const dayQueries: string[] = [];
       page.on("request", request => {
         const url = new URL(request.url());

@@ -9,7 +9,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import { useProgram } from "@/shared/program";
-import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import {
@@ -136,7 +135,7 @@ function StudentLayoutInner() {
     : undefined;
   const { user } = useAuthContext();
   const { program } = useProgram();
-  const academyStudent = user?.tenantRole === "student" && isJeongseongwon(program);
+  const jswStudent = user?.tenantRole === "student" && isJeongseongwon(program);
   const supportInfo = isStudentSupportWindow() ? getStudentSupportSessionInfo() : null;
   const [supportRemainingSeconds, setSupportRemainingSeconds] = useState<number | null>(null);
   const [supportClosing, setSupportClosing] = useState(false);
@@ -265,8 +264,7 @@ function StudentLayoutInner() {
       data-app="student"
       data-student-tenant={tenantCode || undefined}
       data-student-theme={studentTheme}
-      data-learning-student={(user?.tenantRole === "student" && hasLearningFeatures(program)) || undefined}
-      data-jsw-student={academyStudent || undefined}
+      data-jsw-student={jswStudent || undefined}
       data-video-page={isVideoPage ? "true" : undefined}
       data-student-dark={isDark ? "true" : undefined}
     >
@@ -307,7 +305,7 @@ function StudentLayoutInner() {
         )}
         {studentContextReady && (
           <>
-            <StudentTopBar tenantCode={tenantCode} onMenuClick={openDrawer} academyStudent={academyStudent} />
+            <StudentTopBar tenantCode={tenantCode} onMenuClick={openDrawer} academyStudent={jswStudent} />
             {isParent && linkedStudentCount > 1 && (
               <ParentChildSwitcher
                 selectedStudentId={selectedParentStudentId}
@@ -352,7 +350,7 @@ function StudentLayoutInner() {
         </div>
       </main>
 
-      {studentContextReady && <StudentTabBar />}
+      {studentContextReady && <StudentTabBar jswStudent={jswStudent} />}
       {studentContextReady && <StudentDrawer open={drawerOpen} onClose={closeDrawer} />}
     </div>
   );

@@ -270,26 +270,83 @@ test(`${width}px 선생님 등록은 학생·학부모 비밀번호와 로그인
 
 }
 
-for (const width of [390, 1366]) {
+for (const width of [390, 1100, 1366]) {
   test(`${width}px 관리자 기본 비밀번호 설정은 저장·새로고침·단건 등록에서 유지된다`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height: 1000 });
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
     let created: Record<string, unknown> | null = null;
+    const policyRequests: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/students/account-password-settings/")) {
+        policyRequests.push(request.method());
+      }
+    });
     await installTeacherStudentPage(page, (payload) => { created = payload; });
     await page.goto(`${BASE}/workspace/students`, { waitUntil: "commit" });
-    await expect(page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true })).toBeVisible({ timeout: 45_000 });
-    await page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true }).click();
-    await page.getByLabel("학생 초기 비밀번호 방식", { exact: true }).selectOption("fixed");
-    await page.getByLabel("학생 공통 초기 비밀번호", { exact: true }).fill(" student common ");
-    await page.getByLabel("학부모 초기 비밀번호 방식", { exact: true }).selectOption("random");
-    await page.getByRole("button", { name: "초기 비밀번호 설정 저장", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("신규 계정부터 적용");
+    const title = "학생 · 학부모 초기 비밀번호 설정";
+    const section = page.locator("details").filter({ hasText: title });
+    const addStudent = page.locator("[data-guide=students-add-btn]");
+    await expect(addStudent).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator("[data-guide=students-search]")).toBeInViewport();
+    await expect(addStudent).toBeInViewport();
+    await expect(page.getByText(title, { exact: true })).not.toBeVisible();
+    await expect(section).toHaveCount(0);
+    await testInfo.attach(`student-home-${width}`, {
+      body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+    });
+    await page.getByRole("button", { name: "학생 관리 도움말", exact: true }).click();
+    const guide = page.getByRole("dialog", { name: "학생 관리 안내", exact: true });
+    const link = guide.getByRole("link", { name: title, exact: true });
+    await expect(guide).toBeInViewport({ ratio: 0.99 });
+    await expect(link).toBeInViewport({ ratio: 0.99 });
+    await expect(link).toHaveAttribute("href", "/workspace/settings/organization#initial-password");
+    await testInfo.attach(`student-password-guide-${width}`, {
+      body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+    });
+    expect(policyRequests).toEqual([]);
+    await link.click();
+    await expect(page).toHaveURL(/\/workspace\/settings\/organization#initial-password$/);
+    const summary = section.getByText(title, { exact: true });
+    const password = section.getByLabel("학생 공통 초기 비밀번호", { exact: true });
+    const parentMode = section.getByLabel("학부모 초기 비밀번호 방식", { exact: true });
+    const save = section.getByRole("button", { name: "초기 비밀번호 설정 저장", exact: true });
+    await expect(summary).toBeVisible({ timeout: 45_000 });
+    await expect(summary).toBeInViewport();
+    await expect(section).toHaveJSProperty("open", true);
+    await expect(parentMode).toBeInViewport();
+    await testInfo.attach(`student-password-settings-${width}`, {
+      body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+    });
+    await section.getByLabel("학생 초기 비밀번호 방식", { exact: true }).selectOption("fixed");
+    await password.fill("first value");
+    await parentMode.selectOption("random");
+    await save.click();
+    await expect(section.getByRole("status")).toContainText("신규 계정부터 적용");
+    await password.fill("123");
+    await expect(section.getByRole("status")).toHaveCount(0);
+    await save.click();
+    await expect(section.getByRole("alert")).toContainText("4자 이상");
+    await expect(section.getByRole("status")).toHaveCount(0);
+    await expect(password).toHaveValue("123");
+    await expect(parentMode).toHaveValue("random");
+    expect(policyRequests.filter((method) => method === "PATCH")).toHaveLength(1);
+    await password.fill(" student common ");
+    await expect(section.getByRole("alert")).toHaveCount(0);
+    await save.click();
+    await expect(section.getByRole("status")).toContainText("신규 계정부터 적용");
+    expect(policyRequests.filter((method) => method === "PATCH")).toHaveLength(2);
+    await expect(section.getByRole("alert")).toHaveCount(0);
+    await parentMode.selectOption("phone_last4");
+    await expect(section.getByRole("status")).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true })).toBeVisible({ timeout: 45_000 });
-    await page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true }).click();
-    await expect(page.getByLabel("학생 공통 초기 비밀번호", { exact: true })).toHaveValue(" student common ");
-    await expect(page.getByLabel("학부모 초기 비밀번호 방식", { exact: true })).toHaveValue("random");
+    await expect(summary).toBeVisible({ timeout: 45_000 });
+    await expect(section).toHaveJSProperty("open", true);
+    await expect(password).toHaveValue(" student common ");
+    await expect(parentMode).toHaveValue("random");
     await page.screenshot({ path: testInfo.outputPath(`password-policy-${width}.png`), fullPage: true });
-    await page.locator("[data-guide=students-add-btn]").click();
+    if (width === 1100) await page.goBack();
+    else await page.getByRole("link", { name: "학생 관리로 돌아가기", exact: true }).click();
+    await expect(page).toHaveURL(/\/workspace\/students\/home$/);
+    await addStudent.click();
     await page.getByRole("button", { name: "1명만 등록", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "학생 등록", exact: true });
     await expect(dialog.getByText(/마지막 확인창/)).toBeVisible();

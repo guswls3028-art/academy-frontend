@@ -98,6 +98,19 @@
 .fieldHint { color: var(--stu-text-muted); font-size: 10px; line-height: 1.45; }
 .fieldGrid :global(.stu-input) { width: 100%; min-width: 0; }
 
+.survey .formSection { border: 0; padding: 10px 0; gap: 10px; min-width: 0; }
+.survey .fieldGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.survey .fieldGrid > label:has([data-testid="score-exam-round"]),
+.survey .fieldGrid > label:has([list="score-subjects"]),
+.survey .fieldGrid > .examDate { grid-column: 1/-1; }
+.survey .fieldGrid label > span { font-size: 13px; }
+.survey .fieldGrid em, .survey .formHeader p { font-size: 12px; }
+.survey .fieldGrid :global(.stu-input) { font-size: 16px; min-height: 44px; }
+.survey .fieldGrid :global(.stu-input):disabled { color: var(--stu-text); background: var(--stu-surface-soft); opacity: 1; }
+.survey .chooseButton { min-height: 68px; border-style: dashed; }
+.survey .scoreItem { padding: 12px; min-width: 0; }
+.survey .scoreItemHeader small { font-size: 12px; }
+
 .scoreItems { display: grid; gap: 12px; }
 .scoreItem {
   display: grid;

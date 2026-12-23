@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/shared/ui/ds";
 import { fetchAccountPasswordSettings, saveAccountPasswordSettings, type AccountPasswordPolicy } from "@/shared/api/contracts/students";
 import { extractApiError } from "@/shared/utils/extractApiError";
 
-export default function AccountPasswordSettings() {
+export default function AccountPasswordSettings({ openFromGuide = false }: { openFromGuide?: boolean }) {
   const id = useId();
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!openFromGuide) return;
+    summary.current?.focus();
+  }, [openFromGuide]);
   const [policy, setPolicy] = useState<AccountPasswordPolicy | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -17,6 +22,12 @@ export default function AccountPasswordSettings() {
     finally { setBusy(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  function edit(role: "student" | "parent", next: AccountPasswordPolicy) {
+    setPolicy(next);
+    setChangedRoles((current) => ({ ...current, [role]: true }));
+    setMessage("");
+    setError("");
+  }
   async function save() {
     if (!policy) return;
     const changes: Partial<AccountPasswordPolicy> = {};
@@ -37,8 +48,8 @@ export default function AccountPasswordSettings() {
     finally { setBusy(false); }
   }
   return (
-    <details className="mb-3 min-w-0 rounded-lg border border-[var(--color-border)] p-3">
-      <summary className="min-h-11 cursor-pointer text-sm font-semibold">학생 · 학부모 초기 비밀번호 설정</summary>
+    <details open={openFromGuide} className="mb-3 min-w-0 rounded-lg border border-[var(--color-border)] p-3">
+      <summary ref={summary} className="min-h-11 cursor-pointer text-sm font-semibold">학생 · 학부모 초기 비밀번호 설정</summary>
       <div className="mt-2 space-y-3">
         <p className="text-sm">학원 기본값을 직접 선택해 저장합니다. 미설정 값은 자동으로 채우지 않습니다. 등록 마지막 확인창에서 방식을 다시 선택하며 기존 계정은 유지합니다.</p>
         {!policy && !error && <p role="status">설정을 확인하고 있습니다.</p>}
@@ -46,7 +57,7 @@ export default function AccountPasswordSettings() {
           <div key={role} className="min-w-0 space-y-2">
             <label htmlFor={`${id}-${role}`} className="block text-sm font-medium">{role === "student" ? "학생" : "학부모"} 초기 비밀번호 방식</label>
             <select id={`${id}-${role}`} className="ds-input w-full" value={policy[`${role}_mode`] ?? ""} disabled={busy}
-              onChange={(event) => { setPolicy({ ...policy, [`${role}_mode`]: event.target.value }); setChangedRoles({ ...changedRoles, [role]: true }); }}>
+              onChange={(event) => edit(role, { ...policy, [`${role}_mode`]: event.target.value })}>
               <option value="" disabled>미설정 · 방식을 선택해 주세요</option>
               <option value="fixed">직접 입력</option>
               <option value="phone_last4">본인 전화번호 뒤 4자리</option>
@@ -56,7 +67,7 @@ export default function AccountPasswordSettings() {
               <label htmlFor={`${id}-${role}-fixed`} className="block text-sm">{role === "student" ? "학생" : "학부모"} 공통 초기 비밀번호</label>
               <input id={`${id}-${role}-fixed`} className="ds-input w-full" type="password" autoComplete="new-password" minLength={4}
                 value={policy[`${role}_fixed_password`]} disabled={busy} placeholder="4자 이상 입력"
-                onChange={(event) => { setPolicy({ ...policy, [`${role}_fixed_password`]: event.target.value }); setChangedRoles({ ...changedRoles, [role]: true }); }} />
+                onChange={(event) => edit(role, { ...policy, [`${role}_fixed_password`]: event.target.value })} />
             </>}
           </div>
         ))}

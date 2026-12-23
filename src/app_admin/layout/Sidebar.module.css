@@ -160,22 +160,22 @@
 }
 
 @media (min-width: 1024px) {
-  :global(html[data-learning-workspace]) .shell { border-radius: 0; min-height: 0; }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell {
+  [data-icon-rail] .shell { border-radius: 0; min-height: 0; }
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell {
     --workspace-nav-row-height: 56px;
     --workspace-nav-heading-height: 56px;
   }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .scroll {
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .scroll {
     padding: 14px 9px;
     scrollbar-width: thin;
   }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .group {
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .group {
     margin: 0;
     padding: 0;
     border: 0;
   }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .groupTitle { display: none; }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell :global(.nav) :is(a,button[aria-expanded]) {
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .groupTitle { display: none; }
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell :global(.nav) :is(a,button[aria-expanded]) {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -195,7 +195,7 @@
     color: var(--color-text-secondary);
     transition: color .16s, background-color .16s;
   }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .label {
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .label {
     font-size: 12px;
     line-height: 1.4;
     flex: none;
@@ -203,29 +203,29 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .iconSlot,
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .iconSlot svg { width: 20px; height: 20px; }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .chevron { position: absolute; top: 8px; right: 5px; }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell .navBadge + .chevron { left: 5px; right: auto; }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell :is(.navBadge, a[aria-label] > span:last-child) {
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .iconSlot,
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .iconSlot svg { width: 20px; height: 20px; }
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .chevron { position: absolute; top: 8px; right: 5px; }
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell .navBadge + .chevron { left: 5px; right: auto; }
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell :is(.navBadge, a[aria-label] > span:last-child) {
     position: absolute;
     top: 2px;
     right: 2px;
   }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell :global(.nav) :is(a,button[aria-expanded]):hover {
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell :global(.nav) :is(a,button[aria-expanded]):hover {
     color: var(--color-text-primary);
     background: var(--color-bg-surface-hover);
   }
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell :global(.nav) :global(.nav-item.active) {
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell :global(.nav) :global(.nav-item.active) {
     color: var(--sidebar-item-active-text);
     background: var(--sidebar-item-active-bg);
   }
-  :global(html[data-learning-workspace]) .shell :global(.nav-item.active)::before { display: none; }
-  :global(html[data-learning-workspace]) .shell .submenu:not([hidden]) {
+  [data-icon-rail] .shell :global(.nav-item.active)::before { display: none; }
+  [data-icon-rail] .shell .submenu:not([hidden]) {
     border-radius: 12px;
     background: var(--layout-page-bg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :global(html[data-learning-workspace][data-sidebar="expanded"]) .shell :global(.nav) :is(a,button[aria-expanded]) { transition: none; }
+  :global(html[data-sidebar="expanded"]) [data-icon-rail] .shell :global(.nav) :is(a,button[aria-expanded]) { transition: none; }
 }

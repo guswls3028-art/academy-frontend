@@ -569,8 +569,9 @@ export async function verifyFullscreenControls(scenario: GestureScenario) {
     try {
       await assertPaused(false);
       await revealControls(true);
+      await expect(controls).toHaveCSS("opacity", "1");
       const point = await controlPoint(progressSlider);
-      await page.mouse.move(point.x, point.y);
+      await progressSlider.hover({ position: point.position });
       await page.clock.runFor(3_001);
       await expect(wrap).not.toHaveClass(/svpPlayerWrap--controlsHidden/);
 

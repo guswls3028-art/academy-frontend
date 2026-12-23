@@ -822,9 +822,9 @@ test.describe("학생 클리닉 예약 UX", () => {
       await page.goto(`${BASE}/student/clinic`, { waitUntil: "domcontentloaded" });
 
       await expect(page.getByRole("heading", { name: "열린 일정" })).toBeVisible();
+      await expect(page.getByTestId(`clinic-calendar-day-${bookedDate}`)).toBeVisible();
       expect(state.clinicPagination!.requests.sessions).toContain(2);
       expect(state.clinicPagination!.requests.participants).toContain(2);
-      await expect(page.getByTestId(`clinic-calendar-day-${bookedDate}`)).toBeVisible();
       await page.getByTestId(`clinic-calendar-day-${openDate}`).click();
       const openDateRegion = page.getByRole("region", { name: koreanDateLabel(openDate) });
       await openDateRegion.getByRole("button", { name: /토요일 5시 클리닉/ }).click();
@@ -858,14 +858,16 @@ test.describe("학생 클리닉 예약 UX", () => {
           await expect(page.locator("article").filter({ hasText: "대수 오답 클리닉" })).toContainText("오답노트 지참");
           await page.getByRole("tab", { name: "예약하기" }).click();
         }
-        expect(state.clinicPagination!.requests[failingList]).toContain(2);
-        const previousStarts = state.clinicPagination!.requests[failingList].filter((number) => number === 1).length;
+        const pages = state.clinicPagination!.requests[failingList];
+        expect(pages).toContain(2);
+        const retryStart = pages.length;
         state.clinicPagination!.fail = undefined;
         await page.getByRole("button", { name: "다시 시도", exact: true }).click();
 
         await expect(page.getByRole("heading", { name: "열린 일정" })).toBeVisible();
-        expect(state.clinicPagination!.requests[failingList].filter((number) => number === 1).length).toBeGreaterThan(previousStarts);
+        // The heading stays mounted while sessions reload. Wait for the calendar before reading the request log.
         await expect(page.getByTestId(`clinic-calendar-day-${openDate}`)).toBeVisible();
+        expect(pages.slice(retryStart, retryStart + 2)).toEqual([1, 2]);
         await page.getByRole("tab", { name: "내 일정 1", exact: true }).click();
         await expect(page.locator("article").filter({ hasText: "대수 오답 클리닉" })).toContainText("오답노트 지참");
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

@@ -135,7 +135,8 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
   } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: () => fetchMyInventory(ps, selectedStudentId),
-    enabled: !!ps,
+    // The survey already loads and lists compatible originals for its selected student.
+    enabled: !!ps && !embedded,
   });
 
   const recentScores = useMemo(
@@ -257,19 +258,20 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
     setSelectedFile(file);
   };
 
+  const requiresDate = source === "school_exam" && (examRound === "performance" || examRound === "other");
   const canSubmit = !profileLoading
     && !!ps
     && !!selectedFile
     && scoreItems.every((item) => !!item.subject.trim() && item.score !== "" && item.maxScore !== "")
-    && (source !== "school_exam" || !["performance", "other"].includes(examRound) || (!!examName.trim() && !!examDate));
+    && (!requiresDate || (!!examName.trim() && !!examDate));
   const isMock = source !== "school_exam";
 
   return (
     <ScoreSubmissionFrame embedded={embedded}>
-      <div className={`stu-section stu-section--nested ${styles.sectionStack}`}>
-        <div className={styles.processStrip} aria-label="성적 반영 절차">
+      <div className={`stu-section stu-section--nested ${styles.sectionStack} ${embedded ? styles.survey : ""}`}>
+        {!embedded && <div className={styles.processStrip} aria-label="성적 반영 절차">
           <strong>정보 입력</strong><span aria-hidden>→</span><strong>성적표 제출</strong><span aria-hidden>→</span><strong>선생님 확인</strong><span aria-hidden>→</span><strong>통계 반영</strong>
-        </div>
+        </div>}
 
         {profileLoading && <div className="stu-muted">프로필 불러오는 중…</div>}
         {!profileLoading && profile && !ps && (
@@ -293,9 +295,12 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
             <section className={styles.formSection} aria-labelledby="score-source-title">
               <header className={styles.formHeader}>
                 <span>01</span>
-                <div><h2 id="score-source-title">어떤 시험인가요?</h2><p>시험 종류에 맞는 성적 기준을 적용합니다.</p></div>
+                <div><h2 id="score-source-title">{embedded && defaults.source
+                  ? SOURCE_OPTIONS.find(option => option.value === source)?.title
+                  : "어떤 시험인가요?"}</h2>
+                  {!embedded && <p>시험 종류에 맞는 성적 기준을 적용합니다.</p>}</div>
               </header>
-              <div className={styles.sourceGrid} aria-label="시험 종류">
+              {!(embedded && defaults.source) && <div className={styles.sourceGrid} aria-label="시험 종류">
                 {SOURCE_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -316,19 +321,23 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
                     <strong>{option.title}</strong><span>{option.description}</span>
                   </button>
                 ))}
-              </div>
+              </div>}
               <div className={styles.fieldGrid}>
-                <label><span>학년도</span><select className="stu-input" value={academicYear} onChange={(event) => setAcademicYear(Number(event.target.value))}>{Array.from(new Set([CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, defaults.academic_year ?? CURRENT_YEAR])).map((year) => <option key={year} value={year}>{year}년</option>)}</select></label>
+                <label><span>학년도</span><select className="stu-input" disabled={embedded && defaults.academic_year != null} value={academicYear} onChange={(event) => setAcademicYear(Number(event.target.value))}>{Array.from(new Set([CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2, defaults.academic_year ?? CURRENT_YEAR])).map((year) => <option key={year} value={year}>{year}년</option>)}</select></label>
                 {source === "school_exam" ? (
                   <>
-                    <label><span>학기</span><select className="stu-input" value={semester} onChange={(event) => setSemester(Number(event.target.value) as 1 | 2)}><option value={1}>1학기</option><option value={2}>2학기</option></select></label>
-                    <label><span>시험</span><select data-testid="score-exam-round" className="stu-input" value={examRound} onChange={(event) => { setExamRound(event.target.value as StudentSchoolExamRound); setExamName(""); }}><option value="first">1차 지필평가 (중간고사)</option><option value="second">2차 지필평가 (기말고사)</option><option value="performance">수행평가</option><option value="other">기타 학교 평가</option></select></label>
-                    {(examRound === "performance" || examRound === "other") && <label><span>성적표 기재 시험명</span><input data-testid="score-exam-name" className="stu-input" value={examName} maxLength={80} onChange={(event) => setExamName(event.target.value)} placeholder="예: 수학 주제탐구 수행평가" /></label>}
+                    <label><span>학기</span><select className="stu-input" disabled={embedded && defaults.semester != null} value={semester} onChange={(event) => setSemester(Number(event.target.value) as 1 | 2)}><option value={1}>1학기</option><option value={2}>2학기</option></select></label>
+                    <label><span>시험</span><select data-testid="score-exam-round" className="stu-input" disabled={embedded && defaults.exam_round != null} value={examRound} onChange={(event) => { setExamRound(event.target.value as StudentSchoolExamRound); setExamName(""); }}><option value="first">1차 지필평가 (중간고사)</option><option value="second">2차 지필평가 (기말고사)</option><option value="performance">수행평가</option><option value="other">기타 학교 평가</option></select></label>
+                    {(examRound === "performance" || examRound === "other") && <label><span>성적표 기재 시험명</span><input data-testid="score-exam-name" className="stu-input" disabled={embedded && defaults.exam_name != null} value={examName} maxLength={80} onChange={(event) => setExamName(event.target.value)} placeholder="예: 수학 주제탐구 수행평가" /></label>}
                   </>
                 ) : (
-                  <label><span>시험 월</span><select data-testid="score-exam-month" className="stu-input" value={examMonth} onChange={(event) => setExamMonth(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month}월</option>)}</select>{source === "kice_mock" && <small className={styles.fieldHint}>공식 시행 월은 바뀔 수 있어 성적표에 적힌 월을 선택해 주세요.</small>}</label>
+                  <label><span>시험 월</span><select data-testid="score-exam-month" className="stu-input" disabled={embedded && defaults.exam_month != null} value={examMonth} onChange={(event) => setExamMonth(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month}월</option>)}</select>{source === "kice_mock" && <small className={styles.fieldHint}>공식 시행 월은 바뀔 수 있어 성적표에 적힌 월을 선택해 주세요.</small>}</label>
                 )}
-                <label><span>시험일 <em>선택</em></span><input className="stu-input" type="date" value={examDate} onChange={(event) => setExamDate(event.target.value)} /></label>
+                <label className={styles.examDate}>
+                  <span>시험일 <em>{requiresDate ? "필수" : "선택"}</em></span>
+                  <input className="stu-input" type="date" required={requiresDate} value={examDate}
+                    onChange={event => setExamDate(event.target.value)} />
+                </label>
               </div>
             </section>
 
@@ -392,7 +401,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
             </button>
         </>
 
-        <section className={styles.recent} aria-labelledby="recent-score-title">
+        {!embedded && <section className={styles.recent} aria-labelledby="recent-score-title">
           <div className={styles.recentTitle}><h2 id="recent-score-title">최근 제출</h2><span>확인된 성적만 통계에 반영됩니다.</span></div>
           {inventoryLoading ? (
             <div className={styles.recentEmpty}>최근 제출을 불러오는 중…</div>
@@ -431,7 +440,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
               })}
             </div>
           )}
-        </section>
+        </section>}
       </div>
     </ScoreSubmissionFrame>
   );

@@ -95,6 +95,16 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   await midterm.click();
   await teacherPage.getByRole("searchbox", { name: "학생 검색" }).fill(primary.name);
   await expect(teacherPage.getByText("제출 · 2과목", { exact: true })).toBeVisible();
+  await expect(teacherPage.getByText("검색 결과 1명", { exact: true })).toBeVisible();
+  await teacherPage.getByRole("button", { name: primary.name + " 점수 보기", exact: true }).click();
+  const reportScores = teacherPage.getByRole("list", { name: primary.name + " 과목별 점수" });
+  await expect(reportScores.getByText("0", { exact: true })).toBeVisible();
+  await expect(reportScores.getByText("92.5", { exact: true })).toBeVisible();
+  await expect(reportScores.getByText("직접 입력", { exact: true })).toHaveCount(2);
+  await assertNoHorizontalOverflow(teacherPage);
+  await reportScores.scrollIntoViewIfNeeded();
+  await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-collection-390.png") });
+  await teacherPage.getByRole("button", { name: primary.name + " 점수 접기", exact: true }).click();
   await teacherPage.getByRole("button", { name: `${primary.name} 성적표 보기` }).click();
   const detail = teacherPage.getByRole("dialog", { name: primary.name });
   await expect(detail.getByText("92.5", { exact: true })).toBeVisible();
@@ -140,7 +150,16 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   await teacherPage.reload();
   await search.fill(primary.name);
   await expect(teacherPage.getByText("제출 · 1과목", { exact: true })).toBeVisible();
-  await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-collection-1366.png") });
+  await expect(teacherPage.getByText("검색 결과 1명", { exact: true })).toBeVisible();
+  await teacherPage.getByRole("button", { name: primary.name + " 점수 보기", exact: true }).click();
+  await expect(reportScores.getByText("87.5", { exact: true })).toBeVisible();
+  await expect(reportScores.getByText("확인 대기", { exact: true })).toBeVisible();
+  for (const width of [1100, 1366]) {
+    await teacherPage.setViewportSize({ width, height: 900 });
+    await assertNoHorizontalOverflow(teacherPage);
+    await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-collection-" + width + ".png") });
+  }
+  await teacherPage.getByRole("button", { name: primary.name + " 점수 접기", exact: true }).click();
   await teacherPage.getByRole("button", { name: primary.name + " 성적표 보기", exact: true }).click();
   const overlay = teacherPage.getByRole("dialog", { name: "학생 상세", exact: true });
   await expect(overlay.getByRole("tab", { name: "학교 성적표" })).toHaveAttribute("aria-selected", "true");

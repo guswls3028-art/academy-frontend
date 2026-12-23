@@ -1,4 +1,91 @@
 .lecture-list-table { container-type: inline-size; }
+.lecture-management .lecture-day {
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.lecture-management .lecture-day ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lecture-management .lecture-day li { min-width: 0; }
+.lecture-management .lecture-day li a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(120px, 18%) auto;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: var(--color-bg-surface);
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.lecture-management .lecture-day li a:hover {
+  border-color: var(--color-brand-primary);
+  background: var(--color-bg-surface-hover);
+}
+.lecture-management .lecture-day li a:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
+}
+.lecture-management .lecture-day__name,
+.lecture-management .lecture-day__meter { display: grid; gap: 4px; }
+.lecture-management .lecture-day strong { font-size: 14px; color: var(--color-text-primary); }
+.lecture-management .lecture-day progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-border-divider);
+}
+.lecture-management .lecture-day progress::-webkit-progress-bar { background: var(--color-border-divider); }
+.lecture-management .lecture-day progress::-webkit-progress-value { background: var(--color-brand-primary); }
+.lecture-management .lecture-day progress::-moz-progress-bar { background: var(--color-brand-primary); }
+.lecture-management .lecture-day__action { font-weight: 600; color: var(--color-brand-primary); }
+.lecture-management .lecture-day-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+}
+.lecture-management .lecture-identity {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.lecture-management .lecture-identity .lecture-title-text { white-space: normal; overflow-wrap: anywhere; }
+.lecture-management .lecture-identity small, .lecture-list-swipe { display: none; }
+@media (max-width: 680px) {
+  .lecture-management .lecture-day li a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+  .lecture-management .lecture-day__name { grid-column: 2 / -1; }
+  .lecture-management .lecture-day__meter { grid-column: 1 / 3; }
+  .lecture-management .lecture-day__action { justify-self: end; }
+  .lecture-management .lecture-identity small:not(:empty), .lecture-list-swipe {
+    display: block;
+    width: 100%;
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .lecture-list-swipe { margin-bottom: var(--space-2); }
+}
 .ds-table.ds-table--lectures th,
 .ds-table.ds-table--lectures td { border-inline: 0; }
 .ds-table-wrap .ds-table.ds-table--lectures.ds-table--center tbody td { padding-block: 8px; }
@@ -50,6 +137,16 @@
 .lecture-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lecture-enrollment-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 .lecture-date-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lecture-management .ds-table--lectures td.lecture-date-cell {
+  white-space: normal;
+  text-wrap: balance;
+}
+@container (max-width: 960px) {
+  .lecture-management .ds-table.ds-table--lectures.ds-table--center tr > :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 7px;
+  }
+  .lecture-management .ds-table--lectures td.lecture-date-cell { font-size: 13px; }
+}
 .lecture-sort-button {
   display: inline-flex;
   align-items: center;
@@ -65,5 +162,5 @@
   cursor: pointer;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lecture-title-link, .lecture-reorder-grip { transition: none; }
+  .lecture-title-link, .lecture-reorder-grip, .lecture-management .lecture-day li a { transition: none; }
 }

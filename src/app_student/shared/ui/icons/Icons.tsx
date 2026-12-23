@@ -156,6 +156,15 @@ export function IconBell(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function IconMessage(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...mergeIconProps(props)}>
+      <path d="M7 4h10a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-7l-5 3v-3.5A4 4 0 0 1 3 14V8a4 4 0 0 1 4-4Z" stroke="currentColor" strokeWidth={stroke} strokeLinejoin="round" />
+      <path d="M8 11h.1M12 11h.1M16 11h.1" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IconPlus(props: SVGProps<SVGSVGElement>) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...mergeIconProps(props)}>

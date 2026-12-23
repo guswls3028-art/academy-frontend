@@ -5,8 +5,14 @@
 .muted { color: var(--color-text-secondary, #667085); font-size: 14px; }
 .header p { margin: 0; }
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.button, .linkButton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--color-border-divider, #dce1e8); border-radius: 8px; color: inherit; background: var(--color-bg-surface, #fff); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
-.primary { background: var(--color-primary, #2563eb); border-color: transparent; color: #fff; }
+/* The student shell resets the background, padding and border of all buttons. */
+.button, .linkButton, .student .button, .student .linkButton {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 8px 14px; border: 1px solid var(--color-border-divider, #dce1e8);
+  border-radius: 8px; color: inherit; background: var(--color-bg-surface, #fff);
+  font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.primary, .student .primary { background: var(--color-primary, #2563eb); border-color: transparent; color: #fff; }
 .button:disabled { opacity: .55; cursor: wait; }
 .button:focus-visible, .linkButton:focus-visible, .field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible, .tabs button:focus-visible, .row:focus-visible, .question input:focus-visible, .question textarea:focus-visible, .question select:focus-visible { outline: 3px solid #8bb6fc; outline-offset: 3px; }
 .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-bottom: 16px; }
@@ -72,6 +78,99 @@
 .barTrack::-moz-progress-bar { background: var(--color-primary, #2563eb); border-radius: 9px; }
 .history { margin: 16px 0; }
 .history > summary { cursor: pointer; font-size: 14px; font-weight: 650; }
+
+/* Creation shares fields with the full-page editor. Only the modal has a fixed action bar. */
+.createForm { flex: none; min-width: 0; line-height: 1.5; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.createForm > fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.createForm .section { padding: 16px 0; }
+.createForm .section:first-child { padding-top: 0; border: 0; }
+.createForm .section h2 { font-size: 16px; font-weight: 700; margin: 0 0 10px; }
+.createForm .kindHeading, .examples { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.createForm .kindHeading { justify-content: space-between; margin-bottom: 10px; min-height: 34px; }
+.createForm .kindHeading h2 { margin: 0; }
+.examples { color: var(--color-text-secondary); font-size: 13px; }
+.examples button {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 16px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.examples button:hover, .examples button:focus-visible { color: var(--color-brand-primary); border-color: currentColor; }
+.createForm .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 0 14px; gap: 8px; }
+.createForm .choices .check {
+  position: relative;
+  padding: 13px 34px 13px 14px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  transition: border-color .15s, background-color .15s;
+}
+.createForm .choices .check:hover { border-color: var(--color-brand-primary); }
+.createForm .choices .check:focus-within { outline: 2px solid var(--color-brand-primary); outline-offset: 2px; }
+.createForm .choices .check:has(:checked) {
+  background: color-mix(in srgb, var(--color-brand-primary) 7%, var(--color-bg-surface));
+  border-color: var(--color-brand-primary);
+}
+.createForm .choices small { display: block; color: var(--color-text-secondary); font-size: 13px; font-weight: 400; }
+.createForm .choices input { position: absolute; right: 12px; }
+.kindIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--color-brand-primary);
+  background: color-mix(in srgb, currentColor 10%, var(--color-bg-surface));
+}
+.createForm [data-kind="school_score"] .kindIcon { color: var(--color-success); }
+.createForm [data-kind="memo"] .kindIcon { color: var(--color-warning); }
+.createForm .check input { accent-color: var(--color-brand-primary); margin: 0; }
+.createForm .field { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 5px; margin: 0 0 12px; align-content: start; }
+.createForm .field:last-child, .createForm .columns .field { margin-bottom: 0; }
+.createForm .field :is(input, textarea, select) { min-width: 0; }
+.createForm .notice { margin: 0 0 12px; }
+.createForm .questionEditor { padding: 14px; margin-bottom: 12px; }
+.createForm .questionEditor + .questionEditor, .createForm .advanced[open] > .columns { animation: appear .16s ease-out; }
+.createForm .questionHead { margin-bottom: 8px; }
+.createForm .advanced { padding: 0; }
+.createForm .advanced > summary { padding: 14px 0; margin: 0; }
+.createForm .advanced .columns { margin-bottom: 12px; }
+.createError { max-height: 14dvh; overflow: auto; overflow-wrap: anywhere; padding-right: 10px; font-size: 14px; color: var(--color-error); }
+@media (min-width: 601px) {
+  .createForm .section:first-child, .createForm .columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  .createForm .section:first-child > :not(.field) { grid-column: 1 / -1; }
+  .createForm .section:first-child .field { margin-bottom: 0; }
+}
+@media (max-width: 690px) {
+  .createForm .kindHeading { min-height: 0; }
+  .examples { width: 100%; gap: 4px; font-size: 12px; }
+  .examples button { flex: 1 1 auto; min-height: 40px; padding: 4px; border-radius: 8px; }
+  .examples > span > span { display: none; }
+  .createForm .choices .check { flex-direction: column; align-items: flex-start; padding: 10px 8px; gap: 6px; font-size: 14px; }
+  .createForm .choices small { font-size: 12px; }
+  .createForm .choices input { top: 14px; right: 9px; }
+  .createForm .kindIcon { width: 28px; height: 28px; }
+}
+@media (max-width: 600px) {
+  .createForm .choices { gap: 5px; }
+  .createForm .columns { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .createForm .studentChoices .check { flex-wrap: wrap; }
+  .createForm .questionEditor { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .createForm .choices .check { transition: none; }
+  .createForm .questionEditor + .questionEditor, .createForm .advanced[open] > .columns { animation: none; }
+}
 @keyframes appear { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 600px) { .page { padding: 16px 12px; } .student { padding: 0; } .header { flex-direction: column; gap: 14px; } .header .actions { width: 100%; } .columns { grid-template-columns: 1fr; gap: 0; } .row { gap: 12px; } .rowTitle { font-size: 16px; } .questionEditor { padding: 15px 12px; } .toolbar { align-items: stretch; } .search { width: 100%; } .footer > .primary { width: 100%; } .progress { min-width: 65px; } .barRow { grid-template-columns: minmax(70px, 1fr) 1.3fr auto; } }
 @media (prefers-reduced-motion: reduce) { .row { transition: none; } .answer[open] .answerBody { animation: none; } }

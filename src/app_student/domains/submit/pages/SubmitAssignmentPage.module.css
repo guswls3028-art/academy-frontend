@@ -624,10 +624,80 @@
   }
 }
 
-/* The logged-in academy student flow shares the home page's surfaces. */
-:global(.student-page-shell):has(> .academyPage) {
+/* Shared student workflow. Keep the selected target, uploads and retry controls in view. */
+:global(.student-page-shell):has(> :is(.learningPage, .academyPage)) {
   max-width: 1000px;
   margin-inline: auto;
+}
+.learningPage:global(.stu-section) { overflow: visible; }
+.learningContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ds-space-4);
+}
+.learningContent > * { min-width: 0; grid-column: 1 / -1; }
+.learningContent .mediaWorkspace {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-3);
+  margin: 0;
+  padding: var(--ds-space-3);
+}
+.learningContent .fileCount {
+  min-height: 30px;
+  padding-inline: 8px;
+  border-radius: var(--stu-radius-md);
+  font-size: 12px;
+}
+.learningContent .fileActions { gap: var(--ds-space-2); }
+.learningContent :is(.fileActions,.submitRow) button {
+  padding: 8px 12px;
+  white-space: normal;
+}
+.learningContent .persistedActions button {
+  min-width: 44px;
+  padding-inline: 8px;
+}
+.learningContent .persistedActions button:first-child {
+  background: var(--stu-surface-1);
+  border-color: var(--stu-border);
+}
+.learningContent .persistedActions button:last-child { color: var(--stu-danger-text); }
+.learningContent .targetItem {
+  display: grid;
+  padding: var(--ds-space-3);
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--stu-space-1) var(--stu-space-3);
+}
+.learningContent .targetIcon { grid-row: 1 / span 3; }
+.learningContent :is(.targetBadge, .targetTitle, .targetLecture) {
+  justify-self: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.learningContent .targetHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.learningContent .targetHeading .stepLabel { margin: 0; }
+.targetList[data-collapsed] .targetItem:not([data-selected="true"]) { display: none; }
+.learningContent .submitRow {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex-flow: row wrap;
+  align-items: center;
+}
+.learningContent .submitButton { width: auto; max-width: 100%; white-space: normal; }
+.learningContent .submitRow > button { min-height: 44px; }
+.learningContent .submitDestination { overflow-wrap: anywhere; }
+.learningContent :is(.pendingMeta,.persistedInfo) b { white-space: normal; overflow-wrap: anywhere; }
+
+/* Only Jeongseongwon students get the matching home and submission surfaces. */
+:global(.student-page-shell):has(> .academyPage) {
   gap: 12px;
 }
 :global(.student-page-shell):has(> .academyPage) :global(.student-page-shell__header),
@@ -665,7 +735,7 @@
   font-size: 13px;
   font-weight: 600;
 }
-:global([data-learning-student] .student-page-shell) > .academyPage:global(.stu-section) {
+:global([data-jsw-student] .student-page-shell) > .academyPage:global(.stu-section) {
   background: none;
   border: none;
   padding: 0;
@@ -722,12 +792,11 @@
   padding: 0 4px;
   margin-block: -10px;
   border: 0;
-  color: var(--accent-ink);
+  color: var(--accent-ink, var(--stu-primary));
   background: transparent;
   cursor: pointer;
 }
 .academyTargets .targetList { gap: 9px; }
-.academyTargets .targetList[data-collapsed] .targetItem:not([data-selected="true"]) { display: none; }
 .academyTargets .targetItem {
   display: grid;
   grid-template-columns: 40px minmax(0,1fr) 18px;
@@ -855,9 +924,9 @@
 
 .academyContent .previewFrame:has(.previewRecovery) + .pendingMeta { grid-column: 1 / 3; grid-row: 1; }
 .academyContent .pendingCard:has(.previewRecovery) > button { grid-row: 1; }
-.academyContent .pendingCard,
-.academyContent .pendingCard button { scroll-margin-block-end: var(--submit-height, 110px); }
-.academyContent .showSaved {
+:is(.learningContent, .academyContent) .pendingCard,
+:is(.learningContent, .academyContent) .pendingCard button { scroll-margin-block-end: var(--submit-height, 110px); }
+.showSaved {
   display: block;
   min-height: 44px;
   margin-bottom: -6px;
@@ -870,7 +939,7 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.academyContent .persistedSection:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 4px; }
+.persistedSection:focus-visible { outline: 2px solid var(--accent-ink, var(--stu-primary)); outline-offset: 4px; }
 .academyContent :is(.pendingMeta,.persistedInfo) b { white-space: normal; overflow-wrap: anywhere; }
 .academyContent :is(.pendingMeta,.persistedInfo) :is(span,small,em) { font-size: 12px; }
 .academyContent .persistedList { gap: 0; }
@@ -922,9 +991,9 @@
   font-weight: 650;
 }
 @media (min-width: 860px) {
-  .academyContent:has(.mediaWorkspace) { grid-template-columns: minmax(0, 36fr) minmax(0,64fr); gap: 20px; }
-  .academyContent:has(.mediaWorkspace) .academyTargets { grid-column: 1; }
-  .academyContent .mediaWorkspace { grid-column: 2; }
+  :is(.learningContent, .academyContent):has(.mediaWorkspace) { grid-template-columns: minmax(0, 36fr) minmax(0,64fr); gap: 20px; }
+  :is(.learningContent, .academyContent):has(.mediaWorkspace) :is(.learningTargets, .academyTargets) { grid-column: 1; }
+  :is(.learningContent, .academyContent) .mediaWorkspace { grid-column: 2; }
   .academyContent .fileActions { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 640px) {
@@ -956,9 +1025,9 @@
   .academyContent .pendingCard:has(.previewRecovery) > button { grid-row: 3; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .academyContent .mediaWorkspace { animation: homework-file-enter 180ms ease-out; }
-  .academyContent .fileActions button { transition: transform 140ms ease, border-color 140ms ease; }
-  .academyContent .fileActions button:active:not(:disabled) { transform: scale(.98); }
+  :is(.learningContent, .academyContent) .mediaWorkspace { animation: homework-file-enter 180ms ease-out; }
+  :is(.learningContent, .academyContent) .fileActions button { transition: transform 140ms ease, border-color 140ms ease; }
+  :is(.learningContent, .academyContent) .fileActions button:active:not(:disabled) { transform: scale(.98); }
   .academyTargets .targetItem:hover:not(:disabled),
   .academyContent .fileActions button:hover:not(:disabled) { border-color: var(--accent-ink); }
 }

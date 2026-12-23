@@ -173,7 +173,11 @@ test("학원플러스 과제 제출에는 정성원영어 주간지 조회와 �
     return route.fulfill({ json: [] });
   });
   await page.goto(origin + "/student/submit/assignment?homeworkId=33");
-  await expect(page.getByRole("heading", { name: "제출할 과제·시험", exact: true })).toBeVisible();
+  const target = page.locator('[data-guide="submit-target"]');
+  await expect(target.getByText("1. 제출 대상 선택", { exact: true })).toBeVisible();
+  await expect(target.getByText("제출할 미완료 과제·시험이 없습니다.", { exact: true })).toBeVisible();
+  await expect(target.getByRole("status")).toContainText("이 과제는 현재 파일을 제출할 수 없습니다.");
+  await expect(target.getByRole("heading", { name: "제출할 과제·시험", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "주간지 숙제 OMR" })).toHaveCount(0);
   expect(requests).toEqual([]);
 });

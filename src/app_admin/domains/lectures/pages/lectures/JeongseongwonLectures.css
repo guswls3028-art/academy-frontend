@@ -1,4 +1,4 @@
-/* Scoped by the matched academy's lecture layout. Keep the existing table, sorting and drag controls. */
+/* Only the Jeongseongwon layout owns this surface. The daily schedule data is shared. */
 .lecture-overview {
   --lecture-overview-paper: var(--layout-page-bg);
   --lecture-overview-surface: var(--color-bg-surface);
@@ -44,10 +44,10 @@
   font-size: 14px;
   font-weight: 650;
 }
-.lecture-overview__schedule { min-width: 0; font-size: 14px; }
-.lecture-overview__schedule ul { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
-.lecture-overview__schedule li { min-width: 0; }
-.lecture-overview__schedule li a {
+.lecture-overview .lecture-day { min-width: 0; font-size: 14px; }
+.lecture-overview .lecture-day ul { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.lecture-overview .lecture-day li { min-width: 0; }
+.lecture-overview .lecture-day li a {
   display: grid;
   align-items: center;
   grid-template-columns: auto minmax(0,1fr) minmax(205px,24%);
@@ -60,8 +60,8 @@
   text-decoration: none;
   transition: background-color .16s;
 }
-.lecture-overview__schedule li a:hover { background: #22292d; }
-.lecture-overview__live-label {
+.lecture-overview .lecture-day li a:hover { background: #22292d; }
+.lecture-overview .lecture-day__live-label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -72,7 +72,7 @@
   font: 650 12px/1.4 var(--lecture-overview-mono);
   letter-spacing: .07em;
 }
-.lecture-overview__live-label::before {
+.lecture-overview .lecture-day__live-label::before {
   content: "";
   width: 6px;
   height: 6px;
@@ -80,13 +80,13 @@
   background: white;
   box-shadow: 0 0 0 3px #ffffff24;
 }
-.lecture-overview__session-name, .lecture-overview__session-meter { display: grid; gap: 5px; overflow-wrap: anywhere; }
-.lecture-overview__session-name strong { font-size: 18px; letter-spacing: -.025em; }
-.lecture-overview__session-name > span { font-size: 13px; color: #ced2d1; }
-.lecture-overview__session-meter { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
-.lecture-overview__session-range { display: flex; justify-content: space-between; color: #e5e7e6; font-size: 12px; }
-.lecture-overview__session-range > span { font-family: var(--lecture-overview-mono); }
-.lecture-overview__session-meter progress {
+.lecture-overview .lecture-day__name, .lecture-overview .lecture-day__meter { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.lecture-overview .lecture-day__name strong { font-size: 18px; letter-spacing: -.025em; }
+.lecture-overview .lecture-day__name > span { font-size: 13px; color: #ced2d1; }
+.lecture-overview .lecture-day__meter { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lecture-overview .lecture-day__range { display: flex; justify-content: space-between; color: #e5e7e6; font-size: 12px; }
+.lecture-overview .lecture-day__range > span { font-family: var(--lecture-overview-mono); }
+.lecture-overview .lecture-day__meter progress {
   appearance: none;
   display: block;
   width: 100%;
@@ -97,10 +97,10 @@
   overflow: hidden;
   accent-color: #ff705d;
 }
-.lecture-overview__session-meter progress::-webkit-progress-bar { background: #3c4243; }
-.lecture-overview__session-meter progress::-webkit-progress-value { background: #ff705d; }
-.lecture-overview__session-meter progress::-moz-progress-bar { background: #ff705d; }
-.lecture-overview__schedule-note {
+.lecture-overview .lecture-day__meter progress::-webkit-progress-bar { background: #3c4243; }
+.lecture-overview .lecture-day__meter progress::-webkit-progress-value { background: #ff705d; }
+.lecture-overview .lecture-day__meter progress::-moz-progress-bar { background: #ff705d; }
+.lecture-overview .lecture-day-note {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -115,8 +115,8 @@
   color: var(--lecture-overview-muted);
   font-size: 13px;
 }
-.lecture-overview__schedule-note strong { color: var(--lecture-overview-ink); font-size: 14px; }
-.lecture-overview__schedule-note time {
+.lecture-overview .lecture-day-note strong { color: var(--lecture-overview-ink); font-size: 14px; }
+.lecture-overview .lecture-day-note time {
   margin-left: auto;
   padding: 3px 8px;
   border-radius: 6px;
@@ -210,7 +210,7 @@
   color: color-mix(in srgb, var(--lecture-chip-bg) 40%, #101315);
   background: color-mix(in srgb, var(--lecture-chip-bg) 13%, #fff);
 }
-.lecture-overview__identity { display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; min-width: 0; }
+.lecture-overview .lecture-identity { display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; min-width: 0; }
 .lecture-overview__marker {
   background: #faf0e5;
   color: #894911;
@@ -220,7 +220,7 @@
   padding: 2px 6px;
 }
 .lecture-overview__marker[data-live="true"] { color: #a32a1e; background: #fceae6; }
-.lecture-overview__identity small, .lecture-overview__swipe { display: none; }
+.lecture-overview .lecture-identity small, .lecture-overview__swipe { display: none; }
 .lecture-overview .lecture-enrollment-count { font-weight: 650; color: var(--lecture-overview-ink); font-size: 16px; }
 .lecture-overview .ds-table-wrap .ds-table.ds-table--lectures tbody td:is(:nth-child(6),.lecture-date-cell) {
   padding-inline: 7px;
@@ -234,7 +234,7 @@
 }
 .lecture-overview .data-table-resize-handle:not(:hover):not(:focus-visible) { opacity: .25; }
 .lecture-overview .lecture-reorder-grip:not(:hover):not(:focus-visible) { color: var(--lecture-overview-muted); opacity: .65; }
-.lecture-overview :is(.lecture-overview__schedule, .lecture-overview__tools) a:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.lecture-overview :is(.lecture-day, .lecture-overview__tools) a:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 @media (max-width: 680px) {
   .lecture-overview > .domain-layout__header { margin-bottom: 16px; }
   .lecture-overview .domain-layout__title { font-size: 24px; }
@@ -242,16 +242,16 @@
   .lecture-overview__search { width: auto; flex: 1; }
   .lecture-overview__search .ds-input { height: 44px; font-size: 16px; }
   .lecture-overview [data-guide="lectures-add-btn"] { min-height: 44px; }
-  .lecture-overview__schedule li a { grid-template-columns: auto minmax(0,1fr); gap: 14px; padding: 16px; }
-  .lecture-overview__session-meter { grid-column: 1 / -1; grid-template-columns: 1fr auto; text-align: left; }
-  .lecture-overview__session-meter progress { grid-area: 2 / 1 / 3 / -1; }
-  .lecture-overview__session-range > span { display: none; }
-  .lecture-overview__schedule-note { padding: 10px 14px; }
+  .lecture-overview .lecture-day li a { grid-template-columns: auto minmax(0,1fr); gap: 14px; padding: 16px; }
+  .lecture-overview .lecture-day__meter { grid-column: 1 / -1; grid-template-columns: 1fr auto; text-align: left; }
+  .lecture-overview .lecture-day__meter progress { grid-area: 2 / 1 / 3 / -1; }
+  .lecture-overview .lecture-day__range > span { display: none; }
+  .lecture-overview .lecture-day-note { padding: 10px 14px; }
   .lecture-overview__tools a { min-height: 44px; flex: 1; }
   .lecture-overview__tools section { width: 100%; }
   .lecture-overview__meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 8px; width: 100%; }
   .lecture-overview__swipe { display: inline; font-size: 12px; }
-  .lecture-overview__identity small:not(:empty) {
+  .lecture-overview .lecture-identity small:not(:empty) {
     display: block;
     width: 100%;
     overflow-wrap: anywhere;
@@ -264,5 +264,5 @@
   .lecture-overview .lecture-title-link { min-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lecture-overview__tools a, .lecture-overview__schedule li a { transition: none; }
+  .lecture-overview__tools a, .lecture-overview .lecture-day li a { transition: none; }
 }

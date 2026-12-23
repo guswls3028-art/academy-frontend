@@ -2,6 +2,7 @@
 // 설정 > 학원 정보 — 섹션형, 여러 학원 등록/추가/수정/제거 (owner 전용)
 
 import { useState, useEffect } from "react";
+import { Link, useLocation } from "react-router";
 import { isAxiosError } from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FiCheck, FiX, FiLock, FiPlus, FiTrash2, FiMessageCircle, FiFileText } from "react-icons/fi";
@@ -161,6 +162,24 @@ function AcademyRow({
 }
 
 export default function OrganizationSettingsPage() {
+  const { hash } = useLocation();
+  // Keep the guide destination stable while unrelated organisation panels load.
+  if (hash === "#initial-password") {
+    return (
+      <div className={s.page}>
+        <div>
+          <AccountPasswordSettings openFromGuide />
+          <Link to="/workspace/students/home" className="inline-flex min-h-11 items-center rounded text-sm font-semibold text-[var(--color-primary)] hover:underline">
+            학생 관리로 돌아가기
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  return <OrganizationSettings />;
+}
+
+function OrganizationSettings() {
   const qc = useQueryClient();
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);

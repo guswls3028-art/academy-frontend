@@ -83,6 +83,18 @@ async function verifyGuideJourney(
     await page.goto(guideUrl, { waitUntil: "domcontentloaded" });
     const article = page.getByRole("article", { name: guide.title });
     await expect(article.getByRole("heading", { name: "여기까지 확인하면 완료" })).toBeVisible();
+    if (guide.scope === "admin" && process.env.E2E_RELEASE_API_MODE === "readonly" && process.env.E2E_TENANT_CODE === "hakwonplus") {
+      const sidebar = page.locator("#admin-workspace-sidebar");
+      if (width === 390) {
+        await expect(sidebar).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "메뉴 열기", exact: true })).toBeVisible();
+      } else {
+        await expect(sidebar.getByText("학생·수업", { exact: true })).toBeVisible();
+        const current = sidebar.getByRole("link", { name: "가이드", exact: true });
+        await expect(current).toHaveAttribute("aria-current", "page");
+        await expect(current).toHaveCSS("flex-direction", "row");
+      }
+    }
     const action = article.getByRole("link", { name: `${guide.title} 화면 열기` });
     await assertInteractiveSurface(page, article, action);
     await captureGuideEvidence(article, action, testInfo, `live-guide-${guide.scope}-${width}`);
@@ -116,6 +128,18 @@ async function verifyGuideJourney(
     await action.click();
     await expect(page).toHaveURL(`${BASE}${guide.target}`);
     await expect(guide.targetReady).toBeVisible();
+    if (process.env.E2E_RELEASE_API_MODE === "readonly" && process.env.E2E_TENANT_CODE === "hakwonplus") {
+      if (guide.scope === "admin") {
+        await expect(page.getByRole("tab", { name: /^강의목록 \d+개$/ })).toHaveAttribute("aria-selected", "true");
+        await expect(page.locator(".domain-list-toolbar").getByRole("textbox", { name: "강의 검색" })).toBeVisible();
+        await expect(page.getByRole("region", { name: "현재 수업" })).toBeVisible();
+        await expect(page.locator("main .lecture-overview")).toHaveCount(0);
+      } else if (guide.scope === "student") {
+        await expect(page.locator('[data-guide="submit-target"]').getByText("1. 제출 대상 선택", { exact: true })).toBeVisible();
+      }
+      await expect(page.locator("html[data-jsw-workspace], [data-jsw-student]")).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    }
     await page.goBack();
     await expect(page).toHaveURL(guideUrl);
     await expect(article).toBeVisible();
@@ -324,6 +348,22 @@ test.describe("Production canary", () => {
         });
         await dialog.getByRole("button", { name: "취소", exact: true }).click();
         await expect(dialog).toHaveCount(0);
+
+        await page.goto(`${BASE}/workspace/students/home`, { waitUntil: "domcontentloaded" });
+        const title = "학생 · 학부모 초기 비밀번호 설정";
+        await expect(page.locator("[data-guide=students-search]")).toBeVisible();
+        await expect(page.locator("[data-guide=students-add-btn]")).toBeVisible();
+        await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+        await page.getByRole("button", { name: "학생 관리 도움말", exact: true }).click();
+        const guide = page.getByRole("dialog", { name: "학생 관리 안내" });
+        await expect(guide).toBeInViewport({ ratio: 0.99 });
+        const link = guide.getByRole("link", { name: title });
+        await expect(link).toBeInViewport({ ratio: 0.99 });
+        await link.click();
+        await expect(page).toHaveURL(`${BASE}/workspace/settings/organization#initial-password`);
+        await expect(page.getByLabel("학생 초기 비밀번호 방식", { exact: true })).toBeEnabled();
+        await expect(page.getByLabel("학부모 초기 비밀번호 방식", { exact: true })).toBeEnabled();
+        await expect(page.locator("summary").filter({ hasText: title })).toBeInViewport();
       }
     }
     guard.assertClean();
@@ -342,6 +382,12 @@ test.describe("Production canary", () => {
       await page.setViewportSize({ width, height: 900 });
       if (process.env.E2E_RELEASE_API_MODE === "readonly") {
         await page.goto(`${BASE}/student/dashboard`, { waitUntil: "domcontentloaded" });
+        if (process.env.E2E_TENANT_CODE === "hakwonplus") {
+          await expect(page.getByRole("heading", { level: 1, name: "오늘", exact: true })).toBeVisible();
+          const tabs = page.getByRole("navigation", { name: "하단 메뉴" });
+          await expect(tabs.getByRole("link")).toHaveText(["홈", "영상", "자료", "숙제", "메시지"]);
+          await expect(tabs.locator("svg.stu-icon")).toHaveCount(5);
+        }
         await verifyStudentHomeGuide(page, testInfo, width);
         await page.getByRole("button", { name: "프로필 메뉴", exact: true }).click();
         await page.getByRole("button", { name: "내 정보", exact: true }).click();
