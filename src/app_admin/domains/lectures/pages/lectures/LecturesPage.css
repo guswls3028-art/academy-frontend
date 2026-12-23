@@ -137,6 +137,16 @@
 .lecture-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lecture-enrollment-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 .lecture-date-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lecture-management .ds-table--lectures td.lecture-date-cell {
+  white-space: normal;
+  text-wrap: balance;
+}
+@container (max-width: 960px) {
+  .lecture-management .ds-table.ds-table--lectures.ds-table--center tr > :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 7px;
+  }
+  .lecture-management .ds-table--lectures td.lecture-date-cell { font-size: 13px; }
+}
 .lecture-sort-button {
   display: inline-flex;
   align-items: center;

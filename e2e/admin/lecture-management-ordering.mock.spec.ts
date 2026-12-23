@@ -154,9 +154,9 @@ test.describe("공통 강의 현황", () => {
       await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toContainText("수업 중");
       expect(await live.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       const sidebar = page.locator("#admin-workspace-sidebar");
+      const table = page.getByRole("region", { name: "강의 목록과 설정" });
       if (width === 390) {
         await expect(page.getByText("과학 · 기본 09:00~10:00", { exact: true })).toBeVisible();
-        const table = page.getByRole("region", { name: "강의 목록과 설정" });
         expect(await table.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
         await expect(sidebar).toHaveCount(0);
         await page.getByRole("button", { name: "메뉴 열기", exact: true }).click();
@@ -166,6 +166,8 @@ test.describe("공통 강의 현황", () => {
         await expect(drawer).toBeHidden();
       } else {
         await expect(sidebar).toHaveCSS("width", "184px");
+        expect(await table.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        await expect(table.getByRole("button", { name: "Alpha 설정", exact: true })).toBeInViewport({ ratio: 1 });
         await expect(sidebar.getByText("운영 현황", { exact: true })).toBeVisible();
         await expect(sidebar.getByText("학생·수업", { exact: true })).toBeVisible();
         const lectures = sidebar.getByRole("link", { name: "강의", exact: true });

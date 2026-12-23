@@ -23,15 +23,20 @@ import { useLectureDay } from "./useLectureDay";
 import "./LecturesPage.css";
 import "./JeongseongwonLectures.css";
 
-/** 강의 목록 테이블 컬럼 정의 (useTableColumnPrefs SSOT) */
-const LECTURES_TABLE_COLUMN_DEFS: TableColumnDef[] = [
-  { key: "title", label: "강의 이름", defaultWidth: 240, minWidth: 120 },
-  { key: "active_enrollment_count", label: "수강생", defaultWidth: 92, minWidth: 80 },
-  { key: "subject", label: "과목", defaultWidth: 100, minWidth: 70 },
-  { key: "name", label: "강사", defaultWidth: 80, minWidth: 70 },
-  { key: "lecture_time", label: "강의 시간", defaultWidth: 120, minWidth: 100 },
-  { key: "dateRange", label: "기간", defaultWidth: 170, minWidth: 150 },
-];
+// Leave room for the settings column beside the 184px sidebar at 1100px.
+// These are defaults only. useTableColumnPrefs keeps the user's saved widths.
+function lectureColumns(jsw: boolean): TableColumnDef[] {
+  return [
+    { key: "title", label: "강의 이름", defaultWidth: jsw ? 240 : 196, minWidth: 120 },
+    { key: "active_enrollment_count", label: "수강생", defaultWidth: jsw ? 92 : 88, minWidth: 80 },
+    { key: "subject", label: "과목", defaultWidth: jsw ? 100 : 80, minWidth: 70 },
+    { key: "name", label: "강사", defaultWidth: 80, minWidth: 70 },
+    { key: "lecture_time", label: "강의 시간", defaultWidth: jsw ? 120 : 116, minWidth: 100 },
+    { key: "dateRange", label: "기간", defaultWidth: jsw ? 170 : 176, minWidth: 150 },
+  ];
+}
+const standardColumns = lectureColumns(false);
+const jswColumns = lectureColumns(true);
 
 type LecturesPageProps = {
   tab?: "active" | "past";
@@ -187,7 +192,8 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const [sort, setSort] = useState("");
   const [dragLectureId, setDragLectureId] = useState<number | null>(null);
   const [dragOverLectureId, setDragOverLectureId] = useState<number | null>(null);
-  const { columnWidths, setColumnWidth } = useTableColumnPrefs("lectures-v2-order", LECTURES_TABLE_COLUMN_DEFS);
+  const columns = jsw ? jswColumns : standardColumns;
+  const { columnWidths, setColumnWidth } = useTableColumnPrefs("lectures-v2-order", columns);
 
   const { data = [], isPending, error, isFetching, refetch } = useQuery({
     queryKey: adminLectureQueryKeys.lectures,
@@ -350,9 +356,8 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   }, [dragLectureId, manualScopeList, persistMovedLecture]);
 
   const contentWidth = useMemo(
-    () =>
-      LECTURES_TABLE_COLUMN_DEFS.reduce((sum, column) => sum + (columnWidths[column.key] ?? column.defaultWidth), 0),
-    [columnWidths]
+    () => columns.reduce((sum, column) => sum + columnWidths[column.key], 0),
+    [columns, columnWidths]
   );
 
   const handleSort = useCallback((colKey: string) => {
@@ -451,8 +456,8 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
               >
                 <colgroup>
                   <col style={REORDER_COLUMN_STYLE} />
-                  {LECTURES_TABLE_COLUMN_DEFS.map((column) => {
-                    const width = columnWidths[column.key] ?? column.defaultWidth;
+                  {columns.map((column) => {
+                    const width = columnWidths[column.key];
                     const share = width / contentWidth;
                     const style = { width: `max(${width}px, calc(${share * 100}cqw - ${share * CONTROL_COLUMNS_WIDTH}px))` };
                     return <col key={column.key} style={style} />;
@@ -466,7 +471,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="title"
                       label="강의 이름"
                       widthKey="title"
-                      width={columnWidths.title ?? 240}
+                      width={columnWidths.title}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -475,7 +480,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="active_enrollment_count"
                       label="수강생"
                       widthKey="active_enrollment_count"
-                      width={columnWidths.active_enrollment_count ?? 92}
+                      width={columnWidths.active_enrollment_count}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -484,7 +489,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="subject"
                       label="과목"
                       widthKey="subject"
-                      width={columnWidths.subject ?? 100}
+                      width={columnWidths.subject}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -493,7 +498,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="name"
                       label="강사"
                       widthKey="name"
-                      width={columnWidths.name ?? 80}
+                      width={columnWidths.name}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -502,7 +507,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="lecture_time"
                       label={learning ? "기본 시간" : "강의 시간"}
                       widthKey="lecture_time"
-                      width={columnWidths.lecture_time ?? 120}
+                      width={columnWidths.lecture_time}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
@@ -511,7 +516,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       colKey="dateRange"
                       label="기간"
                       widthKey="dateRange"
-                      width={columnWidths.dateRange ?? 170}
+                      width={columnWidths.dateRange}
                       sort={sort}
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
