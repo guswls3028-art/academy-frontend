@@ -167,6 +167,47 @@ test.describe("학생 커뮤니티 durable draft", () => {
   test.skip(!IS_LOCAL_BASE, "학생 커뮤니티 초안 route-mock 검증은 로컬 dev 서버 전용");
   test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
+  test("이미 예약된 상담 시간을 선택하면 최신 목록을 확인하고 다시 예약한다", async ({ page }) => {
+    await installStudentApi(page);
+    const attempts: string[] = [];
+    const slot = {
+      id: 552, teacher_name: "수학 선생님", location: "진학 상담실", version: "v1", status: "open",
+      starts_at: new Date(Date.now() + 86_400_000).toISOString(),
+      ends_at: new Date(Date.now() + 88_200_000).toISOString(),
+    };
+    await page.route("**/community/counsel-slots/**", async (route) => {
+      const request = route.request();
+      if (request.method() === "GET") return route.fulfill({ json: { items: [slot] } });
+      if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/552/book/")) {
+        attempts.push(request.postDataJSON().expected_version);
+        if (attempts.length === 1) {
+          slot.version = "v2";
+          return route.fulfill({ status: 409, json: { detail: "상담 시간이 변경되었습니다." } });
+        }
+        Object.assign(slot, { status: "booked", version: "v3", booking: { student_id: 1, student_name: "예약 학생" } });
+        return route.fulfill({ status: 201, json: slot });
+      }
+      return route.fallback();
+    });
+    await page.goto(`${BASE}/student/community`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "상담", exact: true }).click();
+    const entry = page.getByRole("button", { name: "상담 시간 예약" });
+    await entry.click();
+    const dialog = page.getByRole("dialog", { name: "상담 시간표" });
+    const book = async () => {
+      await dialog.getByRole("button", { name: "예약하기" }).click();
+      await dialog.getByRole("button", { name: "예약 확정 확인" }).click();
+    };
+    await book();
+    await expect(dialog.getByRole("alert")).toContainText("최신 시간표");
+    await book();
+    await expect(dialog.getByRole("listitem")).toContainText("예약 학생");
+    expect(attempts).toEqual(["v1", "v2"]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(entry).toBeFocused();
+  });
+
   test("첨부 이미지 확대는 키보드 포커스를 가두고 닫으면 원래 이미지로 돌려준다", { tag: "@dialog-journey" }, async ({ page }) => {
     const { posts } = await installStudentApi(page);
     posts.push({ id: 901, post_type: "qna", title: "이미지 질문", content: "<p>풀이를 확인해 주세요.</p>",

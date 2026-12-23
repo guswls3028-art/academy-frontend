@@ -1,6 +1,7 @@
 // PATH: src/app_teacher/domains/comms/pages/CommunicationPage.tsx
 // 소통 — 5탭 (공지/Q&A/등록요청/게시판/자료) + 작성 + 검색
 import { useState, useCallback, useEffect } from "react";
+import { CounselScheduleEntry } from "@/shared/ui/counsel/CounselScheduleEntry";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
@@ -252,6 +253,7 @@ export default function CommunicationPage() {
         </button>
       )}
 
+      {tab === "counsel" && <CounselScheduleEntry staff />}
       {/* Content */}
       <div className={styles.content}>
         {tab === "requests" ? (

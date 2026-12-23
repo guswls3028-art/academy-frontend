@@ -52,6 +52,7 @@ import {
   type PostAttachment,
   type Answer,
 } from "../api/community.api";
+import { CounselScheduleEntry } from "@/shared/ui/counsel/CounselScheduleEntry";
 import { studentCommunityQueryKeys } from "../queryKeys";
 import { isApiErrorStatus } from "@/shared/api/axios";
 import { createClientRequestKey } from "@/shared/api/contracts/community";
@@ -222,7 +223,7 @@ function CommunityHub({
           <CommunityHubEntry icon={<IconNotice />} label="공지" description="학원에서 꼭 전하는 안내" onClick={() => onSelect("notice")} />
           <CommunityHubEntry icon={<IconFolder />} label="자료실" description="수업 자료와 첨부파일 받기" onClick={() => onSelect("materials")} />
           <CommunityHubEntry icon={<IconBoard />} label="게시판" description="학원 친구들과 함께 보는 글" onClick={() => onSelect("board")} />
-          <CommunityHubEntry icon={<IconBoard />} label="상담" description="개인 상담을 신청하고 답변 확인" onClick={() => onSelect("counsel")} />
+          <CommunityHubEntry icon={<IconBoard />} label="상담" description="시간 예약과 개인 상담 답변 확인" onClick={() => onSelect("counsel")} />
         </div>
       </section>
     </div>
@@ -1138,6 +1139,7 @@ function CounselTab({
         <IconPlus className="community-icon-sm" />
         상담 신청하기
       </button>
+      {profile?.id != null && <CounselScheduleEntry key={profile.id} studentId={profile.id} />}
 
       <SegmentedTabs
         items={[

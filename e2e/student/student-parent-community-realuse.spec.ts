@@ -368,7 +368,45 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
     expect(persisted.body.attachments).toHaveLength(2);
     expect(persisted.body.attachments.map((file) => file.original_name)).toEqual(expect.arrayContaining([attachment.name, documentAttachment.name]));
 
+    const path = "/community/counsel-slots/";
+    type Slot = { id: number; version: string; status: string; location: string; booking: { student_id: number } | null };
+    const calendar = () => expectApi<{ teachers: { id: number; name: string }[]; items: Slot[] }>(request, "GET", path, adminAccess);
+    const staff = (await calendar()).teachers[0];
+    expect(staff?.id).toBeGreaterThan(0);
+    const day = new Date(Date.now() + (24 + 9) * 3_600_000).toISOString().slice(0, 10);
+    const place = "QA 상담실 " + runStamp;
+    const rooms = [place + " A", place + " B"];
+    const slots: Slot[] = [];
+    for (const [index, location] of rooms.entries()) {
+      slots.push(await expectApi<Slot>(request, "POST", path, adminAccess, {
+        teacher_id: staff.id, location,
+        starts_at: day + "T" + (14 + index) + ":00:00+09:00",
+        ends_at: day + "T" + (14 + index) + ":30:00+09:00",
+      }));
+    }
+    const schedule = page.getByRole("dialog", { name: "상담 시간표" });
+    const appointment = (index: number) => schedule.getByRole("listitem").filter({ hasText: rooms[index] });
+    const openSchedule = async () => {
+      await page.getByRole("button", { name: "상담 시간 예약", exact: true }).click();
+      await expect(appointment(0)).toBeVisible();
+      expect(await schedule.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    };
+    const closeSchedule = async () => {
+      await schedule.getByRole("button", { name: "닫기", exact: true }).click();
+      await expect(schedule).toHaveCount(0);
+    };
     await openCommunityTab(page, "상담");
+    await openSchedule();
+    await appointment(0).getByRole("button", { name: "예약하기" }).click();
+    await schedule.getByRole("button", { name: "예약 확정 확인" }).click();
+    await expect(appointment(0)).toContainText("예약 확정");
+    expect((await calendar()).items.find((row) => row.id === slots[0].id)?.booking?.student_id).toBe(primary.id);
+    await appointment(0).getByRole("button", { name: "시간 변경" }).click();
+    await appointment(1).getByRole("button", { name: "이 시간으로 변경" }).click();
+    await schedule.getByRole("button", { name: "예약 변경 확인" }).click();
+    await expect(appointment(1)).toContainText("예약 확정");
+    await expect(appointment(0)).toContainText("예약 가능");
+    await closeSchedule();
     await page.getByRole("button", { name: "상담 신청하기", exact: true }).click();
     await page.getByPlaceholder("예: 진로 상담, 학습 방법 상담").fill(counselTitle);
     await page.locator(".ProseMirror").fill("선택한 자녀의 상담 요청입니다.");
@@ -393,6 +431,9 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
     await expect(page.getByText(qnaTitle, { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "상담", exact: true }).click();
     await expect(page.getByText(counselTitle, { exact: true })).toHaveCount(0);
+    await openSchedule();
+    await expect(appointment(1)).toHaveCount(0);
+    await closeSchedule();
 
     await selectParentStudentThroughUi(page, primary);
     await logoutStudentApp(page);
@@ -403,6 +444,21 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
     await page.getByRole("button", { name: "상담", exact: true }).click();
     await expect(page.getByText(counselTitle, { exact: true })).toBeVisible();
     await assertNoHorizontalOverflow(page);
+    await openSchedule();
+    await expect(appointment(1)).toContainText("예약 확정");
+    await appointment(1).getByRole("button", { name: "예약 취소" }).click();
+    await schedule.getByRole("button", { name: "예약 취소 확인" }).click();
+    await expect(appointment(1)).toContainText("예약 가능");
+    await closeSchedule();
+    const finalSlots = (await calendar()).items;
+    for (const { id } of slots) {
+      const row = finalSlots.find((item) => item.id === id);
+      expect(row).toMatchObject({ status: "open", booking: null });
+      const closed = await expectApi<Slot>(request, "POST", path + id + "/close/", adminAccess, {
+        expected_version: row!.version,
+      });
+      expect(closed.status).toBe("closed");
+    }
     await test.step("1366px 학부모 메뉴 조회, 화면 모드 복구, 가이드 이동", async () => {
       await verifyParentMenuReads(page, primary.id);
     });
@@ -449,6 +505,22 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
       await adminPage.getByTestId("login-submit").click();
       await expect(adminPage).toHaveURL(/\/workspace(?:\/|$)/, { timeout: 45_000 });
       await acknowledgeInitialAccountPromptsIfVisible(adminPage);
+      await gotoAndSettle(adminPage, QA_BASE + "/workspace/community/counsel");
+      await adminPage.getByRole("button", { name: "상담 시간표 관리" }).click();
+      const scheduleAdmin = adminPage.getByRole("dialog", { name: "상담 시간표" });
+      await expect(scheduleAdmin.getByRole("listitem").filter({ hasText: rooms[0] })).toContainText("접수 마감");
+      await scheduleAdmin.getByRole("button", { name: "상담 시간 열기" }).click();
+      await scheduleAdmin.getByLabel("담당자", { exact: true }).selectOption(String(staff.id));
+      await scheduleAdmin.getByLabel("상담 날짜").fill(day);
+      await scheduleAdmin.getByLabel("장소 (선택)").fill(place + " C");
+      await scheduleAdmin.getByRole("button", { name: "일정 검토" }).click();
+      await scheduleAdmin.getByRole("button", { name: "시간 열기 확인" }).click();
+      const opened = scheduleAdmin.getByRole("listitem").filter({ hasText: place + " C" });
+      await expect(opened).toContainText("예약 가능");
+      await opened.getByRole("button", { name: "시간 닫기" }).click();
+      await scheduleAdmin.getByRole("button", { name: "시간 닫기 확인" }).click();
+      await expect(opened).toContainText("접수 마감");
+      await scheduleAdmin.getByRole("button", { name: "닫기", exact: true }).click();
       await gotoAndSettle(adminPage, `${QA_BASE}/workspace/community/qna?id=${studentQuestion.id}`);
       const totals = adminPage.locator(".qna-inbox__filter-badge");
       const displayCounts = (pending: number, resolved: number) =>
