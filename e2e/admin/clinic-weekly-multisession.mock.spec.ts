@@ -663,7 +663,8 @@ test("같은 날짜에 여러 클리닉 시간대를 시간순으로 보고 계�
   const settingsButton = middleSession.getByRole("button", { name: "토요일 5시 클리닉 일정 수정" });
   const capacity = middleSession.getByText("0/12", { exact: true });
   const studentManage = middleSession.getByRole("button", { name: "학생 관리", exact: true });
-  await expect(middleSession.getByRole("button")).toHaveCount(3);
+  await expect(middleSession.getByRole("button", { name: "미예약 안내", exact: true })).toBeVisible();
+  await expect(middleSession.getByRole("button")).toHaveCount(4);
   const [settingsBox, capacityBox, studentManageBox] = await Promise.all([
     settingsButton.boundingBox(),
     capacity.boundingBox(),

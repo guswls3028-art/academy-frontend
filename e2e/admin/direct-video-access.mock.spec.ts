@@ -383,7 +383,7 @@ for (const width of [1366, 390]) {
     await tab.click();
     const panel = page.getByRole("region", { name: "출결 배부" });
     await panel.getByLabel("출결 제한 없음").uncheck();
-    await panel.getByLabel("결석").check();
+    await panel.getByRole("checkbox", { name: "결석", exact: true }).check();
     await panel.getByRole("button", { name: "배부 기준 저장" }).click();
     await expect(panel.getByRole("status")).toContainText("저장했습니다");
     await panel.getByRole("button", { name: "대상 1명 선택" }).click();
@@ -391,7 +391,7 @@ for (const width of [1366, 390]) {
     await expect(panel.getByText("안내 중", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "권한 설정", exact: true }).click();
     await tab.click();
-    await expect(panel.getByLabel("결석")).toBeChecked();
+    await expect(panel.getByRole("checkbox", { name: "결석", exact: true })).toBeChecked();
     await panel.getByLabel("안내 취소 모드").check();
     await panel.getByRole("button", { name: "대상 1명 선택" }).click();
     await panel.getByRole("button", { name: "1명 요청 취소" }).click();
