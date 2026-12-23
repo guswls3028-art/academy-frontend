@@ -29,6 +29,7 @@ export type OmrReviewRow = {
   source: string;
   score: number | null;
   created_at: string;
+  updated_at?: string;
   file_key: string;
   has_file: boolean;
   manual_review_required: boolean;
@@ -169,9 +170,9 @@ export async function acceptFromDuplicatesApi(
   return res.data as AcceptFromDuplicatesResult;
 }
 
-export async function listOmrReviewRows(examId: number, sessionId?: number): Promise<OmrReviewRow[]> {
+export async function listOmrReviewRows(examId: number, sessionId?: number, focusId?: number): Promise<OmrReviewRow[]> {
   const res = await api.get(`/submissions/submissions/exams/${examId}/`, {
-    params: { session_id: sessionId },
+    params: { session_id: sessionId, focus_id: focusId },
   });
   const data = res.data;
   const items = Array.isArray(data)

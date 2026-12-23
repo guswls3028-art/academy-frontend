@@ -650,6 +650,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
       if (url.pathname.endsWith(`/exams/${MIXED_EXAM_ID}/`)) {
         const row = {
           id: submissionId, enrollment_id: 9911, student_name: "테스트 학생",
+          updated_at: editRevision,
           status, source: "omr_scan", score: review.required ? null : subtotal(), created_at: "2026-09-01T12:00:00+09:00",
           has_file: true, manual_review_required: review.required, manual_review_reasons: review.reasons,
           identifier_status: "matched",
@@ -695,6 +696,7 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
           expect(body.expected_edit_revision).toBe(editRevision);
           firstAnswer = body.answers![0].answer;
           savedAnswers.push(firstAnswer);
+          if (savedAnswers.length === 4) editRevision = "2026-09-01T12:01:00.100001+09:00";
           return route.fulfill({ json: { graded: true, projection_ready: false, score: subtotal() } });
         }
         if (detailMode === "failure") return route.fulfill({ status: 503, json: {} });
@@ -805,6 +807,16 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
     }
     expect(savedAnswers).toEqual(["1,2", "1", "", "1"]);
     await firstAnswerRow.getByRole("button", { name: "4", exact: true }).click();
+    // A second reviewer saves without a status change, within the same millisecond.
+    firstAnswer = "3";
+    editRevision = "2026-09-01T12:01:00.100002+09:00";
+    await dialog.getByRole("button", { name: "검토 현황 새로고침" }).click();
+    await expect(reviewLatest).toBeVisible();
+    await expect(saveEdit).toBeDisabled();
+    expect(editVersions).toHaveLength(5);
+    await reviewLatest.click();
+    await expect(compare).toContainText("1번: 3 → 1,4");
+    await compare.getByRole("button", { name: "내 수정 유지" }).click();
     await saveEdit.click();
     await reviewLatest.click();
     await expect(dialog.getByText("보관된 답안지", { exact: true })).toBeVisible();
