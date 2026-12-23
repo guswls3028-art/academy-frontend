@@ -1,7 +1,8 @@
 /** Student baseline and parent selected-child inventory/score writes in isolated qa-* development. */
 import { expect, test } from "../fixtures/strictTest";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page, Request, TestInfo } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import JSZip from "jszip";
 import {
   api,
   assertNoHorizontalOverflow,
@@ -20,7 +21,7 @@ import {
   type QaFamily,
 } from "../helpers/qaStudentParentScenario";
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
-import { installReleaseContextGuard, releaseBoundaryFromEnv } from "../helpers/releaseApiBoundary";
+import { installReleaseContextGuard, releaseBoundaryFromEnv, type ReleaseContextGuard } from "../helpers/releaseApiBoundary";
 import { gotoAndSettle } from "../helpers/wait";
 
 test.setTimeout(360_000);
@@ -34,9 +35,98 @@ const runStamp = Date.now();
 const studentFile = `qa-student-inventory-${runStamp}.pdf`;
 const parentFile = `qa-parent-inventory-${runStamp}.pdf`;
 const scoreFile = `qa-parent-score-${runStamp}.pdf`;
+const evidencePhoto = "qa-school-report.png";
 const folderName = `QA 학부모 폴더 ${runStamp}`;
 
-async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, primary: QaFamily["students"][number], testInfo: TestInfo) {
+async function submitSchoolReportPhoto(page: Page, primary: QaFamily["students"][number], testInfo: TestInfo) {
+  const notice = page.getByRole("complementary", { name: "미제출 성적 안내" });
+  await gotoAndSettle(page, QA_BASE + "/student/submit", { timeout: 30_000 });
+  await notice.getByRole("link", { name: /2학기 중간 성적표 원본을 제출해 주세요/ }).click();
+  await expect(notice).toContainText("원본 필수");
+  await expect(page.getByText("선생님이 성적표 원본을 요청했어요", { exact: true })).toBeVisible();
+  await expect(page.getByText("92.5", { exact: true })).toBeVisible();
+  const reportUrl = page.url();
+  await page.getByRole("link", { name: "성적표 사진·PDF 제출" }).click();
+  await expect(page).toHaveURL(/\/student\/submit\/score\?academic_year=\d{4}&semester=2&exam_round=first/);
+  const photo = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = 112;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "black";
+    context.font = "32px Arial, sans-serif";
+    context.fillText("Math: 88/100", 48, 68);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }), "base64");
+  const isUpload = (request: Request) => request.method() === "POST"
+    && new URL(request.url()).pathname.endsWith("/api/v1/storage/inventory/upload/");
+  let uploads = 0;
+  const track = (request: Request) => { if (isUpload(request)) uploads += 1; };
+  page.on("request", track);
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "사진 촬영", exact: true }).click();
+  const chooser = await choosing;
+  expect(await chooser.element().getAttribute("capture")).toBe("environment");
+  await chooser.setFiles({ name: evidencePhoto, mimeType: "image/png", buffer: photo });
+  await page.getByRole("button", { name: "사진에서 읽기 · OCR" }).click();
+  const proposal = page.getByRole("region", { name: "인식한 내용 확인" });
+  await expect(proposal).toContainText("88", { timeout: 50_000 });
+  const score = page.getByLabel("받은 점수", { exact: true });
+  await expect(score).toHaveValue("");
+  await proposal.getByRole("button", { name: "입력란에 반영" }).click();
+  await expect(score).toHaveValue("88");
+  await expect(page.getByLabel("만점", { exact: true })).toHaveValue("100");
+  await score.fill("89");
+  await page.getByLabel("전교 석차").fill("3");
+  await page.getByLabel("과목 석차").fill("2");
+  await assertNoHorizontalOverflow(page);
+  expect(uploads).toBe(0);
+  const uploading = page.waitForResponse(response => isUpload(response.request()));
+  await page.getByRole("button", { name: "성적표 보내기" }).click();
+  const uploaded = await uploading;
+  expect(uploaded.ok()).toBe(true);
+  expect(uploaded.request().headers()["x-student-id"]).toBeUndefined();
+  const file = await uploaded.json();
+  const fileId = Number(file.id);
+  expect(file).toMatchObject({ name: evidencePhoto, sizeBytes: photo.length, contentType: "image/png" });
+  expect(file.r2Key.includes(`/students/${primary.ps_number}/inventory/`)).toBe(true);
+  expect(file.scoreSubmission).toMatchObject({
+    student_id: primary.id, semester: 2, exam_round: "first", subject: "수학", score: 89,
+    subject_rank: 2, school_rank: 3, status: "pending",
+    evidence_file_id: fileId, evidence_r2_key: file.r2Key,
+  });
+  await expect(page.getByText("성적표를 보냈습니다.", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  page.off("request", track);
+  expect(uploads).toBe(1);
+
+  // The evidence now supplies math. The student's earlier zero and the untouched science grade must both survive.
+  const reloading = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith("/results/school-reports/me/") && url.searchParams.get("semester") === "2"
+      && url.searchParams.get("exam_round") === "first" && response.request().method() === "GET";
+  });
+  await gotoAndSettle(page, reportUrl, { timeout: 30_000 });
+  const saved = await (await reloading).json();
+  expect(saved).toMatchObject({ student_id: primary.id, status: "submitted", require_evidence: true, has_evidence: true });
+  expect(saved.evidence_files).toMatchObject([{ id: fileId, r2_key: file.r2Key, status: "pending" }]);
+  expect(saved.direct_scores).toEqual(expect.arrayContaining([
+    expect.objectContaining({ subject: "수학", score: 0 }), expect.objectContaining({ subject: "과학", score: 92.5 }),
+  ]));
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByText("89", { exact: true })).toBeVisible();
+  await expect(page.getByText("92.5", { exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("real-exam-school-report-photo-390.png") });
+  return { studentId: primary.id, fileId, r2Key: file.r2Key, bytes: photo };
+}
+
+async function verifySchoolReportFlow(
+  studentPage: Page, teacherPage: Page, primary: QaFamily["students"][number],
+  testInfo: TestInfo, teacherBoundary: ReleaseContextGuard,
+) {
   let teacherRequests = 0;
   teacherPage.on("request", (request) => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/results/school-reports/requests/")) {
@@ -192,6 +282,57 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   }
   await overlay.getByRole("button", { name: /취합 현황/ }).click();
   await expect(search).toHaveValue(primary.name);
+
+  await teacherPage.getByRole("button", { name: "내신", exact: true }).click();
+  await midterm.click();
+  await search.fill(primary.name);
+  await expect(teacherPage.getByText("제출 · 2과목", { exact: true })).toBeVisible();
+  await teacherPage.getByRole("checkbox", { name: /원본 필수/ }).check();
+  await teacherPage.getByRole("button", { name: "첫 요청 1명", exact: true }).click();
+  await teacherPage.getByRole("button", { name: "조건에 맞는 1명 전체 선택" }).click();
+  await expect(target).toBeChecked();
+  await requestButton.click();
+  await expect(confirm.getByText(/학생 1명에게/)).toBeVisible();
+  const requesting = teacherPage.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname.endsWith("/results/school-reports/requests/"));
+  await confirm.getByRole("button", { name: "앱 알림 보내기" }).click();
+  const requested = await requesting;
+  expect(requested.request().postDataJSON()).toMatchObject({
+    student_ids: [primary.id], require_evidence: true, semester: 2, exam_round: "first",
+  });
+  expect(await requested.json()).toEqual({ requested: 1, skipped: 0 });
+  await expect(teacherPage.getByText("재알림 1명", { exact: true })).toBeVisible();
+  expect(teacherRequests).toBe(4);
+  const original = await submitSchoolReportPhoto(studentPage, primary, testInfo);
+  teacherBoundary.registerSchoolReportOriginal(original);
+  await teacherPage.reload();
+  await search.fill(primary.name);
+  await expect(teacherPage.getByText("검색 결과 1명", { exact: true })).toBeVisible();
+  await teacherPage.getByRole("button", { name: primary.name + " 점수 보기", exact: true }).click();
+  const math = reportScores.getByRole("listitem").filter({ hasText: "수학" });
+  await expect(math.getByText("89", { exact: true })).toBeVisible();
+  await expect(math).toContainText("전교 3등");
+  await expect(math).toContainText("과목 2등");
+  await expect(math).toContainText("확인 대기");
+  await expect(reportScores.getByText("92.5", { exact: true })).toBeVisible();
+  await expect(reportScores.getByText("직접 입력", { exact: true })).toHaveCount(1);
+  await teacherPage.getByRole("button", { name: evidencePhoto + " 미리보기", exact: true }).click();
+  const preview = teacherPage.getByRole("img", { name: evidencePhoto + " 원본", exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveJSProperty("naturalWidth", original.bytes.readUInt32BE(16));
+  await expect(preview).toHaveJSProperty("naturalHeight", original.bytes.readUInt32BE(20));
+  await teacherPage.locator("summary").filter({ hasText: "원본 묶음 받기" }).click();
+  await assertNoHorizontalOverflow(teacherPage);
+  const downloading = teacherPage.waitForEvent("download");
+  await teacherPage.getByRole("button", { name: "묶음 1 · 1개", exact: true }).click();
+  const downloaded = await downloading;
+  expect(await downloaded.failure()).toBeNull();
+  const archive = await JSZip.loadAsync(await readFile((await downloaded.path())!));
+  const files = Object.values(archive.files).filter(file => !file.dir);
+  expect(files).toHaveLength(1);
+  expect(files[0].name).toBe(`${primary.name}-${primary.id}/${original.fileId}-${evidencePhoto}`);
+  expect(await files[0].async("nodebuffer")).toEqual(original.bytes);
+  await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-bundle-1100.png") });
 }
 
 async function cleanup(request: Parameters<typeof api>[0]): Promise<void> {
@@ -271,7 +412,7 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
       const teacherPage = await teacherContext.newPage();
       const teacherBrowser = attachStrictBrowserGuards(teacherPage);
       await seedBrowserAuth(teacherPage, admin);
-      await verifySchoolReportFlow(page, teacherPage, primary, testInfo);
+      await verifySchoolReportFlow(page, teacherPage, primary, testInfo, teacherBoundary);
       teacherBoundary.assertClean();
       teacherBrowser.assertZeroDefects();
     } finally {
@@ -304,6 +445,7 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
     ).toBe(200);
     expect(requestedStudentId).toBe(String(primary.id));
     await expect(page.getByText(studentFile, { exact: true })).toBeVisible();
+    await expect(page.getByText(evidencePhoto, { exact: true })).toBeVisible();
     await uploadInventoryFile(page, parentFile, primary.id);
     const hancomOriginals = [
       { name: `qa-한글원본-${runStamp}.HWP`, mimeType: "application/octet-stream", buffer: await readFile(new URL("../fixtures/documents/public-resource-equation.hwp", import.meta.url)) },
@@ -376,11 +518,11 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
       adminAccess,
     );
     expect(protectedDelete.status).toBe(409);
-    // The student's mock report is already pending. It must not satisfy the
+    // The student's two reports are already pending. They must not satisfy the
     // parent's assertion while the new inventory response is still in flight.
     const recent = page.getByRole("region", { name: "최근 제출", exact: true });
     const expectPendingReports = async () => {
-      for (const points of [87.5, 91]) {
+      for (const points of [87.5, 89, 91]) {
         const report = recent.getByRole("article").filter({
           has: page.getByText(`수학 · ${points}/100점`, { exact: true }),
         });
@@ -395,6 +537,7 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
     await gotoAndSettle(page, `${QA_BASE}/student/inventory`, { timeout: 30_000 });
     await expect(page.getByText(studentFile, { exact: true })).toHaveCount(0);
     await expect(page.getByText(parentFile, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(evidencePhoto, { exact: true })).toHaveCount(0);
     for (const original of hancomOriginals) await expect(page.getByText(original.name, { exact: true })).toHaveCount(0);
     await selectParentStudentThroughUi(page, primary);
     await logoutStudentApp(page);

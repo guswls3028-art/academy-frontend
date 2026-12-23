@@ -8,6 +8,9 @@ import { installLocalAuthApiStubs, installTenantOneInitScript } from "../helpers
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5174";
 
+// Exercise the scrollbar that disappears after fitting the first A4 sheet.
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
 function localJwt(): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${encode({ alg: "none" })}.${encode({
@@ -203,6 +206,13 @@ test.describe("강의 순위 · 명예의 전당", () => {
     expect(scoreRequests.sort()).toEqual([301, 302]);
     await page.reload();
     await expect.poll(() => rankingRows(page)).toEqual(expected);
+    const resizeErrors = await page.evaluateHandle(() => {
+      const errors: string[] = [];
+      window.addEventListener("error", (event) => {
+        if (event.message?.includes("ResizeObserver loop")) errors.push(event.message);
+      });
+      return errors;
+    });
     await page.getByRole("button", { name: "명예의 전당 출력" }).click();
     const poster = page.frameLocator("iframe[title='명예의 전당 미리보기']");
     await expect(poster.locator(".subtitle")).toContainText("선택 시험 2개 · 주간 모의고사");
@@ -215,6 +225,13 @@ test.describe("강의 순위 · 명예의 전당", () => {
     const frame = page.locator("iframe[title='명예의 전당 미리보기']");
     await expect.poll(() => frame.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThan(390);
     expect(await poster.locator(".page").evaluate((el) => el.clientWidth)).toBeGreaterThan(790);
+    await page.keyboard.press("Escape");
+    await expect(frame).toHaveCount(0);
+    await page.getByRole("button", { name: "명예의 전당 출력" }).click();
+    await expect(poster.locator("li.entry")).toHaveCount(3);
+    await expect.poll(() => frame.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThan(390);
+    await expect(frame.locator("../..")).toHaveCSS("scrollbar-gutter", "stable");
+    expect(await resizeErrors.jsonValue()).toEqual([]);
     const restoreCanvas = await page.evaluateHandle(() => {
       const original = HTMLCanvasElement.prototype.toDataURL;
       HTMLCanvasElement.prototype.toDataURL = () => { throw new Error("Canvas unavailable"); };

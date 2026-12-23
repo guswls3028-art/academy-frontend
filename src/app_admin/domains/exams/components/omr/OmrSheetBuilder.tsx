@@ -223,7 +223,8 @@ export default function OmrSheetBuilder({
       feedback.success("PDF 다운로드 완료");
       onDownloaded?.();
     } catch {
-      feedback.error(draft.symbols === "ox" ? "O X 정답과 문항 구성을 확인한 뒤 다시 시도해 주세요." : "PDF 다운로드 실패");
+      feedback.error(params.packet_pages ? "서술형 문항과 답안지 구성을 확인하고 다시 시도해 주세요."
+        : draft.symbols === "ox" ? "O X 정답과 문항 구성을 확인한 뒤 다시 시도해 주세요." : "PDF 다운로드 실패");
     } finally {
       setPdfLoading(false);
     }
@@ -434,6 +435,7 @@ export default function OmrSheetBuilder({
           <span>현재 구성</span>
           <strong>{formatLabel} · 총 {totalCount}문항</strong>
           <small>{areaLabel}</small>
+          {params.packet_pages && <small>묶음 {params.packet_pages}쪽 · {params.copies}부 · 복사 금지</small>}
         </div>
 
         <div className={styles.actions}>

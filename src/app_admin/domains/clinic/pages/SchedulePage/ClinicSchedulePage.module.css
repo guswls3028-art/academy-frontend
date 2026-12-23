@@ -39,6 +39,11 @@
   font-size: 13px;
 }
 
+.headerActions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .headerActions,
 .weekControls,
 .monthControls,
@@ -879,6 +884,21 @@
 
   .dateNavLoad {
     font-size: 9px;
+  }
+}
+
+@media (max-width: 560px) {
+  .headerActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .headerActions > * {
+    width: 100%;
+    min-height: 42px;
+    height: auto;
+    white-space: normal;
+    line-height: 1.45;
   }
 }
 

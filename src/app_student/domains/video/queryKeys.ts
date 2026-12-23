@@ -9,6 +9,8 @@ export function studentVideoQueryScope(user: Pick<User, "id" | "tenantRole"> | n
 }
 
 export const studentVideoQueryKeys = {
+  captions: (scope: string, id: number, enrollmentId: number | null, opening: number) =>
+    ["student-lesson-captions", scope, id, enrollmentId, opening] as const,
   me: (scope: string) => ["student-video-me", scope] as const,
   stats: (scope: string) => ["student-video-stats", scope] as const,
   sessionVideos: (scope: string, sessionId: number | null | undefined, enrollmentId?: number | null) =>

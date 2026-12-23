@@ -663,7 +663,8 @@ test("같은 날짜에 여러 클리닉 시간대를 시간순으로 보고 계�
   const settingsButton = middleSession.getByRole("button", { name: "토요일 5시 클리닉 일정 수정" });
   const capacity = middleSession.getByText("0/12", { exact: true });
   const studentManage = middleSession.getByRole("button", { name: "학생 관리", exact: true });
-  await expect(middleSession.getByRole("button")).toHaveCount(3);
+  await expect(middleSession.getByRole("button", { name: "미예약 안내", exact: true })).toBeVisible();
+  await expect(middleSession.getByRole("button")).toHaveCount(4);
   const [settingsBox, capacityBox, studentManageBox] = await Promise.all([
     settingsButton.boundingBox(),
     capacity.boundingBox(),
@@ -4129,3 +4130,43 @@ test.describe("한국과 날짜가 다른 관리자 기기", () => {
     }
   });
 });
+
+for (const width of [1366, 390]) {
+  test("미예약 학생 홈 안내는 선택한 대상만 저장하고 다시 열어 거둔다 " + width, async ({ page }) => {
+    await seed(page);
+    await page.setViewportSize({ width, height: 900 });
+    await installApi(page, undefined, undefined, {
+      createPayloads: [], updatePayloads: [], sessions: [{ ...sessions[0], date: today }],
+    });
+    let requested = false;
+    const writes: unknown[] = [];
+    await page.route("**/api/v1/clinic/sessions/703/booking-prompt/", async route => {
+      if (route.request().method() === "PUT") {
+        const body = route.request().postDataJSON();
+        writes.push(body);
+        requested = body.active;
+        return route.fulfill({ json: { applied: 1, skipped: 0, unchanged: 0 } });
+      }
+      await route.fulfill({ json: { items: [
+        { id: 9, student_id: 23, name: "김연습", lecture: "대수", requested, version: requested ? "after" : "before" },
+        { id: 8, student_id: 24, name: "김연습", lecture: "기하", requested: false, version: "other" },
+      ] } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/clinic/schedule`);
+    const open = page.getByRole("button", { name: "미예약 안내", exact: true });
+    await open.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("checkbox", { name: /대수/ }).check();
+    await dialog.getByRole("button", { name: /1명 · 1건 학생 홈에 안내/ }).click();
+    await expect(dialog.getByRole("status")).toContainText("반영 1건");
+    expect(writes).toEqual([{ active: true, selections: [{ id: 9, version: "before" }] }]);
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open.click();
+    await dialog.getByRole("button", { name: "안내 중", exact: true }).click();
+    await dialog.getByRole("checkbox", { name: /대수/ }).check();
+    await dialog.getByRole("button", { name: /안내 거두기/ }).click();
+    await expect(dialog.getByRole("status")).toContainText("반영 1건");
+    expect(writes[1]).toEqual({ active: false, selections: [{ id: 9, version: "after" }] });
+  });
+}

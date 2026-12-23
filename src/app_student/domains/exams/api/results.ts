@@ -39,6 +39,7 @@ type PublishedExamResult = {
   can_retake: boolean;
   answer_visibility?: AnswerVisibility;
   answers_visible?: boolean;
+  scan_review?: { version: string; pages: number };
   choice_analysis?: ChoiceAnalysisData | null;
   essay_numbering?: "continuous" | "separate";
   items?: MyExamResultItem[];

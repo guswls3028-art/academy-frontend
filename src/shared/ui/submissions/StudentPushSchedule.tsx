@@ -90,15 +90,74 @@ function ScheduleEditor({ path, title, description, disabled, selectable }: {
   const [notice, setNotice] = useState("");
   const [chosen, setChosen] = useState<number[] | null>(null);
   const [roster, setRoster] = useState<Recipient[]>();
+  const [watch, setWatch] = useState(false);
+  const [observed, setObserved] = useState("");
   const session = useRef<ReturnType<typeof batchSession> | null>(null);
   const pending = useRef<AbortController | null>(null);
   const scheduled = current?.state === "scheduled";
   const saving = busy === "save" || busy === "cancel";
   useEffect(() => () => pending.current?.abort(), []);
 
+  const canWatch = selectable && open && !!current && current.state !== "running"
+    && chosen !== null && !!roster && !disabled;
+  useEffect(() => {
+    if (!watch || !canWatch || !current || busy || issue?.refresh) return;
+    const bound = session.current;
+    if (!bound) return;
+    let stopped = false;
+    let timer: number | undefined;
+    let reading: AbortController | undefined;
+    const schedule = () => {
+      if (!stopped && !document.hidden) timer = window.setTimeout(() => void poll(), 60_000);
+    };
+    const poll = async () => {
+      if (document.hidden || stopped || pending.current || reading) return;
+      const controller = new AbortController();
+      reading = controller;
+      try {
+        const result = await api.get<Schedule>(path, {
+          ...bound, params: { preview: 1 }, signal: controller.signal,
+        });
+        if (controller.signal.aborted || stopped || pending.current) return;
+        const next = checked(result.data);
+        if (!validRoster(next.candidates) || next.id !== current.id || next.state !== current.state
+            || next.send_at !== current.send_at || !sameRecipients(selectedIds(next), selectedIds(current))) {
+          throw new Error("Changed schedule");
+        }
+        setRoster(next.candidates);
+        setCurrent(next);
+        setObserved(new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" }));
+      } catch {
+        if (controller.signal.aborted || stopped || pending.current) return;
+        setWatch(false);
+        setObserved("");
+        setIssue({ message: "자동 확인을 멈췄습니다. 최신 상태 확인을 눌러 예약과 명단을 다시 확인해 주세요.", refresh: true });
+      } finally {
+        if (reading === controller) reading = undefined;
+      }
+    };
+    const pause = () => {
+      window.clearTimeout(timer);
+      reading?.abort();
+      reading = undefined;
+    };
+    const visibility = () => { pause(); if (!document.hidden) void poll(); };
+    schedule();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      stopped = true;
+      pause();
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [watch, canWatch, current, path, busy, issue?.refresh]);
+
   async function request(action: Action) {
     const write = action === "save" || action === "cancel";
     if (pending.current || (write && (!current || current.state === "running" || issue?.refresh))) return;
+    if (write || action === "open") {
+      setWatch(false);
+      setObserved("");
+    }
     if (action === "open") {
       setOpen(true);
       setCurrent(null);
@@ -185,6 +244,8 @@ function ScheduleEditor({ path, title, description, disabled, selectable }: {
       if (saved) setNotice(action === "save" ? "예약을 저장했습니다." : "예약을 취소했습니다.");
     } catch (error) {
       if (controller.signal.aborted) return;
+      setWatch(false);
+      setObserved("");
       const conflict = write && isApiErrorStatus(error, 409);
       const refresh = !write || !isApiErrorStatus(error, 400);
       const message = saved
@@ -204,6 +265,8 @@ function ScheduleEditor({ path, title, description, disabled, selectable }: {
     if (saving) return;
     pending.current?.abort();
     pending.current = null;
+    setWatch(false);
+    setObserved("");
     setChosen(null);
     setRoster(undefined);
     setCurrent(null);
@@ -243,7 +306,20 @@ function ScheduleEditor({ path, title, description, disabled, selectable }: {
           {selectable && current && current.state !== "running" && <>
             <ReminderRecipients chosen={chosen} options={roster} disabled={!!busy || !!issue?.refresh}
               onRead={() => void request("preview")}
-              onChange={(ids) => { setChosen(ids); setIssue(null); setNotice(""); }} />
+              onChange={(ids) => {
+                if (ids === null) { setWatch(false); setObserved(""); }
+                setChosen(ids); setIssue(null); setNotice("");
+              }} />
+            {canWatch && <div className={styles.watch}>
+              <label>
+                <input type="checkbox" checked={watch} disabled={!!busy || !!issue?.refresh}
+                  onChange={event => { setWatch(event.target.checked); setObserved(""); }} />
+                미제출 명단 1분마다 확인
+              </label>
+              {watch && <p aria-live="polite">이 창을 보는 동안 명단만 갱신합니다. 선택과 예약은 유지합니다.
+                {observed && " · 마지막 확인 " + observed}
+              </p>}
+            </div>}
             {current.exam_ready === false && <p className={styles.channel}>
               온라인 응시 준비가 끝나지 않았습니다. 발송 시점에도 응시할 수 없는 학생에게는 보내지 않습니다.
             </p>}

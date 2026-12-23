@@ -1,5 +1,5 @@
 export const defaultPrint = {
-  symbols: "digits", ink: "brand", identifier: "auto", note: "", start: "1", essayPositions: "",
+  packet: "1", copies: "1", symbols: "digits", ink: "brand", identifier: "auto", note: "", start: "1", essayPositions: "",
 };
 export type PrintDraft = typeof defaultPrint;
 
@@ -15,7 +15,15 @@ export function resolvePrint(draft: PrintDraft, mc: number, essays: number, exam
   const symbols = mc > 0 ? draft.symbols : "digits";
   const { ink, identifier, note } = draft;
   const custom = symbols !== "digits" || ink !== "brand" || identifier !== "auto" || !!note || start !== 1;
-  const options = custom ? { print_options: { symbols, ink, identifier, note, start } } : {};
+  const packet = exam && essays > 0 && draft.packet !== "1";
+  const copies = Number(draft.copies);
+  if (packet && (!/^\d{1,2}$/.test(draft.copies) || copies < 1 || copies > 30)) {
+    return { error: "묶음 부수를 1~30 사이로 입력해 주세요." };
+  }
+  const options = {
+    ...(custom ? { print_options: { symbols, ink, identifier, note, start } } : {}),
+    ...(packet ? { packet_pages: Number(draft.packet), copies } : {}),
+  };
   if (exam || !mc || !essays || !draft.essayPositions.trim()) return { params: options };
   const parts = draft.essayPositions.split(",").map((part) => part.trim());
   const positions = new Set(parts.map(Number));

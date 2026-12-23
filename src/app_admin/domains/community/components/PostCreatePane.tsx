@@ -18,6 +18,7 @@ export default function PostCreatePane({ postType, scopeNodes, scopeParams, onCa
   onDraftStateChange?: PostDraftStateChange;
 }) {
   const confirm = useConfirm();
+  const [draft, setDraft] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [createdId, setCreatedId] = useState<number | null>(null);
@@ -59,7 +60,8 @@ export default function PostCreatePane({ postType, scopeNodes, scopeParams, onCa
     setError("");
     try {
       if (created.current == null) {
-        const post = await createPost({ post_type: postType, title: title.trim(), content, node_ids: resolvedScope.nodeIds });
+        const post = await createPost({ post_type: postType, title: title.trim(), content, node_ids: resolvedScope.nodeIds,
+          ...(postType === "materials" && draft ? { status: "draft" } : {}) });
         created.current = post.id;
         setCreatedId(post.id);
       }
@@ -101,10 +103,14 @@ export default function PostCreatePane({ postType, scopeNodes, scopeParams, onCa
         <NoticeDraftFiles files={batch.files} disabled={busy || batch.locked} onRemove={batch.remove} />
         {batch.locked && <p className="cms-attach__hint">게시물이 이미 저장되어 첨부파일을 변경할 수 없습니다. 같은 파일로 다시 시도해 주세요.</p>}
       </div>
+      {postType === "materials" && <label className="cms-form__checkbox-label">
+        <input type="checkbox" checked={draft} disabled={locked} onChange={e => setDraft(e.target.checked)} />
+        비공개 초안으로 저장하고 파일 보호 설정 후 게시
+      </label>}
       {error && <p role="alert" className="community-field__error">{error}</p>}
       <div className="cms-form__actions">
         <Button intent="secondary" size="sm" disabled={busy} onClick={() => void cancel()}>취소</Button>
-        <Button intent="primary" size="sm" disabled={busy || !title.trim() || resolvedScope.kind === "invalid"} onClick={() => void submit()}>{busy ? createdId ? "첨부 재시도 중…" : "등록 중…" : createdId ? "첨부 다시 시도" : "등록"}</Button>
+        <Button intent="primary" size="sm" disabled={busy || !title.trim() || resolvedScope.kind === "invalid"} onClick={() => void submit()}>{busy ? createdId ? "첨부 재시도 중…" : "등록 중…" : createdId ? "첨부 다시 시도" : draft ? "초안 저장" : "등록"}</Button>
       </div>
     </div>
   </>;

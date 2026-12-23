@@ -15,6 +15,8 @@ import { extractApiError } from "@/shared/utils/extractApiError";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
 import { formatKRW } from "@/shared/product/fees/feesFormat";
 import { FEE_TYPE_OPTIONS, DEFAULT_PAYMENT_METHOD, PAYMENT_METHOD_OPTIONS } from "@/shared/product/fees/feesStatus";
+import { InvoiceGuideActions, InvoiceGuideEditor } from "./InvoiceGuideActions";
+import type { ManagedInvoice } from "../api/invoiceGuides.api";
 import { StatusBadge } from "./FeesDashboardTab";
 import styles from "./FeesInvoicesTab.module.css";
 import {
@@ -25,7 +27,6 @@ import {
   recordPayment,
   cancelPayment,
   fetchLectureOptions,
-  type StudentInvoice,
   type PaymentMethod,
 } from "../api/fees.api";
 import { adminFeesQueryKeys } from "../queryKeys";
@@ -45,7 +46,7 @@ export default function FeesInvoicesTab() {
   const [generateOpen, setGenerateOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useState<StudentInvoice | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<ManagedInvoice | null>(null);
 
   // Generate form
   const [genDueDate, setGenDueDate] = useState("");
@@ -273,6 +274,9 @@ export default function FeesInvoicesTab() {
           미납 우선
         </label>
 
+        {!isError && invoices && (
+          <InvoiceGuideActions invoices={invoices} onRefresh={invalidateFees} />
+        )}
         <div className={styles.toolbarAction}>
           <Button intent="primary" onClick={() => {
             const lastDay = new Date(year, month, 0).getDate();
@@ -305,7 +309,7 @@ export default function FeesInvoicesTab() {
               </tr>
           </thead>
           <tbody>
-              {invoices.map((inv) => (
+              {invoices.map((inv: ManagedInvoice) => (
                 <tr
                   key={inv.id}
                   onClick={() => openDetail(inv.id)}
@@ -317,7 +321,12 @@ export default function FeesInvoicesTab() {
                       {inv.student_name}
                     </StudentDetailLink>
                   </td>
-                  <td className={styles.invoiceNumber}>{inv.invoice_number}</td>
+                  <td className={styles.invoiceNumber}>
+                    <button type="button" className={styles.invoiceLink}>{inv.invoice_number}</button>
+                    {(inv.has_textbooks || Boolean(inv.reminder_count)) && (
+                      <small>{[inv.has_textbooks && "교재 포함", inv.reminder_count && `앱 안내 ${inv.reminder_count}회`].filter(Boolean).join(" · ")}</small>
+                    )}
+                  </td>
                   <td className={styles.alignRight}>{formatKRW(inv.total_amount)}</td>
                   <td className={styles.alignRight}>{formatKRW(inv.paid_amount)}</td>
                   <td className={`${styles.alignRight} ${styles.outstanding}`} data-due={inv.outstanding_amount > 0 ? "true" : "false"}>
@@ -431,6 +440,9 @@ export default function FeesInvoicesTab() {
                   </table>
                 </div>
 
+                <InvoiceGuideEditor key={`${selectedInvoice.id}-${selectedInvoice.version}`} invoice={selectedInvoice}
+                  onRefresh={() => { void invalidateFees(); void openDetail(selectedInvoice.id); }} />
+
                 {/* Payments */}
                 {selectedInvoice.payments && selectedInvoice.payments.length > 0 && (
                   <div>
@@ -490,7 +502,7 @@ export default function FeesInvoicesTab() {
                 ) : undefined
               }
               right={
-                selectedInvoice.outstanding_amount > 0 ? (
+                selectedInvoice.status !== "CANCELLED" && selectedInvoice.outstanding_amount > 0 ? (
                   <Button intent="primary" disabled={paymentLoading} onClick={openPayment}>
                     {paymentLoading ? "잔액 확인 중..." : "수납 기록"}
                   </Button>

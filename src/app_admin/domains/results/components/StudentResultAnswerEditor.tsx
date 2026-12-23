@@ -12,10 +12,11 @@ import {
 } from "../utils/choiceAnswerMatching";
 import { useAnswerEditQueue, type AnswerEditController } from "./useAnswerEditQueue";
 
-export default function StudentResultAnswerEditor({ sessionId, examId, enrollmentId, choiceItems, essayItems, allItems, correctAnswers, qNumMap, onDone, onSaveSuccess, controllerRef, isFinishing }: {
+export default function StudentResultAnswerEditor({ sessionId, examId, enrollmentId, studentName, choiceItems, essayItems, allItems, correctAnswers, qNumMap, onDone, onSaveSuccess, controllerRef, isFinishing }: {
   sessionId?: number;
   examId: number;
   enrollmentId: number;
+  studentName: string;
   choiceItems: ExamResultItem[];
   essayItems: ExamResultItem[];
   allItems: ExamResultItem[];
@@ -201,6 +202,7 @@ export default function StudentResultAnswerEditor({ sessionId, examId, enrollmen
                     {sessionId != null && it.is_editable && it.question_kind === "essay" && it.max_score > 0 && (
                       <TeacherDraftButton
                         task="grading"
+                        gradingStudent={studentName}
                         source={`grading:${sessionId}:${examId}:${enrollmentId}:${qid}`}
                         maxScore={it.max_score}
                         answerKey={correct || it.correct_answer}

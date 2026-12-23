@@ -67,6 +67,7 @@ type MockState = {
   examReadCount?: number;
   examResult?: AdminExamResultRow;
   questionReadGate?: Promise<void>;
+  questionReadStarted?: boolean;
   failQuestionRead?: boolean;
   secondExam?: Record<string, unknown>;
   templateSaves?: Array<Record<string, unknown>>;
@@ -208,6 +209,7 @@ async function installApi(page: Page, state: MockState) {
       return state.failExamRead ? json({ detail: "시험 설정 조회 실패" }, 503) : json(state.exam);
     }
     if (path === `/exams/${EXAM_ID}/questions/`) {
+      if (request.method() === "GET") state.questionReadStarted = true;
       if (state.questionReadGate) await state.questionReadGate;
       return state.failQuestionRead ? json({ detail: "문항 조회 실패" }, 503) : json(examQuestions);
     }
@@ -510,7 +512,9 @@ test("서술형 별도 번호 결과는 문항 조회를 기다리고 실패 시
   let releaseQuestionRead!: () => void;
   state.questionReadGate = new Promise<void>((resolve) => { releaseQuestionRead = resolve; });
   try {
-    await Promise.all([waitForExamQuestionRead(page), openExamRoute(page, state, resultSearch)]);
+    // The route mock retains the request even if it arrived during page navigation.
+    await openExamRoute(page, state, resultSearch);
+    await expect.poll(() => state.questionReadStarted, { timeout: 30_000 }).toBe(true);
     await expect(page.getByText("채점 결과를 불러오는 중…", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "시험 학생별 결과" })).toHaveCount(0);
   } finally {

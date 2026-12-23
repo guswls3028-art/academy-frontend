@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import { ICON } from "@/shared/ui/ds";
 import styles from "./Roster.module.css";
 
-export type Criteria = Omit<SchoolReportRosterFilters, "search" | "page" | "status">;
+export type Criteria = Pick<SchoolReportRosterFilters, "lecture_id" | "school" | "grade" | "school_class" | "tag_id">;
 type Field = keyof Criteria;
 type Choice = { id: number | string; label: string };
 

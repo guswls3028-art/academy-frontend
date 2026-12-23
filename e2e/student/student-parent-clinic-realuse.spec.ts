@@ -174,12 +174,43 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
         await assertNoHorizontalOverflow(policyPage);
         await testInfo.attach(`clinic-approval-policy-${width}`, { body: await policyPage.screenshot({ fullPage: true }), contentType: "image/png" });
       }
+      // Create the very same session used below for booking and parent cancellation.
+      // The disposable academy owns the slot, including the recovery cleanup path.
+      const room = "QA" + runStamp;
+      const byRoom = async () => listFrom(await expectApi(request, "GET",
+        `/clinic/sessions/?date_from=${clinicDate}&date_to=${clinicDate}`, admin.access,
+      )).filter(row => row.location === room);
+      await gotoAndSettle(policyPage, `${QA_BASE}/workspace/clinic/schedule?date=${clinicDate}`);
+      await policyPage.getByRole("button", { name: "문장으로 일정 관리 Beta" }).click();
+      const editor = policyPage.getByRole("dialog");
+      await editor.getByLabel("일정 문장").fill(`${clinicDate} 15:00 60분 ${room} 정원 10명 생성`);
+      await editor.getByRole("button", { name: "일정 미리보기" }).click();
+      await expect(editor.getByRole("region", { name: "일정 검토 결과" })).toContainText(room);
+      const apply = editor.getByRole("button", { name: "1회차 생성 확정" });
+      await expect(apply).toBeDisabled();
+      expect(await byRoom()).toEqual([]);
+      await editor.getByRole("checkbox").check();
+      const confirming = policyPage.waitForResponse(response => response.request().method() === "POST"
+        && new URL(response.url()).pathname.endsWith("/clinic/schedule-commands/confirm/"));
+      await apply.click();
+      const confirmed = await confirming;
+      expect(confirmed.ok()).toBe(true);
+      const saved = await byRoom();
+      expect(saved).toHaveLength(1);
+      sessionId = Number(saved[0].id);
+      expect(sessionId).toBeGreaterThan(0);
+      expect(await confirmed.json()).toMatchObject({ operation: "create", count: 1, replayed: false });
+      await expect(editor).toHaveCount(0);
+      await policyPage.reload({ waitUntil: "domcontentloaded" });
+      expect(await byRoom()).toMatchObject([{ id: sessionId, max_participants: 10, duration_minutes: 60 }]);
       policyBoundary.assertClean();
       policyBrowser.assertZeroDefects();
     } finally { await policyContext.close(); }
     family = await createQaFamily(request, admin.access, "clinic", 1, { withStudentPhones: true });
     const student = family.students[0];
-    const clinicSession = await expectApi<{ id: number }>(request, "POST", "/clinic/sessions/", admin.access, {
+    const original = await expectApi<{ updated_at: string }>(request, "GET", `/clinic/sessions/${sessionId}/`, admin.access);
+    await expectApi(request, "PATCH", `/clinic/sessions/${sessionId}/`, admin.access, {
+      expected_updated_at: original.updated_at,
       title: sessionTitle,
       date: clinicDate,
       start_time: "23:00:00",
@@ -194,7 +225,6 @@ test.describe.serial("[real-use] 학생 예약에서 학부모 클리닉 project
       target_lecture_ids: [],
       allow_multi_slot_booking: false,
     });
-    sessionId = Number(clinicSession.id);
 
     // Current booking policy requires an active course enrollment, including
     // unrestricted clinic sessions (backend/docs/domain/clinic-targets.md).

@@ -105,6 +105,7 @@ export type ExamResultDetail = {
   };
 
   /** OMR 스캔 presigned URL. AI 정렬 보정본이 있으면 보정본을 우선한다. */
+  scan_publication?: { version: string; pages: number; published: boolean };
   scan_image_url?: string;
   original_scan_image_url?: string;
   scan_image_is_aligned?: boolean;

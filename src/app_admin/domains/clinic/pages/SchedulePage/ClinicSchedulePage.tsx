@@ -26,6 +26,8 @@ import { isClinicSessionFull } from "@/shared/utils/clinicSessionCapacity";
 import { fetchClinicSessions, type ClinicSessionDetail } from "../../api/clinicSessions.api";
 import type { ClinicParticipant } from "../../api/clinicParticipants.api";
 import { useClinicParticipants } from "../../hooks/useClinicParticipants";
+import { ScheduleCommands } from "./ScheduleCommands";
+import { BookingPrompt } from "./BookingPrompt";
 import { clinicQueryKeys } from "../../queryKeys";
 import ClinicCreatePanel from "../../components/ClinicCreatePanel";
 import { clinicChangeNoticeNavigationState } from "../../components/clinicChangeNoticeNavigation";
@@ -247,6 +249,11 @@ export default function ClinicSchedulePage() {
             </p>
           </div>
           <div className={styles.headerActions}>
+            <ScheduleCommands selectedDate={selectedDate} onApplied={(date) => {
+              selectCalendarDate(date);
+              refreshWeek();
+              void queryClient.invalidateQueries({ queryKey: clinicQueryKeys.sessionsTree });
+            }} />
             <Button
               intent="secondary"
               size="md"
@@ -539,6 +546,8 @@ export default function ClinicSchedulePage() {
                                   onClick={() => navigate(`/workspace/clinic/operations?scope=day&date=${session.date}&session=${session.id}`)}>
                                   학생 관리
                                 </Button>
+                                {dateISO >= today && <BookingPrompt id={session.id}
+                                  label={`${dateISO} ${session.start_time.slice(0, 5)} · ${session.title || "클리닉"}`} />}
                               </div>
                             </article>
                           );

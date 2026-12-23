@@ -9,6 +9,7 @@ import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
 import EmptyState from "@student/layout/EmptyState";
 import { Badge } from "@/shared/ui/ds";
 import { StudentReviewExamReport } from "@/shared/ui/assessment/ReviewExamReport";
+import { ReviewedScan } from "@/shared/ui/assessment/ReviewedScan";
 import { useMyExamResult } from "@student/domains/exams/hooks/useMyExamResult";
 import { deriveAchievement, deriveFinalPass } from "@/shared/scoring/achievement";
 import { examQuestionLabel } from "@/shared/scoring/examQuestionNumber";
@@ -190,6 +191,11 @@ export default function ExamResultPage() {
         {/* ── Clinic CTA (불합격 + 미해소 클리닉 대상) ── */}
         {r.clinic_required && finalPass === false && !firstAttemptMissing && (
           <ClinicRequiredCard wrongCompletionOnly={wrongCompletionOnly} />
+        )}
+
+        {!firstAttemptMissing && !r.is_provisional && r.answers_visible && r.scan_review && (
+          <ReviewedScan key={r.scan_review.version} examId={safeId} review={r.scan_review}
+            reload={() => resultQ.refetch()} />
         )}
 
         {!firstAttemptMissing && !r.is_provisional && r.answers_visible && r.choice_analysis

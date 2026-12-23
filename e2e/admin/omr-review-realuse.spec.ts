@@ -480,13 +480,13 @@ async function downloadDisplayedSheet(page: Page): Promise<Buffer> {
 
 async function verifyUnattendedOmr(
   page: Page, request: APIRequestContext, admin: string, student: string, parent: string,
-  mode: "legacy" | "automatic" | "missing",
+  mode: "legacy" | "automatic" | "missing" | "packet",
 ) {
-  const title = `교사 채점란 ${mode === "missing" ? "누락 복구" : "자동 확정"} 검증 ${TS}`;
+  const title = `교사 채점란 ${mode === "packet" ? "묶음" : mode === "missing" ? "누락 복구" : "자동 확정"} 검증 ${TS}`;
   const { id } = await expectApi<{ id: number }>(request, "POST", "/exams/", admin, {
     title, exam_type: "regular", session_id: created.sessionId, pass_score: 15, max_score: 50,
     grading_mode: "choice", manual_grading_method: "correctness",
-    answer_visibility: "hidden", student_results_published: true,
+    answer_visibility: mode === "packet" ? "always" : "hidden", student_results_published: true,
   });
   created.extraExamIds.push(id);
   const questions = await expectApi<Array<{ id: number; number: number }>>(
@@ -530,9 +530,21 @@ async function verifyUnattendedOmr(
   });
   expect(preview.ok()).toBe(true);
   const bubbles = await essayBubblesFromPreview(page, await preview.text(), [[0], mode === "missing" ? [] : [5, 4]]);
-  const pdf = await markOmrPdf(await downloadDisplayedSheet(page), answers, CONTROLLED_PHONE.slice(-8), bubbles);
   const uploader = page.locator(".admin-omr-upload");
-  await uploader.locator('input[type="file"]').setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: pdf });
+  if (mode === "packet") {
+    const generated = await request.post(`${API}/api/v1/exams/${id}/omr/pdf/`, {
+      headers: headers(admin), data: { ...omrPrintOptions, exam_title: title, packet_pages: 2, copies: 1 },
+    });
+    expect(generated.status()).toBe(200);
+    const scanned = await markOmrPdf(await generated.body(), answers, CONTROLLED_PHONE.slice(-8), bubbles);
+    await uploader.getByText("여러 쪽 답안지 조립 · Beta").click();
+    await uploader.getByLabel("묶음 스캔 PDF").setInputFiles({ name: "qa-packet.pdf", mimeType: "application/pdf", buffer: scanned });
+    await uploader.getByRole("button", { name: "완성된 1부를 등록 목록에 추가" }).click({ timeout: 30_000 });
+    await expect(uploader.locator(".admin-omr-upload__file")).toHaveCount(1);
+  } else {
+    const pdf = await markOmrPdf(await downloadDisplayedSheet(page), answers, CONTROLLED_PHONE.slice(-8), bubbles);
+    await uploader.locator('input[type="file"]').setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: pdf });
+  }
   const [upload] = await Promise.all([
     page.waitForResponse(response => matchesApiResponse(response, "POST", `/submissions/submissions/exams/${id}/omr/batch/`),
       { timeout: 90_000 }),
@@ -577,6 +589,42 @@ async function verifyUnattendedOmr(
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByRole("link").filter({ hasText: title })).toContainText("39/50점");
   await page.waitForLoadState("networkidle", { timeout: 20_000 });
+  if (mode === "packet") {
+    type Scan = { version: string; published: boolean; pages: number };
+    const detailPath = `/results/admin/exams/${id}/enrollments/${created.enrollmentId}/`;
+    const { scan_publication: initial } = await expectApi<{ scan_publication: Scan }>(request, "GET", detailPath, admin);
+    expect(initial).toMatchObject({ pages: 2, published: false });
+    for (const number of [1, 2]) {
+      const preview = await request.get(`${API}/api/v1${detailPath}scan/${number}/?version=${initial.version}`,
+        { headers: headers(admin) });
+      expect(preview.status()).toBe(200);
+      expect(preview.headers()["content-type"]).toMatch(/^image\/(jpeg|png)/);
+    }
+    const published = await expectApi<Scan>(request, "PUT", detailPath + "scan/", admin, {
+      expected_version: initial.version, published: true, verified: true,
+    });
+    expect(published.published).toBe(true);
+    const resultPath = `/student/results/me/exams/${id}/`;
+    const childResult = await expectParentApi<{ scan_review?: unknown }>(request, resultPath, parent, created.studentId!);
+    expect(childResult.scan_review).toBeUndefined();
+    const scanUrl = `${API}/api/v1/results/me/exams/${id}/scan/2/?version=${published.version}`;
+    await page.goto(`${BASE}/student/exams/${id}/result`, { waitUntil: "domcontentloaded" });
+    const panel = page.getByRole("region", { name: "채점 원본" });
+    await panel.getByRole("button", { name: /내 답안지 원본/ }).click();
+    await expect(panel.getByRole("img", { name: "채점 원본 1쪽" })).toBeVisible();
+    await panel.getByRole("button", { name: "2쪽", exact: true }).click();
+    await expect(panel.getByRole("img", { name: "채점 원본 2쪽" })).toBeVisible();
+    await expectApi(request, "PUT", detailPath + "scan/", admin, { expected_version: published.version, published: false });
+    expect((await request.get(scanUrl, { headers: headers(student) })).status()).toBe(404);
+    const [reloaded] = await Promise.all([
+      page.waitForResponse(response => matchesApiResponse(response, "GET", resultPath)),
+      page.reload({ waitUntil: "domcontentloaded" }),
+    ]);
+    expect(reloaded.status()).toBe(200);
+    expect((await reloaded.json()).scan_review).toBeUndefined();
+    await expect(panel).toHaveCount(0);
+    await page.waitForLoadState("networkidle", { timeout: 20_000 });
+  }
 }
 
 async function markOmrPdf(
@@ -2554,6 +2602,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
         defaults.partial_apply_supported ? "automatic" : "legacy");
       if (defaults.partial_apply_supported) {
         await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess, "missing");
+        await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess, "packet");
       }
     }
   });

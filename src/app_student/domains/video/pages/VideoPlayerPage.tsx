@@ -252,6 +252,7 @@ export default function VideoPlayerPage() {
 
     const accessMode = (playbackData.policy?.access_mode || "FREE_REVIEW") as "FREE_REVIEW" | "PROCTORED_CLASS";
     const b: PlaybackBootstrap = {
+      lesson_captions: !playbackData.support_preview && playbackData.lesson_captions === true,
       review_watch: playbackData.review_watch,
       review_watch_summary: playbackData.review_watch_summary ?? vd.review_watch_summary,
       token: playbackData.playback_token || `student-${videoId}-${Date.now()}`,

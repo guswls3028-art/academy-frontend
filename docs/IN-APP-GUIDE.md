@@ -70,8 +70,8 @@ PDF는 ‘알림톡·영상·엑셀·정오표 상세 설명서’에서 열며 
   시험·과제·채점·성적 → 설문·성적표 취합 → 클리닉·영상 → 소통·자료·수납·직원·설정.
 - 선생님 모바일: `/workspace/mobile/guide`, 12개 업무. 오늘 수업 → 학생 →
   출결·평가·제출 → 클리닉·소통 → 기능 찾기·도구·업무 마감 → 성적표 취합.
-- 학생·학부모: `/student/guide`, 최대 14개 업무. 로그인·자녀 → 수업·영상 →
-  시험·파일 제출 → 성적·클리닉·패스카드 → 질문·성적표·설문 응답·자료·납부·계정.
+- 학생·학부모: `/student/guide`, 최대 15개 업무. 로그인·자녀 → 수업·영상 →
+  시험·파일·틀린 번호 제출 → 성적·클리닉·패스카드 → 질문·성적표·설문 응답·자료·납부·계정.
 - 상단 가이드북에서 선생님의 ‘첫 쪽 열기’와 ‘학생앱 가이드’는 각 그림책으로,
   개별 업무 안내는 `?topic=`으로 연결됩니다. 관리자 빠른 안내에서 첫 수업 준비, 수업 영상 업로드·재생, AI 시험지 타이핑·검수, 알림톡 발송 결과를 바로 열 수 있습니다.
   전체 가이드는 검색과 주요 기능 목차를 엽니다. 첫 로그인 계정 안내는 별도이며
@@ -127,6 +127,18 @@ Escape로 닫습니다. 데스크톱과 390px에서 대시보드의 안내 내�
 알림을 보내지 않습니다. 첫 요청·재알림, 남은 대상 재시도와 점수 조회는
 [설문·성적 취합](SURVEYS.md)을 따릅니다. 선생님용 합본과 별책에는 2장 끝에 설문,
 11장 끝에 성적표 취합을 추가해 기존 장 안의 쪽 주소를 유지합니다.
+내신 원본 요청이 있는 경우에는 점수 입력만으로 제출이 끝나지 않습니다.
+교직원은 ‘원본 필수’ 선택과 실제 요청 전송을, 학생은 사진·PDF 인식 후보의
+‘입력란에 반영’과 ‘성적표 보내기’를 구분합니다. 인식에 실패하면 원본을
+유지한 채 직접 입력합니다. 5장과 11장 PDF도 같은 기준을 안내합니다.
+
+### 과제 파일과 틀린 번호
+
+기존 `submit-assignment` 안내는 화면에 ‘PDF 선택’이 있을 때만 PDF를 안내합니다.
+기기에 임시 보관한 파일과 제출한 파일, 선생님의 확인 결과를 구분합니다.
+시험·과제에서 이어지는 `?topic=wrong-notes`는 학생이 틀린 번호 또는 전부 정답을
+제출하고 재조회·수정하는 방법과 충돌 시 복구를 다룹니다. 학부모는 선택한 자녀의
+제출 내역만 확인합니다. 가이드가 번호를 저장하거나 성적과 응시 횟수를 바꾸지 않습니다.
 
 ## 권한과 실패 경계
 
@@ -154,6 +166,7 @@ Escape로 닫습니다. 데스크톱과 390px에서 대시보드의 안내 내�
 | 성적 저장·서술형 | `app_admin/domains/lectures/pages/scores/SessionScoresEntryPage.tsx` |
 | 클리닉 | `app_admin/domains/clinic/ClinicLayout.tsx`, 학생 `ClinicPage.tsx`·`ClinicIDCardPage.tsx` |
 | 파일별 제출·부분 실패 | `app_student/domains/submit/pages/SubmitAssignmentPage.tsx` |
+| 틀린 번호 제출·조회 | `app_student/domains/submit/pages/WrongReportsPage.tsx` |
 | 시험 답안·마감·재응시 | `app_student/domains/exams/pages/{ExamDetailPage,ExamSubmitPage}.tsx` |
 | 외부 성적표 | `app_student/domains/submit/pages/SubmitScorePage.tsx` |
 | 설문 작성·응답 | `app_admin/domains/surveys/SurveysPage.tsx`, `app_student/domains/surveys/StudentSurveysPage.tsx` |

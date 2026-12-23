@@ -22,6 +22,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 import CloseButton from "@/shared/ui/ds/CloseButton";
+import { ReviewedScan } from "@/shared/ui/assessment/ReviewedScan";
 import { fetchAdminExamResultDetail, type ExamResultItem } from "../api/adminExamResultDetail";
 import { fetchAttemptHistory, type AttemptEntry } from "@admin/domains/scores/api/attemptHistory";
 import { feedback } from "@/shared/ui/feedback/feedback";
@@ -564,6 +565,11 @@ export default function StudentResultDrawer({ examId, enrollmentId, studentName,
           >
             {selectedAttempt === 1 && mainTab === "answer" && (
               <>
+                {detail?.scan_publication && !isEditMode && !detailError && (
+                  <ReviewedScan key={detail.scan_publication.version} examId={examId} review={detail.scan_publication}
+                    staff={{ enrollmentId, studentName, published: detail.scan_publication.published }}
+                    reload={() => refetchDetail({ throwOnError: true })} />
+                )}
                 {answerLoading && <div className="srd-modal__loading">불러오는 중…</div>}
                 {answerError && (
                   <div className="srd-modal__error" role="alert">
@@ -612,6 +618,7 @@ export default function StudentResultDrawer({ examId, enrollmentId, studentName,
                     <StudentResultAnswerEditor
                       key={`${scoreSessionId}:${examId}:${enrollmentId}`}
                       sessionId={scoreSessionId}
+                      studentName={studentName}
                       examId={examId}
                     enrollmentId={enrollmentId}
                     choiceItems={choiceItems}

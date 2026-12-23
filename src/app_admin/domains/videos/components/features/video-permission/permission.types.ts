@@ -2,7 +2,7 @@
 
 import type { VideoStatsStudent } from "@admin/domains/videos/api/videos.api";
 
-export type TabKey = "permission" | "direct" | "achievement" | "log";
+export type TabKey = "permission" | "delivery" | "direct" | "achievement" | "log";
 
 export type PermissionStudent = VideoStatsStudent & {
   profile_photo_url?: string | null;
@@ -14,6 +14,7 @@ export type PermissionStudent = VideoStatsStudent & {
 
 export interface PermissionModalProps {
   videoId: number;
+  courseVideo?: boolean;
   open: boolean;
   onClose: () => void;
   focusEnrollmentId?: number | null;

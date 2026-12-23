@@ -217,10 +217,13 @@ test("direct: exact initial values work for Student and Parent after save and re
   await page.setViewportSize({ width: 1366, height: 900 });
   const row = fixture("fixed");
   const formattedId = `010-${row.phone.slice(3, 7)}-${row.phone.slice(7)}`;
-  const confirmation = await openRegistration(page, row, true, formattedId);
-  await expect(confirmation.getByText(row.phone, { exact: true })).toBeVisible();
-  await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
-  await proveFamily(page, request, await saveRegistration(page, confirmation, row, "fixed"), 1366);
+  const family = await test.step("first-lesson/student-register-ui", async () => {
+    const confirmation = await openRegistration(page, row, true, formattedId);
+    await expect(confirmation.getByText(row.phone, { exact: true })).toBeVisible();
+    await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
+    return saveRegistration(page, confirmation, row, "fixed");
+  });
+  await proveFamily(page, request, family, 1366);
 });
 
 test("own phone: Student and Parent use their respective different last four digits", async ({ page, request }) => {

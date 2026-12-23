@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "../fixtures/strictTest";
+import { scoreProposals } from "../../src/app_student/domains/submit/ocr/scoreProposals";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
 
@@ -119,15 +120,76 @@ test.describe("학생 성적표 자발 제출", () => {
   test.skip(!isLocalBase(BASE), "Local route-mock contract spec.");
   test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
+  test("한글 성적표의 점수·등급·석차를 구분하고 중복과 모호한 숫자는 제외한다", () => {
+    const tsv = (...lines: string[][]) => lines.map((words, line) => words.map((word, i) => [
+      5, 1, 1, 1, line + 1, i + 1, i * 150, 0, 60, 32, 96, word,
+    ].join("\t")).join("\n")).join("\n");
+    expect(scoreProposals(tsv(["국어", "95/100", "2", "등", "급"], ["전교", "석차", "5", "등"]))).toEqual({
+      schoolRank: "5", subjects: [{ subject: "국어", score: "95", maxScore: "100", gradeRank: "2", subjectRank: "" }],
+    });
+    expect(scoreProposals(tsv(["과목", "원점수", "평균", "등급", "과목석차"], ["수학", "87.5", "61", "2", "10/120"]))).toEqual({
+      schoolRank: "", subjects: [{ subject: "수학", score: "87.5", maxScore: "", gradeRank: "2", subjectRank: "10" }],
+    });
+    expect(scoreProposals(tsv(["수학", "95점"], ["수학", "91점"], ["국어", "958점"], ["영어", "3등급"],
+      ["사회", "3", "2"], ["화학", "3"], ["반석차", "4"], ["전교 1등급"], ["전교석차 15/10"]))).toEqual({ subjects: [], schoolRank: "" });
+    expect(scoreProposals(tsv(["과목", "원점수", "원점수"], ["국어", "72", "92"]))).toEqual({ subjects: [], schoolRank: "" });
+    expect(scoreProposals(tsv(["과목", "원점수/과목평균(표준편차)", "등급"], ["국어", "65/76.3(9.5)", "4"]))).toEqual({
+      schoolRank: "", subjects: [{ subject: "국어", score: "65", maxScore: "", gradeRank: "4", subjectRank: "" }],
+    });
+  });
+
+  test("사진을 읽고 수동으로 수정해도 원본과 직접 적은 값은 제출 전까지 기기에 남는다", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { uploads } = await installApi(page);
+    await page.goto(`${BASE}/student/submit/score`, { waitUntil: "domcontentloaded" });
+    const photo = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 480; canvas.height = 112;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "white"; context.fillRect(0, 0, 480, 112);
+      context.fillStyle = "black"; context.font = "32px Arial, sans-serif";
+      context.fillText("Math: 88/100", 48, 68);
+      return canvas.toDataURL().split(",")[1];
+    });
+    const input = page.locator('input[type="file"]');
+    await expect(page.getByRole("button", { name: "사진 촬영" })).toBeEnabled();
+    await input.setInputFiles({ name: "report.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64") });
+    const score = page.getByLabel("받은 점수");
+    const read = page.getByRole("button", { name: /사진에서 읽기/ });
+    await read.click();
+    const preview = page.getByRole("region", { name: "인식한 내용 확인" });
+    await expect(preview).toContainText("88 / 100점", { timeout: 50000 });
+    await expect(score).toHaveValue("");
+    await expect(page.getByLabel("전교 석차")).toHaveValue("");
+    await page.screenshot({ path: "test-results/reported-score-submission/student-photo-review-390.png", fullPage: true });
+    await preview.getByRole("button", { name: "입력란에 반영" }).click();
+    await expect(score).toHaveValue("88");
+    await score.fill("89");
+    await input.setInputFiles({ name: "unreadable.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
+    await read.click();
+    await expect(page.getByText(/원본을 읽지 못했어요/)).toBeVisible();
+    await expect(score).toHaveValue("89");
+    await input.setInputFiles({ name: "correct.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64") });
+    expect(uploads).toHaveLength(0);
+    await page.getByRole("button", { name: "성적표 보내기" }).click();
+    await expect(page.getByText("성적표를 보냈습니다.")).toBeVisible();
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toContain("correct.png");
+    expect(uploads[0]).toContain("89");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test("학교 내신 정보와 원본을 함께 제출하고 확인 대기 상태를 본다", async ({ page }) => {
     const { uploads } = await installApi(page);
     await page.goto(`${BASE}/student/submit/score`, { waitUntil: "domcontentloaded" });
 
-    await expect(page.getByText("정보 입력→성적표 제출→선생님 확인→통계 반영")).toBeVisible();
+    await expect(page.getByText("원본 선택→점수 확인→제출→선생님 확인")).toBeVisible();
     await page.getByLabel("학기").selectOption("2");
     await page.getByTestId("score-exam-round").selectOption("second");
     await page.getByLabel("시험일 선택", { exact: true }).fill("2026-12-10");
     await page.getByLabel("받은 점수").fill("93");
+    await page.getByLabel("전교 석차").fill("5");
+    await page.getByLabel("과목 석차").fill("2");
     await expect(page.getByTestId("score-grade-rank")).toBeDisabled();
     await page.getByTestId("score-grade-scale").selectOption("nine");
     await page.getByTestId("score-grade-rank").selectOption("2");
@@ -137,6 +199,7 @@ test.describe("학생 성적표 자발 제출", () => {
     const secondItem = page.getByTestId("score-item").nth(1);
     await secondItem.getByPlaceholder("예: 수학").fill("영어");
     await secondItem.getByLabel("받은 점수").fill("89");
+    await secondItem.getByLabel("과목 석차").fill("10");
     await page.locator('input[type="file"]').setInputFiles({
       name: "school-score.jpg",
       mimeType: "image/jpeg",
@@ -156,6 +219,10 @@ test.describe("학생 성적표 자발 제출", () => {
     expect(uploads[0]).toContain('name="score"');
     expect(uploads[0]).toContain("93");
     expect(uploads[0]).toContain('name="score_items"');
+    expect(uploads[0]).toContain('name="school_rank"');
+    expect(uploads[0]).not.toContain('name="subject_rank"');
+    expect(uploads[0]).toContain('"subject_rank":2');
+    expect(uploads[0]).toContain('"subject_rank":10');
     expect(uploads[0]).toContain("영어");
     expect(uploads[0]).toContain("76.5");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

@@ -91,6 +91,7 @@ async function installApp(page: Page, archived = false): Promise<Evidence> {
           title: "테스트 영상",
           status: "READY",
           source_type: "file",
+          visibility: "ENROLLED",
           hls_url: null,
           youtube_video_id: null,
           duration: 3600,
@@ -431,3 +432,73 @@ test("영상 시청 현황은 학생별 명시적 화면 보기와 반응형 운
     });
   }
 });
+
+for (const width of [390, 1366]) {
+  test("영상 자동 자막은 교사가 고친 뒤 공개하고 거둔다 " + width, async ({ page }) => {
+    await installApp(page);
+    await page.setViewportSize({ width, height: 860 });
+    const proposal = [{ start: 1000, end: 6700, text: "칠 번", chapter: "일차방정식", question: 7 }];
+    let draft: typeof proposal = [];
+    let published = false;
+    let generated = false;
+    let processing = false;
+    let rev = 0;
+    if (width === 1366) await page.clock.install();
+    await page.route("**/api/v1/media/videos/596/captions/", async route => {
+      if (route.request().method() === "PUT") {
+        const body = route.request().postDataJSON();
+        expect(body.expected_version).toBe(String(rev));
+        if (body.action === "save") draft = body.cues;
+        else if (body.action === "generate") generated = body.confirmed;
+        else published = body.action === "publish" && body.confirmed;
+        rev++;
+      }
+      await route.fulfill({ json: { version: String(rev), state: processing ? "running" : generated ? "ready" : "idle", duration: 3600,
+        media_changed: false, review_limited: false, proposal: generated ? proposal : [], draft, published, published_matches: published } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/videos/tree?videoId=596&lectureId=502&sessionId=542`);
+    const open = page.getByRole("button", { name: "자막·목차 Beta", exact: true });
+    const modal = page.getByRole("dialog", { name: "자막·목차 Beta" });
+    const button = (name: string) => modal.getByRole("button", { name, exact: true });
+    await open.click();
+    await button("자동 생성").click();
+    await button("확인하고 진행").click();
+    await button("자동 생성본 1개 가져오기").click();
+    await button("확인하고 진행").click();
+    await modal.getByLabel("편집할 구간 검색").fill("칠 번");
+    const caption = modal.getByRole("group", { name: "1번째 자막", exact: true })
+      .getByRole("textbox", { name: "자막", exact: true });
+    await expect(caption).toHaveValue("칠 번");
+    await caption.fill("7번을 봅시다.");
+    await expect(caption).toBeFocused();
+    await expect(button("저장본 공개")).toBeDisabled();
+    await button("초안 저장").click();
+    await expect(modal.getByText("초안을 저장했습니다.")).toBeVisible();
+    expect(published).toBe(false);
+    processing = width === 1366;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open.click();
+    await expect(caption).toHaveValue("7번을 봅시다.");
+    await button("저장본 공개").click();
+    if (processing) {
+      processing = false;
+      draft = [{ ...draft[0], text: "다른 교사가 고친 문장" }];
+      rev++;
+      await page.clock.fastForward(13_000);
+      await expect(modal.getByRole("alert")).toContainText("확인 중 자막이 변경되었습니다.");
+      await expect(button("확인하고 진행")).toBeDisabled();
+      expect(published).toBe(false);
+      await button("돌아가기").click();
+      await expect(caption).toHaveValue("다른 교사가 고친 문장");
+      await button("저장본 공개").click();
+    }
+    await button("확인하고 진행").click();
+    await expect(button("공개 철회")).toBeVisible();
+    expect(published).toBe(true);
+    expect(await modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await button("공개 철회").click();
+    await button("확인하고 진행").click();
+    await expect(modal.getByText("학생 공개를 거두었습니다.")).toBeVisible();
+    expect(published).toBe(false);
+  });
+}

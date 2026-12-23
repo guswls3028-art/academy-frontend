@@ -39,6 +39,7 @@ async function install(page: Page, task: Task, width: number) {
     unexpected: [] as string[],
   };
   const jobIds = new Map<string, number>();
+  const comparisons = new Set<string>();
   await installWorkspaceReadApiStubs(page);
   await page.route("**/api/v1/**", async route => {
     const req = route.request();
@@ -56,15 +57,28 @@ async function install(page: Page, task: Task, width: number) {
         const summary = String(form.get("assessment"));
         expect(summary).toContain("어법");
         expect(summary).toContain("복습할 문항 2");
+        expect(summary).toContain("시제 · 오답 2번");
+        expect(form.get("reference")).toBe("2번은 yesterday가 과거형의 단서입니다.");
+        expect(form.get("reference_confirmed")).toBe("true");
         expect(summary).not.toMatch(/가상학생|학생 원문|goed|개인출처|기존 관찰|010-/);
       } else if (task === "grading") {
-        expect(form.get("rubric")).toBe(rubric);
+        if (form.has("criteria")) {
+          expect(JSON.parse(String(form.get("criteria")))).toEqual([
+            { criterion: "문장 의미", maximum: 12 }, { criterion: "시제", maximum: 8 },
+          ]);
+          expect(form.getAll("image")).toHaveLength(1);
+          expect((form.get("image") as File).name).toBe("answer");
+          for (const field of ["rubric", "answer_key", "question", "criteria"]) {
+            expect(String(form.get(field))).not.toMatch(/가상학생|학생 원문|goed|개인출처|010-/);
+          }
+        } else expect(form.get("rubric")).toBe(rubric);
         expect(form.get("max_score")).toBe("20");
         expect((form.get("image") as Blob).size).toBeGreaterThan(0);
       } else {
         expect(form.get("instruction")).toBe(instruction);
       }
       const job_id = `80000000-0000-4000-8000-00000000000${++state.jobs}`;
+      if (form.has("criteria")) comparisons.add(job_id);
       jobIds.set(job_id, state.jobs);
       return json({ status: "PENDING", job_id }, 202);
     }
@@ -72,6 +86,18 @@ async function install(page: Page, task: Task, width: number) {
       const id = path.slice(jobs.length, -1);
       expect(path).toBe(jobs + id + "/");
       expect(jobIds.has(id)).toBe(true);
+      if (comparisons.has(id)) {
+        const index = jobIds.get(id);
+        return json({ status: "DONE", job_id: id, result: {
+          task, review_status: "teacher_review_required",
+          text: "부분점수 확인", score: index === 2 ? 15 : 12, confidence: "high",
+          transcript: index === 1 ? "I goed home." : "I go home.",
+          breakdown: [
+            { criterion: "문장 의미", maximum: 12, earned: 12, deduction: 0, reason: "집에 갔다는 내용이 있습니다." },
+            { criterion: "시제", maximum: 8, earned: 0, deduction: 8, reason: "과거형 went가 필요합니다." },
+          ],
+        } });
+      }
       const data = task === "clinic"
         ? { text: `${nextDay} 17:30 · 영어실 · 90분 · 정원 8명`, date: nextDay, start_time: "17:30", duration_minutes: 90, location: "영어실", capacity: 8 }
         : task === "feedback" ? { text: "과거형 철자를 연습해 보세요." }
@@ -144,6 +170,12 @@ async function install(page: Page, task: Task, width: number) {
       { id: 101, number: 1, score: 80, kind: "choice" }, { id: 102, number: 2, score: 20, kind: "essay" },
     ]);
     if (path === "/results/admin/attempt-history/") return json({ attempts: [], max_score: 100 });
+    if (path === "/results/admin/question-types/") return json({
+      items: [{ id: 204, subject: "영어", unit: "개인출처 010-0000-0000", name: "시제 가상학생" }],
+    });
+    if (path === "/results/admin/exams/9101/question-types/") return json({
+      questions: [{ question_id: 102, question_number: 2, type_id: 204 }],
+    });
     if (path === "/results/admin/exams/9101/review-report/settings/") return json({
       enabled: true, version: 1, questions: [{ id: 101, label: "어법 | 개인출처 010-0000-0000" }],
     });
@@ -206,6 +238,10 @@ test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 �
   await expect(summary).not.toHaveValue(/가상학생|개인출처|학생 원문|goed|기존 관찰|010-/);
   await fits(page);
   expect(state.jobs).toBe(0);
+  await page.getByRole("textbox", { name: /검토한 해설 근거/ }).fill("2번은 yesterday가 과거형의 단서입니다.");
+  const verified = page.getByRole("checkbox", { name: /문제와 해설/ });
+  await expect(verified).not.toBeChecked();
+  await verified.check();
   await generate(page);
   const review = page.getByRole("textbox", { name: "검토할 초안", exact: true });
   await expect(review).toHaveValue("과거형 철자를 연습해 보세요.");
@@ -335,6 +371,70 @@ test("일반 학원 AI 피드백은 정성원영어 시험 설정을 불러오�
   await page.locator(".parent-comment-row").filter({ hasText: student.student_name }).getByRole("button", { name: /AI 피드백/ }).click();
   const summary = page.getByRole("textbox", { name: "성적 요약", exact: true });
   await expect(summary).toHaveValue(/응답 2.*정답 2/);
-  await expect(summary).not.toHaveValue(/어법|개인출처/);
+  await expect(summary).toHaveValue(/유형 1 영어 시제 · 오답 2번/);
+  await expect(summary).not.toHaveValue(/어법|개인출처|가상학생|학생 원문|goed|010-/);
   expect(settings).toEqual([]);
+});
+
+test("같은 문항 답안 2장 · 근거 누락 보류와 한 장만 재검토, 선택 점수 저장", async ({ page }) => {
+  const { origin, state } = await install(page, "grading", 1100);
+  await page.goto(origin + scores + "?reviewExam=9101&reviewEnrollment=9201", { waitUntil: "domcontentloaded" });
+  const drawer = page.locator(".srd-modal");
+  const edit = drawer.getByRole("button", { name: "성적 수정", exact: true });
+  await edit.click({ timeout: 30_000 });
+  const row = drawer.locator(".srd-edit__essay-row");
+  await row.getByRole("button", { name: /AI 서술형 채점/ }).click();
+  await page.getByRole("button", { name: /여러 답안 · 부분점수/ }).click();
+  const images = await page.evaluate(() => ["I goed home.", "I go home."].map((sample) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 760; canvas.height = 300;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white"; ctx.fillRect(0, 0, 760, 300);
+    ctx.fillStyle = "black"; ctx.font = "36px sans-serif"; ctx.fillText(sample, 30, 120);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }));
+  const modal = page.getByRole("dialog", { name: /여러 답안 · 부분점수 검토/ });
+  await modal.getByLabel("여러 답안 사진", { exact: true }).setInputFiles(images.map((data, i) => ({
+    name: `가상학생${i}.png`, mimeType: "image/png", buffer: Buffer.from(data, "base64"),
+  })));
+  await modal.getByLabel("1번째 채점 기준").fill("문장 의미");
+  await modal.getByLabel("1번째 배점").fill("12");
+  await modal.getByLabel("2번째 채점 기준").fill("시제");
+  await modal.getByLabel("2번째 배점").fill("7");
+  const release = modal.getByRole("checkbox", { name: /개인정보/ });
+  await release.check();
+  await expect(modal.getByRole("button", { name: "답안 1 검토", exact: true })).toBeDisabled();
+  await modal.getByLabel("2번째 배점").fill("8");
+  await expect(release).not.toBeChecked();
+  await release.check();
+  await modal.getByRole("button", { name: "답안 1 검토", exact: true }).click();
+  await expect(modal.getByText(/8점 감점/)).toBeVisible();
+  await expect(modal.getByText("I goed home.")).toBeVisible();
+  const apply = modal.getByRole("button", { name: "확인한 점수만 저장" });
+  await expect(apply).toBeDisabled();
+  const photos = modal.getByRole("group", { name: "답안별 검토" });
+  await photos.getByRole("button", { name: /답안 2/ }).click();
+  await expect(release).not.toBeChecked();
+  await release.check();
+  await modal.getByRole("button", { name: "답안 2 검토", exact: true }).click();
+  await expect(modal.getByText(/점수 제안을 보류/)).toBeVisible();
+  await expect(apply).toHaveCount(0);
+  await modal.getByRole("button", { name: "이 답안 다시 검토" }).click();
+  await release.check();
+  await modal.getByRole("button", { name: "답안 2 검토", exact: true }).click();
+  await expect(modal.getByText("I go home.")).toBeVisible();
+  await photos.getByRole("button", { name: /답안 1/ }).click();
+  await expect(modal.getByText("I goed home.")).toBeVisible();
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await modal.getByRole("checkbox", { name: /원본과 근거를 대조/ }).check();
+  expect(state).toMatchObject({ jobs: 3, writes: 0 });
+  await apply.click();
+  await expect.poll(() => state.score).toBe(12);
+  await expect(row.getByRole("textbox")).toHaveValue(original);
+  await drawer.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(edit).toBeVisible();
+  expect(state).toMatchObject({ jobs: 3, writes: 1, unexpected: [] });
 });

@@ -834,8 +834,11 @@ for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const { state, youtube, vendorRequests } = await installWatchScenario(page);
     let statsFetches = 0;
-    await page.route("**/api/v1/student/video/me/", (route) => route.fulfill({
-      json: { public: null, lectures: [], archived_lectures: [] },
+    await page.route(/\/api\/v1\/student\/video\/me\/(?:\?.*)?$/, (route) => route.fulfill({
+      json: { public: null, lectures: [], archived_lectures: [], watch_requests: [{
+        video_id: 562, enrollment_id: 1304, title: "미시청 보강", session_id: 394,
+        session_title: "1차시", lecture_id: 7101, lecture_title: "합성 영상 강의",
+      }] },
     }));
     await page.route("**/api/v1/student/video/me/stats/", (route) => {
       statsFetches++;
@@ -846,6 +849,8 @@ for (const width of [1366, 390]) {
       } });
     });
     await page.goto(`${BASE}/student/video`, { waitUntil: "domcontentloaded" });
+    const prompt = page.getByRole("link", { name: /시청 요청 · 미시청 보강/ });
+    await expect(prompt).toHaveAttribute("href", "/student/video/play?video=562&session=394&enrollment=1304");
     await page.getByRole("tab", { name: "통계", exact: true }).click();
     await expect(page.locator(".video-stats-overview__title")).toHaveText("0% 완료");
     const notificationLink = page.getByRole("navigation", { name: "하단 메뉴" })
@@ -1262,3 +1267,43 @@ test("silent HLS stall offers a position-preserving retry if reconnect does not 
     hls.releaseReload();
   }
 });
+
+for (const width of [390, 1366]) {
+  test("공개 자막에서 문제 번호를 찾아 실제 HLS 구간으로 이동한다 " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    const { videos } = await installWatchScenario(page);
+    const video = { ...videos[0], source_type: "s3", youtube_video_id: null, last_position: 0 };
+    Object.assign(videos[0], video);
+    await page.route("**/__qa__/video-long/**", route => {
+      const asset = syntheticLongVideoAsset(new URL(route.request().url()).pathname);
+      return route.fulfill({ body: asset.body, contentType: asset.contentType });
+    });
+    await page.route("**/api/v1/student/video/videos/562/playback/**", route => route.fulfill({ json:
+      route.request().method() === "GET" ? { ok: true, access_mode: "FREE_REVIEW", monitoring_enabled: false, policy_version: 1 }
+        : { video, lesson_captions: true, play_url: BASE + "/__qa__/video-long/master.m3u8",
+          playback_token: "synthetic-caption", playback_session_id: null, policy_version: 1,
+          playback_expires_at: Math.floor(Date.now() / 1000) + 900,
+          policy: { access_mode: "FREE_REVIEW", monitoring_enabled: false, allow_seek: true,
+            playback_rate: { max: 2, ui_control: true }, source: { type: "s3", provider: "uploaded" } } },
+    }));
+    let views = 0;
+    await page.route("**/api/v1/media/videos/562/captions/viewer/**", route => route.fulfill({ json: { cues: ++views > 1 ? [] : [
+      { start: 0, end: 4000, text: "인사", chapter: "시작", question: null },
+      { start: 24000, end: 39000, text: "식을 정리합니다", chapter: "방정식 풀이", question: 7 },
+    ] } }));
+    await openWatch(page);
+    await page.getByRole("button", { name: "자막 · 목차와 문항 찾기" }).click();
+    await page.getByRole("searchbox", { name: "자막 또는 문항 검색" }).fill("7번");
+    await expect(page.getByRole("button", { name: /00:00:00 시작/ })).toHaveCount(0);
+    const media = page.locator("video.svpVideo");
+    await expect.poll(() => media.evaluate(node => (node as HTMLVideoElement).readyState)).toBeGreaterThan(0);
+    await page.getByRole("button", { name: /방정식 풀이/ }).click();
+    await expect.poll(() => media.evaluate(node => (node as HTMLVideoElement).currentTime)).toBeGreaterThan(23);
+    await page.getByRole("button", { name: "자막과 목차 닫기" }).click();
+    await expect(page.getByText("식을 정리합니다")).toHaveCount(0);
+    await page.getByRole("button", { name: "자막 · 목차와 문항 찾기" }).click();
+    await expect(page.getByText("지금 공개된 자막이 없습니다.")).toBeVisible();
+    await expect(page.getByText("식을 정리합니다")).toHaveCount(0);
+    expect(views).toBe(2);
+  });
+}

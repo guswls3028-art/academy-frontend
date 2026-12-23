@@ -39,6 +39,7 @@ import CommunityEmptyState from "../components/CommunityEmptyState";
 import { stripHtml } from "../utils/communityHelpers";
 import type { PostDraftStateChange } from "../hooks/usePostDraftNavigation";
 import { selectNoticeFiles } from "../utils/noticeFiles";
+import ResourceControl from "../components/ResourceControl";
 import NoticeAttachments, { NoticeDraftFiles } from "../components/NoticeAttachments";
 import { isHttpStatus, createClientRequestKey, getCommunityStorageCleanupNotice } from "@/shared/api/contracts/community";
 import "@admin/domains/community/qna-inbox.css";
@@ -339,7 +340,7 @@ export function NoticeCard({
         </div>
 
         {/* 2층: 제목 */}
-        <div className="cms-list-card__title">{post.title || "(제목 없음)"}</div>
+        <div className="cms-list-card__title">{post.status === "draft" ? "비공개 초안 · " : ""}{post.title || "(제목 없음)"}</div>
 
         {/* 3층: 본문 미리보기 */}
         {snippet && <div className="cms-list-card__snippet">{snippet}</div>}
@@ -673,6 +674,9 @@ export function NoticePostDetail({ post, onClose, onDeleted, onDraftStateChange 
           )}
         </div>
 
+        {!isEditing && !isEditingTitle && (
+          <ResourceControl key={post.id + "-" + (post.attachments?.length ?? 0)} id={post.id} draft={post.status === "draft"} />
+        )}
         <NoticeAttachments postId={postId} attachments={post.attachments ?? []} disabled={attachmentsLocked} />
       </div>
     </>
@@ -695,6 +699,7 @@ export function NoticeCreatePane({
 }) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [draft, setDraft] = useState(false);
   const [isUrgent, setIsUrgent] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [createdPostId, setCreatedPostId] = useState<number | null>(null);
@@ -743,6 +748,7 @@ export function NoticeCreatePane({
           content,
           node_ids: resolvedScope.nodeIds,
           is_urgent: isUrgent || undefined,
+          ...(draft ? { status: "draft" } : {}),
         });
         postId = post.id;
         setCreatedPostId(post.id);
@@ -830,6 +836,10 @@ export function NoticeCreatePane({
             긴급 공지
           </label>
           {isUrgent && <span className="cms-detail__saved-msg">학생 앱에서 강조 표시됩니다</span>}
+          <label className="cms-form__checkbox-label">
+            <input type="checkbox" checked={draft} disabled={attachmentsLocked} onChange={e => setDraft(e.target.checked)} />
+            비공개 초안으로 저장하고 파일 보호 설정 후 게시
+          </label>
         </div>
 
         {error && <p className="community-field__error">{error}</p>}
@@ -839,7 +849,7 @@ export function NoticeCreatePane({
           <Button intent="primary" size="sm" onClick={handleSubmit} disabled={!canSubmit}>
             {submitting
               ? createdPostId != null ? "첨부 재시도 중…" : "등록 중…"
-              : createdPostId != null ? "첨부 다시 시도" : "등록"}
+              : createdPostId != null ? "첨부 다시 시도" : draft ? "초안 저장" : "등록"}
           </Button>
         </div>
       </div>

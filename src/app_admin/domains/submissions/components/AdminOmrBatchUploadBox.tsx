@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AxiosError } from "axios";
+import { PacketPanel } from "./packet/PacketPanel";
+import { packetFront } from "./packet/group";
 import {
   ArrowDown,
   ArrowUp,
@@ -523,6 +525,7 @@ export default function AdminOmrBatchUploadBox({
       const result = await uploadOmrBatchApi({
         examId,
         files: preparedFiles,
+        packetFronts: preparedFiles.map(packetFront),
         batchId: activeBatchId,
         itemOrdinals: uploadItems.map((item) => Number(item.ordinal)),
       });
@@ -573,6 +576,8 @@ export default function AdminOmrBatchUploadBox({
       <p className="text-sm">
         교사 채점란이 있으면 업로드 전에 점수를 확인하세요. 모든 점수를 읽으면 자동 확정합니다. 성적 공개는 시험 설정을 따릅니다.
       </p>
+      <PacketPanel key={examId} examId={examId} disabled={busy || loadingResume || resumeUploadBlocked || editing}
+        files={items.map((item) => item.file)} capacity={MAX_FILES - items.length} add={onPickFiles} />
       <fieldset
         ref={picker}
         className="admin-omr-upload__zone"

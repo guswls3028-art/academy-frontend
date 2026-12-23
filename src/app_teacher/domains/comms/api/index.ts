@@ -14,6 +14,7 @@ import {
   type CommunityDeleteResult,
   type PostAttachment as ReplyAttachment,
   type ReplyPhotoBatch,
+  type ReplyReview,
 } from "@/shared/api/contracts/community";
 
 /* ─── Types ─── */
@@ -122,9 +123,9 @@ export async function fetchPostReplies(postId: number): Promise<Reply[]> {
   return listFromApiResponse<Reply>(res.data);
 }
 
-export async function createReply(postId: number, content: string, photos?: ReplyPhotoBatch): Promise<Reply> {
-  if (photos) return createCommunityPhotoReply(api, postId, content, photos);
-  const res = await api.post(`/community/posts/${postId}/replies/`, { content });
+export async function createReply(postId: number, content: string, photos?: ReplyPhotoBatch, review?: ReplyReview): Promise<Reply> {
+  if (photos) return createCommunityPhotoReply(api, postId, content, photos, review);
+  const res = await api.post(`/community/posts/${postId}/replies/`, { content, ...review });
   return res.data;
 }
 

@@ -1167,6 +1167,8 @@ function ReportedScoreHistory({ rows, onVoid }: { rows: StudentReportedScore[]; 
               <td><strong>{formatPct(row.score_pct)}</strong><small>{row.score} / {row.max_score}점</small></td>
               <td>{[
                 row.grade_rank ? `${row.grade_rank}등급${row.grade_scale === "five" ? "(5등급제)" : ""}` : null,
+                row.subject_rank ? `과목 ${row.subject_rank}등` : null,
+                row.school_rank ? `전교 ${row.school_rank}등` : null,
                 row.achievement_level ? `성취도 ${row.achievement_level}` : null,
                 row.subject_average != null ? `평균 ${row.subject_average}` : null,
                 row.standard_deviation != null ? `표준편차 ${row.standard_deviation}` : null,
@@ -1265,6 +1267,8 @@ function ReportedScoreReviewQueue({
                 <ul>{items.map((item) => <li key={item.id}><strong>{item.subject}</strong> {item.score}/{item.max_score}점 ({formatPct(item.score_pct)})</li>)}</ul>
               </div>
               <div className={styles.reviewIndicators}>
+                {row.school_rank != null && <span>전교 {row.school_rank}등</span>}
+                {items.map(item => item.subject_rank != null && <span key={`rank-${item.id}`}>{item.subject} 석차 {item.subject_rank}등</span>)}
                 {items.map((item) => item.grade_rank && <span key={`grade-${item.id}`}>{item.subject} {item.grade_rank}등급 · {item.grade_scale === "five" ? "5등급제" : "9등급제"}</span>)}
                 {requiresGradeConfirmation && (
                   <label className={styles.gradeConfirmation}>

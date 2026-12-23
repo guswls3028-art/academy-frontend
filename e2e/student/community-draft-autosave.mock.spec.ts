@@ -168,6 +168,50 @@ test.describe("학생 커뮤니티 durable draft", () => {
   test.skip(!IS_LOCAL_BASE, "학생 커뮤니티 초안 route-mock 검증은 로컬 dev 서버 전용");
   test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
+  for (const width of [1366, 390]) {
+    test(`${width}px 공지·자료를 찾고 첨부 미리보기와 다운로드를 구분한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await installStudentApi(page);
+      const file = { id: 471, original_name: "이번 주 연습.png", content_type: "image/png", size_bytes: 68,
+        resource_open: true, can_preview: true, unread: true };
+      const item = { post_id: 943, post_type: "materials", title: "도형 단원 자료", created_at: "2026-12-01T00:00:00Z",
+        folder_id: 44, unread: true, attachments: [file],
+        scopes: [{ lecture_id: 24, lecture_title: "기하", session_id: 301, session_title: "첫 시간" }] };
+      const actions: string[] = [];
+      let unread = false;
+      await page.route("**/community/resource-library/**", (route) => {
+        unread = new URL(route.request().url()).searchParams.get("unread") === "true";
+        return route.fulfill({ json: { count: 1, unread_count: 1, lectures: [{ id: 24, title: "기하" }],
+          folders: [{ id: 44, name: "보충" }], results: [item] } });
+      });
+      await page.route("**/community/posts/943/", route => route.fulfill({ json: {
+        ...item, id: 943, content: "<p>풀이 자료</p>", mappings: [],
+      } }));
+      await page.route("**/community/posts/943/attachments/471/open/", route => {
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+        actions.push(route.request().postDataJSON().action);
+        return route.fulfill({ contentType: "image/png", body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
+      });
+      await page.goto(`${BASE}/student/community?tab=materials`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "공지·자료 모아보기" }).click();
+      await page.getByRole("button", { name: "격자", exact: true }).click();
+      await page.getByLabel("미확인만").check();
+      await expect.poll(() => unread).toBe(true);
+      await page.getByRole("button", { name: /도형 단원 자료/ }).click();
+      await expect(page.getByRole("link", { name: "기하 · 첫 시간 보기", exact: true })).toHaveAttribute("href", "/student/sessions/301");
+      await page.getByRole("button", { name: "미리보기", exact: true }).click();
+      await expect(page.getByRole("img", { name: file.original_name })).toBeVisible();
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: "다운로드", exact: true }).click();
+      expect((await download).suggestedFilename()).toBe(file.original_name);
+      expect(actions).toEqual(["preview", "download"]);
+      await page.getByRole("button", { name: "목록으로", exact: true }).click();
+      await expect(page.getByLabel("미확인만")).toBeChecked();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
+    });
+  }
+
   test("이미 예약된 상담 시간을 선택하면 최신 목록을 확인하고 다시 예약한다", async ({ page }) => {
     await installStudentApi(page);
     const attempts: string[] = [];
@@ -824,7 +868,7 @@ test.describe("학생 커뮤니티 durable draft", () => {
         const secondCourse = "바다의 영상 강의";
         let releaseSecond!: () => void;
         const secondPending = new Promise<void>((resolve) => { releaseSecond = resolve; });
-        await page.route("**/api/v1/student/video/me/", async (route) => {
+        await page.route(/\/api\/v1\/student\/video\/me\/(?:\?.*)?$/, async (route) => {
           if (route.request().method() !== "GET") return route.fallback();
           const child = route.request().headers()["x-student-id"];
           starts.push(child);

@@ -1,4 +1,5 @@
 export const adminVideoQueryKeys = {
+  captions: (id: number) => ["video-captions", id] as const,
   placements: ["video-placements"] as const,
   placementsForVideo: (videoId: number) => ["video-placements", videoId] as const,
   placementActiveLectures: ["video-placement-active-lectures"] as const,
@@ -15,6 +16,7 @@ export const adminVideoQueryKeys = {
     ["session-videos", sessionId, folderId] as const,
   stats: ["video-stats"] as const,
   statsForVideo: (videoId: number) => ["video-stats", videoId] as const,
+  attendanceDelivery: (videoId: number) => ["video", videoId, "attendance-delivery"] as const,
   permissionStats: (videoId: number) => ["video", videoId, "stats"] as const,
   directEntitlements: (videoId: number) => ["video", videoId, "direct-entitlements"] as const,
   directStudentSearch: (search: string) => ["video-direct-student-search", search] as const,

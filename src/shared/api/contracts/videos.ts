@@ -72,6 +72,7 @@ export interface Video {
 }
 
 export interface VideoDetail extends Video {
+  visibility?: "ENROLLED" | "PUBLIC";
   can_retry?: boolean;
 }
 

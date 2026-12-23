@@ -257,7 +257,17 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
         const requestKey = body?.match(/name="idempotency_key"\r\n\r\n([^\r\n]+)/)?.[1];
         expect(requestKey).toBeTruthy();
         replyKeys.push(requestKey ?? "");
+        const version = body?.match(/name="expected_reply_version"\r\n\r\n([^\r\n]+)/)?.[1];
+        expect(version).toBe(replyKeys.length < 3 ? "0:0" : "1:880000");
         if (replyKeys.length === 1) return json({ detail: "답변 사진을 저장하지 못했습니다." }, 503);
+        if (replyKeys.length === 2) {
+          replies.push({
+            id: 880000, post: POST_ID, content: "첫 번째 분열에 주목하세요.",
+            author_display_name: "다른 선생님", author_role: "staff", created_at: new Date().toISOString(),
+            attachments: [],
+          });
+          return json({ detail: "작성 중 답변이 등록되었습니다.", code: "qna_replies_changed" }, 409);
+        }
         const reply = {
           id: 880001,
           post: POST_ID,
@@ -366,11 +376,22 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
       { timeout: 10_000 },
     );
     await sheet.getByRole("button", { name: "다시 등록", exact: true }).click();
-    expect((await replyResponse).status()).toBe(201);
+    expect((await replyResponse).status()).toBe(409);
+    const review = sheet.getByRole("region", { name: "최신 답변 확인" });
+    await expect(review).toContainText("첫 번째 분열에 주목하세요.");
+    await expect(submit).toBeDisabled();
+    await expect.poll(fitsAboveKeyboard).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("teacher-reply-conflict-390.png") });
     expect(replyKeys).toHaveLength(2);
     expect(replyKeys[1]).toBe(replyKeys[0]);
-
+    await review.getByRole("button", { name: "확인 후 계속 작성" }).click();
+    await expect(editor).toHaveText(answer);
+    await expect(sheet.getByRole("img", { name: photo.original_name, exact: true })).toBeVisible();
+    await expect.poll(fitsAboveKeyboard).toBe(true);
+    await sheet.getByRole("button", { name: "후속 답변 등록", exact: true }).click();
     await expect(sheet).not.toBeVisible({ timeout: 10_000 });
+    expect(replyKeys).toHaveLength(3);
+    expect(replyKeys[2]).not.toBe(replyKeys[0]);
     await expect(page.getByText(answer)).toBeVisible({ timeout: 10_000 });
     const savedPhoto = page.getByRole("img", { name: "답변 사진: 모바일 풀이.png" });
     await expect(savedPhoto).toHaveJSProperty("naturalWidth", 4);
@@ -618,6 +639,9 @@ test.describe("선생님 가입 정책과 대기 업무 경계", () => {
     await page.getByRole("button", { name: "상담 시간표 관리" }).click();
     const dialog = page.getByRole("dialog", { name: "상담 시간표" });
     await dialog.getByRole("button", { name: "상담 시간 열기" }).click();
+    const assignee = dialog.getByRole("combobox", { name: "담당자", exact: true });
+    await expect(assignee).toHaveValue("81");
+    await assignee.selectOption("81");
     const day = new Date(Date.now() + 172_800_000).toISOString().slice(0, 10);
     await dialog.getByLabel("상담 날짜").fill(day);
     await dialog.getByLabel("장소 (선택)").fill("진로상담실");
@@ -627,6 +651,7 @@ test.describe("선생님 가입 정책과 대기 업무 경계", () => {
     };
     await submit();
     await expect(dialog.getByRole("alert")).toContainText("최신 시간표");
+    await expect(assignee).toHaveValue("81");
     await expect(dialog.getByLabel("장소 (선택)")).toHaveValue("진로상담실");
     await dialog.getByLabel("종료 시각").fill("16:20");
     await submit();

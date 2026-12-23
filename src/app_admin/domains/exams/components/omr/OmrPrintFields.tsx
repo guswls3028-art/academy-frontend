@@ -55,6 +55,25 @@ export function OmrPrintFields({ draft, setDraft, exam, mc, essays }: Props) {
           <span>안내 문구 · 최대 14자</span>
           <input className="ds-input" value={draft.note} maxLength={14} onChange={edit("note")} placeholder="예) 가형 - 3교시" />
         </label>
+        {exam && essays > 0 && <>
+          <label className={styles.field}>
+            <span>서술형 추가 답안지 · Beta</span>
+            <select className="ds-input" value={draft.packet} onChange={edit("packet")}>
+              <option value="1">기본 한 쪽</option>
+              <option value="2">총 2쪽 · 양면 한 장</option>
+              <option value="3">총 3쪽 · 단면 세 장</option>
+              <option value="4">총 4쪽 · 양면 두 장</option>
+            </select>
+          </label>
+          {draft.packet !== "1" && <>
+            <label className={styles.field}>
+              <span>부수 · 최대 30부</span>
+              <input className="ds-input" value={draft.copies} inputMode="numeric" maxLength={2} onChange={edit("copies")} />
+            </label>
+            <small>PDF는 부마다 다른 묶음 번호를 인쇄합니다. 복사하지 말고 학생당 한 부씩 나눠 주세요. 첫 쪽만 자동 판독하며 추가 답안은 직접 채점합니다.</small>
+            <small>미리보기는 첫 쪽의 답안 칸을 보여줍니다. PDF에서는 로고 자리에 묶음 번호가 들어갑니다. 전체 쪽을 묶음 스캔에서 등록하세요.</small>
+          </>}
+        </>}
         {!exam && <>
           <label className={styles.field}>
             <span>인쇄 시작 번호</span>

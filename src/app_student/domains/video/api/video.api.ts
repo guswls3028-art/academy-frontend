@@ -43,6 +43,10 @@ export type StudentVideoArchivedLecture = {
 };
 
 export type StudentVideoMeResponse = {
+  watch_requests?: {
+    video_id: number; enrollment_id: number; title: string; session_id: number; session_title: string;
+    lecture_id: number; lecture_title: string; requested_at: string;
+  }[];
   public: StudentVideoMePublic;
   lectures: StudentVideoMeLecture[];
   archived_lectures: StudentVideoArchivedLecture[];
@@ -69,10 +73,20 @@ function normalizeStudentVideoLecture(lecture: StudentVideoMeLecture): StudentVi
   };
 }
 
-export async function fetchVideoMe(): Promise<StudentVideoMeResponse> {
-  const res = await api.get<StudentVideoMeResponse>("/student/video/me/");
+export const fetchVideoMe = () => videoCatalog(false);
+export const fetchVideoHome = () => videoCatalog(true);
+
+async function videoCatalog(home: boolean): Promise<StudentVideoMeResponse> {
+  const res = await api.get<StudentVideoMeResponse>("/student/video/me/",
+    home ? { params: { include_watch_requests: 1 } } : undefined);
   const d = res.data;
   return {
+    watch_requests: home && Array.isArray(d?.watch_requests) ? d.watch_requests.map((row) => ({
+      ...row,
+      title: richHtmlToPlainText(row.title),
+      session_title: richHtmlToPlainText(row.session_title),
+      lecture_title: richHtmlToPlainText(row.lecture_title),
+    })) : [],
     public: d?.public ?? null,
     lectures: Array.isArray(d?.lectures)
       ? d.lectures.map(normalizeStudentVideoLecture)
@@ -128,6 +142,7 @@ function normalizeStudentVideoItem(video: StudentVideoListItem): StudentVideoLis
 
 
 export type StudentVideoPlayback = {
+  lesson_captions?: boolean;
   support_preview?: boolean;
   review_watch_summary?: ReviewWatchSummary | null;
   review_watch?: ReviewWatch | null;

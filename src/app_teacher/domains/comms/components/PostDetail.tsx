@@ -15,6 +15,7 @@ import PhotoPreview from "@/shared/ui/media/PhotoPreview";
 import { isPhotoFile } from "@/shared/ui/media/photoType";
 import RichHtmlContent from "@/shared/ui/content/RichHtmlContent";
 import { ReplyPhotoDraft, ReplyPhotos } from "@/shared/ui/content/ReplyPhotos";
+import { ReplyReviewPanel } from "@/shared/ui/content/ReplyReviewPanel";
 import { useReplyPhotoDraft } from "@/shared/hooks/useReplyPhotoDraft";
 import { ChevronLeft, Pencil, Trash2, MoreVertical, X, Save, Star, AlertCircle, Paperclip, Download } from "@teacher/shared/ui/Icons";
 import { teacherToast } from "@teacher/shared/ui/teacherToast";
@@ -104,7 +105,7 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
 
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
-  const replyPhotos = useReplyPhotoDraft();
+  const replyPhotos = useReplyPhotoDraft(isQna ? { replies, refresh: refetchReplies } : undefined);
   const questionPhotos = isQna
     ? post.attachments?.filter((file) => isPhotoFile(file.original_name, file.content_type)) ?? []
     : [];
@@ -112,7 +113,7 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
 
   const replyMutation = useMutation({
-    mutationFn: () => createReply(post.id, replyText, replyPhotos.batch()),
+    mutationFn: () => createReply(post.id, ...replyPhotos.prepare(replyText)),
     onSuccess: () => {
       setReplyText("");
       replyPhotos.reset();
@@ -128,7 +129,7 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
     },
   });
   const hasReplyText = Boolean(replyText.trim() && (!isQna || replyText !== "<p></p>"));
-  const canSubmitReply = (hasReplyText || replyPhotos.files.length > 0) && !replyMutation.isPending;
+  const canSubmitReply = (hasReplyText || replyPhotos.files.length > 0) && !replyMutation.isPending && !replyPhotos.review;
 
   const updateMutation = useMutation({
     mutationFn: async () => {
@@ -386,7 +387,7 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
             {isAnswerPost ? "답변" : "댓글"} {replies?.length ?? 0}건
           </span>
           {canReply && (
-            <button onClick={() => setReplyOpen(true)} className="text-xs font-bold cursor-pointer"
+            <button disabled={isQna && !replies} onClick={() => { replyPhotos.begin(); setReplyOpen(true); }} className="text-xs font-bold cursor-pointer"
               style={{ padding: "6px 12px", borderRadius: "var(--tc-radius)", background: "var(--tc-primary)", color: "var(--tc-primary-contrast)", border: "none" }}>
               {isAnswerPost ? "답변 작성" : "댓글 작성"}
             </button>
@@ -400,6 +401,11 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
           </div>
         ) : isLoading ? (
           <EmptyState scope="panel" tone="loading" title="불러오는 중…" />
+        ) : isQna && !replies ? (
+          <div className="text-sm text-center" role="alert">
+            답변을 불러오지 못했습니다.{" "}
+            <button type="button" className="underline" onClick={() => void refetchReplies()}>다시 시도</button>
+          </div>
         ) : replies && replies.length > 0 ? (
           replies.map((r) => (
             <ReplyCard key={r.id} reply={r} onRetry={refetchReplies} onDelete={
@@ -431,13 +437,15 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
             <button type="button" onClick={() => replyMutation.mutate()} disabled={!canSubmitReply}
               className="flex-1 text-sm font-bold cursor-pointer"
               style={{ padding: "10px", borderRadius: "var(--tc-radius)", border: "none", background: canSubmitReply ? "var(--tc-primary)" : "var(--tc-border)", color: "var(--tc-primary-contrast)", opacity: replyMutation.isPending ? 0.6 : 1 }}>
-              {replyMutation.isPending ? "등록 중…" : replyPhotos.locked ? "다시 등록" : "등록"}
+              {replyMutation.isPending ? "등록 중…" : replyPhotos.locked ? "다시 등록" : replyPhotos.followup ? "후속 답변 등록" : "등록"}
             </button>
           </div>
         )}
       >
-        <div className={hasQuestionPhotos ? styles.photoAnswer : "flex flex-col gap-3"}>
-          {isQna ? (
+        <div className={hasQuestionPhotos && !replyPhotos.review ? styles.photoAnswer : "flex flex-col gap-3"}>
+          {replyPhotos.review ? (
+            <ReplyReviewPanel draft={replyPhotos} onReviewed={replyMutation.reset} />
+          ) : isQna ? (
             <>
               {hasQuestionPhotos && (
                 <QuestionPhotoReference

@@ -1,4 +1,5 @@
 export const clinicQueryKeys = {
+  bookingPrompt: (id: number) => ["clinic", "booking-prompt", id] as const,
   availability: (sessionId: number | null) => ["clinic", "availability", sessionId] as const,
   participants: ["clinic-participants"] as const,
   participantsList: (params: object) => ["clinic-participants", params] as const,

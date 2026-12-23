@@ -50,6 +50,9 @@
 }
 
 .formHeader { display: flex; align-items: flex-start; gap: 10px; }
+.fileActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.fileActions button { display: inline-flex; align-items: center; gap: 6px; flex: 1 0 108px; min-height: 46px; font-weight: 700; }
+@media (min-width: 768px) and (pointer: fine) { .fileActions button:first-child { display: none; } }
 .formHeader > span {
   display: grid;
   width: 27px;

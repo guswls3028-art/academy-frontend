@@ -77,6 +77,29 @@ PC/390px에서 수정·저장·reload한 뒤 학생 홈 학원문의 반영까�
 UI 저장 → 새로고침 → 학생·학부모 결과와 자녀 선택을 확인한다. 직원 급여 케이스는
 직원 본인의 UI 출퇴근 및 390px 월별 급여 조회·새로고침도 포함한다.
 
+**첫 수업 흐름의 진단** — 공식 가이드의 학생 등록 → 강의·차시 → 시험 → 성적
+순서에서 어느 작업이 멈췄는지 볼 때는 `development-canary`의
+`development-release-evidence` 산출물에서 `development-release-progress.json`의
+`firstLesson`을 연다. 서로 다른 합성 시나리오가 실행되는 순서대로 기록한다.
+
+| `stage` | 기존 검사에서 확인하는 작업 |
+| --- | --- |
+| `student-register-ui` | 등록 시나리오의 1366px 직접 입력과 저장 |
+| `lecture-create-ui` | 학습 시나리오의 390px 교사 강의 생성, 검색 초기화와 새로고침 |
+| `students-api` → `lecture-session-api` → `enroll-api` → `exam-assign-api` | 성적 시나리오의 합성 학생, 강의·차시, 수강, 시험 생성·배정과 빈 점수 확인 |
+| `teacher-open-ui` → `exam-select-ui` → `score-save-ui` → `score-reload-ui` | QA 관리자 계정으로 교사 앱 로그인, 차시·시험 선택, 두 시험 점수 저장, 세 화면 폭의 새로고침과 종합 조회 |
+| `student-result-ui` → `parent-result-ui` | 학생 본인과 보호자 선택 자녀의 성적 대조 |
+
+추가 기록은 허용한 단계명과 `status`, 경과 밀리초 `durationMs`뿐이다.
+`failed`·`timedOut`·`interrupted`부터 확인한다. 강제 종료 시 마지막 `running`과
+시간 미확정 `null`이 남을 수 있고 미실행 단계는 비어 있다. 해당 단계 밖의 실패는
+기존 `active`·`completed`와 정리 결과를 함께 확인한다. 이름, 점수, 요청, 오류 원문은
+추가로 남기지 않는다. 여러 시나리오의 시간에는 자동화 대기와 검증도 포함된다.
+합산해 신규 교사의 실제 소요 시간으로 해석하지 않는다. 독립 교사 권한이나 가이드 없이
+시험까지 화면에서 직접 생성하는 단일 여정의 검증은 포함하지 않는다.
+시나리오, 외부 요청, 승격 조건과 정리 기준은 그대로 유지한다.
+진단 회귀는 `node --test scripts/tests/release-canary-progress.test.mjs`로 확인한다.
+
 계정 등록 후보 검증 `student-parent-registration-realuse.spec.ts`는 격리 개발에서
 역할별 설정 저장, 직접 입력, 각자의 전화 뒤 4자리, 랜덤 6자리, 번호 없는 학생의
 오류 복구, 기존 학부모 계정 보존, 공개 가입 신청 선택의 관리자 승인 후 유지와 자동 승인 직후 로그인을 8건으로 검증한다.

@@ -34,6 +34,7 @@ import {
   PlaybackPolicyHints,
 } from "./ForwardSkipPolicyUi";
 import { forwardSkipErrorMessage, type ForwardSkipBudgetState } from "./forwardSkipPolicy";
+import { useLessonCaptions } from "./useLessonCaptions";
 import { initialControllerState, normalizePolicy } from "./playerState";
 import type { VideoMetaLite, PlaybackBootstrap, LeaveProgressPayload } from "./playerState";
 
@@ -368,6 +369,10 @@ export default function StudentVideoPlayer({
     }
   }, [allowSeek, budgetedForward, enrollmentId, policy.seek?.grace_seconds, skipBudget, video.id]);
   const canSeek = allowSeek && duration > 0;
+  const captions = useLessonCaptions(
+    video.id, enrollmentId, Boolean(bootstrap.lesson_captions && !isYoutube && !monitoringEnabled && canSeek && seekMode === "free"),
+    current, seconds => { if (controllerRef.current) controllerRef.current.seek(clamp(seconds, 0, duration)); },
+  );
   const forwardWithinWatched = Math.min(duration, current + skipBudget.step_seconds) <=
     (controllerRef.current?.getMaxWatched() ?? 0) + (policy.seek?.grace_seconds ?? 3);
   const forwardDisabled = !canSeek || (budgetedForward &&
@@ -632,6 +637,7 @@ export default function StudentVideoPlayer({
                   }}
                 />
               )}
+              {captions.overlay}
               <SeekOverlay overlay={overlay} />
               {!ready && (
                 <div className="svpOverlayCenter">
@@ -765,6 +771,7 @@ export default function StudentVideoPlayer({
             )}
           </div>
 
+          {captions.panel}
           <PlayerToast toast={toast} onClose={() => controllerRef.current?.clearToast()} />
         </div>
 

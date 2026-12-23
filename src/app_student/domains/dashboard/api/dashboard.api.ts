@@ -32,6 +32,7 @@ export type DashboardSession = {
 export type StudentDashboardBadges = {
   clinic_upcoming?: boolean;
   clinic_upcoming_count?: number;
+  clinic_booking_prompt?: { id: number; date: string; start: string; title: string };
   counseling_upcoming?: boolean;
   [key: string]: unknown;
 };

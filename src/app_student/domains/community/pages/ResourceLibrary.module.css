@@ -1,0 +1,15 @@
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wrap button, .row input[type="search"], .row select { border: 1px solid var(--stu-border, #c7cedb); border-radius: 10px; padding: 8px 12px; min-height: 44px; min-width: 0; max-width: 100%; background: transparent; color: inherit; }
+.row select, .row input[type="search"] { flex: 1 1 130px; font-size: 16px; }
+.row input[type="search"] { flex-basis: 65%; }
+.row label { padding: 8px; }
+.wrap button { cursor: pointer; transition: border-color .15s ease; }
+.wrap button:hover, .wrap button[aria-pressed="true"] { border-color: currentColor; }
+.wrap button[aria-pressed="true"] { font-weight: 700; }
+.grid, .list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.grid { grid-template-columns: repeat(auto-fill, minmax(min(45%, 190px), 1fr)); }
+.grid button, .list button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 6px; font-size: 13px; line-height: 1.5; }
+.grid strong, .list strong { font-size: 15px; }
+.wrap a { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .wrap button { transition: none; } }

@@ -11,6 +11,7 @@ import { feedback } from "@/shared/ui/feedback/feedback";
 import PermissionHeader from "../../video-permission/components/PermissionHeader";
 import PermissionTable from "../../video-permission/components/PermissionTable";
 import PermissionSidePanel from "../../video-permission/components/PermissionSidePanel";
+import AttendanceDelivery from "../../video-permission/AttendanceDelivery";
 import DirectVideoAccessTab from "../../video-permission/DirectVideoAccessTab";
 
 import VideoAchievementTab from "../../video-analytics/VideoAchievementTab";
@@ -35,6 +36,7 @@ interface BulkPermissionPayload {
 
 export default function PermissionModal({
   videoId,
+  courseVideo,
   open,
   onClose,
   focusEnrollmentId,
@@ -168,6 +170,7 @@ export default function PermissionModal({
 
           <div className="mt-3">
             <PermissionHeader
+              courseVideo={courseVideo}
               tab={tab}
               onChangeTab={switchTab}
               isFetching={!!isFetching}
@@ -180,7 +183,9 @@ export default function PermissionModal({
         {/* BODY */}
         <div className="permission-modal-body">
           <div className="permission-modal-surface">
-            {tab === "direct" ? (
+            {tab === "delivery" && courseVideo ? (
+              <AttendanceDelivery key={videoId} videoId={videoId} />
+            ) : tab === "direct" ? (
               <DirectVideoAccessTab videoId={videoId} />
             ) : tab === "permission" && isLoading ? (
               <EmptyState scope="modal" tone="loading" title="권한 정보를 불러오는 중…" />

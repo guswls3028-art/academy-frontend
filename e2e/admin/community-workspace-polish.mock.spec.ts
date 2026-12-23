@@ -15,7 +15,7 @@ const QUESTION_ID = 4332;
 const CORS_HEADERS = {
   "access-control-allow-origin": BASE,
   "access-control-allow-headers": "authorization,content-type,x-client,x-client-version,x-tenant-code",
-  "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
+  "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 };
 const IPAD_PROFILE = {
   userAgent: devices["iPad Pro 11"].userAgent,
@@ -54,6 +54,19 @@ async function seed(page: Page) {
     );
     localStorage.setItem("academy:auth-active-generation:v1", generation);
   }, localJwt());
+}
+
+// WebKit reports a cancelled dashboard read as an access-control failure when
+// the page is reloaded or closed. Prove this exact GET completed each time.
+async function withArrivalRead(page: Page, navigate: () => Promise<unknown>) {
+  const [response] = await Promise.all([
+    page.waitForResponse(res =>
+      new URL(res.url()).pathname === "/api/v1/lectures/attendance/arrival-overview/"
+      && res.request().method() === "GET", { timeout: 60_000 }),
+    navigate(),
+  ]);
+  expect(response.ok()).toBe(true);
+  expect(await response.finished()).toBeNull();
 }
 
 async function installApi(page: Page) {
@@ -237,6 +250,48 @@ test.describe("커뮤니티 QnA 작업대", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`${width}px 폴더와 PDF 표시를 바꾸고 보호자와 학생의 열람 기록을 분리한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await installEditableNotice(page);
+      let folderId: number | null = null;
+      let watermark = "off";
+      let version = 1;
+      await page.route("**/community/resource-folders/", route => route.fulfill({ headers: CORS_HEADERS, json: {
+        version: "f1", items: [{ id: 22, name: "연습장", post_count: 1 }],
+      } }));
+      await page.route("**/community/posts/998/resource-settings/", route => {
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS_HEADERS });
+        if (route.request().method() === "PUT") {
+          const body = route.request().postDataJSON();
+          expect(body.expected_version).toBe(String(version++));
+          if (body.attachments) watermark = body.attachments[0].watermark;
+          if ("folder_id" in body) folderId = body.folder_id;
+        }
+        return route.fulfill({ headers: CORS_HEADERS, json: {
+          version: String(version), draft: false, folder_id: folderId, attachments: [
+            { id: 9, original_name: "연습.pdf", can_watermark: true, watermark },
+          ],
+        } });
+      });
+      await page.route("**/community/posts/998/attachments/9/activity/", route => route.fulfill({ headers: CORS_HEADERS, json: {
+        items: ["parent", "student"].map((actor_role, i) => ({ student_name: "모형학생", student_id: 781,
+          actor_role, preview_count: i, download_count: i ? 5 : 0, unusual: !!i, watermark_code: "CODE" + i })),
+      } }));
+      await withArrivalRead(page, () => gotoAndSettle(page, `${BASE}/workspace/community/notice?id=998`, { timeout: 60_000 }));
+      await page.getByText("폴더·워터마크·열람 기록", { exact: true }).click();
+      await page.getByLabel("이 글의 폴더").selectOption("22");
+      await expect(page.getByText("폴더를 변경했습니다.", { exact: true })).toBeVisible();
+      await page.getByLabel("연습.pdf 워터마크").selectOption("strong");
+      await expect(page.getByText("워터마크 설정을 저장했습니다.", { exact: true })).toBeVisible();
+      await withArrivalRead(page, () => page.reload({ waitUntil: "domcontentloaded" }));
+      await page.getByText("폴더·워터마크·열람 기록", { exact: true }).click();
+      await expect(page.getByLabel("연습.pdf 워터마크")).toHaveValue("strong");
+      await page.getByRole("button", { name: "열람 기록", exact: true }).click();
+      await expect(page.getByText(/모형학생 · #781 보호자/)).toBeVisible();
+      await expect(page.getByText(/모형학생 · #781 학생/)).toBeVisible();
+      await expect(page.getByText(/반복 다운로드 확인/)).toBeVisible();
+    });
+
     test(`${width}px 기존 공지에 사진만 추가하고 저장·새로고침한다`, async ({ page }) => {
       const state = await installEditableNotice(page);
       await page.setViewportSize({ width, height: 900 });
@@ -471,6 +526,61 @@ test.describe("커뮤니티 QnA 작업대", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   });
 
+
+  test("PC에서 새 답변을 확인한 뒤 후속 답변을 남기고 응답 유실을 복구한다", async ({ page }) => {
+    const existing = {
+      id: 912, question: QUESTION_ID, created_at: "2026-08-23T02:00:00Z", created_by_display: "담당 선생님",
+      author_role: "staff", content: "먼저 분모를 확인하세요.",
+    };
+    const draft = "분모를 통일해서 같은 식으로 정리해 보세요.";
+    const saved = { ...existing, id: 916, content: draft };
+    const writes: Array<{ content: string; idempotency_key: string; expected_reply_version: string }> = [];
+    let refreshFails = true;
+    await page.route(`**/api/v1/community/posts/${QUESTION_ID}/replies/`, async (route) => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS_HEADERS });
+      const json = (body: unknown, status = 200) => route.fulfill({ status, headers: CORS_HEADERS, json: body });
+      if (request.method() === "GET") {
+        if (!writes.length) return json([]);
+        if (refreshFails) return json({ detail: "다시 시도해 주세요." }, 400);
+        return json(writes.length === 1 ? [existing] : [existing, saved]);
+      }
+      writes.push(request.postDataJSON());
+      if (writes.length === 1) return json({ code: "qna_replies_changed", detail: "답변 목록이 변경되었습니다." }, 409);
+      if (writes.length === 2) return json({ detail: "결과를 확인할 수 없습니다." }, 503);
+      return json(saved);
+    });
+
+    await page.setViewportSize({ width: 1366, height: 850 });
+    await gotoAndSettle(page, `${BASE}/workspace/community/qna?id=${QUESTION_ID}`);
+    const editor = page.locator(".qna-inbox__answer-pane .ProseMirror");
+    await editor.fill(draft);
+    await page.getByRole("button", { name: "답변 등록", exact: true }).click();
+    const review = page.getByRole("region", { name: "최신 답변 확인" });
+    const retry = review.getByRole("button", { name: "최신 답변 다시 불러오기" });
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    await expect(review.getByRole("button", { name: "확인 후 계속 작성" })).toHaveCount(0);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].expected_reply_version).toBe("0:0");
+    expect(writes[0].idempotency_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+    refreshFails = false;
+    await retry.click();
+    await expect(review).toContainText(existing.content);
+    await page.screenshot({ path: test.info().outputPath("qna-reply-conflict-pc.png") });
+    await review.getByRole("button", { name: "확인 후 계속 작성" }).click();
+    await expect(editor).toContainText(draft);
+    await page.getByRole("button", { name: "후속 답변 등록", exact: true }).click();
+    await page.getByRole("button", { name: "다시 등록", exact: true }).click();
+    await expect(page.locator(".qna-inbox__reply-list")).toContainText(draft);
+    expect(writes).toHaveLength(3);
+    expect(writes[1].content).toContain(draft);
+    expect(writes[1].expected_reply_version).toBe("1:912");
+    expect(writes[1].idempotency_key).not.toBe(writes[0].idempotency_key);
+    expect(writes[2]).toEqual(writes[1]);
+    await page.reload();
+    await expect(page.locator(".qna-inbox__reply-list")).toContainText(draft);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
 
   test("390px에서 사진 선택·붙여넣기와 답변 등록 재시도", async ({ page, context, browserName }) => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGM4aFYDRww4OQBWkBFlOSF6ngAAAABJRU5ErkJggg==";
