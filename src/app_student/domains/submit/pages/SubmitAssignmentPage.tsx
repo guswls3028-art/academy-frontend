@@ -645,6 +645,10 @@ export default function SubmitAssignmentPage() {
       </Link>}
     >
       <div className={jswStudent ? styles.academyContent : learningStudent ? styles.learningContent : `stu-section stu-section--nested ${styles.section}`}>
+        {!requestedHomeworkId && <Link className="stu-btn stu-btn--secondary"
+          to={`/student/submit/wrong-notes${requestedSessionId ? `?sessionId=${requestedSessionId}` : ""}`}>
+          {user?.tenantRole === "parent" ? "틀린 번호 확인" : "틀린 번호 제출"} <ChevronRight size={16} aria-hidden />
+        </Link>}
         {showWeeklyOmr && user && <WeeklyOmrAssignments query={weeklyOmr} readOnly={user.tenantRole !== "student"}
           studentName={user.tenantRole === "parent" ? user.linkedStudents?.find((s) => s.id === getParentStudentId())?.name : user.name ?? undefined}
           sessionId={requestedSessionId} homeworkId={requestedHomeworkId} />}

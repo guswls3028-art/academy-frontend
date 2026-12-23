@@ -21,7 +21,7 @@ const sources = [
 ];
 type Requested = { enrollment_id: number; sources: { type: string; id: number; numbers: number[] }[] };
 
-async function setup(page: Page) {
+async function setup(page: Page, collection?: {version: string; reports: {enrollment_id: number; numbers: number[]; version: string}[]}) {
   const url = getBaseUrl("admin");
   test.skip(!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url), "로컬 프론트엔드 전용 경로 모의 시험");
   await installLocalAuthApiStubs(page);
@@ -57,7 +57,9 @@ async function setup(page: Page) {
       expect(searchParams.get("lecture_id")).toBe(String(lecture));
       const from = Number(searchParams.get("from_session_order")), to = Number(searchParams.get("to_session_order"));
       return route.fulfill({ json: { lecture_id: lecture, from_session_order: from, to_session_order: to,
-        students, sources: sources.filter(s => s.session_order >= from && s.session_order <= to) } });
+        students, sources: sources.filter(s => s.session_order >= from && s.session_order <= to)
+          .map(s => !collection ? s : ({ ...s, collection_available: true, collection_enabled: true,
+            collection_version: collection.version, collection_enrollment_ids: s.enrollment_ids, reports: collection.reports })) } });
     }
     if (path.endsWith("/wrong-notes/batches/") && req.method() === "POST") {
       payloads.push(req.postDataJSON());
@@ -99,6 +101,37 @@ async function setup(page: Page) {
   await page.goto(`${url}/workspace/lectures/${lecture}/sessions/7111/scores`);
   return { payloads, otherWrites, retries: () => retries };
 }
+
+test("학생 제출은 교사 입력을 보존하며 이전 버전으로 출력하지 않는다", async ({ page }) => {
+  const collection = { version: "a".repeat(64), reports: [
+    { enrollment_id: 21, numbers: [1], version: "b".repeat(64) },
+    { enrollment_id: 22, numbers: [7], version: "c".repeat(64) },
+    { enrollment_id: 23, numbers: [], version: "d".repeat(64) },
+  ] };
+  await page.setViewportSize({ width: 390, height: 844 });
+  const api = await setup(page, collection);
+  let dialog = await openRangeWrongNotes(page, 390);
+  await dialog.getByLabel("가온 오답 번호").fill("25");
+  await dialog.getByRole("button", { name: "미입력 1명 반영" }).click();
+  await expect(dialog.getByLabel("가온 오답 번호")).toHaveValue("25");
+  await expect(dialog.getByLabel("나래 오답 번호")).toHaveValue("7");
+  await expect(dialog.getByText("학생 제출 · 전부 정답")).toBeVisible();
+  collection.reports[1] = { enrollment_id: 22, numbers: [1, 7], version: "e".repeat(64) };
+  await page.reload();
+  dialog = await openRangeWrongNotes(page, 390);
+  await expect(dialog.getByText(/학생 제출이 변경되었습니다/)).toBeVisible();
+  const print = dialog.getByRole("button", { name: /오답노트 묶음 만들기/ });
+  await expect(print).toBeDisabled();
+  await dialog.getByRole("button", { name: "나래 학생 제출 반영" }).click();
+  await page.getByRole("button", { name: "반영", exact: true }).click();
+  await expect(dialog.getByLabel("나래 오답 번호")).toHaveValue("1, 7");
+  await print.click();
+  await expect.poll(() => api.payloads.length).toBe(1);
+  expect(api.payloads[0].students).toEqual([
+    { enrollment_id: 21, sources: [{ type: "exam", id: 51, numbers: [25] }] },
+    { enrollment_id: 22, sources: [{ type: "exam", id: 51, numbers: [1, 7], report_version: "e".repeat(64) }] },
+  ]);
+});
 
 for (const width of [390, 1100, 1366] as const) {
   test(`차시 범위의 학생별 시험·과제 오답 입력과 문서 복구 (${width}px)`, async ({ page }, info) => {

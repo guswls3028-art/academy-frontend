@@ -11,6 +11,54 @@ const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
 const HOMEWORK_ID = 8501;
 const ENROLLMENT_ID = 8601;
 
+for (const viewer of ["student", "parent"] as const) {
+  test(`오답 번호를 구분해 제출하고 재조회한다 (${viewer})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewer === "student" ? 390 : 1366, height: 844 });
+    await installApi(page, 0, viewer);
+    const row = { lecture_id: 3, lecture_title: "국어", enrollment_id: 1, type: "exam", id: 12,
+      title: "독해 시험", session_order: 1, question_numbers: [1, 2, 7, 8], version: "c".repeat(64),
+      numbers: (viewer === "student" ? null : []) as number[] | null };
+    const writes: number[][] = [];
+    await page.route("**/api/v1/results/wrong-notes/my-reports/**", route => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (viewer === "parent") expect(req.headers()["x-student-id"]).toBe("72");
+      if (req.method() === "GET") return route.fulfill({ json: { results: [row], can_edit: viewer === "student" } });
+      const body = req.postDataJSON();
+      expect(req.method()).toBe("PUT");
+      expect(body.expected_version).toBe(row.version);
+      writes.push(body.numbers);
+      row.numbers = body.numbers;
+      row.version = writes.length === 1 ? "d".repeat(64) : "e".repeat(64);
+      return route.fulfill({ json: { numbers: row.numbers, version: row.version } });
+    });
+    await page.goto(`${BASE}/student/submit/assignment`);
+    await page.getByRole("link", { name: viewer === "student" ? "틀린 번호 제출" : "틀린 번호 확인" }).click();
+    const item = page.locator("summary").filter({ hasText: "독해 시험" });
+    await item.click();
+    if (viewer === "student") {
+      const send = page.getByRole("button", { name: "제출하기", exact: true });
+      await expect(send).toBeDisabled();
+      await page.getByRole("button", { name: "전부 정답" }).click();
+      await send.click();
+      await expect(page.getByText("제출 내역 · 전부 정답")).toBeVisible();
+      await page.getByRole("button", { name: "7번", exact: true }).click();
+      await page.getByRole("button", { name: "1번", exact: true }).click();
+      await page.getByRole("button", { name: "수정 제출" }).click();
+      await expect(page.getByText("제출 내역 · 오답 1, 7번")).toBeVisible();
+      await page.reload();
+      await item.click();
+      await expect(page.getByRole("button", { name: "7번", exact: true })).toHaveAttribute("aria-pressed", "true");
+      expect(writes).toEqual([[], [1, 7]]);
+    } else {
+      await expect(page.getByText("제출 내역 · 전부 정답")).toBeVisible();
+      await expect(page.getByRole("button", { name: "수정 제출" })).toHaveCount(0);
+      expect(writes).toHaveLength(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
 if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
   test.use({ viewport: { width: 390, height: 844 }, video: { mode: "on", size: { width: 390, height: 844 } } });
   test.describe("과제 제출 시연", () => {

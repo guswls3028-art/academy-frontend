@@ -28,6 +28,14 @@ const homeworkLink = {
 
 const submitLinks = [
   {
+    to: "/student/submit/wrong-notes",
+    title: "틀린 번호 제출",
+    description: "시험이나 과제에서 틀린 번호를 골라 선생님께 보냅니다.",
+    badge: "오답노트",
+    tone: "assignment",
+    Icon: IconBoard,
+  },
+  {
     to: "/student/surveys",
     title: "설문과 성적 취합",
     description: "선생님이 요청한 성적·시험 범위·설문에 답합니다.",

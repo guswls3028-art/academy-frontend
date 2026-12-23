@@ -26,6 +26,8 @@
 .hint { display: grid; gap: 6px; }
 .hint summary { cursor: pointer; color: var(--color-text-primary); }
 .hint details p { max-height: 9rem; overflow: auto; margin-top: 6px; }
+.collection { display: grid; gap: 6px; padding: 10px; background: var(--color-bg-surface-soft); border-radius: 8px; }
+.answer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; color: var(--color-text-muted); font-size: var(--ds-text-sm); }
 .rows { border-top: 1px solid var(--color-border-divider); }
 .row { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(0, 2fr) auto; gap: 12px; align-items: center; padding: 7px 6px; border-bottom: 1px solid var(--color-border-divider); }
 .row:focus-within { background: var(--color-bg-surface-soft); box-shadow: inset 2px 0 var(--color-brand-primary); }

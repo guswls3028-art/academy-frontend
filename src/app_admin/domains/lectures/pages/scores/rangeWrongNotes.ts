@@ -4,6 +4,7 @@ import { downloadPresignedUrl } from "@/shared/utils/safeDownload";
 
 export type Range = { from_session_order: number; to_session_order: number };
 export type Material = { type: "exam" | "homework"; id: number };
+export type StudentReport = { enrollment_id: number; numbers: number[]; version: string };
 export type RangeSource = Material & {
   title: string;
   session_order: number;
@@ -11,10 +12,15 @@ export type RangeSource = Material & {
   unavailable_numbers: number[];
   enrollment_ids: number[];
   ready: boolean;
+  collection_available?: boolean;
+  collection_enrollment_ids?: number[];
+  collection_enabled?: boolean;
+  collection_version?: string;
+  reports?: StudentReport[];
 };
 export type Selection = {
   enrollment_id: number;
-  sources: (Material & { numbers: number[] })[];
+  sources: (Material & { numbers: number[]; report_version?: string })[];
 };
 type Catalog = Range & {
   lecture_id: number;
@@ -32,6 +38,12 @@ export type Batch = {
 const root = "/results/wrong-notes";
 export async function loadRange(lectureId: number, range: Range) {
   return (await api.get<Catalog>(`${root}/range/`, { params: { lecture_id: lectureId, ...range } })).data;
+}
+export async function toggleCollection(lectureId: number, source: RangeSource) {
+  await api.put(`${root}/collection/`, {
+    lecture_id: lectureId, type: source.type, id: source.id,
+    enabled: !source.collection_enabled, expected_version: source.collection_version,
+  });
 }
 export async function createBatch(lectureId: number, range: Range, students: Selection[], document_options?: DocumentOptions, output_format?: "pdf" | "hwpx") {
   return (await api.post<Batch>(`${root}/batches/`, { lecture_id: lectureId, ...range, students, document_options, output_format })).data;
@@ -52,7 +64,7 @@ export const sourceKey = (s: Material) => `${s.type}:${s.id}`;
 export const fieldKey = (enrollmentId: number, s: Material) => `${enrollmentId}:${sourceKey(s)}`;
 
 /** An empty cell is an intentional omission. Preserve invalid cells for correction. */
-export function prepareSelection(catalog: Catalog, values: Record<string, string>) {
+export function prepareSelection(catalog: Catalog, values: Record<string, string>, versions: Record<string, string> = {}) {
   const students: Selection[] = [];
   const errors = new Map<string, string>();
   const seen = new Set<string>();
@@ -65,12 +77,16 @@ export function prepareSelection(catalog: Catalog, values: Record<string, string
       seen.add(key);
       const parts = raw.split(/[,，\s]+/u).filter(Boolean);
       const numbers = [...new Set(parts.map(Number))].sort((a, b) => a - b);
-      if (!parts.length || parts.some(part => !/^[1-9]\d*$/.test(part))) {
+      const version = versions[key];
+      const report = version && source.reports?.find(row => row.enrollment_id === enrollment_id);
+      if (version && (!report || version !== report.version || report.numbers.join() !== numbers.join())) {
+        errors.set(key, "학생 제출이 변경되었습니다. 최신 제출을 반영하거나 직접 입력해 주세요.");
+      } else if (!parts.length || parts.some(part => !/^[1-9]\d*$/.test(part))) {
         errors.set(key, "문항 번호를 쉼표나 공백으로 구분해 주세요.");
       } else if (!source.ready || numbers.some(n => !source.question_numbers.includes(n) || source.unavailable_numbers.includes(n))) {
         errors.set(key, "문제와 정답이 준비된 번호만 입력해 주세요.");
       } else {
-        sources.push({ type: source.type, id: source.id, numbers });
+        sources.push({ type: source.type, id: source.id, numbers, ...(version ? { report_version: version } : {}) });
       }
     }
     if (sources.length) students.push({ enrollment_id, sources });

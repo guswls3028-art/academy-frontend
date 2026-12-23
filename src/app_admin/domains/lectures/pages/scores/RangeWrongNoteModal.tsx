@@ -11,11 +11,12 @@ import { extractApiError } from "@/shared/utils/extractApiError";
 import { getSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
 import { fetchSessions } from "../../api/sessions";
 import { adminLectureQueryKeys } from "../../queryKeys";
-import { createBatch, fieldKey, loadRange, prepareSelection, sourceKey, type Range, type Selection } from "./rangeWrongNotes";
+import { createBatch, fieldKey, loadRange, prepareSelection, sourceKey, type Range, type StudentReport, type Selection } from "./rangeWrongNotes";
+import WrongReportCollection, { ReportAnswer } from "./WrongReportCollection";
 import WrongNoteBatchResult from "./WrongNoteBatchResult";
 import styles from "./RangeWrongNoteModal.module.css";
 
-type Draft = { options?: DocumentOptions; format?: "pdf" | "hwpx"; range: Range | null; values: Record<string, string>; batchId: number | null };
+type Draft = { versions?: Record<string, string>; options?: DocumentOptions; format?: "pdf" | "hwpx"; range: Range | null; values: Record<string, string>; batchId: number | null };
 const empty: Draft = { range: null, values: {}, batchId: null };
 const positive = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 
@@ -26,12 +27,15 @@ function restore(scope: string): Draft {
       || data.range.from_session_order > data.range.to_session_order
       || !data.values || typeof data.values !== "object" || Array.isArray(data.values)
       || !Object.entries(data.values).every(([k, v]) => /^\d+:(exam|homework):\d+$/.test(k) && typeof v === "string")) return empty;
+    if (data.versions !== undefined && (!data.versions || typeof data.versions !== "object" ||
+      Array.isArray(data.versions) || !Object.entries(data.versions).every(([k, v]) =>
+        Object.prototype.hasOwnProperty.call(data.values, k) && typeof v === "string" && /^[0-9a-f]{64}$/.test(v)))) return empty;
     const o = data.options;
     const options = o && typeof o.title === "string" && typeof o.prompt === "string"
       && /^#[0-9a-f]{6}$/i.test(o.accent) && Number.isInteger(o.writing_space_mm)
       && (o.layout === "compact" || o.layout === "journal") ? o : undefined;
     return { options, format: data.format === "hwpx" ? "hwpx" : "pdf",
-      range: data.range, values: data.values, batchId: positive(data.batchId) ? data.batchId : null };
+      range: data.range, values: data.values, versions: data.versions, batchId: positive(data.batchId) ? data.batchId : null };
   } catch { return empty; }
 }
 
@@ -71,7 +75,7 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
     enabled: !draft.batchId && valid,
     retry: false,
   });
-  const selection = useMemo(() => catalog.data ? prepareSelection(catalog.data, draft.values) : null, [catalog.data, draft.values]);
+  const selection = useMemo(() => catalog.data ? prepareSelection(catalog.data, draft.values, draft.versions) : null, [catalog.data, draft.values, draft.versions]);
   const selectedStudents = useMemo(() => new Map(selection?.students.map(s => [s.enrollment_id, s])), [selection]);
   const studentsWithErrors = useMemo(() => new Set(
     selection && [...selection.errors.keys(), ...selection.stale].map(key => Number(key.split(":", 1)[0]))
@@ -85,6 +89,21 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
     },
     onError: () => { void catalog.refetch(); },
   });
+  const reports = useMemo(() => new Map(source?.reports?.map(row => [row.enrollment_id, row])), [source]);
+  function applyReports(rows: StudentReport[]) {
+    if (!source) return;
+    setDraft(prev => {
+      const values = { ...prev.values };
+      const versions = { ...prev.versions };
+      for (const row of rows) {
+        const key = fieldKey(row.enrollment_id, source);
+        values[key] = row.numbers.join(", ");
+        versions[key] = row.version;
+      }
+      return { ...prev, range, values, versions };
+    });
+    create.reset();
+  }
   const changeRange = async (next: Range) => {
     if (Object.values(draft.values).some(v => v.trim()) && !await confirm({
       title: "차시 범위를 바꿀까요?",
@@ -169,12 +188,15 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                       <h3>{source.title} · 학생별 오답 번호</h3>
                       <p>번호는 쉼표나 공백으로 구분하세요. <span className={styles.keys}><kbd>Enter</kbd> 다음 학생 · <kbd>Shift + Enter</kbd> 이전 학생</span></p>
                     </div>
+                    <WrongReportCollection key={sourceKey(source)} lectureId={lectureId} source={source} values={draft.values}
+                      refresh={catalog.refetch} busy={create.isPending || catalog.isFetching} apply={applyReports} />
                     <div className={styles.rows} ref={roster}>
                       {catalog.data.students.map(student => {
                         const id = student.enrollment_id;
                         const key = fieldKey(id, source);
                         const assigned = source.enrollment_ids.includes(id);
                         const individual = selectedStudents.get(id);
+                        const report = reports.get(id);
                         const error = selection.errors.get(key);
                         const hasError = studentsWithErrors.has(id);
                         const count = individual?.sources.reduce((sum, s) => sum + s.numbers.length, 0) ?? 0;
@@ -189,9 +211,14 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                               data-modal-local-enter="" aria-keyshortcuts="Enter Shift+Enter" onKeyDown={moveBetweenStudents}
                               placeholder="예: 2, 7, 13" autoComplete="off" disabled={create.isPending || (!source.ready && !draft.values[key])}
                               value={draft.values[key] ?? ""} onChange={e => {
-                                setDraft({ ...draft, range, values: { ...draft.values, [key]: e.target.value } });
+                                const versions = { ...draft.versions };
+                                delete versions[key];
+                                setDraft({ ...draft, range, versions, values: { ...draft.values, [key]: e.target.value } });
                                 create.reset();
                               }} />
+                            {((source.collection_enabled && source.collection_enrollment_ids?.includes(id)) || report) && <ReportAnswer name={student.name} report={report}
+                              value={draft.values[key]} applied={!!report && draft.versions?.[key] === report.version && !error}
+                              disabled={create.isPending || catalog.isFetching} apply={() => report && applyReports([report])} />}
                             {error && <p id={`wrong-note-${id}`} className={styles.error}>{error}</p>}
                           </> : <span className={styles.muted}>이 자료 미배정</span>}</div>
                           <Button size="sm" disabled={!individual || hasError || create.isPending} aria-label={`${student.name} ${learning ? "미리보기" : "개인 PDF 만들기"}`}
@@ -201,8 +228,9 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                     </div>
                     {selection.stale.length > 0 && <div role="alert">배정 또는 자료가 바뀐 입력 {selection.stale.length}건이 있습니다. <Button disabled={create.isPending} onClick={() => {
                       const values = { ...draft.values };
-                      selection.stale.forEach(k => delete values[k]);
-                      setDraft({ ...draft, range, values });
+                      const versions = { ...draft.versions };
+                      selection.stale.forEach(k => { delete values[k]; delete versions[k]; });
+                      setDraft({ ...draft, range, values, versions });
                     }}>해당 입력 지우기</Button></div>}
                     {selection.errors.size > 0 && <div role="alert" className={styles.error}>확인이 필요한 입력 {selection.errors.size}건이 있습니다. <Button size="sm" onClick={() => {
                       const key = [...selection.errors.keys()][0];

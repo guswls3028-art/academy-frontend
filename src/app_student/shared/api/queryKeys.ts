@@ -4,6 +4,8 @@ const gradesSummary = ["student", "grades", "summary"] as const;
 
 export const studentQueryKeys = {
   me: ["student", "me"] as const,
+  wrongReports: (tenant: string | null | undefined, user?: number, role?: string | null, child?: number | null, session?: number | null) =>
+    ["student", "wrong-reports", tenant, user, role, child, session] as const,
   notificationCounts: ["student", "notifications", "counts"] as const,
   clinicBookings: ["student", "clinic", "bookings"] as const,
   clinicIdcard: ["student", "clinic", "idcard"] as const,

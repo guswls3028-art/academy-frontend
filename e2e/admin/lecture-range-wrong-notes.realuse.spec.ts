@@ -9,7 +9,7 @@ import { writeWrongNoteEntryObservation } from "../helpers/wrongNoteEntryObserva
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
 import {
   api, assertNoHorizontalOverflow, assertQaStudentParentRuntime, createQaFamily, expectApi,
-  installQaStudentParentBoundary, loginAdmin, QA_API, QA_BASE, QA_TENANT, seedBrowserAuth,
+  installQaStudentParentBoundary, loginAdmin, loginApi, QA_API, QA_BASE, QA_TENANT, seedBrowserAuth, selectParentStudentThroughUi,
   STUDENT_PARENT_REALUSE_ENABLED,
 } from "../helpers/qaStudentParentScenario";
 
@@ -144,7 +144,54 @@ test("선생님이 1~2차시 시험·과제에서 번호를 입력해 학생별 
   await expect(firstInput).toBeFocused();
   await page.setViewportSize({ width: 1100, height: 900 });
   await dialog.getByLabel("오답을 입력할 자료").selectOption(`homework:${hw.id}`);
-  await firstInput.fill("2");
+  await dialog.getByRole("button", { name: "오답 접수 시작" }).click();
+  await expect(dialog.getByText("오답 접수 중", { exact: true })).toBeVisible();
+  for (const role of ["student", "parent"] as const) {
+    const context = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    try {
+      const viewer = await context.newPage();
+      const viewerBoundary = await installQaStudentParentBoundary(viewer, request);
+      const checks = attachStrictBrowserGuards(viewer);
+      const auth = role === "student" ? await loginApi(request, first.ps_number, first.password)
+        : await loginApi(request, family.parentPhone, family.parentPassword);
+      await seedBrowserAuth(viewer, auth);
+      const route = `${QA_BASE}/student/submit/wrong-notes`;
+      await viewer.goto(route);
+      await acknowledgeInitialAccountPromptsIfVisible(viewer);
+      if (role === "parent") {
+        await selectParentStudentThroughUi(viewer, first);
+        await viewer.goto(route);
+      }
+      const item = viewer.locator("summary").filter({ hasText: "QA Workbook" });
+      await item.click();
+      if (role === "student") {
+        const send = viewer.getByRole("button", { name: "제출하기", exact: true });
+        await expect(send).toBeDisabled();
+        await viewer.getByRole("button", { name: "2번", exact: true }).click();
+        await send.click();
+        await expect(viewer.getByText("제출 내역 · 오답 2번")).toBeVisible();
+        await viewer.reload();
+        await item.click();
+      }
+      await expect(viewer.getByText("제출 내역 · 오답 2번")).toBeVisible();
+      await assertNoHorizontalOverflow(viewer);
+      if (role === "parent") {
+        await expect(viewer.getByRole("button", { name: "수정 제출" })).toHaveCount(0);
+        await selectParentStudentThroughUi(viewer, second);
+        await viewer.goto(route);
+        await item.click();
+        await expect(viewer.getByText("아직 제출하지 않았어요.")).toBeVisible();
+        await expect(viewer.getByText("제출 내역 · 오답 2번")).toHaveCount(0);
+      }
+      viewerBoundary.assertClean();
+      checks.assertZeroDefects();
+    } finally {
+      await context.close();
+    }
+  }
+  await dialog.getByRole("button", { name: "제출 새로고침" }).click();
+  await dialog.getByRole("button", { name: "미입력 1명 반영" }).click();
+  await expect(firstInput).toHaveValue("2");
   await expect(dialog.getByRole("group", { name: first.name, exact: true })).toContainText("전체 2문항");
   await expect(dialog.getByRole("group", { name: second.name, exact: true })).toContainText("전체 1문항");
   await assertNoHorizontalOverflow(page);
