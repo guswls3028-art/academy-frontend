@@ -35,7 +35,12 @@ export default function SavedHomeworkMediaPreview({ homeworkId, enrollmentId, fi
           <p>파일 미리보기를 불러오지 못했습니다. 제출된 파일은 유지됩니다.</p>
           <button type="button" className="stu-btn stu-btn--secondary" onClick={() => { setMediaFailed(false); void preview.refetch(); }}>미리보기 다시 시도</button>
         </div>
-      ) : preview.data?.url ? file.media_kind === "video" ? (
+      ) : preview.data?.url ? file.mime_type === "application/pdf" ? (
+        <div>
+          <a className="stu-btn stu-btn--secondary" href={preview.data.url} target="_blank" rel="noopener noreferrer">PDF 원본 열기</a>
+          <button className="stu-btn stu-btn--ghost" type="button" onClick={() => void preview.refetch()}>만료된 링크 갱신</button>
+        </div>
+      ) : file.media_kind === "video" ? (
         <HomeworkMediaVideo key={preview.data.url} src={preview.data.url} homeworkId={homeworkId} fileId={file.id} filename={file.original_filename} studentId={getParentStudentId()} onError={() => setMediaFailed(true)} />
       ) : (
         <PhotoPreview src={preview.data.url} filename={file.original_filename} mimeType={file.mime_type} alt={`${file.original_filename} 제출 파일`} onError={() => setMediaFailed(true)} />

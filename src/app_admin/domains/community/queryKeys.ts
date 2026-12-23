@@ -18,9 +18,11 @@ export const adminCommunityQueryKeys = {
   materialsPostsList: (query: string) => ["community-materials-posts-all", query] as const,
   counselPosts: ["community-counsel-posts"] as const,
   questions: ["community-questions"] as const,
-  questionPage: (tenant: string, filter: string, query: string, page: number) =>
-    ["community-questions", tenant, filter, query, page] as const,
+  questionPage: (tenant: string, filter: string, query: string, page: number, assignment = "all", viewer?: number | string) =>
+    ["community-questions", tenant, filter, query, page, assignment, viewer] as const,
+  questionRouting: (tenant: string, viewer?: number | string) => ["question-routing", tenant, viewer] as const,
 
+  postsRoot: ["community-post"] as const,
   post: (postId: number | null | undefined) => ["community-post", postId] as const,
   postReplies: (postId: number | null | undefined) => ["post-replies", postId] as const,
   counts: (postType: string) => ["community", postType, "counts"] as const,

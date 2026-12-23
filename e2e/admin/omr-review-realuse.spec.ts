@@ -584,6 +584,7 @@ async function markOmrPdf(
   answers: string[],
   identifier: string | null,
   essayBubbles: readonly PrintedEssayBubble[] = [],
+  cancellation = false,
 ): Promise<Buffer> {
   if (answers.length) expect(answers).toHaveLength(30);
   if (identifier !== null) expect(identifier).toMatch(/^\d{8}$/);
@@ -618,6 +619,16 @@ async function markOmrPdf(
       fillBubble(choiceXs[column][Number(choice) - 1], 20.75 + row * 12.5);
     }
   });
+  if (cancellation) {
+    const x = choiceXs[0][3];
+    for (const side of [-1, 1]) {
+      page.drawLine({
+        start: { x: (x - 1.53) * scaleX, y: height - (20.75 - side * 2.21) * scaleY },
+        end: { x: (x + 1.53) * scaleX, y: height - (20.75 + side * 2.21) * scaleY },
+        thickness: 0.44 * scaleX, color: black,
+      });
+    }
+  }
   [...(identifier ?? "")].forEach((digit, index) => {
     fillBubble(identifierXs[index], 109.6 + Number(digit) * 6.4);
   });
@@ -2086,6 +2097,12 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     // No navigation, reload or explicit refetch before these assertions: the
     // mounted lecture scope and the previously cached all scope must update.
     await assertWrittenStatistics();
+    const method = adminResults.getByRole("combobox", { name: "1차 제출 방식" });
+    await method.selectOption("paper");
+    await expect(adminResults).toContainText(`종이 OMR · 확정 1명 · 평균 ${EXPECTED_SCORE}점`);
+    await method.selectOption("online");
+    await expect(adminResults).toContainText("온라인 · 확정 0명");
+    await method.selectOption("all");
     await scope.getByRole("button", { name: /전체 성적/ }).click();
     await assertWrittenStatistics();
     await page.clock.setSystemTime(Date.now());
@@ -2328,7 +2345,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       [0], [0, 2],
     ]);
     const markedPdf = await markOmrPdf(
-      examPdf, answers, CONTROLLED_PHONE.slice(-8), replacementBubbles,
+      examPdf, answers, CONTROLLED_PHONE.slice(-8), replacementBubbles, true,
     );
     const scanImage = await renderOmrScanImage(markedPdf);
     await loginBrowserAsRealUser(page,
@@ -2426,6 +2443,12 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     expect(replacementDetail.submission_status).toBe("needs_identification");
     expect(replacementDetail.meta.identifier_status).toBe("matched_duplicate");
     expect(replacementDetail.meta.manual_review?.reasons).toContain("DUPLICATE_ENROLLMENT");
+    const crossed = replacementReview.locator(".orw-q-row").filter({ hasText: "4번 X 취소 추정" });
+    const cross = crossed.getByRole("button", { name: "4", exact: true });
+    await expect(cross).toHaveAttribute("aria-pressed", "true");
+    await cross.click();
+    await expect(cross).toHaveAttribute("aria-pressed", "false");
+    await expect(crossed.getByRole("button", { name: "2", exact: true })).toHaveAttribute("aria-pressed", "true");
     const picker = replacementReview.getByRole("button", { name: "학생 검색·연결" });
     await expect(picker).toBeVisible();
     await picker.click();

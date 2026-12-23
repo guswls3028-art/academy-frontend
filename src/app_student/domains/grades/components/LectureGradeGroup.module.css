@@ -75,6 +75,14 @@
   white-space: nowrap;
 }
 
+.homeworkGrade {
+  max-width: 10em;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-size: 13px;
+  color: var(--stu-text);
+}
+
 .homeworkProgress {
   width: 100%;
   height: 5px;

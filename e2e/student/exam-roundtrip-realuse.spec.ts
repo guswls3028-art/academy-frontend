@@ -11,6 +11,8 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeFirstLoginGuideIfVisible } from "../helpers/firstLoginGuide";
+import { studentPhotoSheet } from "../helpers/studentPhotoSheet";
+import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
 import { gotoAndSettle, waitForCondition, waitForRenderSettled } from "../helpers/wait";
 
@@ -40,6 +42,7 @@ type QuestionRow = { id: number; number: number };
 const created = {
   adminAccess: "",
   examId: 0,
+  typeId: 0,
   submissionIds: [] as number[],
 };
 
@@ -152,9 +155,56 @@ async function waitForResult(
   return latest!.body;
 }
 
+type TypeCatalog = { version: string; items: { id: number; name: string; usage_count: number }[] };
+type TypeLinks = { version: string; questions: { question_id: number; type_id: number | null }[] };
+const typePath = "/results/admin/question-types/";
+const mappingPath = () => `/results/admin/exams/${created.examId}/question-types/`;
+
+async function verifyTypes(request: APIRequestContext, enrollment: number) {
+  const token = created.adminAccess;
+  const catalog = await expectApi<TypeCatalog>(request, "POST", typePath, token, { name: MARKER, unit: "확률" });
+  const own = catalog.items.find((item) => item.name === MARKER)!;
+  expect(own).toBeTruthy();
+  created.typeId = own.id;
+  const current = await expectApi<TypeLinks>(request, "GET", mappingPath(), token);
+  expect(current.questions.map((q) => q.type_id)).toEqual([null, null, null, null, null]);
+  await expectApi(request, "PUT", mappingPath(), token, {
+    expected_version: current.version,
+    questions: current.questions.map(({ question_id }) => ({ question_id, type_id: own.id })),
+  });
+  const saved = await expectApi<TypeLinks>(request, "GET", mappingPath(), token);
+  expect(saved.questions.every((q) => q.type_id === own.id)).toBe(true);
+  const url = mappingPath() + `report/?lecture_id=${LECTURE_ID}&enrollment_id=${enrollment}`;
+  const report = await expectApi<{ items: unknown[] }>(request, "GET", url, token);
+  expect(report.items).toMatchObject([{
+    type_id: own.id, student: { correct: 3, graded: 5, rate: 60 }, group: { correct: 4, graded: 10, rate: 40 },
+  }]);
+}
+
+async function clearTypes(request: APIRequestContext) {
+  const token = created.adminAccess;
+  const current = await expectApi<TypeLinks>(request, "GET", mappingPath(), token);
+  if (current.questions.some((q) => q.type_id === created.typeId)) {
+    await expectApi(request, "PUT", mappingPath(), token, {
+      expected_version: current.version,
+      questions: current.questions.map(({ question_id, type_id }) =>
+        ({ question_id, type_id: type_id === created.typeId ? null : type_id })),
+    });
+  }
+  const catalog = await expectApi<TypeCatalog>(request, "GET", typePath, token);
+  const target = catalog.items.find((item) => item.id === created.typeId);
+  expect(target).toMatchObject({ name: MARKER, usage_count: 0 });
+  await expectApi(request, "DELETE", typePath + created.typeId + "/?expected_version=" + catalog.version, token);
+  const after = await expectApi<TypeCatalog>(request, "GET", typePath, token);
+  expect(after.items.some((item) => item.id === created.typeId)).toBe(false);
+}
+
 async function cleanup(request: APIRequestContext): Promise<void> {
   if (!created.adminAccess) return;
   const failures: string[] = [];
+  if (created.typeId) {
+    try { await clearTypes(request); } catch { failures.push("question type cleanup failed"); }
+  }
   for (const submissionId of [...created.submissionIds].reverse()) {
     const result = await api(request, "DELETE", `/submissions/submissions/${submissionId}/`, created.adminAccess);
     if (![200, 204, 404].includes(result.status)) {
@@ -274,6 +324,22 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
       [200],
     );
 
+    // Restrict only the first student's next sitting. The peer can still submit.
+    type AccessItem = { enrollment_id: number; online_allowed: boolean; student_name: string; version: string };
+    const accessPath = `/exams/${created.examId}/online-access/`;
+    const accessRows = async () => (await expectApi<{ items: AccessItem[] }>(request, "GET", accessPath, admin.access)).items;
+    const subject = (await accessRows()).find(row => row.enrollment_id === primaryEnrollment!.id)!;
+    expect(subject.online_allowed).toBe(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openAssessmentWorkAction(page, "audience", "students");
+    await page.getByRole("button", { name: "온라인 응시 설정" }).click();
+    const modal = page.getByRole("dialog", { name: "온라인 응시 설정" });
+    await modal.getByRole("listitem").filter({ hasText: subject.student_name }).getByRole("checkbox").uncheck();
+    await modal.getByRole("button", { name: "1명 변경 확인" }).click();
+    await modal.getByRole("button", { name: "1명 변경 저장" }).click();
+    await expect(modal).toBeHidden();
+    const restricted = (await accessRows()).find(row => row.enrollment_id === primaryEnrollment!.id)!;
+    expect(restricted.online_allowed).toBe(false);
     const peerSubmission = await expectApi<{ submission_id: number }>(
       request,
       "POST",
@@ -294,10 +360,23 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoAndSettle(page, `${BASE}/student/exams/${created.examId}/submit`, { timeout: 30_000 });
     await acknowledgeFirstLoginGuideIfVisible(page);
+    await expect(page.getByText("이번 응시는 현장에서 진행합니다", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("1번 답")).toHaveCount(0);
+    await expectApi(request, "PUT", accessPath, admin.access, { items: [{
+      enrollment_id: restricted.enrollment_id, online_allowed: true, expected_version: restricted.version,
+    }] });
+    await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByText(EXAM_TITLE)).toBeVisible();
-    for (const [index, answer] of ["1", "4", "3", "4", "1"].entries()) {
-      await page.getByLabel(`${index + 1}번 답`).fill(answer);
-    }
+    await page.getByLabel("1번 답", { exact: true }).fill("1");
+    await page.locator("summary").filter({ hasText: "OMR 사진으로 답 입력" }).click();
+    await page.getByLabel("OMR 답안지 사진").setInputFiles(await studentPhotoSheet(page));
+    await expect(page.getByText("5번 · 복수 표시")).toBeVisible();
+    await page.getByRole("button", { name: "확인한 답 2개 반영" }).click();
+    await expect(page.getByLabel("1번 답", { exact: true })).toHaveValue("1");
+    await expect(page.getByLabel("2번 답", { exact: true })).toHaveValue("4");
+    await expect(page.getByLabel("3번 답", { exact: true })).toHaveValue("3");
+    await page.getByLabel("4번 답", { exact: true }).fill("4");
+    await page.getByLabel("5번 답", { exact: true }).fill("1");
     await expect(page.getByText("5/5문항 (100%)")).toBeVisible();
     const submitResponse = page.waitForResponse((response) => (
       response.request().method() === "POST"
@@ -319,8 +398,33 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
     expect(primaryResult.answers_visible).toBe(false);
     await expect(page.getByTestId("wrong-number-chip")).toHaveText(["2번", "5번"]);
     await expect(page.getByText("정답 내용은 비공개입니다. 틀린 번호와 내 답만 확인할 수 있습니다.")).toBeVisible();
+    await verifyTypes(request, primaryEnrollment!.id);
+    const analysisPath = `/results/admin/exams/${created.examId}/choice-analysis/?lecture_id=${LECTURE_ID}`;
+    type Settings = { version: string; published: boolean };
+    const before = await expectApi<Settings>(request, "GET", analysisPath, admin.access);
+    expect(before.published).toBe(false);
+    const limits = [{ label: "A", min_score: 60 }, { label: "B", min_score: 0 }];
+    await expectApi(request, "PUT", analysisPath, admin.access, { published: true, grade_boundaries: limits, expected_version: before.version });
+    expect((await waitForResult(request, primary.access, created.examId)).choice_analysis).toEqual({ grade_boundaries: [], items: [] });
+    const examPath = `/exams/${created.examId}/`;
+    const current = await expectApi<{ updated_at: string }>(request, "GET", examPath, admin.access);
+    const allowAnswers = await request.patch(`${API}/api/v1${examPath}`, {
+      headers: { ...headers(admin.access), "X-Expected-Updated-At": current.updated_at },
+      data: { answer_visibility: "always", student_rank_published: true, student_cohort_size_published: true },
+    });
+    expect(allowAnswers.status()).toBe(200);
+    // Only two participants. Neither person's choice distribution may be inferred.
+    expect((await waitForResult(request, primary.access, created.examId)).choice_analysis)
+      .toEqual({ grade_boundaries: limits, items: [] });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText("선지 분포와 등급컷", { exact: true }).click();
+    await expect(page.getByText("원점수 등급컷 · 내 등급 A")).toBeVisible();
+    const latest = await expectApi<Settings>(request, "GET", analysisPath, admin.access);
+    await expectApi(request, "PUT", analysisPath, admin.access, { published: false, expected_version: latest.version });
+    expect((await waitForResult(request, primary.access, created.examId)).choice_analysis).toEqual({ grade_boundaries: [], items: [] });
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForRenderSettled(page, { timeout: 20_000 });
+    await expect(page.getByText("선지 분포와 등급컷", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("wrong-number-chip")).toHaveText(["2번", "5번"]);
     expect(await page.locator("body").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 

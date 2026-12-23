@@ -56,3 +56,64 @@ export async function verifyStudentPushSchedule(page: Page, target: string, titl
   expect(calls).toEqual(["GET", "GET", "PUT", "GET", "GET", "PUT", "GET"]);
   await page.unroute(schedule);
 }
+
+/** A student finishing an assignment must never turn the reminder into an unrestricted request. */
+export async function verifySelectiveReminder(page: Page, target: string) {
+  const launch = page.getByRole("button", { name: "학생 앱 알림 예약", exact: true });
+  const dialog = page.getByRole("dialog").filter({ hasText: "학생 앱 알림 예약" });
+  const candidates = ["가람", "나래", "다정", "라온", "마루"].map((student_name, index) =>
+    ({ student_name, student_id: index + 11 }));
+  const writes: number[][] = [];
+  const prefix = "/api/v1/teacher-app/push/" + target;
+  const match = (url: URL) => url.pathname.startsWith(prefix);
+  let stored: Record<string, unknown> = {
+    id: null, state: "none", send_at: null, accepted: 0, failed: 0, selected_student_ids: null, selected_count: null,
+  };
+  await page.route(match, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (request.method() === "GET") return route.fulfill({ json: {
+      ...stored, ...(url.searchParams.get("preview") === "1" ? { candidates } : {}),
+    } });
+    expect(url.pathname).toBe(prefix + "selection/");
+    expect(request.method()).toBe("PUT");
+    const body = request.postDataJSON();
+    writes.push(body.selected_student_ids);
+    if (writes.length === 1) {
+      candidates.pop();
+      return route.fulfill({ status: 409, json: { detail: "한 학생이 방금 제출했습니다." } });
+    }
+    stored = { ...stored, id: 300 + writes.length, state: "scheduled", send_at: body.send_at,
+      selected_count: body.selected_student_ids.length, selected_student_ids: body.selected_student_ids };
+    return route.fulfill({ json: stored });
+  });
+
+  await launch.click();
+  const time = (new Date().getUTCFullYear() + 1) + "-03-02T00:30";
+  const when = dialog.getByLabel("발송 일시 (한국 시간)");
+  await when.fill(time);
+  await dialog.getByRole("button", { name: "학생 직접 선택" }).click();
+  await dialog.getByRole("button", { name: "검색 결과 5명 선택" }).click();
+  const save = dialog.getByRole("button", { name: "예약 저장" });
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("예약 상태가 바뀌었습니다.");
+  await expect(save).toBeDisabled();
+  await dialog.getByRole("button", { name: "최신 상태 확인" }).click();
+  await dialog.getByRole("button", { name: "대상에서 빠진 학생 제외" }).click();
+  await expect(when).toHaveValue(time);
+  await expect(dialog).toContainText("선택한 학생 4명");
+  expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await save.click();
+  await expect(dialog).toContainText("예약을 저장했습니다.");
+  await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+  await launch.click();
+  await expect(dialog).toContainText("예약 당시 선택 4명");
+  await dialog.getByRole("button", { name: "선택 명단 확인" }).click();
+  await dialog.getByRole("checkbox", { name: "다정" }).uncheck();
+  await dialog.getByRole("button", { name: "예약 변경" }).click();
+  await expect(dialog).toContainText("예약 당시 선택 3명");
+  expect(writes).toEqual([[11, 12, 13, 14, 15], [11, 12, 13, 14], [11, 12, 14]]);
+  await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+  await page.unroute(match);
+}

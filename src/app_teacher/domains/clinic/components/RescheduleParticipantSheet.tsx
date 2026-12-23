@@ -5,6 +5,7 @@ import BottomSheet from "@teacher/shared/ui/BottomSheet";
 import { teacherToast } from "@teacher/shared/ui/teacherToast";
 import { ClinicActualTimePicker } from "@/shared/ui/clinic/ClinicActualTimePicker";
 import { extractApiError } from "@/shared/utils/extractApiError";
+import { useStaffClinicSeats } from "@/shared/ui/clinic/useStaffClinicSeats";
 import { changeParticipantBooking, fetchClinicAvailability, type TeacherClinicParticipant, type TeacherClinicRecipient, type TeacherClinicSession } from "../api";
 import { teacherClinicQueryKeys } from "../queryKeys";
 import { buildClinicOutcomeNotice } from "../notificationOutcome";
@@ -31,6 +32,12 @@ export default function RescheduleParticipantSheet({
   const replacementSession = availableSessions.find(
     (session) => session.id === Number(replacementSessionId),
   );
+  const replacementSeats = useStaffClinicSeats(
+    replacementSession ? [replacementSession] : [],
+    participant.student ? [{ id: participant.student, name: participant.student_name || "예약 학생" }] : [],
+    fetchClinicAvailability,
+    () => { setReplacementBookingStart(""); setReplacementBookingEnd(""); },
+  );
   const replacementNeedsTime = replacementSession?.booking_mode === "time_range";
   const replacementAvailabilityQ = useQuery({
     queryKey: teacherClinicQueryKeys.availability(Number(replacementSessionId)),
@@ -38,7 +45,7 @@ export default function RescheduleParticipantSheet({
     enabled: replacementNeedsTime,
     retry: 0,
   });
-  const replacementTimeIncomplete = replacementNeedsTime && (
+  const replacementTimeIncomplete = replacementSeats.missing || replacementNeedsTime && (
     !replacementBookingStart || !replacementBookingEnd || replacementAvailabilityQ.isFetching || replacementAvailabilityQ.isError
   );
 
@@ -47,6 +54,7 @@ export default function RescheduleParticipantSheet({
       if (!replacementSessionId || replacementTimeIncomplete) return null;
       return changeParticipantBooking(participant.id, {
         new_session_id: Number(replacementSessionId),
+        enrollment_id: replacementSeats.enrollmentIds?.[0],
         memo: "결석 후 보충 일정 이동",
         send_to: sendTo,
         ...(replacementNeedsTime ? {
@@ -69,7 +77,11 @@ export default function RescheduleParticipantSheet({
       const notice = buildClinicOutcomeNotice("보충 일정 이동", data.notification);
       teacherToast[notice.tone](notice.message);
     },
-    onError: (e) => teacherToast.error(extractApiError(e, "보충 일정을 옮기지 못했습니다.")),
+    onError: (e) => {
+      replacementSeats.refresh();
+      if (replacementNeedsTime) void replacementAvailabilityQ.refetch();
+      teacherToast.error(extractApiError(e, "보충 일정을 옮기지 못했습니다."));
+    },
   });
 
   return (
@@ -112,10 +124,11 @@ export default function RescheduleParticipantSheet({
                 ))}
             </select>
           </label>
+          {replacementSeats.fields}
           {replacementNeedsTime && (
             <fieldset disabled={changeBookingMut.isPending} className="m-0 min-w-0 border-0 p-0">
               <ClinicActualTimePicker
-                availability={replacementAvailabilityQ.data}
+                availability={replacementSeats.available(replacementAvailabilityQ.data)}
                 loading={replacementAvailabilityQ.isFetching}
                 error={replacementAvailabilityQ.isError}
                 bookingStart={replacementBookingStart}

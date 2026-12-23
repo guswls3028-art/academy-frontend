@@ -109,6 +109,79 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
   return state;
 }
 
+test("대시보드의 시험별 취합은 전체 집계를 사용하고 실패와 대상 없음을 구분한다", async ({ page }, testInfo) => {
+  const state = await mockSchoolReports(page, "admin");
+  await page.clock.setFixedTime(new Date("2026-11-01T00:05:00+09:00"));
+  let mode = "invalid";
+  let reads = 0;
+  await page.route("**/results/school-reports/?**", async route => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("page_size")) return route.fallback();
+    expect(url.searchParams.get("page_size")).toBe("1");
+    expect(route.request().method()).toBe("GET");
+    reads++;
+    if (mode === "invalid") return route.fulfill({ json: { total_count: 0, missing_count: 0 } });
+    if (url.searchParams.get("source")) return route.fulfill({ json: {
+      total_count: 0, submitted_count: 0, missing_count: 0, eligible_ids: [], remindable_ids: [], unavailable_count: 0,
+    } });
+    return route.fulfill({ json: {
+      total_count: 103, submitted_count: 100, missing_count: 3, eligible_ids: [11], remindable_ids: [12],
+      unavailable_count: 1, results: [{ name: "개별 학생" }],
+    } });
+  });
+  await gotoAndSettle(page, base + "/workspace/dashboard");
+  const summary = page.getByRole("region", { name: "성적 취합", exact: true });
+  await expect(summary).toContainText("2026학년도 2학기 기말");
+  await expect(summary.getByRole("alert")).toContainText("불러오지 못했습니다");
+  await expect(summary.getByRole("progressbar")).toHaveCount(0);
+  mode = "complete";
+  await summary.getByRole("button", { name: "다시 조회" }).click();
+  await expect(summary.getByRole("progressbar")).toHaveAttribute("value", "100");
+  await expect(summary.getByRole("progressbar")).toHaveAttribute("max", "103");
+  for (const text of ["97.1%", "미제출 3명", "첫 요청 1명", "재알림 1명", "앱 요청 불가 1명"]) {
+    await expect(summary).toContainText(text);
+  }
+  await expect(summary).not.toContainText("개별 학생");
+  for (const width of [1366, 1100, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(summary.getByRole("progressbar")).toBeInViewport();
+    expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`today-report-${width}.png`) });
+  }
+  expect(reads).toBe(2);
+  await summary.locator("summary").press("Enter");
+  await summary.getByRole("button", { name: "모의고사", exact: true }).click();
+  await summary.getByLabel("시행 월").selectOption("10");
+  await expect(page).toHaveURL(/source=national_mock&exam_month=10/);
+  await expect(summary).toContainText("취합 대상 학생이 없습니다.");
+  await expect(summary.getByRole("progressbar")).toHaveCount(0);
+  await page.reload();
+  await expect(summary).toContainText("10월 전국연합학력평가");
+  await summary.getByRole("button", { name: "성적 취합 요청" }).click();
+  await expect(page).toHaveURL(/collection\?academic_year=2026&source=national_mock&exam_month=10/);
+  await expect(page.getByLabel("시행 월")).toHaveValue("10");
+  expect(state.reminders).toHaveLength(0);
+});
+
+for (const role of ["admin", "teacher"] as const) {
+  test(`${role} 성적 취합 안내에서 해당 명단을 열어도 알림은 전송되지 않는다`, async ({ page }) => {
+    const state = await mockSchoolReports(page, role);
+    const mobile = role === "teacher";
+    await page.setViewportSize({ width: mobile ? 390 : 1366, height: 900 });
+    const path = mobile ? "/workspace/mobile/guide" : "/workspace/guide";
+    await gotoAndSettle(page, base + path + "?topic=school-report");
+    const article = page.getByRole("article");
+    await article.locator("details").first().locator("summary").click();
+    await expect(article.getByText(/남은 대상 다시 시도/)).toBeVisible();
+    const action = article.getByRole("link", { name: /화면 열기/ });
+    await expect(action).toHaveAttribute("href", mobile ? "/workspace/mobile/results?tab=school-report" : "/workspace/students/surveys/collection");
+    await action.click();
+    await expect(page.getByRole("button", { name: /^재알림/ })).toBeVisible();
+    expect(state.reminders).toHaveLength(0);
+    expect(state.alimtalkConfirms).toHaveLength(0);
+  });
+}
+
 test("미제출 대상만 선택하고 확인한 경우에만 앱 알림을 요청한다", async ({ page }) => {
   const state = await mockSchoolReports(page, "teacher");
   await gotoAndSettle(page, `${base}/workspace/mobile/results`);

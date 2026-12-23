@@ -21,6 +21,7 @@ export type OMRDefaults = {
 };
 
 export type OMRParams = {
+  print_options?: { symbols: string; ink: string; identifier: string; note: string; start: number };
   essay_score_grid?: "auto" | "paper" | "exam";
   exam_title?: string;
   lecture_name?: string;

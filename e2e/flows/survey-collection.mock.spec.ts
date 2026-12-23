@@ -100,6 +100,39 @@ function savedAnswer(survey: Survey, answer: string, version: number): SurveyRes
 test.describe("설문 작성·응답·취합", () => {
   test.skip(!/^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(BASE), "Local route-mock contract only");
   test.use({ serviceWorkers: "block" });
+  for (const role of ["admin", "student"] as const) {
+    test(`설문 가이드에서 ${role} 업무를 열고 검색 결과로 돌아온다`, async ({ page }) => {
+      const state = await installApi(page);
+      state.role = role;
+      state.survey.status = "open";
+      const admin = role === "admin";
+      await page.setViewportSize({ width: admin ? 1366 : 390, height: 900 });
+      await gotoAndSettle(page, BASE + (admin ? "/workspace/guide" : "/student/guide"));
+      const search = page.getByRole("searchbox", { name: "어떤 작업이 필요한가요?" });
+      const query = admin ? "설문·성적취합 미응답" : "응답제출 초안";
+      await search.fill(query);
+      const results = page.getByRole("navigation", { name: "주요 기능 이용 순서" });
+      await expect(results.getByRole("button")).toHaveCount(1);
+      await results.getByRole("button").press("Enter");
+      const article = page.getByRole("article");
+      const action = article.getByRole("link", { name: /화면 열기/ });
+      const target = admin ? "/workspace/students/surveys" : "/student/surveys";
+      await expect(action).toHaveAttribute("href", target);
+      await expect(article).toContainText(admin ? "응답 시작" : "응답 제출");
+      await action.click();
+      await expect(page).toHaveURL(BASE + target);
+      if (admin) await expect(page.getByRole("button", { name: "설문 만들기" })).toBeVisible();
+      else await expect(page.getByRole("link", { name: /보강 시간 조사.*답하기/ })).toBeVisible();
+      await page.goBack();
+      await expect(action).toBeVisible();
+      await page.reload();
+      await expect(search).toHaveValue(query);
+      await expect(action).toHaveAttribute("href", target);
+      expect(state.createdKeys).toHaveLength(0);
+      expect(state.response).toBeNull();
+    });
+  }
+
   test("다른 기기가 제출하거나 수정하면 응답 목록과 전체 집계가 함께 갱신된다", async ({ page }) => {
     const state = await installApi(page);
     Object.assign(state.survey, {

@@ -46,7 +46,9 @@ type ClinicParticipantRaw = {
 /**
  * 클리닉 세션 정보
  */
-export type ClinicSession = {
+import type { BookingRules } from "@/shared/clinic/bookingRules";
+
+export type ClinicSession = BookingRules & {
   id: number;
   title?: string;
   date: string; // YYYY-MM-DD
@@ -335,6 +337,7 @@ export async function fetchMyClinicBookingRequests(options?: { signal?: AbortSig
  */
 export async function createClinicBookingRequests(data: {
   session_ids: number[];
+  session_enrollments?: Record<number, number>;
   student_request_memo?: string;
   preferred_start_time?: string;
   preferred_end_time?: string;
@@ -349,6 +352,7 @@ export async function createClinicBookingRequests(data: {
     participants: ClinicParticipantRaw[];
   }>("/clinic/participants/bulk-create/", {
     session_ids: data.session_ids,
+    session_enrollments: data.session_enrollments,
     student_request_memo: data.student_request_memo ?? undefined,
     preferred_start_time: data.preferred_start_time ?? undefined,
     preferred_end_time: data.preferred_end_time ?? undefined,
@@ -418,11 +422,13 @@ export async function changeClinicBooking(
   preferredEndTime?: string,
   bookingStartTime?: string,
   bookingEndTime?: string,
+  enrollmentId?: number,
 ): Promise<ClinicBookingRequest> {
   const res = await api.post<ClinicParticipantRaw>(
     `/clinic/participants/${oldParticipantId}/change-booking/`,
     {
       new_session_id: newSessionId,
+      enrollment_id: enrollmentId,
       student_request_memo: studentRequestMemo ?? undefined,
       preferred_start_time: preferredStartTime ?? undefined,
       preferred_end_time: preferredEndTime ?? undefined,

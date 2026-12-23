@@ -5,6 +5,7 @@ import { studentQueryKeys } from "@student/shared/api/queryKeys";
 export const studentCommunityQueryKeys = {
   myActivity: (limit: number) => ["student", "community", "my-activity", limit] as const,
   me: studentQueryKeys.me,
+  questionLectures: (scope: unknown) => ["student", "community", "question-lectures", scope] as const,
   notificationCounts: studentQueryKeys.notificationCounts,
 
   noticePosts: ["student", "notice", "posts"] as const,

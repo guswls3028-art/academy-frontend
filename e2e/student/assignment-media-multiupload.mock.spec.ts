@@ -11,6 +11,54 @@ const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
 const HOMEWORK_ID = 8501;
 const ENROLLMENT_ID = 8601;
 
+for (const viewer of ["student", "parent"] as const) {
+  test(`오답 번호를 구분해 제출하고 재조회한다 (${viewer})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewer === "student" ? 390 : 1366, height: 844 });
+    await installApi(page, 0, viewer);
+    const row = { lecture_id: 3, lecture_title: "국어", enrollment_id: 1, type: "exam", id: 12,
+      title: "독해 시험", session_order: 1, question_numbers: [1, 2, 7, 8], version: "c".repeat(64),
+      numbers: (viewer === "student" ? null : []) as number[] | null };
+    const writes: number[][] = [];
+    await page.route("**/api/v1/results/wrong-notes/my-reports/**", route => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (viewer === "parent") expect(req.headers()["x-student-id"]).toBe("72");
+      if (req.method() === "GET") return route.fulfill({ json: { results: [row], can_edit: viewer === "student" } });
+      const body = req.postDataJSON();
+      expect(req.method()).toBe("PUT");
+      expect(body.expected_version).toBe(row.version);
+      writes.push(body.numbers);
+      row.numbers = body.numbers;
+      row.version = writes.length === 1 ? "d".repeat(64) : "e".repeat(64);
+      return route.fulfill({ json: { numbers: row.numbers, version: row.version } });
+    });
+    await page.goto(`${BASE}/student/submit/assignment`);
+    await page.getByRole("link", { name: viewer === "student" ? "틀린 번호 제출" : "틀린 번호 확인" }).click();
+    const item = page.locator("summary").filter({ hasText: "독해 시험" });
+    await item.click();
+    if (viewer === "student") {
+      const send = page.getByRole("button", { name: "제출하기", exact: true });
+      await expect(send).toBeDisabled();
+      await page.getByRole("button", { name: "전부 정답" }).click();
+      await send.click();
+      await expect(page.getByText("제출 내역 · 전부 정답")).toBeVisible();
+      await page.getByRole("button", { name: "7번", exact: true }).click();
+      await page.getByRole("button", { name: "1번", exact: true }).click();
+      await page.getByRole("button", { name: "수정 제출" }).click();
+      await expect(page.getByText("제출 내역 · 오답 1, 7번")).toBeVisible();
+      await page.reload();
+      await item.click();
+      await expect(page.getByRole("button", { name: "7번", exact: true })).toHaveAttribute("aria-pressed", "true");
+      expect(writes).toEqual([[], [1, 7]]);
+    } else {
+      await expect(page.getByText("제출 내역 · 전부 정답")).toBeVisible();
+      await expect(page.getByRole("button", { name: "수정 제출" })).toHaveCount(0);
+      expect(writes).toHaveLength(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
 if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
   test.use({ viewport: { width: 390, height: 844 }, video: { mode: "on", size: { width: 390, height: 844 } } });
   test.describe("과제 제출 시연", () => {
@@ -75,7 +123,7 @@ async function installApi(
   reviewLockOnFirstUpload: boolean | number = false,
   backgroundMediaReadDelayMs = 0,
   positionRaceUploadAttempts: readonly number[] = [],
-  academy?: { tenantCode: string; token: string; learningFeatures?: boolean },
+  academy?: { tenantCode: string; token: string; learningFeatures?: boolean; legacyMedia?: boolean },
 ) {
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE),
@@ -197,6 +245,7 @@ async function installApi(
         files,
         limits: {
           max_files: 20,
+          ...(!academy?.legacyMedia && { max_pdf_size_bytes: 20 * 1024 * 1024, max_pdf_pages: 100 }),
           max_file_size_bytes: 100 * 1024 * 1024,
           max_total_size_bytes: 500 * 1024 * 1024,
         },
@@ -252,7 +301,7 @@ async function installApi(
         position,
         original_filename: filename,
         media_kind: isVideo ? "video" : "image",
-        mime_type: isVideo ? "video/mp4" : "image/png",
+        mime_type: isVideo ? "video/mp4" : /\.pdf$/i.test(filename) ? "application/pdf" : "image/png",
         file_size: isVideo ? 2500 : 1800,
         status: "uploaded",
         error_message: "",
@@ -371,6 +420,32 @@ for (const width of [390, 1366]) {
     });
   }
 }
+
+test("PDF는 사진으로 표시하지 않고 새로고침 후에도 원본을 확인한다", async ({ page }) => {
+  const state = await installApi(page, 0);
+  state.setPreviewUrl("https://example.test/submission.pdf");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/student/submit/assignment`);
+  await page.getByRole("button", { name: /도형 풀이 인증/ }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /PDF 선택/ }).click();
+  const files = await chooser;
+  expect(await files.element().getAttribute("accept")).toBe(".pdf,application/pdf");
+  await files.setFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+  await expect(page.getByText("pages.pdf", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "선택한 과제 사진 미리보기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "파일 1개 제출하기", exact: true }).click();
+  await expect(page.getByText("선택한 파일을 모두 제출했습니다.")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /도형 풀이 인증/ }).click();
+  await page.locator("[data-status]").filter({ hasText: "pages.pdf" }).getByRole("button", { name: "미리보기" }).click();
+  await expect(page.getByRole("link", { name: "PDF 원본 열기" })).toHaveAttribute("href", "https://example.test/submission.pdf");
+  state.setPreviewUrl("https://example.test/renewed.pdf");
+  await page.getByRole("button", { name: "만료된 링크 갱신" }).click();
+  await expect(page.getByRole("link", { name: "PDF 원본 열기" })).toHaveAttribute("href", "https://example.test/renewed.pdf");
+  expect(state.getUploadAttempts()).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
 
 test("HEIC 사진은 선택·제출·새로고침 후 열리고 실패한 미리보기도 복구한다", async ({ page }) => {
   const state = await installApi(page, 0);
@@ -1287,7 +1362,8 @@ for (const width of [1366, 390]) {
     await target.click();
     await expect(target).toHaveAttribute("aria-pressed", "true");
     await expect(target).toHaveCSS("background-image", /linear-gradient/);
-    await expect(page.getByText("2. 사진·동영상 준비")).toBeVisible();
+    await expect(page.getByText("2. 과제 파일 준비", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /PDF 선택/ })).toBeEnabled();
     await expect(page.getByText("기존 포함 1/20", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "사진 찍기" }).locator("svg")).toHaveCount(0);
     const saved = page.getByRole("region", { name: "이미 제출한 파일" });
@@ -1462,13 +1538,15 @@ test("정성원영어 홈 지정 과제·다른 항목 선택·임시 파일 구
 for (const viewer of ["student", "parent"] as const) {
   test(`정성원영어 외부 학원 학생·정성원 학부모의 원래 제출 화면 유지 (${viewer})`, async ({ page }) => {
     const tenantCode = viewer === "student" ? "hakwonplus" : "jeongseongwon-lab";
-    const academy = { tenantCode, token: fakeJwt(tenantCode) };
+    const academy = { tenantCode, token: fakeJwt(tenantCode), legacyMedia: true };
     const origin = await installPreviewOrigin(page, BASE, undefined, { token: academy.token, role: "student" });
     await installApi(page, 0, viewer, {}, false, 0, [], academy);
     await page.goto(`${origin}/student/submit/assignment`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("1. 제출 대상 선택")).toBeVisible();
     await page.getByRole("button", { name: /도형 풀이 인증/ }).click();
+    await expect(page.getByText("기존 제출.jpg", { exact: true })).toBeVisible();
     await expect(page.getByText("2. 사진·동영상 준비")).toBeVisible();
+    await expect(page.getByRole("button", { name: /PDF 선택/ })).toHaveCount(0);
     await expect(page.locator('[data-guide="submit-btn"]')).toBeDisabled();
   });
 }

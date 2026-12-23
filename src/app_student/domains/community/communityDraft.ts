@@ -30,6 +30,7 @@ export type StudentCommunityDraftData = {
   title: string;
   content: string;
   categoryLabel: string;
+  qnaLectureId?: number | null;
   hadAttachments?: boolean;
   attachments?: DraftAttachmentMeta[];
   pendingUpload?: PendingCommunityUpload | null;
@@ -67,6 +68,7 @@ export function isStudentCommunityDraftData(value: unknown): value is StudentCom
   return typeof draft.title === "string"
     && typeof draft.content === "string"
     && typeof draft.categoryLabel === "string"
+    && (draft.qnaLectureId == null || (Number.isSafeInteger(draft.qnaLectureId) && Number(draft.qnaLectureId) > 0))
     && (draft.pendingUpload == null || isPendingCommunityUpload(draft.pendingUpload))
     && (draft.hadAttachments == null || typeof draft.hadAttachments === "boolean")
     && (draft.attachments == null || (

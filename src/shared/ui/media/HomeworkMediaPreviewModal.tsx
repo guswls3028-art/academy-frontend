@@ -67,7 +67,7 @@ export default function HomeworkMediaPreviewModal({ open, homeworkId, file, medi
           )}
           {previewAvailable && file?.mime_type === "application/pdf" && (
             <div className={styles.previewState}>
-              <span>기존 PDF 파일은 새 창에서 원본을 확인해 주세요.</span>
+              <span>PDF는 새 창에서 원본을 확인해 주세요.</span>
               <a
                 className={styles.pdfLink}
                 href={previewQ.data.url}

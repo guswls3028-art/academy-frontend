@@ -1,0 +1,25 @@
+.rules {
+  min-width: 0;
+  border-block: 1px solid var(--color-border-divider);
+  padding-block: 10px;
+}
+.rules summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.rules summary span + span { margin-inline-start: 8px; }
+.body { display: grid; gap: 10px; padding-top: 12px; font-size: 13px; }
+.body p { color: var(--color-text-secondary); line-height: 1.55; margin: 0; }
+.dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.dates label { min-width: 0; display: grid; gap: 5px; }
+.dates input { min-width: 0; }
+.seat { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
+.seat span { overflow-wrap: anywhere; }
+.seat > div { flex-shrink: 0; }
+.error { color: var(--color-danger); }
+@media (prefers-reduced-motion: no-preference) {
+  .rules[open] .body { animation: reveal 140ms ease-out; }
+  @keyframes reveal { from { opacity: .3; transform: translateY(-3px); } }
+}

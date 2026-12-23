@@ -10,6 +10,8 @@ import {
   type OMRTarget,
 } from "@admin/domains/exams/api/omr.api";
 
+import { OmrPrintFields } from "./OmrPrintFields";
+import { defaultPrint, resolvePrint } from "./printDraft";
 import OmrEssayScoreMarksOption from "./OmrEssayScoreMarksOption";
 import { useOmrEssayScoreMarks } from "./useOmrEssayScoreMarks";
 import EssayNumberingField from "../EssayNumberingField";
@@ -137,6 +139,9 @@ export default function OmrSheetBuilder({
   }, []);
 
   const totalCount = mcCount + essayCount;
+  const [draft, setDraft] = useState(defaultPrint);
+  const print = useMemo(() => resolvePrint(draft, mcCount, essayCount, targetType === "exam"),
+    [draft, mcCount, essayCount, targetType]);
   const canIncludeOptionalEssayArea = (
     essayCount === 0
     && mcCount > 0
@@ -172,14 +177,15 @@ export default function OmrSheetBuilder({
             .filter((number): number is number => number !== null),
         }
       : {}),
-  }), [examTitle, lectureName, sessionName, mcCount, essayCount, scoreGrid, essayNumbering, targetType, includeOptionalEssayArea, initialQuestionTypes, totalCount]);
+    ...print.params,
+  }), [print.params, examTitle, lectureName, sessionName, mcCount, essayCount, scoreGrid, essayNumbering, targetType, includeOptionalEssayArea, initialQuestionTypes, totalCount]);
 
   const currentPreview = preview?.target === requestTarget && preview.params === params ? preview : null;
   const previewHtml = currentPreview?.html;
   const previewLoading = currentPreview?.html === null;
 
   const loadPreview = useCallback(async () => {
-    if (totalCount < 1) return;
+    if (totalCount < 1 || print.error) return;
 
     window.clearTimeout(previewTimerRef.current);
     const requestId = previewRequestRef.current + 1;
@@ -194,7 +200,7 @@ export default function OmrSheetBuilder({
     if (previewRequestRef.current === requestId) {
       setPreview({ target: requestTarget, params, html });
     }
-  }, [params, requestTarget, totalCount]);
+  }, [params, print.error, requestTarget, totalCount]);
 
   useEffect(() => {
     if (totalCount > 0) {
@@ -206,15 +212,18 @@ export default function OmrSheetBuilder({
     };
   }, [layout, loadPreview, totalCount]);
 
+  const issue = print.error || (previewHtml === PREVIEW_ERROR_HTML && draft.symbols === "ox" && mcCount > 0
+    ? "미리보기를 만들 수 없습니다. 정답을 1번 또는 2번으로 저장했는지 확인하거나 숫자 표시로 변경해 주세요." : "");
+
   const handleDownload = async () => {
-    if (totalCount < 1) return;
+    if (totalCount < 1 || issue) return;
     setPdfLoading(true);
     try {
       await downloadOMRPdfForTarget(requestTarget, params, examTitle || "OMR");
       feedback.success("PDF 다운로드 완료");
       onDownloaded?.();
     } catch {
-      feedback.error("PDF 다운로드 실패");
+      feedback.error(draft.symbols === "ox" ? "O X 정답과 문항 구성을 확인한 뒤 다시 시도해 주세요." : "PDF 다운로드 실패");
     } finally {
       setPdfLoading(false);
     }
@@ -249,7 +258,7 @@ export default function OmrSheetBuilder({
   };
 
   const downloadButton = (
-    <Button type="button" intent="primary" size="md" className="w-full" leftIcon={<Download size={16} />} onClick={handleDownload} disabled={pdfLoading || marks.printBlocked || examNumbering?.saving || totalCount < 1}>
+    <Button type="button" intent="primary" size="md" className="w-full" leftIcon={<Download size={16} />} onClick={handleDownload} disabled={pdfLoading || Boolean(issue) || marks.printBlocked || examNumbering?.saving || totalCount < 1}>
       {pdfLoading ? "다운로드 중..." : "OMR PDF 다운로드"}
     </Button>
   );
@@ -419,6 +428,8 @@ export default function OmrSheetBuilder({
           {essayCount > 0 && <OmrEssayScoreMarksOption marks={marks} disabled={pdfLoading} />}
         </div>
 
+        <OmrPrintFields draft={draft} setDraft={setDraft} mc={mcCount} essays={essayCount} exam={targetType === "exam"} />
+        {issue && <div className={styles.paperError} role="alert">{issue}</div>}
         <div className={styles.selectionSummary} aria-live="polite">
           <span>현재 구성</span>
           <strong>{formatLabel} · 총 {totalCount}문항</strong>
@@ -427,7 +438,7 @@ export default function OmrSheetBuilder({
 
         <div className={styles.actions}>
           {!guidedPrint && downloadButton}
-          <Button type="button" intent="secondary" size="md" className="w-full" onClick={loadPreview} disabled={previewLoading || totalCount < 1}>
+          <Button type="button" intent="secondary" size="md" className="w-full" onClick={loadPreview} disabled={previewLoading || !!print.error || totalCount < 1}>
             <RefreshCw size={15} aria-hidden="true" />
             {previewLoading ? "생성 중..." : "미리보기 새로고침"}
           </Button>
@@ -435,7 +446,7 @@ export default function OmrSheetBuilder({
       </section>
 
       <section ref={previewRef} className={styles.preview} aria-label="OMR 답안지 미리보기">
-        {examNumbering?.saving ? (
+        {issue ? <div className={styles.previewEmpty}>{issue}</div> : examNumbering?.saving ? (
           <div className={styles.previewEmpty} role="status">저장한 번호로 미리보기를 갱신합니다…</div>
         ) : previewHtml ? (
           <iframe

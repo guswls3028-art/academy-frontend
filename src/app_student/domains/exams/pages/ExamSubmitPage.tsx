@@ -3,6 +3,7 @@
  * 시험 답안 입력 페이지 — 문항별 1, 2, 3, 4, 5 입력 후 제출
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import StudentPhotoInput from "../photo/StudentPhotoInput";
 import { examEntrySession, entrySessionSearch } from "../public/examEntrySession";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -74,7 +75,7 @@ export default function ExamSubmitPage() {
   const questionsQ = useQuery({
     queryKey: studentExamQueryKeys.questions(tenantCode, safeId),
     queryFn: () => fetchStudentExamQuestions(safeId),
-    enabled: Number.isFinite(safeId),
+    enabled: Number.isFinite(safeId) && examQ.isSuccess && examQ.data.online_allowed !== false,
   });
   const questions = useMemo(() => questionsQ.data ?? [], [questionsQ.data]);
   const essayIndexes = useMemo(() => {
@@ -272,6 +273,11 @@ export default function ExamSubmitPage() {
         clearPendingExamSubmission(draftKey, attempt.client_request_id);
         setPendingSubmission(null);
       }
+      if (code === "exam_in_person_only") {
+        setError("이번 응시는 현장에서 진행합니다. 작성한 답안은 이 기기에 유지됩니다.");
+        await qc.invalidateQueries({ queryKey: studentExamQueryKeys.root });
+        return;
+      }
       if (code === "online_attempt_changed") {
         await qc.invalidateQueries({ queryKey: studentExamQueryKeys.root });
         navigate(`/student/exams/${safeId}/result`, { replace: true });
@@ -312,7 +318,9 @@ export default function ExamSubmitPage() {
     );
   }
 
-  if (pendingSubmission && (examQ.isError || !examQ.data || questionsQ.isError || (!loadingQuestions && questions.length === 0))) {
+  const questionError = questionsQ.error as { response?: { data?: { code?: string } } } | null;
+  const inPerson = examQ.data?.online_allowed === false || questionError?.response?.data?.code === "exam_in_person_only";
+  if (pendingSubmission && (inPerson || examQ.isError || !examQ.data || questionsQ.isError || (!loadingQuestions && questions.length === 0))) {
     return <StudentPageShell title="제출 확인" description="이전에 보낸 답안의 처리 결과를 확인합니다.">
       {error && <p role="alert">{error}</p>}
       {(differentPendingAnswers || differentPendingSession) && <p role="status">{recoveryNotice}</p>}
@@ -339,6 +347,27 @@ export default function ExamSubmitPage() {
   }
 
   const exam = examQ.data;
+
+  if (inPerson) {
+    return (
+      <StudentPageShell title={exam.title}>
+        <EmptyState
+          title="이번 응시는 현장에서 진행합니다"
+          description="선생님이 온라인 응시를 허용한 뒤 다시 확인해 주세요."
+          onRetry={async () => {
+            const updated = await examQ.refetch();
+            if (updated.isSuccess && updated.data.online_allowed !== false) {
+              setError("");
+              await questionsQ.refetch();
+            }
+          }}
+        />
+        <div className={styles.emptyActionPad}>
+          <Link to={`/student/exams/${safeId}${entrySessionSearch(entrySessionId)}`} className="stu-cta-link">시험 정보 보기</Link>
+        </div>
+      </StudentPageShell>
+    );
+  }
 
   // Already submitted guard: prevent direct URL access after submission
   const hasResult = exam.status === "done" || exam.has_result;
@@ -427,6 +456,19 @@ export default function ExamSubmitPage() {
 
         {!loadingQuestions && questions.length > 0 && (
           <>
+            {!isParent && !questionsQ.isError && !pendingSubmission && !!draftKey && (
+              <StudentPhotoInput
+                key={`${draftKey}:${exam.attempt_count ?? 0}:${questions.map(q => q.id).join(",")}`}
+                examId={safeId} questions={questions} answers={answers} disabled={submitting}
+                onApply={readings => updateAnswers(previous => {
+                  const next = { ...previous };
+                  for (const { id, answer } of readings) {
+                    if (answer && !next[id]?.trim()) next[id] = answer;
+                  }
+                  return next;
+                })}
+              />
+            )}
             {/* Progress indicator */}
             <div className={styles.progressStack}>
               <div className={styles.progressHeader}>

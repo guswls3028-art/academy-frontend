@@ -1,3 +1,4 @@
+import { verifySelectiveReminder } from "../helpers/studentPushScheduleMock";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { installTenantOneInitScript } from "../helpers/localAuthApiStubs";
@@ -148,6 +149,14 @@ for (const teacher of [false, true]) {
 }
 
 for (const width of [1366, 1100, 390]) {
+  test("과제 미제출 선택 명단에서 제출한 학생을 제외하고 같은 시간에 변경한다 " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const mobile = width === 390;
+    await setup(page, mobile ? "teacher" : "owner");
+    await gotoAndSettle(page, BASE + (mobile ? "/workspace/mobile/homeworks/71?from=submissions" : "/workspace/results/submissions?homework=71"));
+    await verifySelectiveReminder(page, "homework/71/");
+  });
+
   test("학생 앱 알림 예약은 한국 시각과 최신 상태를 확인한 뒤 저장·변경·취소한다 " + width, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     const mobile = width === 390;

@@ -24,7 +24,6 @@ import {
   removeSavedLocation,
   saveLocationToStorage,
 } from "./clinicSavedLocations";
-import { fetchLectures, type Lecture } from "@/shared/api/contracts/sessions";
 import { fetchAllSections, type Section } from "@/shared/api/contracts/lectureSections";
 import ClinicTargetSelectModal, { type ClinicTargetSelectResult } from "./ClinicTargetSelectModal";
 
@@ -42,7 +41,6 @@ import {
   durationMinutes,
   filterChipClass,
   parseTimeRange,
-  representativeSummary,
   toHHmmss,
   todayISO,
 } from "./clinicCreatePanel.utils";
@@ -50,6 +48,8 @@ import type { ClinicCreatePanelProps, ClinicCreateSessionInput } from "./clinicC
 import ClinicTimePolicyFields, {
   ClinicCreateAssignmentFields,
 } from "./ClinicTimePolicyFields";
+import { useClinicAudience } from "./useClinicAudience";
+import { ClinicBookingRulesFields } from "./ClinicBookingRulesFields";
 import ClinicCreateSubmitButton from "./ClinicCreateSubmitButton";
 import ClinicDraftAction from "./ClinicDraftAction";
 import { useClinicBookingPolicy, useClinicDraftAssignment } from "../hooks/useClinicBookingPolicy";
@@ -203,56 +203,13 @@ export default function ClinicCreatePanel({
   const [loadPopoverOpen, setLoadPopoverOpen] = useState(false);
   const [addLocationInput, setAddLocationInput] = useState("");
 
-  const previousTargetLectureIds = editSession?.target_lecture_ids ?? [];
-  const needsLectureSummary = targetLectureIds.length > 0 || previousTargetLectureIds.length > 0;
-
-  // 필터 편집과 저장 전 공개 대상 검토에 사용할 강의 목록
-  const lecturesQ = useQuery<Lecture[]>({
-    queryKey: clinicQueryKeys.lecturesForFilter,
-    queryFn: async () => {
-      const [activeLectures, inactiveLectures] = await Promise.all([
-        fetchLectures({ is_active: true }),
-        fetchLectures({ is_active: false }),
-      ]);
-      return Array.from(
-        new Map([...activeLectures, ...inactiveLectures].map((lecture) => [lecture.id, lecture])).values(),
-      );
-    },
-    enabled: showFilters || needsLectureSummary,
-    staleTime: 60_000,
+  const {
+    needsLectureSummary, lecturesQ, hasActiveFilter, filterSummary, rules, draftSeats,
+    confirmationFilterSummary, previousFilterSummary, selectedStudentSummary,
+  } = useClinicAudience({
+    editSession, sourceSession, targetGrade, targetSchoolType, targetLectureIds,
+    showFilters, maxParticipants, selectedCount, selected, selection, mode, slm,
   });
-
-  const hasActiveFilter = targetGrade !== null || targetSchoolType !== null || targetLectureIds.length > 0;
-  const filterSummary = [
-    targetGrade !== null ? `${targetGrade}학년` : null,
-    targetSchoolType ? slm.getLabel(targetSchoolType as Parameters<typeof slm.getLabel>[0]) : null,
-    targetLectureIds.length > 0 ? `강의 ${targetLectureIds.length}개` : null,
-  ].filter(Boolean).join(" · ");
-  const lectureNameById = new Map((lecturesQ.data ?? []).map((lecture) => [lecture.id, lecture.title]));
-  const audienceSummary = (
-    grade: number | null | undefined,
-    schoolType: string | null | undefined,
-    lectureIds: readonly number[],
-  ) => [
-    grade != null ? `${grade}학년` : null,
-    schoolType ? slm.getLabel(schoolType as Parameters<typeof slm.getLabel>[0]) : null,
-    lectureIds.length > 0
-      ? representativeSummary(
-          lectureIds.map((lectureId) => lectureNameById.get(lectureId) ?? ""),
-          lectureIds.length,
-          "개 강의",
-        )
-      : null,
-  ].filter(Boolean).join(" · ") || "전체 학생";
-  const confirmationFilterSummary = audienceSummary(targetGrade, targetSchoolType, targetLectureIds);
-  const previousFilterSummary = editSession
-    ? audienceSummary(editSession.target_grade, editSession.target_school_type, previousTargetLectureIds)
-    : "전체 학생";
-  const selectedStudentSummary = representativeSummary(
-    selection?.selectedNames ?? [],
-    selectedCount,
-    "명",
-  );
 
   const createSessionM = useMutation({
     mutationFn: async (payload: ClinicCreateSessionInput) => {
@@ -263,6 +220,7 @@ export default function ClinicCreatePanel({
 
   const submit = async () => {
     if (confirmationInFlightRef.current || saveInFlightRef.current) return;
+    if (rules.error) return message.warning(rules.error);
     if (needsLectureSummary && lecturesQ.isLoading) {
       return message.warning("공개 대상 강의를 확인한 뒤 저장할 수 있습니다.");
     }
@@ -334,6 +292,8 @@ export default function ClinicCreatePanel({
       let updateNotice: ClinicSessionUpdateNotice | null = null;
       try {
         await updateClinicSession(editSession.id, {
+          ...rules.input,
+          expected_updated_at: editSession.updated_at,
           title: title.trim() || undefined,
           ...(notificationTeacherId !== (editSession.notification_teacher_id ?? null) ? { notification_teacher_id: notificationTeacherId } : {}),
           date: nextDate,
@@ -372,6 +332,9 @@ export default function ClinicCreatePanel({
       return;
     }
 
+    if (draftSeats.missing || (draftSeats.enrollmentIds && draftSeats.enrollmentIds.length !== selectedCount)) {
+      return message.warning("선택한 학생의 예약 강의와 정원을 확인해 주세요. 수강 정보가 없으면 대상을 다시 선택해 주세요.");
+    }
     const uniqueSelected = Array.from(new Set(selected));
     const cap = Math.max(maxParticipants, uniqueSelected.length);
     if (cap < 1) return message.warning("정원을 1명 이상으로 설정하거나 학생을 선택해주세요.");
@@ -413,6 +376,7 @@ export default function ClinicCreatePanel({
     onPendingChange?.(true);
     try {
       const created = await createSessionM.mutateAsync({
+        ...rules.input,
         title: title.trim() || undefined,
         date: scheduledDate,
         notification_teacher_id: notificationTeacherId ?? undefined,
@@ -438,8 +402,8 @@ export default function ClinicCreatePanel({
         try {
           await createClinicParticipantsBulk({
             session_ids: [created.id],
-            ...(selection.kind === "enrollment"
-              ? { enrollment_ids: uniqueSelected }
+            ...(selection.kind === "enrollment" || draftSeats.enrollmentIds
+              ? { enrollment_ids: draftSeats.enrollmentIds ?? uniqueSelected }
               : { student_ids: uniqueSelected }),
             ...(draftAssignment.required ? {
               booking_start_time: draftAssignment.bookingStart,
@@ -462,6 +426,8 @@ export default function ClinicCreatePanel({
       setMemo("");
       setNotificationTeacherId(null);
       setTimeRange("");
+      rules.reset();
+      draftSeats.reset();
       qc.invalidateQueries({ queryKey: clinicQueryKeys.participants });
       qc.invalidateQueries({ queryKey: clinicQueryKeys.sessionsTree });
       qc.invalidateQueries({ queryKey: clinicQueryKeys.sessionsMonth });
@@ -894,6 +860,8 @@ export default function ClinicCreatePanel({
         )}
       </div>
 
+      <ClinicBookingRulesFields {...rules.fields} />
+
       <ClinicCreateAssignmentFields
         selectionKind={mode}
         selectedCount={selectedCount}
@@ -902,6 +870,8 @@ export default function ClinicCreatePanel({
         targetPickerOpen={targetModalOpen}
         assignment={draftAssignment}
       />
+
+      {draftSeats.fields}
 
       {/* 메모 */}
       <div className="clinic-create__field">
@@ -947,6 +917,7 @@ export default function ClinicCreatePanel({
       initialMode={mode}
       initialSelectedIds={selected}
       initialSelectedNames={selection?.selectedNames}
+      initialSeatTargets={selection?.seatTargets}
       onConfirm={handleTargetModalConfirm}
     />
   );

@@ -13,6 +13,12 @@ type Props = {
   mode?: "app" | "public";
 };
 
+// Menu labels use both spaces and middle dots. Keep field boundaries intact.
+function searchKey(value: string) {
+  const text = value.normalize("NFC").toLowerCase();
+  return text.replace(/[\s·]+/g, "") || text;
+}
+
 export default function GuideCatalog({ articles, title, description, scope, mode = "app" }: Props) {
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
@@ -29,14 +35,14 @@ export default function GuideCatalog({ articles, title, description, scope, mode
   const selected = articles.find((article) => article.id === topic);
   const selectedMedia = selected ? findGuideMedia(scope, selected.id) : undefined;
   const visualArticles = articles.filter((article) => findGuideMedia(scope, article.id));
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const terms = query.split(/\s+/).filter(Boolean).map(searchKey);
   const searchIndex = useMemo(() => articles.map((article) => ({
     article,
     text: [article.title, article.summary, article.category, article.audience,
       ...(article.keywords ?? []), ...article.prerequisites, ...article.completion,
       ...article.steps.flatMap((step) => [step.title, step.description]),
       ...article.troubleshooting.flatMap((step) => [step.title, step.description])]
-      .join(" ").toLocaleLowerCase(),
+      .map(searchKey).join(" "),
   })), [articles]);
   const visible = searchIndex
     .filter(({ article, text }) => (!category || article.category === category) && terms.every((term) => text.includes(term)))

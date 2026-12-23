@@ -1,4 +1,5 @@
 // PATH: src/app_teacher/domains/comms/components/PostListItem.tsx
+import { assignmentLabel } from "@/shared/api/contracts/community";
 import { cx } from "@/shared/utils/cx";
 import type { Post } from "../api";
 
@@ -43,6 +44,7 @@ export default function PostListItem({ post, showReplyBadge, attention = false, 
               {post.title}
             </span>
           </div>
+          {post.qna_assignment && <div className={styles.meta}>{assignmentLabel(post.qna_assignment)}</div>}
           <div className={styles.meta}>
             {authorName} · {formatDate(post.created_at)}
           </div>

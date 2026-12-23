@@ -3,6 +3,7 @@
 // counsel 블록 유형이 없으면 자동 생성 → 사용자에게 설정 요구 없음
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { CounselScheduleEntry } from "@/shared/ui/counsel/CounselScheduleEntry";
 import { useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -92,7 +93,7 @@ export default function CounselAdminPage() {
     const handleKey = (e: KeyboardEvent) => {
       if (filtered.length === 0) return;
       const el = e.target as HTMLElement;
-      if (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.tagName === "SELECT" || el.isContentEditable) return;
+      if (el.closest("dialog") || el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.tagName === "SELECT" || el.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const idx = selectedId != null ? filtered.findIndex((q) => q.id === selectedId) : -1;
       if (e.key === "j") {
@@ -119,6 +120,7 @@ export default function CounselAdminPage() {
       <aside className="qna-inbox__list">
         <div className="qna-inbox__list-header">
           <h2 className="qna-inbox__list-title">상담 신청</h2>
+          <CounselScheduleEntry staff />
           <div className="qna-inbox__filter-group">
             <button
               type="button"

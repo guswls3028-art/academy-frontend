@@ -653,6 +653,56 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
 }
 
 test.describe("개인 성적표", () => {
+  test("종이 성적표 QR은 학생 정보 없이 이 학원의 로그인 성적 화면을 연다", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await installApi(page);
+    await page.goto(`${getBaseUrl("admin")}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`);
+    await revealScoreManagement(page);
+    await page.getByRole("button", { name: "개인 성적표", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const frame = page.frameLocator('iframe[title="김서윤 개인 성적표 미리보기"]');
+    const image = frame.getByRole("img", { name: "로그인 후 성적 확인 QR" });
+    await expect(frame.locator("h1")).toHaveText("김서윤");
+    await expect(image).toHaveCount(0);
+    await dialog.getByRole("button", { name: "요약 1쪽", exact: true }).click();
+    await dialog.getByRole("button", { name: "총평 쓰기" }).click();
+    await dialog.getByRole("textbox", { name: "김서윤 선생님 총평" }).fill("이름 아래에서 하단으로");
+    await dialog.locator("summary").filter({ hasText: "인쇄 배치와 성적 확인 QR" }).click();
+    await dialog.getByRole("checkbox", { name: "최근 학습 흐름" }).uncheck();
+    await dialog.getByLabel("총평 위치").selectOption("bottom");
+    await dialog.getByRole("checkbox", { name: "성적 확인 QR" }).check();
+    await dialog.getByLabel("QR 크기").selectOption("large");
+    await dialog.getByLabel("QR 위치").selectOption("left");
+    await expect(frame.locator(".grade-qr.left.large img")).toBeVisible();
+    await expect(frame.locator(".teacher-comment + .report-footer")).toBeAttached();
+    await expect(frame.locator(".trend-panel")).toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      dialog.getByRole("button", { name: "개인 성적표 PDF 다운로드" }).click(),
+    ]);
+    const [paper] = extractJpegImages(await readFile((await download.path())!));
+    expect(paper).toBeTruthy();
+    const decoded = await page.evaluate(async (jpg) => {
+      const src = "/node_modules/qr-scanner/qr-scanner.min.js";
+      const { default: Scanner } = await import(src);
+      const sheet = new Image();
+      sheet.src = jpg;
+      await sheet.decode();
+      const box = document.createElement("canvas");
+      box.width = box.height = Math.round(sheet.naturalWidth * 0.21);
+      box.getContext("2d")!.drawImage(sheet, 0, 0);
+      return (await Scanner.scanImage(box, { returnDetailedScanResult: true })).data;
+    }, "data:image/jpeg;base64," + paper.toString("base64"));
+    expect(decoded).toBe(new URL("/student/grades", page.url()).href);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(image).toBeVisible();
+    expect(await frame.locator("body").evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await dialog.getByRole("button", { name: "배치 초기화" }).click();
+    await expect(image).toHaveCount(0);
+    await expect(frame.locator(".teacher-comment")).toHaveText("선생님 총평이름 아래에서 하단으로");
+  });
+
   test("채점 대기·미배정 항목을 제외하고 상세에 배정된 평가 전체를 출력한다", async ({ page }, testInfo) => {
     test.setTimeout(120_000);
     const source = scoreRows[0];

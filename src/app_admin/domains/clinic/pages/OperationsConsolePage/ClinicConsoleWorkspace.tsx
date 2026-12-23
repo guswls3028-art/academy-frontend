@@ -80,6 +80,8 @@ import { useAutoSendConfig } from "@admin/domains/messages/hooks/useAutoSendConf
 import NotificationPreviewModal from "@/shared/ui/notifications/NotificationPreviewModal";
 import ClinicTargetSelectModal from "../../components/ClinicTargetSelectModal";
 import type { ClinicTargetSelectResult } from "../../components/ClinicTargetSelectModal";
+import { useStaffClinicSeats } from "@/shared/ui/clinic/useStaffClinicSeats";
+import { hasLectureLimits } from "@/shared/clinic/bookingRules";
 import ClinicStaffBookingTimeModal from "../../components/ClinicStaffBookingTimeModal";
 import ClinicBulkReminderDialog from "../../components/ClinicBulkReminderDialog";
 import { clinicReminderDeadline } from "@/shared/ui/clinic/clinicReminder";
@@ -420,6 +422,12 @@ export default function ClinicConsoleWorkspace({
   const [replacementBookingEnd, setReplacementBookingEnd] = useState("");
   const [replacementBookingError, setReplacementBookingError] = useState("");
   const replacementSession = replacementSessions.find((session) => session.id === Number(replacementSessionId));
+  const replacementSeats = useStaffClinicSeats(
+    replacementSession ? [replacementSession] : [],
+    rescheduleParticipant?.student ? [{ id: rescheduleParticipant.student, name: rescheduleParticipant.student_name || "예약 학생" }] : [],
+    fetchClinicAvailability,
+    () => { setReplacementBookingStart(""); setReplacementBookingEnd(""); },
+  );
   const replacementNeedsTime = replacementSession?.booking_mode === "time_range";
   const replacementAvailabilityQ = useQuery({
     queryKey: clinicQueryKeys.availability(replacementSession?.id ?? null),
@@ -427,7 +435,7 @@ export default function ClinicConsoleWorkspace({
     enabled: !!rescheduleParticipant && replacementNeedsTime,
     retry: 0,
   });
-  const replacementTimeIncomplete = replacementNeedsTime && (
+  const replacementTimeIncomplete = replacementSeats.missing || replacementNeedsTime && (
     !replacementBookingStart || !replacementBookingEnd || replacementAvailabilityQ.isFetching || replacementAvailabilityQ.isError
   );
   const rescheduleBusy = !!rescheduleParticipant && mutatingIds.has(rescheduleParticipant.id);
@@ -923,6 +931,7 @@ export default function ClinicConsoleWorkspace({
     try {
       const result = await changeClinicParticipantBooking(participantId, {
         new_session_id: Number(replacementSessionId),
+        enrollment_id: replacementSeats.enrollmentIds?.[0],
         memo: isBookingChange ? "교직원 예약 일정 변경" : "결석 후 보충 일정 이동",
         send_to: rescheduleRecipient,
         ...(replacementNeedsTime ? {
@@ -944,6 +953,8 @@ export default function ClinicConsoleWorkspace({
         error,
         isBookingChange ? "일정 변경에 실패했습니다." : "보충 일정 이동에 실패했습니다.",
       );
+      replacementSeats.refresh();
+      if (replacementNeedsTime) void replacementAvailabilityQ.refetch();
       setReplacementBookingError(message);
       feedback.error(message);
     } finally {
@@ -1432,6 +1443,7 @@ export default function ClinicConsoleWorkspace({
   async function submitParticipantSelection(
     result: ClinicTargetSelectResult,
     booking?: { start: string; end: string },
+    enrollmentIds?: number[],
   ): Promise<boolean> {
     if (!session) return true;
     const { allIds, ids, skipped } = addSelectionIds(result);
@@ -1442,7 +1454,9 @@ export default function ClinicConsoleWorkspace({
     try {
       await createClinicParticipantsBulk({
         session_ids: [session.id],
-        ...(result.kind === "enrollment" ? { enrollment_ids: ids } : { student_ids: ids }),
+        ...(enrollmentIds || result.kind === "enrollment"
+          ? { enrollment_ids: enrollmentIds ?? ids }
+          : { student_ids: ids }),
         ...(booking ? {
           booking_start_time: booking.start,
           booking_end_time: booking.end,
@@ -3260,10 +3274,11 @@ export default function ClinicConsoleWorkspace({
                 ))}
               </select>
             </label>
+            {replacementSeats.fields}
             {replacementNeedsTime && (
               <fieldset disabled={rescheduleBusy} className="m-0 min-w-0 border-0 p-0">
                 <ClinicActualTimePicker
-                  availability={replacementAvailabilityQ.data}
+                  availability={replacementSeats.available(replacementAvailabilityQ.data)}
                   loading={replacementAvailabilityQ.isFetching}
                   error={replacementAvailabilityQ.isError}
                   bookingStart={replacementBookingStart}
@@ -3318,7 +3333,7 @@ export default function ClinicConsoleWorkspace({
         onConfirm={async (result: ClinicTargetSelectResult) => {
           if (!session) return true;
           const { ids } = addSelectionIds(result);
-          if (session.booking_mode === "time_range" && ids.length > 0) {
+          if ((session.booking_mode === "time_range" || hasLectureLimits(session)) && ids.length > 0) {
             setPendingAddSelection(result);
             return true;
           }
@@ -3329,12 +3344,15 @@ export default function ClinicConsoleWorkspace({
         open={pendingAddSelection != null}
         session={session}
         selectionCount={pendingAddSelection ? addSelectionIds(pendingAddSelection).ids.length : 0}
+        targets={pendingAddSelection ? addSelectionIds(pendingAddSelection).ids.map((id) =>
+          pendingAddSelection.seatTargets?.[id] ?? { id: pendingAddSelection.kind === "student" ? id : 0, name: "선택한 학생" }
+        ) : []}
         onClose={() => {
           setPendingAddSelection(null);
           requestAnimationFrame(() => addStudentTriggerRef.current?.focus());
         }}
-        onConfirm={async (start, end) => pendingAddSelection
-          ? submitParticipantSelection(pendingAddSelection, { start, end })
+        onConfirm={async (start, end, enrollments) => pendingAddSelection
+          ? submitParticipantSelection(pendingAddSelection, start && end ? { start, end } : undefined, enrollments)
           : false}
       />
       <ClinicManualHomeworkCompleteDialog

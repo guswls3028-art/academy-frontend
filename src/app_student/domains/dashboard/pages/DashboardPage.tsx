@@ -319,7 +319,7 @@ export default function DashboardPage() {
       .filter((e) => e.lecture_active !== false && e.learning_todo_eligible !== false)
       .map((e) => e.exam_id));
     return items
-      .filter((e) => e.learning_todo_eligible !== false && !gradedIds.has(e.id)
+      .filter((e) => e.learning_todo_eligible !== false && e.online_allowed !== false && !gradedIds.has(e.id)
         && !e.has_result && !e.submission_pending
         && (!e.close_at || Date.parse(e.close_at) > now))
       .map((e) => ({ exam: e, d: daysUntil(e.open_at, now) }))

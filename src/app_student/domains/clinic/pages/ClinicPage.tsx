@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import { Link } from "react-router";
 
 import { clinicDateTime, clinicTimeLabel, isClinicBookingCurrent, isClinicWindowOpen, isOngoingPreviousClinic } from "@/shared/ui/clinic/clinicTimeRange";
+import { hasLectureLimits, windowLabel } from "@/shared/clinic/bookingRules";
+import { useClinicSlotSelection } from "../useClinicSlotSelection";
+import { useBookingInstant, useStudentClinicSeats } from "../useStudentClinicSeats";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
 import LectureChip from "@/shared/ui/chips/LectureChip";
 import { hhmmText as formatTime } from "@/shared/ui/time/timeFormat";
@@ -58,9 +61,6 @@ export default function ClinicPage() {
   const runTrackedTask = useTrackedTask();
   const [activeTab, setActiveTab] = useState<ClinicTab>("book");
   const [savedBookingNotice, setSavedBookingNotice] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [selectedSessionIds, setSelectedSessionIds] = useState<number[]>([]);
-  const [rangeStartSessionId, setRangeStartSessionId] = useState<number | null>(null);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [changingBookingId, setChangingBookingId] = useState<number | null>(null);
@@ -169,19 +169,10 @@ export default function ClinicPage() {
       sessions: dateSessions,
     }));
   }, [orderedSessions]);
-  const sessionsById = useMemo(
-    () => new Map(orderedSessions.map((session) => [session.id, session])),
-    [orderedSessions],
-  );
-  const activeRequestsBySession = useMemo(() => {
-    const requests = new Map<number, ClinicBookingRequest>();
-    for (const request of myRequests) {
-      if (request.session != null && (request.status === "pending" || request.status === "booked")) {
-        requests.set(request.session, request);
-      }
-    }
-    return requests;
-  }, [myRequests]);
+  const {
+    selectedDate, setSelectedDate, selectedSessionIds, setSelectedSessionIds, rangeStartSessionId,
+    setRangeStartSessionId, sessionsById, activeRequestsBySession,
+  } = useClinicSlotSelection(orderedSessions, sessionGroups, myRequests, changingBooking);
   const selectedSessionGroup = sessionGroups.find((group) => group.date === selectedDate) ?? null;
   const selectedDateParts = selectedSessionGroup ? clinicDateParts(selectedSessionGroup.date) : null;
   const selectedSessions = selectedSessionGroup?.sessions.filter((session) => (
@@ -194,6 +185,7 @@ export default function ClinicPage() {
     enabled: activeTab === "book" && selectedSession?.booking_mode === "time_range",
     staleTime: 10_000,
   });
+  const bookingNow = useBookingInstant(sessions, now.valueOf());
   const openAvailability = useMemo(
     () => studentBookingAvailability(availabilityQ.data, selectedSession, now),
     [availabilityQ.data, selectedSession, now],
@@ -207,42 +199,6 @@ export default function ClinicPage() {
     && (active.allow_multi_slot_booking !== true || session.allow_multi_slot_booking !== true)
   ));
 
-  useEffect(() => {
-    if (sessionGroups.length === 0) {
-      setSelectedDate(null);
-      return;
-    }
-    if (selectedDate && sessionGroups.some((group) => group.date === selectedDate)) return;
-    setSelectedDate(sessionGroups[0].date);
-  }, [selectedDate, sessionGroups]);
-
-  useEffect(() => {
-    setSelectedSessionIds((current) => {
-      const available = current.filter((sessionId) => {
-        const session = sessionsById.get(sessionId);
-        if (!session || isSessionFull(session) || session.id === changingBooking?.session) {
-          return false;
-        }
-        return !activeRequestsBySession.has(session.id);
-      });
-      const policySafe = available.length > 1 && available.some((sessionId) => (
-        sessionsById.get(sessionId)?.allow_multi_slot_booking !== true
-      ))
-        ? available.slice(0, 1)
-        : available;
-      return policySafe.length === current.length && policySafe.every((id, index) => id === current[index])
-        ? current
-        : policySafe;
-    });
-  }, [activeRequestsBySession, changingBooking?.session, sessionsById]);
-
-  useEffect(() => {
-    setRangeStartSessionId((current) => (
-      current != null && selectedSessionIds.includes(current)
-        ? current
-        : selectedSessionIds[0] ?? null
-    ));
-  }, [selectedSessionIds]);
 
   const clearBookingTimes = () => {
     setPreferredStart("");
@@ -250,6 +206,8 @@ export default function ClinicPage() {
     setBookingStart("");
     setBookingEnd("");
   };
+
+  const seats = useStudentClinicSeats(selectedSessions, openAvailability, clearBookingTimes);
 
   const beginMutation = () => {
     mutationLock.current = true;
@@ -261,6 +219,7 @@ export default function ClinicPage() {
   const bookingMutation = useMutation({
     mutationFn: (data: {
       session_ids: number[];
+      session_enrollments?: Record<number, number>;
       student_request_memo?: string;
       preferred_start_time?: string;
       preferred_end_time?: string;
@@ -275,6 +234,7 @@ export default function ClinicPage() {
       setSelectedSessionIds([]);
       setRangeStartSessionId(null);
       setSelectionNotice(null);
+      seats.reset();
       const allBooked = data.every((booking) => booking.status === "booked");
       setSavedBookingNotice(allBooked ? "확정된 일정을 확인해 주세요." : "선생님 승인 후 예약이 확정됩니다.");
       const message = variables.session_ids.length > 1
@@ -314,6 +274,7 @@ export default function ClinicPage() {
     mutationFn: (data: {
       oldId: number;
       newSessionId: number;
+      enrollmentId?: number;
       studentRequestMemo?: string;
       preferredStartTime?: string;
       preferredEndTime?: string;
@@ -330,6 +291,7 @@ export default function ClinicPage() {
           data.preferredEndTime,
           data.bookingStartTime,
           data.bookingEndTime,
+          data.enrollmentId,
         ),
       ),
     onMutate: () => { setSavedBookingNotice(null); },
@@ -337,6 +299,7 @@ export default function ClinicPage() {
       setChangingBookingId(null);
       setMemo("");
       clearBookingTimes();
+      seats.reset();
       const message = data.status === "booked"
         ? "일정 변경이 확정되었습니다."
         : "일정 변경 신청이 접수되었습니다.";
@@ -359,7 +322,7 @@ export default function ClinicPage() {
   ));
 
   const submitBooking = () => {
-    if (mutationLock.current || changingBookingId != null) return;
+    if (mutationLock.current || changingBookingId != null || seats.missing) return;
     if (selectedSessions.length === 0) {
       studentToast.info("예약할 클리닉 일정을 선택해 주세요.");
       return;
@@ -388,6 +351,7 @@ export default function ClinicPage() {
     beginMutation();
     bookingMutation.mutate({
       session_ids: selectedSessions.map((session) => session.id),
+      session_enrollments: seats.payload,
       student_request_memo: memo.trim() || undefined,
       preferred_start_time: selectedSession?.booking_mode !== "time_range" && selectedSession?.allow_time_preference ? preferredStart || undefined : undefined,
       preferred_end_time: selectedSession?.booking_mode !== "time_range" && selectedSession?.allow_time_preference ? preferredEnd || undefined : undefined,
@@ -402,6 +366,7 @@ export default function ClinicPage() {
       studentToast.error("변경할 예약을 찾을 수 없습니다.");
       return;
     }
+    if (seats.missing) return;
     const selectedSessionId = selectedSession?.id;
     if (!selectedSessionId) {
       studentToast.info("변경할 클리닉 일정을 선택해 주세요.");
@@ -429,6 +394,7 @@ export default function ClinicPage() {
     changeMutation.mutate({
       oldId: changingBooking.id,
       newSessionId: selectedSessionId,
+      enrollmentId: seats.payload?.[selectedSessionId],
       studentRequestMemo: memo.trim() || undefined,
       preferredStartTime: selectedSession?.booking_mode !== "time_range" && selectedSession?.allow_time_preference ? preferredStart || undefined : undefined,
       preferredEndTime: selectedSession?.booking_mode !== "time_range" && selectedSession?.allow_time_preference ? preferredEnd || undefined : undefined,
@@ -467,7 +433,7 @@ export default function ClinicPage() {
     const onlySession = dateSessions.length === 1 ? dateSessions[0] : null;
     const openTimeRangeSession = onlySession?.booking_mode === "time_range"
       && !isSessionFull(onlySession)
-      && !clinicSessionCutoff(onlySession, now.valueOf())?.blocked
+      && !clinicSessionCutoff(onlySession, bookingNow)?.blocked
       && onlySession.id !== changingBooking?.session
       && !activeRequestsBySession.has(onlySession.id)
       && !conflictsWithExistingBooking(onlySession);
@@ -494,7 +460,7 @@ export default function ClinicPage() {
     const result = resolveClinicSessionSelection({
       session,
       changingBooking: !!changingBooking,
-      now: now.valueOf(),
+      now: bookingNow,
       activeBookedSessions,
       groupSessions,
       rangeStartSessionId,
@@ -711,7 +677,7 @@ export default function ClinicPage() {
                 <ClinicListError description="열린 일정을 확인하려면 다시 시도해 주세요." onRetry={refetchSessions} />
               ) : (
                 <ClinicBookingCalendar
-                now={now.valueOf()}
+                now={bookingNow}
                 sessions={orderedSessions}
                 bookings={currentBookings}
                 today={today}
@@ -739,7 +705,7 @@ export default function ClinicPage() {
                       <div className={styles.dateSessions}>
                         {selectedSessionGroup.sessions.map((session) => {
                             const full = isSessionFull(session);
-                            const cutoff = clinicSessionCutoff(session, now.valueOf());
+                            const cutoff = clinicSessionCutoff(session, bookingNow);
                             const selected = selectedSessionIds.includes(session.id);
                             const recommended = sessionMatchesTargets(
                               session,
@@ -759,7 +725,7 @@ export default function ClinicPage() {
                             const disabled = mutationsPending || (changingBookingId != null && !changingBooking)
                               || full || (cutoff?.blocked && !selected) || currentChangingSession || !!activeRequest
                               || policyBlockedBySelection || policyBlockedByExisting;
-                            const remaining = session.booking_mode === "time_range" || session.max_participants == null
+                            const remaining = session.booking_mode === "time_range" || session.max_participants == null || hasLectureLimits(session)
                               ? null
                               : Math.max(
                                   0,
@@ -790,6 +756,13 @@ export default function ClinicPage() {
                                       {session.title || "클리닉 수업"}
                                       {isOngoingPreviousClinic(session, now) ? " · 전날 시작·진행 중" : ""}
                                     </span>
+                                    {!cutoff?.window && windowLabel(session) && (
+                                      <span className={styles.sessionLocation}>{windowLabel(session)} (한국 시간)</span>
+                                    )}
+                                    {hasLectureLimits(session) && <span className={styles.sessionLocation}>
+                                      {session.booking_mode === "time_range" && "구간별 최대 "}
+                                      {session.lecture_availability?.map((row) => `${row.lecture_title} 잔여 ${row.remaining_capacity}명`).join(" · ")}
+                                    </span>}
                                     {cutoff && <span className={styles.sessionLocation}>{session.booking_mode === "time_range" && !cutoff.blocked
                                       ? (session.booking_cutoff_mode === "previous_day" ? `이용 전날 ${session.booking_cutoff_time?.slice(0, 5)} 마감` : `이용 시작 ${session.booking_cutoff_minutes}분 전 마감`)
                                       : describeClinicCutoff(cutoff)}</span>}
@@ -835,7 +808,7 @@ export default function ClinicPage() {
                                     ) : full ? (
                                       <span className={styles.fullBadge}>정원 마감</span>
                                     ) : cutoff?.blocked ? (
-                                      <span className={styles.fullBadge}>신청 마감</span>
+                                      <span className={styles.fullBadge}>{cutoff.window === "before" ? "접수 전" : "신청 마감"}</span>
                                     ) : cutoff?.pending ? (
                                       <span className={styles.selectHint}>승인 대기로 신청</span>
                                     ) : policyBlockedBySelection || policyBlockedByExisting ? (
@@ -859,12 +832,13 @@ export default function ClinicPage() {
                             {selectionNotice}
                           </p>
                         )}
-                        {selectedSession?.booking_mode === "time_range" && (
+                        {seats.fields}
+                        {selectedSession?.booking_mode === "time_range" && !seats.missing && (
                           <ClinicTimePickerRevealButton pickerHeadingRef={pickerHeadingRef} />
                         )}
                         {selectedSessions.length > 0 && (
                           <ClinicMultiSlotSelectionPanel
-                            now={now.valueOf()}
+                            now={bookingNow}
                             selectedSessions={selectedSessions}
                             selectedSession={selectedSession}
                             memo={memo}
@@ -872,12 +846,12 @@ export default function ClinicPage() {
                             preferredEnd={preferredEnd}
                             bookingStart={bookingStart}
                             bookingEnd={bookingEnd}
-                            availability={openAvailability}
+                            availability={seats.availability}
                             availabilityPending={availabilityQ.isFetching}
                             availabilityError={availabilityQ.isError}
                             pending={mutationsPending}
                             changingBooking={changingBookingId != null}
-                            canSubmit={changingBookingId == null || changingBooking != null}
+                            canSubmit={!seats.missing && (changingBookingId == null || changingBooking != null)}
                             submitError={bookingError}
                             onMemoChange={setMemo}
                             onPreferredStartChange={setPreferredStart}

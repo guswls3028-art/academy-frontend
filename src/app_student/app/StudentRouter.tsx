@@ -30,6 +30,7 @@ const StudentSurveysPage = lazy(() => import("@student/domains/surveys/StudentSu
 const StudentSurveyDetailPage = lazy(() => import("@student/domains/surveys/StudentSurveysPage").then((module) => ({ default: module.StudentSurveyDetailPage })));
 const SubmitScorePage = lazy(() => import("@student/domains/submit/pages/SubmitScorePage"));
 const SchoolReportEntryPage = lazy(() => import("@student/domains/submit/pages/SchoolReportEntryPage"));
+const WrongReportsPage = lazy(() => import("@student/domains/submit/pages/WrongReportsPage"));
 const SubmitAssignmentPage = lazy(() => import("@student/domains/submit/pages/SubmitAssignmentPage"));
 const MyInventoryPage = lazy(() => import("@student/domains/inventory/pages/MyInventoryPage"));
 
@@ -102,6 +103,7 @@ export default function StudentRouter({ loadedDashboard }: { loadedDashboard?: C
         <Route path="submit/score" element={<SubmitScorePage />} />
         <Route path="submit/school-report" element={<SchoolReportEntryPage />} />
         <Route path="submit/assignment" element={<SubmitAssignmentPage />} />
+        <Route path="submit/wrong-notes" element={<WrongReportsPage />} />
         <Route path="inventory" element={<MyInventoryPage />} />
         <Route path="exams" element={<ExamListPage />} />
         <Route path="exams/:examId" element={<ExamDetailPage />} />

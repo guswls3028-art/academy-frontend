@@ -15,6 +15,12 @@ export function todayLocalISO(): string {
   return formatLocalDate(new Date());
 }
 
+const seoulCalendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" });
+/** Academy operating day, including when a staff device uses a different time zone. */
+export function academyDate(value: Date | number = new Date()): string {
+  return seoulCalendar.format(value);
+}
+
 /** 임의 Date 를 로컬 기준 `yyyy-MM-dd` 로. */
 export function formatLocalDate(d: Date): string {
   const yyyy = d.getFullYear();

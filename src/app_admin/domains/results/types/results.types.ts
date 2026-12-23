@@ -119,6 +119,7 @@ export type AdminExamResultRow = {
   exam_score?: number | null;
   exam_max_score?: number | null;
   ranking_score?: number | null;
+  first_submission_method?: "online" | "paper" | "unknown";
   result_status?: AdminExamResultStatus | null;
 
   /**

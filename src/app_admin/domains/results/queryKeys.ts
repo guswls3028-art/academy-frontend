@@ -47,6 +47,8 @@ export const adminResultsQueryKeys = {
 
   omrReviewList: (examId: number, sessionId?: number) =>
     ["omr-review-list", examId, ...(sessionId === undefined ? [] : [sessionId])] as const,
+  omrReviewHistory: (examId: number, id: number | null, sessionId?: number) =>
+    ["omr-review-list", examId, ...(sessionId === undefined ? [] : [sessionId]), "history", id] as const,
   omrReviewIssues: (examId: number) => ["omr-review-issues", examId] as const,
   omrReviewIssuesPages: (examId: number, sessionId?: number) =>
     ["omr-review-issues", examId, "pages", ...(sessionId === undefined ? [] : [sessionId])] as const,

@@ -7,6 +7,7 @@ import {
   useExamEnrollmentRows,
   useUpdateExamEnrollmentRows,
 } from "../../hooks/useExamEnrollments";
+import ExamOnlineAccess from "./ExamOnlineAccess";
 import BlockReason from "../../components/BlockReason";
 import EnrollmentManageModal from "@/shared/ui/enrollment/EnrollmentManageModal";
 import type { EnrollmentRow } from "@/shared/ui/enrollment/types";
@@ -163,6 +164,9 @@ export default function ExamEnrollmentPanel({ examId }: { examId: number }) {
             이 시험에 응시할 학생을 지정합니다. 대상으로 등록된 학생만 성적탭에 표시되고 점수 입력이 가능합니다.
           </p>
         </div>
+        {selectedCountFromServer > 0 && !rowsQ.isError && (
+          <ExamOnlineAccess key={examId} examId={examId} disabled={updateMut.isPending} />
+        )}
       </div>
 
       <div className={formStyles.body}>

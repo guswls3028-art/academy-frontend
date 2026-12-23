@@ -18,6 +18,7 @@ import { compareKoreanText } from "@/shared/utils/dataOrdering";
 import { useClinicTargets } from "../hooks/useClinicTargets";
 import { fetchClinicStudentsPaginated } from "../api/clinicStudents.api";
 import type { ClinicTarget } from "../api/clinicTargets";
+import type { StaffSeatTarget, SeatEnrollment } from "@/shared/ui/clinic/useStaffClinicSeats";
 import type { ClinicStudent } from "../api/clinicStudents.api";
 import { useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { clinicQueryKeys } from "../queryKeys";
@@ -37,6 +38,7 @@ type UnifiedRow = {
   schoolType: string;
   profilePhotoUrl: string | null;
   lectures: LectureInfo[];
+  seatOptions: SeatEnrollment[];
   clinicHighlight: boolean;
 };
 
@@ -84,6 +86,7 @@ import {
 
 type ClinicTargetSelectionNames = {
   readonly selectedNames: readonly string[];
+  readonly seatTargets?: Record<number, StaffSeatTarget>;
 };
 
 export type ClinicTargetSelectResult =
@@ -96,6 +99,7 @@ type Props = {
   initialMode?: "targets" | "students";
   initialSelectedIds?: number[];
   initialSelectedNames?: readonly string[];
+  initialSeatTargets?: Record<number, StaffSeatTarget>;
   onConfirm: (
     result: ClinicTargetSelectResult,
   ) => boolean | void | Promise<boolean | void>;
@@ -122,6 +126,8 @@ function targetToRow(t: ClinicTarget): UnifiedRow {
     : [];
   return {
     id: t.enrollment_id,
+    seatOptions: t.student_id && t.lecture_id
+      ? [{ student_id: t.student_id, lecture_id: t.lecture_id, enrollment_id: t.enrollment_id }] : [],
     studentId: t.student_id ?? null,
     name: t.student_name,
     parentPhone: t.parent_phone || "",
@@ -151,6 +157,11 @@ function targetRowsByStudent(targets: ClinicTarget[]): UnifiedRow[] {
       continue;
     }
 
+    for (const option of next.seatOptions) {
+      if (!existing.seatOptions.some((row) => row.enrollment_id === option.enrollment_id)) {
+        existing.seatOptions.push(option);
+      }
+    }
     const lectureKeys = new Set(
       existing.lectures.map((lecture) =>
         [lecture.lectureName, lecture.color, lecture.chipLabel].join("|")
@@ -183,6 +194,8 @@ function studentToRow(s: ClinicStudent): UnifiedRow {
     schoolType: s.school_type || "HIGH",
     profilePhotoUrl: s.profile_photo_url ?? null,
     lectures: s.lectures || [],
+    seatOptions: (s.lectures ?? []).flatMap((lecture) => lecture.lectureId && lecture.enrollmentId
+      ? [{ student_id: s.id, lecture_id: lecture.lectureId, enrollment_id: lecture.enrollmentId }] : []),
     clinicHighlight: false,
   };
 }
@@ -193,6 +206,7 @@ export default function ClinicTargetSelectModal({
   initialMode = "targets",
   initialSelectedIds,
   initialSelectedNames,
+  initialSeatTargets,
   onConfirm,
 }: Props) {
   useSchoolLevelMode(); // ensures school level context is consistent with other clinic components
@@ -209,11 +223,13 @@ export default function ClinicTargetSelectModal({
   const [isConfirming, setIsConfirming] = useState(false);
   const tableRef = useRef<HTMLDivElement>(null);
 
+  const selectedSeats = useRef<Record<number, StaffSeatTarget>>({});
   const prevOpenRef = useRef(false);
   useEffect(() => {
     const wasOpen = prevOpenRef.current;
     prevOpenRef.current = open;
     if (!open || wasOpen) return;
+    selectedSeats.current = { ...initialSeatTargets };
     setMode(initialMode);
     setKeyword("");
     setDebouncedSearch("");
@@ -227,7 +243,7 @@ export default function ClinicTargetSelectModal({
       }),
     ));
     setDetailStudentId(null);
-  }, [open, initialMode, stableIds, stableNames]);
+  }, [open, initialMode, initialSeatTargets, stableIds, stableNames]);
 
   // 검색 디바운스
   useEffect(() => {
@@ -313,6 +329,15 @@ export default function ClinicTargetSelectModal({
 
   useEffect(() => {
     const visibleRows = mode === "targets" ? allTargetRows : studentRows;
+    const current = new Set(selectedIds);
+    for (const key of Object.keys(selectedSeats.current)) {
+      if (!current.has(Number(key))) delete selectedSeats.current[Number(key)];
+    }
+    for (const row of visibleRows) {
+      if (row.studentId && current.has(row.id)) {
+        selectedSeats.current[row.id] = { id: row.studentId, name: row.name, options: row.seatOptions };
+      }
+    }
     setSelectedIdToName((prev) => {
       const next = new Map(prev);
       visibleRows.forEach((row) => {
@@ -393,11 +418,12 @@ export default function ClinicTargetSelectModal({
   const handleConfirm = async () => {
     if (isError || selectedIds.length === 0) return;
     const selectedNames = selectedRowsForDisplay.map((row) => row.name);
+    const seatTargets = { ...selectedSeats.current };
     setIsConfirming(true);
     try {
       const shouldClose = mode === "targets"
-        ? await onConfirm({ ...enrollmentSelection(selectedIds), selectedNames })
-        : await onConfirm({ ...studentSelection(selectedIds), selectedNames });
+        ? await onConfirm({ ...enrollmentSelection(selectedIds), selectedNames, seatTargets })
+        : await onConfirm({ ...studentSelection(selectedIds), selectedNames, seatTargets });
       if (shouldClose !== false) onClose();
     } finally {
       setIsConfirming(false);

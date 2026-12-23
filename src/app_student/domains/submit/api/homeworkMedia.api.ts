@@ -25,6 +25,8 @@ export type HomeworkMediaFile = {
 
 export type HomeworkMediaLimits = {
   max_files: number;
+  max_pdf_size_bytes?: number;
+  max_pdf_pages?: number;
   max_file_size_bytes: number;
   max_total_size_bytes: number;
 };
@@ -52,6 +54,8 @@ function normalizeCollection(value: unknown): HomeworkMediaCollection {
   return {
     files: Array.isArray(record.files) ? record.files as HomeworkMediaFile[] : [],
     limits: {
+      max_pdf_size_bytes: Number(limits.max_pdf_size_bytes) || undefined,
+      max_pdf_pages: Number(limits.max_pdf_pages) || undefined,
       max_files: Number(limits.max_files) || DEFAULT_LIMITS.max_files,
       max_file_size_bytes: Number(limits.max_file_size_bytes) || DEFAULT_LIMITS.max_file_size_bytes,
       max_total_size_bytes: Number(limits.max_total_size_bytes) || DEFAULT_LIMITS.max_total_size_bytes,

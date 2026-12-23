@@ -295,6 +295,7 @@ export async function changeClinicParticipantBooking(
   id: number,
   payload: {
     new_session_id: number;
+    enrollment_id?: number;
     memo?: string;
     send_to: ClinicRecipient;
     booking_start_time?: string;

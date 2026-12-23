@@ -21,6 +21,7 @@ export type StudentExam = {
   has_result?: boolean;
   submission_pending?: boolean;
   learning_todo_eligible?: boolean;
+  online_allowed?: boolean;
   attempt_count?: number;
   student_results_published?: boolean;
 };
@@ -68,6 +69,13 @@ export async function fetchStudentExamQuestions(
   const res = await api.get(`/student/exams/${examId}/questions/`);
   const data = res.data;
   return Array.isArray(data) ? data : [];
+}
+
+export async function fetchPhotoQuestions(examId: number, signal: AbortSignal) {
+  const res = await api.get<Array<StudentExamQuestion & { photo_choices?: Array<{ x: number; y: number }> }>>(
+    `/student/exams/${examId}/questions/`, { params: { photo_layout: 1 }, signal },
+  );
+  return res.data;
 }
 
 export type SubmitAnswersPayload = {

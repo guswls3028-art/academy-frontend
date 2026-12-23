@@ -83,6 +83,12 @@ export default function LectureHwGroup({ group }: { group: HwGroup }) {
                 </div>
                 <div className={styles.homeworkStatus}>
                   <strong className={styles.homeworkScore}>{scoreText}</strong>
+                  {h.grade_label && score != null && gradingMode === "SCORE" && !inspectionPending && h.achievement !== "NOT_SUBMITTED" && (
+                    <span className={styles.homeworkGrade}>
+                      환산 {h.grade_label}
+                      {h.grade_max_score != null && h.grade_max_score !== maxScore && ` (${h.grade_max_score}점 기준)`}
+                    </span>
+                  )}
                   {pendingGrade && inspectionPending && <span className="stu-muted">영상 보강 검사 대기</span>}
                   {!inspectionPending && awaitingReview && (
                     <span className="stu-muted">온라인 제출물 확인 대기</span>

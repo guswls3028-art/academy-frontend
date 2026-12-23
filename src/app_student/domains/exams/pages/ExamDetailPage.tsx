@@ -105,6 +105,11 @@ export default function ExamDetailPage() {
             {/* ✅ can_retake만 신뢰. null = 로딩 중(버튼 미표시). 마감된 시험은 응시 불가 */}
             {isClosed ? (
               <div className={`stu-muted ${styles.hintText}`}>시험이 마감되었습니다</div>
+            ) : exam.online_allowed === false ? (
+              <div role="status" className={styles.hintText}>
+                이번 응시는 현장에서 진행합니다. 온라인으로 전환한 뒤에는 다시 확인해 주세요.
+                <button type="button" className="stu-cta-link" disabled={examQ.isFetching} onClick={() => void examQ.refetch()}>응시 방법 다시 확인</button>
+              </div>
             ) : canRetake === null ? (
               <div className={`stu-muted ${styles.hintText}`}>확인 중…</div>
             ) : canRetake ? (

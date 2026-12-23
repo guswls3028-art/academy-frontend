@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "../fixtures/strictTest";
+import { studentPhotoSheet } from "../helpers/studentPhotoSheet";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
 
@@ -161,6 +162,37 @@ test.describe("학생 수학 숫자 단답", () => {
       expect(JSON.stringify(submissions[1])).toContain(JSON.stringify(answer).slice(1, -1));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/online-submit-pending-${width}.png`, fullPage: true });
+    });
+  }
+
+  for (const width of [390, 1366]) {
+    test(`사진 답안은 기존 입력·미응답·복수 표시를 보존하고 학생 확인 후 반영한다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const { submissions } = await installApi(page);
+      const rows = Array.from({ length: 5 }, (_, i) => ({
+        id: 1001 + i, number: 1 + i, answer_format: "text", score: 20, question_kind: "choice",
+        photo_choices: [88.13, 94.57, 101, 107.43, 113.87].map(x => ({ x, y: 33.25 + 37.5 * i })),
+      }));
+      await page.route("**/student/exams/901/questions/**", route => route.fulfill({ json: rows }));
+      await page.goto(`${BASE}/student/exams/901/submit`);
+      await page.getByLabel("1번 답", { exact: true }).fill("1");
+      await page.locator("summary").filter({ hasText: "OMR 사진으로 답 입력" }).click();
+      const input = page.getByLabel("OMR 답안지 사진");
+      await input.setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+      await expect(page.getByText(/사진을 열 수 없습니다/)).toBeVisible();
+      await input.setInputFiles(await studentPhotoSheet(page));
+      await expect(page.getByText("1번 · 입력 유지")).toBeVisible();
+      await expect(page.getByText("4번 · 빈칸")).toBeVisible();
+      await expect(page.getByText("5번 · 복수 표시")).toBeVisible();
+      await page.getByRole("checkbox", { name: "3번 → 3" }).uncheck();
+      await page.getByRole("button", { name: "확인한 답 1개 반영" }).click();
+      await expect(page.getByLabel("2번 답", { exact: true })).toHaveValue("4");
+      expect(submissions).toHaveLength(0);
+      await page.reload();
+      await expect(page.getByLabel("1번 답", { exact: true })).toHaveValue("1");
+      await expect(page.getByLabel("2번 답", { exact: true })).toHaveValue("4");
+      for (const n of [3, 4, 5]) await expect(page.getByLabel(`${n}번 답`, { exact: true })).toHaveValue("");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
   }
 
@@ -427,6 +459,32 @@ test(`B의 확인 중 A가 먼저 제출하면 B 초안을 보존한다 ${width}
   } finally { await other.close(); }
 });
 }
+
+test("작성 중 현장으로 전환되면 직접 주소와 제출을 차단하고 허용 후 답안을 복원한다", async ({ page }) => {
+  await installApi(page);
+  let restricted = false;
+  await page.route("**/api/v1/student/exams/901/", route => restricted
+    ? route.fulfill({ json: { id: 901, title: "응시 전환", online_allowed: false } })
+    : route.fallback());
+  await page.route("**/api/v1/student/exams/901/submit/", route => {
+    restricted = true;
+    return route.fulfill({ status: 403, json: { code: "exam_in_person_only" } });
+  });
+  await page.goto(`${BASE}/student/exams/901/submit?entry_session_id=202`);
+  const answer = page.getByLabel("1번 답", { exact: true });
+  await answer.fill("2");
+  await page.getByRole("button", { name: "제출하기", exact: true }).click();
+  await page.getByRole("button", { name: "제출", exact: true }).click();
+  const notice = page.getByText("이번 응시는 현장에서 진행합니다", { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  await page.reload();
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("link", { name: "시험 정보 보기" })).toHaveAttribute("href", "/student/exams/901?entry_session_id=202");
+  restricted = false;
+  await page.getByRole("button", { name: /다시 시도/ }).click();
+  await expect(answer).toHaveValue("2");
+});
 
 test("거절된 응시 차시는 답안을 유지하고 다시 선택할 수 있다", async ({ page }) => {
   await installApi(page);

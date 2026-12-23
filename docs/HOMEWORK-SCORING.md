@@ -104,6 +104,21 @@
 - 서버 검증 오류는 입력값을 남긴 채 메시지로 보여 주며 저장 성공으로
   가장하지 않는다.
 
+## 과제별 평가 척도
+
+교직원은 일반 점수형 과제의 **학생별 결과 → 평가 척도 설정**에서 등급·별점 예시를 고른 뒤
+기준 득점률과 이름을 편집한다. 2~10개 기준은 높은 순으로 두며 마지막 0%는 고정한다.
+**변경 미리보기**에서 기존 채점 수, 표시가 달라질 인원, 익명 예시를 확인하고 저장한다.
+**원점수만 표시**도 같은 절차를 거친다. 교사의 원점수·통과·잠금·클리닉 판정에는 영향이 없다.
+
+현재 기준과 미리보기의 두 버전이 일치할 때만 `/homeworks/{id}/grade-scale/` PUT이 적용된다.
+다른 교직원이 변경한 경우 입력을 유지하고 최신 기준을 불러온 다음 다시 비교한다.
+일반 설정 저장과 별개로 동작하며 템플릿·통과형에는 편집 진입점이 없다.
+교직원 결과 표와 상세, 학생·선택 자녀 보호자의 과제 성적에서 환산 이름을 함께 본다.
+예전 성적의 만점과 환산 기준이 다르면 환산에 사용한 만점도 표시한다.
+검증은 `homework-media-review.mock.spec.ts`의 충돌 복구와
+`student-parent-homework-realuse.spec.ts`의 PC·390px 저장·재조회·보호자 표시를 사용한다.
+
 ## 성적표 표시와 입력
 
 차시 성적표의 학생 행은 표 안에서 스크롤한다. 시험·과제의 제목과 세부 열 제목은
@@ -301,7 +316,7 @@ PC 왼쪽 메뉴와 모바일 상단에는 확인 대기 과제의 빨간 숫자
 채점에 따른 집계 기준은 [백엔드 과제 제출 알림](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/homework-grading.md#교직원-홈페이지의-과제-제출-알림)을 따른다.
 
 - **과제 → 제출관리**는 제출 행 건수를 평면 목록으로 보여 주지 않고 학생 제출
-  묶음 안에 ordered 사진·동영상 파일을 펼친다. 상단에서 제출 학생, 활성 전체 파일,
+  묶음 안에 제출 순서대로 사진·동영상·PDF를 펼친다. 상단에서 제출 학생, 활성 전체 파일,
   검수 가능, 업로드 오류 수를 분리해 선생님이 확인 우선순위를 바로 판단한다.
 - 관리자 제출관리와 선생님 모바일 상세는 같은 조회 함수를 사용해 200건씩 마지막
   페이지까지 읽고 전체 결과가 확인된 뒤 표시한다. 조회 동안 로그인 세대와 학원
@@ -415,6 +430,14 @@ PC 왼쪽 메뉴와 모바일 상단에는 확인 대기 과제의 빨간 숫자
   `src/shared/api/contracts/studentGrades.ts`
 - 회귀 E2E: `e2e/admin/score-entry-autosave.spec.ts`
 - 학생 상세 회귀 E2E: `e2e/admin/student-score-trend.spec.ts`
+- 학생 또는 연결된 자녀를 선택한 학부모는 **과제 제출 → PDF 선택**으로 일반 과제에
+  암호 없는 PDF를 추가한다. 서버가 알려준 용량과 쪽수 제한(현재 20MB·100쪽)을 선택 전에 표시한다.
+  파일별로 전송하므로 실패한 문서만 다시 고를 수 있다. 제출 후 **미리보기 → PDF 원본 열기**로
+  권한 확인을 거쳐 원본을 연다. 만료된 주소는 같은 위치에서 갱신한다. 교직원은 원본을 열어 보고
+  열람을 확인한다. 주간지 OMR 사진 선택에서는 PDF를 제외한다.
+  [저장·권한 및 검증 규칙](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/homework-grading.md)을 따른다.
+  `assignment-media-multiupload.mock.spec.ts`에서 재조회와 주소 갱신을,
+  `student-parent-homework-realuse.spec.ts`에서 혼합 제출과 교사·보호자 재조회를 검증한다.
 - 과제 제출 검수 E2E: `e2e/admin/homework-media-review.mock.spec.ts`
 - 격리 개발 release의 `e2e/student/student-parent-homework-realuse.spec.ts`는 합성 조교를
   생성하고 `/core/me/`의 `tenantRole=staff`를 확인한다. 신규 계정 안내는 실제 확인 버튼으로

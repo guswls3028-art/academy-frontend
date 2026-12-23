@@ -242,7 +242,8 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
       }
 
       if (path === "/community/posts/" && request.method() === "GET") {
-        return json({ results: [post], count: 1 });
+        const assigned = { ...post, qna_assignment: { lecture_id: 13, lecture_title: "과학반", state: "assigned", is_mine: true } };
+        return json({ results: [assigned], count: 1, my_pending: 1, unassigned_pending: 0 });
       }
 
       if (path === `/community/posts/${POST_ID}/replies/` && request.method() === "GET") {
@@ -282,6 +283,9 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
     });
 
     await page.goto(`${BASE}/workspace/mobile/comms?tab=qna`, { waitUntil: "load", timeout: 20_000 });
+    await expect(page.getByText("답변 대기 · 내 담당 1건 · 미지정 0건")).toBeVisible();
+    await page.getByRole("combobox", { name: "질문 담당 범위" }).selectOption("mine");
+    await expect(page.getByText("과학반 · 내 담당")).toBeVisible();
 
     await expect(page.getByText(post.title)).toBeVisible({ timeout: 10_000 });
     await page.getByText(post.title).click();
@@ -597,6 +601,39 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
 
 test.describe("선생님 가입 정책과 대기 업무 경계", () => {
   test.use({ serviceWorkers: "block" });
+
+  test("상담 시간 개설이 겹치면 작성하던 정보를 유지하고 수정할 수 있다", async ({ page }) => {
+    await installRegistrationPolicyMocks(page, { registrationStatus: 200 });
+    const items: Array<Record<string, unknown>> = [];
+    let submitted = 0;
+    await page.route("**/community/counsel-slots/**", async (route) => {
+      const request = route.request();
+      if (request.method() === "GET") return route.fulfill({ json: { teachers: [{ id: 81, name: "담당 교사" }], items } });
+      if (request.method() !== "POST") return route.fallback();
+      if (++submitted === 1) return route.fulfill({ status: 409, json: { detail: "상담 시간이 겹칩니다." } });
+      items.push({ ...request.postDataJSON(), teacher_name: "담당 교사", id: 77, status: "open", version: "v1" });
+      return route.fulfill({ status: 201, json: items[0] });
+    });
+    await page.goto(`${BASE}/workspace/mobile/comms?tab=counsel`, { waitUntil: "load" });
+    await page.getByRole("button", { name: "상담 시간표 관리" }).click();
+    const dialog = page.getByRole("dialog", { name: "상담 시간표" });
+    await dialog.getByRole("button", { name: "상담 시간 열기" }).click();
+    const day = new Date(Date.now() + 172_800_000).toISOString().slice(0, 10);
+    await dialog.getByLabel("상담 날짜").fill(day);
+    await dialog.getByLabel("장소 (선택)").fill("진로상담실");
+    const submit = async () => {
+      await dialog.getByRole("button", { name: "일정 검토" }).click();
+      await dialog.getByRole("button", { name: "시간 열기 확인" }).click();
+    };
+    await submit();
+    await expect(dialog.getByRole("alert")).toContainText("최신 시간표");
+    await expect(dialog.getByLabel("장소 (선택)")).toHaveValue("진로상담실");
+    await dialog.getByLabel("종료 시각").fill("16:20");
+    await submit();
+    await expect(dialog.getByRole("listitem")).toContainText("예약 가능");
+    expect(items[0]).toMatchObject({ teacher_id: 81, starts_at: day + "T16:00:00+09:00", ends_at: day + "T16:20:00+09:00" });
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
 
   test("자가 가입 비활성 요청은 업무로 광고하지 않고 기록 안내만 보여준다", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

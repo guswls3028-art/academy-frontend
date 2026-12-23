@@ -569,6 +569,36 @@
   gap: var(--space-3, 12px);
 }
 
+.qna-inbox__route-controls, .qna-inbox__route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.qna-inbox__routing {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.qna-inbox__route {
+  border-top: 1px solid var(--color-border-divider);
+  padding-top: 10px;
+}
+.qna-inbox__route > * {
+  flex: 1 1 215px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qna-inbox__assignment {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
 .qna-inbox__list-title {
   font-size: 16px;
   font-weight: 800;

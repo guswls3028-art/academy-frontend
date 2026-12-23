@@ -4,7 +4,7 @@ import { teacherMessageAutoSendQueryKey, teacherMessageTemplatesQueryKey } from 
 export const teacherCommsQueryKeys = {
   withViewerScope: (key: readonly unknown[], viewerScope: readonly unknown[]) => [...key, ...viewerScope] as const,
   posts: ["teacher-comms"] as const,
-  postsList: (tab: string, searchQuery: string) => ["teacher-comms", tab, searchQuery] as const,
+  postsList: (tab: string, searchQuery: string, assignment = "all", page = 1) => ["teacher-comms", tab, searchQuery, assignment, page] as const,
   registrationRequests: ["teacher-registration-requests"] as const,
   postReplies: (postId: number) => ["post-replies", postId] as const,
   notificationCounts: ["admin", "notification-counts"] as const,

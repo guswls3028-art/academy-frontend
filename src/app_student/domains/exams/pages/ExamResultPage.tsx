@@ -13,6 +13,7 @@ import { useMyExamResult } from "@student/domains/exams/hooks/useMyExamResult";
 import { deriveAchievement, deriveFinalPass } from "@/shared/scoring/achievement";
 import { examQuestionLabel } from "@/shared/scoring/examQuestionNumber";
 import type { ExamResultAnalysis, MyExamResultItem } from "@student/domains/exams/api/results";
+import ChoiceAnalysis from "@/shared/ui/assessment/ChoiceAnalysis";
 import GradeBadge from "@student/domains/grades/components/GradeBadge";
 import { useWrongCompletionDisplay, wrongCompletionLabel } from "@/shared/scoring/assessmentStatusDisplay";
 import styles from "./ExamResultPage.module.css";
@@ -189,6 +190,14 @@ export default function ExamResultPage() {
         {/* ── Clinic CTA (불합격 + 미해소 클리닉 대상) ── */}
         {r.clinic_required && finalPass === false && !firstAttemptMissing && (
           <ClinicRequiredCard wrongCompletionOnly={wrongCompletionOnly} />
+        )}
+
+        {!firstAttemptMissing && !r.is_provisional && r.answers_visible && r.choice_analysis
+          && (r.choice_analysis.items.length > 0 || r.choice_analysis.grade_boundaries.length > 0) && (
+          <details className="stu-panel">
+            <summary className={styles.sectionTitle}>선지 분포와 등급컷</summary>
+            <ChoiceAnalysis data={r.choice_analysis} score={totalScore} student />
+          </details>
         )}
 
         {/* ── Correct/Wrong Bar ── */}

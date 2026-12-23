@@ -50,6 +50,33 @@
   color: var(--color-text-muted);
 }
 
+.paper summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 0;
+  color: var(--color-text-primary);
+  transition: color 150ms ease;
+}
+
+.paper summary:hover,
+.paper[open] summary {
+  color: var(--color-brand-primary);
+}
+
+.paper small,
+.paperError {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.paperError {
+  color: var(--color-status-error, var(--color-text-primary));
+  font-weight: 600;
+}
+
 .countGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

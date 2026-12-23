@@ -11,20 +11,23 @@ import { batchSession } from "./saveHomeworkBatch";
 import useAuth from "@/auth/hooks/useAuth";
 import type { SchoolReportPeriod } from "@/shared/api/contracts/schoolReports";
 import { periodKey, schoolReportPeriodLabel } from "@/shared/product/schoolReports/period";
+import { ReminderRecipients } from "./ReminderRecipients";
+import { sameRecipients, selectedIds, validRoster,
+  type Recipient, type ReminderAudience } from "./reminderAudience";
 import styles from "./StudentPushSchedule.module.css";
 
 const labels = {
   none: "예약 없음", scheduled: "예약 중", running: "발송 처리 중",
   cancelled: "예약 취소됨", finished: "발송 처리 완료", failed: "발송 실패",
 };
-type Schedule = {
+type Schedule = ReminderAudience & {
   id: number | null;
   state: keyof typeof labels;
   send_at: string | null;
   accepted: number;
   failed: number;
 };
-type Action = "open" | "refresh" | "save" | "cancel";
+type Action = "open" | "refresh" | "save" | "cancel" | "preview";
 
 function checked(row: Schedule) {
   if (!row || !Object.prototype.hasOwnProperty.call(labels, row.state)
@@ -34,6 +37,7 @@ function checked(row: Schedule) {
     || ![row.accepted, row.failed].every(n => Number.isSafeInteger(n) && n >= 0)) {
     throw new Error("예약 정보를 확인할 수 없습니다.");
   }
+  selectedIds(row);
   return row;
 }
 
@@ -70,11 +74,12 @@ export default function StudentPushSchedule({ target, disabled }: { target: Targ
     ? target.period.academic_year + "학년도 " + schoolReportPeriodLabel(target.period) + " 성적표"
     : target.kind === "homework" ? "" : target.title;
   return <ScheduleEditor key={user.id + path} path={path} title={title}
+    selectable={target.kind === "homework" || target.kind === "exam"}
     description={audience[target.kind]} disabled={disabled} />;
 }
 
-function ScheduleEditor({ path, title, description, disabled }: {
-  path: string; title: string; description: string; disabled?: boolean;
+function ScheduleEditor({ path, title, description, disabled, selectable }: {
+  path: string; title: string; description: string; disabled?: boolean; selectable: boolean;
 }) {
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
@@ -83,6 +88,8 @@ function ScheduleEditor({ path, title, description, disabled }: {
   const [draft, setDraft] = useState("");
   const [issue, setIssue] = useState<{ message: string; refresh?: boolean } | null>(null);
   const [notice, setNotice] = useState("");
+  const [chosen, setChosen] = useState<number[] | null>(null);
+  const [roster, setRoster] = useState<Recipient[]>();
   const session = useRef<ReturnType<typeof batchSession> | null>(null);
   const pending = useRef<AbortController | null>(null);
   const scheduled = current?.state === "scheduled";
@@ -96,6 +103,8 @@ function ScheduleEditor({ path, title, description, disabled }: {
       setOpen(true);
       setCurrent(null);
       setDraft("");
+      setChosen(null);
+      setRoster(undefined);
       session.current = null;
     }
     setIssue(null);
@@ -106,7 +115,16 @@ function ScheduleEditor({ path, title, description, disabled }: {
         setIssue({ message: "한국 시간으로 현재보다 늦은 날짜와 시각을 선택해 주세요." });
         return;
       }
-      if (draft === reservedTime(current)) {
+      if (chosen != null && !chosen.length) {
+        setIssue({ message: "학생을 한 명 이상 선택하거나 미제출자 전체로 변경해 주세요." });
+        return;
+      }
+      const present = new Set(roster?.map((row) => row.student_id));
+      if (chosen && roster && chosen.some((id) => !present.has(id))) {
+        setIssue({ message: "대상에서 빠진 학생을 제외하고 다시 저장해 주세요." });
+        return;
+      }
+      if (draft === reservedTime(current) && sameRecipients(chosen, current && selectedIds(current))) {
         setIssue({ message: "예약된 시각과 다른 시각을 선택해 주세요." });
         return;
       }
@@ -123,23 +141,47 @@ function ScheduleEditor({ path, title, description, disabled }: {
         message: reservedTime(current).replace("T", " ") + " (한국 시간) 알림을 취소합니다.",
         confirmText: "취소 확정", cancelText: "예약 유지", danger: true,
       })) return;
+      if (action === "save" && chosen === null && current && selectedIds(current) !== null &&
+          !await confirm({
+            title: "미제출자 전체로 변경할까요?",
+            message: "선택한 학생으로 제한하지 않고 발송 시점에 해당하는 미제출자 전체를 확인합니다.",
+            confirmText: "전체로 변경", cancelText: "돌아가기",
+          })) return;
       if (write && current) {
-        const result = await api.put<Schedule>(path, {
+        const selectionWrite = action === "save" && selectable && (chosen !== null || selectedIds(current) !== null);
+        const result = await api.put<Schedule>(selectionWrite ? path + "selection/" : path, {
           send_at: action === "cancel" ? null : new Date(when).toISOString(),
           expected_id: current.id, expected_state: current.state,
+          ...(selectionWrite ? { selected_student_ids: chosen } : {}),
         }, config);
         saved = checked(result.data);
       }
-      const latest = checked((await api.get<Schedule>(path, config)).data);
+      const preview = selectable && (action === "preview" || (action === "refresh" && (chosen !== null || !!roster)));
+      const latest = checked((await api.get<Schedule>(path, preview
+        ? { ...config, params: { preview: 1 } } : config)).data);
       if (controller.signal.aborted) return;
+      const next = selectedIds(latest);
+      const previous = current && selectedIds(current);
+      const editingSelection = current != null && !sameRecipients(chosen, previous);
+      if (preview && !validRoster(latest.candidates)) {
+        throw new Error("미제출 명단을 확인하지 못했습니다.");
+      }
       setCurrent(latest);
+      setRoster(preview ? latest.candidates : undefined);
+      // Concurrent changes to a restricted schedule must not widen it on a refresh.
+      const chosenNext = !write && editingSelection && chosen !== null ? chosen : next;
+      setChosen(action === "preview" ? chosenNext ?? [] : chosenNext);
+      if (action === "preview" && current && (latest.id !== current.id || latest.state !== current.state)) {
+        setIssue({ message: "예약이 바뀌었습니다. 최신 상태에서 시간과 대상 명단을 다시 확인해 주세요." });
+      }
       if (saved && (saved.id !== latest.id || saved.state !== latest.state
-        || (action === "save" && (latest.state !== "scheduled" || Date.parse(latest.send_at ?? "") !== when))
+        || (action === "save" && (latest.state !== "scheduled" || Date.parse(latest.send_at ?? "") !== when
+          || !sameRecipients(chosen, next)))
         || (action === "cancel" && latest.state !== "cancelled" && latest.state !== "none"))) {
         setIssue({ message: "예약 상태가 다시 바뀌었습니다. 최신 예약과 입력한 시각을 확인해 주세요." });
         return;
       }
-      if (action !== "refresh" || draft === reservedTime(current)) setDraft(reservedTime(latest));
+      if (write || action === "open" || draft === reservedTime(current)) setDraft(reservedTime(latest));
       if (saved) setNotice(action === "save" ? "예약을 저장했습니다." : "예약을 취소했습니다.");
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -162,6 +204,9 @@ function ScheduleEditor({ path, title, description, disabled }: {
     if (saving) return;
     pending.current?.abort();
     pending.current = null;
+    setChosen(null);
+    setRoster(undefined);
+    setCurrent(null);
     setOpen(false);
   }
 
@@ -184,6 +229,7 @@ function ScheduleEditor({ path, title, description, disabled }: {
               {busy ? (saving ? "예약 처리 중…" : "예약 확인 중…") : current && <>
                 <strong>{issue?.refresh && "이전 조회 · "}{labels[current.state]}</strong>
                 {current.send_at && <span> · {koreaTime(current.send_at).replace("T", " ")} (한국 시간)</span>}
+                {current.selected_count != null && <p>예약 당시 선택 {current.selected_count}명</p>}
                 {current.state === "running" && <p>처리가 끝나면 최신 상태를 확인해 주세요.</p>}
                 {(current.state === "finished" || current.state === "failed") && <p>
                   푸시 서비스 접수 {current.accepted}대 · 실패 {current.failed}대<br />
@@ -194,6 +240,14 @@ function ScheduleEditor({ path, title, description, disabled }: {
             </div>
             <Button size="sm" disabled={!!busy} onClick={() => void request("refresh")}>최신 상태 확인</Button>
           </div>
+          {selectable && current && current.state !== "running" && <>
+            <ReminderRecipients chosen={chosen} options={roster} disabled={!!busy || !!issue?.refresh}
+              onRead={() => void request("preview")}
+              onChange={(ids) => { setChosen(ids); setIssue(null); setNotice(""); }} />
+            {current.exam_ready === false && <p className={styles.channel}>
+              온라인 응시 준비가 끝나지 않았습니다. 발송 시점에도 응시할 수 없는 학생에게는 보내지 않습니다.
+            </p>}
+          </>}
           {current && current.state !== "running" && <label className={styles.field}>
             발송 일시 (한국 시간)
             <input type="datetime-local" data-modal-local-enter required step={60}

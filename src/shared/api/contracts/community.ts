@@ -48,7 +48,30 @@ export interface PostAttachment {
 export type PostType = "notice" | "board" | "materials" | "qna" | "counsel";
 export type PostStatus = "draft" | "published" | "archived";
 
+export type AssignmentFilter = "all" | "mine" | "unassigned";
+export type QuestionAssignment = {
+  lecture_id: number | null; lecture_title: string; teacher_id: number | null; teacher_name: string;
+  state: "assigned" | "unassigned" | "inactive" | "no_lecture";
+  is_mine: boolean;
+};
+
+export function assignmentLabel(assignment: QuestionAssignment) {
+  const state = assignment.state === "assigned" ? (assignment.is_mine ? "내 담당" : assignment.teacher_name + " 담당")
+    : assignment.state === "inactive" ? "담당자 재지정 필요"
+    : assignment.state === "no_lecture" ? "강의 미지정" : "담당자 없음";
+  return [assignment.lecture_title, state].filter(Boolean).join(" · ");
+}
+
+export function matchesAssignment(assignment: QuestionAssignment | null | undefined, filter: AssignmentFilter) {
+  if (filter === "all") return true;
+  if (!assignment) return false;
+  return filter === "mine" ? assignment.state === "assigned" && assignment.is_mine
+    : ["inactive", "no_lecture", "unassigned"].includes(assignment.state);
+}
+
 export interface PostEntity {
+  qna_lecture_id?: number | null;
+  qna_assignment?: QuestionAssignment | null;
   id: number;
   tenant?: number;
   post_type: PostType;
@@ -84,6 +107,7 @@ export type ResolvedPostScope =
   | { kind: "invalid"; nodeIds: number[] };
 
 export interface CommunityPostCreatePayload {
+  qna_lecture_id?: number;
   post_type?: PostType;
   title: string;
   content: string;
@@ -127,6 +151,7 @@ export interface Question {
   student_name?: string;
   lecture_id?: number;
   lecture_title?: string;
+  qna_assignment?: QuestionAssignment | null;
   created_by?: number | null;
   created_by_deleted?: boolean;
   category_label?: string | null;
@@ -298,6 +323,7 @@ export function postEntityToQuestion(post: PostEntity): Omit<Question, "is_answe
     student_name: post.created_by_display ?? undefined,
     created_by: post.created_by ?? undefined,
     created_by_deleted: post.created_by_deleted,
+    ...(post.qna_assignment ? { qna_assignment: post.qna_assignment } : {}),
     lecture_id: firstNode?.lecture,
     lecture_title: firstNode?.lecture_title,
     category_label: post.category_label,

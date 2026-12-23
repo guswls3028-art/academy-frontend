@@ -189,6 +189,7 @@ export default function ExamResultsPanel({ examId, sessionId, lectureId = null, 
       )}
       <div className="min-w-0" role="region" aria-label="시험 학생별 결과">
         <AdminExamResultsTable
+          key={`${examId}:${lectureId}`}
           rows={rows}
           onSelectEnrollment={(id) => { setSelectedOffline(null); selectEnrollment(id); }}
           wrongCompletionOnly={wrongCompletionOnly}

@@ -43,6 +43,7 @@ import {
   fetchPostDetail,
   fetchReplies,
   submitQuestion,
+  fetchQuestionLectures,
   isAnswered,
   fetchMyCounselRequests,
   submitCounselRequest,
@@ -52,6 +53,7 @@ import {
   type PostAttachment,
   type Answer,
 } from "../api/community.api";
+import { CounselScheduleEntry } from "@/shared/ui/counsel/CounselScheduleEntry";
 import { studentCommunityQueryKeys } from "../queryKeys";
 import { isApiErrorStatus } from "@/shared/api/axios";
 import { createClientRequestKey } from "@/shared/api/contracts/community";
@@ -222,7 +224,7 @@ function CommunityHub({
           <CommunityHubEntry icon={<IconNotice />} label="공지" description="학원에서 꼭 전하는 안내" onClick={() => onSelect("notice")} />
           <CommunityHubEntry icon={<IconFolder />} label="자료실" description="수업 자료와 첨부파일 받기" onClick={() => onSelect("materials")} />
           <CommunityHubEntry icon={<IconBoard />} label="게시판" description="학원 친구들과 함께 보는 글" onClick={() => onSelect("board")} />
-          <CommunityHubEntry icon={<IconBoard />} label="상담" description="개인 상담을 신청하고 답변 확인" onClick={() => onSelect("counsel")} />
+          <CommunityHubEntry icon={<IconBoard />} label="상담" description="시간 예약과 개인 상담 답변 확인" onClick={() => onSelect("counsel")} />
         </div>
       </section>
     </div>
@@ -784,14 +786,16 @@ function QnaForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => v
     () => (files.length > 0 ? toDraftAttachmentMeta(files) : restoredAttachmentMeta),
     [files, restoredAttachmentMeta],
   );
+  const [lectureId, setLectureId] = useState<number | null>(null);
   const qnaDraftValue = useMemo<StudentCommunityDraftData>(() => ({
+    ...(lectureId ? { qnaLectureId: lectureId } : {}),
     title,
     content,
     categoryLabel,
     hadAttachments: attachmentMeta.length > 0 || attachmentReselectRequired,
     attachments: attachmentMeta,
     pendingUpload,
-  }), [attachmentMeta, attachmentReselectRequired, categoryLabel, content, pendingUpload, title]);
+  }), [attachmentMeta, attachmentReselectRequired, categoryLabel, content, lectureId, pendingUpload, title]);
   const qnaDraft = useDurableDraft({
     storageKey: draftStorageKeyRef.current,
     value: qnaDraftValue,
@@ -801,6 +805,7 @@ function QnaForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => v
       setTitle(draft.title);
       setContent(draft.content);
       setCategoryLabel(draft.categoryLabel);
+      setLectureId(draft.qnaLectureId ?? null);
       setFiles([]);
       setRestoredAttachmentMeta(draft.pendingUpload?.attachments ?? draft.attachments ?? []);
       pendingUploadRef.current = draft.pendingUpload ?? null;
@@ -818,15 +823,18 @@ function QnaForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => v
     queryFn: fetchVideoMe,
     staleTime: STUDENT_VIDEO_CATALOG_STALE_MS,
   });
-  const videoMe = videoMeQ.data;
-  const lectureOptions = useMemo(() => (videoMe?.lectures ?? []).map((l) => l.title), [videoMe]);
+  const fresh = useQuery({
+    queryKey: studentCommunityQueryKeys.questionLectures(studentVideoQueryScope(user)),
+    queryFn: fetchQuestionLectures, enabled: false, gcTime: 0, retry: false,
+  });
+  const parent = Boolean(profile?.isParentReadOnly);
+  const lectureOptions = (!parent && fresh.data?.lectures) || videoMeQ.data?.lectures || [];
+  const chosen = lectureOptions.find((l) => l.id === lectureId);
   const hasLectureOptions = lectureOptions.length > 0;
-
-  useEffect(() => {
-    if (!pendingUpload && videoMe && !hasLectureOptions && categoryLabel) {
-      setCategoryLabel("");
-    }
-  }, [videoMe, hasLectureOptions, categoryLabel, pendingUpload]);
+  const missingLecture = !pendingUpload && !!lectureId && !chosen && !parent;
+  const loadingCourses = videoMeQ.isLoading || fresh.isFetching;
+  const failedCourses = fresh.isError || (!fresh.data && videoMeQ.isError);
+  const clearLecture = () => { setLectureId(null); setCategoryLabel(""); };
 
   const rememberUpload = (pending: PendingCommunityUpload) => {
     pendingUploadRef.current = pending;
@@ -841,7 +849,11 @@ function QnaForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => v
         throw new Error("자녀 선택이 변경되었습니다. 원래 자녀의 작성 화면에서 다시 제출해 주세요.");
       }
       let pending = pendingUploadRef.current;
-      const post = pending ? { id: pending.postId } : await submitQuestion(title.trim(), content.trim(), profile.id, categoryLabel || null);
+      if (!pending && missingLecture) throw new Error("강의를 다시 선택하거나 선택을 해제해 주세요.");
+      const creating = !pending;
+      const post = pending ? { id: pending.postId } : await submitQuestion(
+        title.trim(), content.trim(), profile.id, chosen?.title || categoryLabel || null, parent ? null : lectureId,
+      );
       if (files.length > 0 && !pending) {
         pending = { postId: post.id, requestKey: createClientRequestKey(), attachments: toDraftAttachmentMeta(files) };
         rememberUpload(pending);
@@ -867,15 +879,17 @@ function QnaForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => v
           throw error;
         }
       }
-      return post;
+      return { ...post, unlinked: creating && !parent && !!lectureId
+        && (!("qna_lecture_id" in post) || post.qna_lecture_id !== lectureId) };
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       qnaDraft.markSubmitted();
       qc.invalidateQueries({ queryKey: studentCommunityQueryKeys.qnaQuestions });
       qc.invalidateQueries({ queryKey: studentCommunityQueryKeys.notificationCounts });
       const { studentToast } = await import("@student/shared/ui/feedback/studentToast");
       if (getParentStudentId() !== submittedChildRef.current) return;
-      studentToast.success("질문이 등록되었습니다.");
+      if (saved.unlinked) studentToast.info("질문이 등록됐습니다. 강의 연결은 확인되지 않아 전체 질문함에서 확인할 수 있습니다.");
+      else studentToast.success("질문이 등록되었습니다.");
       onSuccess();
     },
     onError: (err: unknown) => {
@@ -887,14 +901,15 @@ function QnaForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => v
 
   const errorMsg = mutation.error
     ? ((e: unknown) => {
-        const ax = e as { response?: { data?: { detail?: string } }; message?: string };
-        return ax?.response?.data?.detail ?? (e instanceof Error ? e.message : "전송에 실패했습니다.");
+        const data = (e as { response?: { data?: { detail?: unknown; qna_lecture_id?: unknown } } })?.response?.data;
+        if (data?.qna_lecture_id) return "수강 목록을 새로고침하고 강의를 다시 선택하거나 선택을 해제해 주세요.";
+        return typeof data?.detail === "string" ? data.detail : e instanceof Error ? e.message : "전송에 실패했습니다.";
       })(mutation.error)
     : null;
 
   const contentText = richHtmlToPlainText(content);
   const canSubmit = title.trim().length > 0 && contentText.length > 0 && profile?.id != null
-    && !qnaDraft.newerDraft && (!pendingUpload || (pendingUpload.canReplace ? files.length > 0 : matchesPendingAttachments(files, pendingUpload)));
+    && !missingLecture && !qnaDraft.newerDraft && (!pendingUpload || (pendingUpload.canReplace ? files.length > 0 : matchesPendingAttachments(files, pendingUpload)));
 
   if (profileQ.isLoading) {
     return <StudentPageShell title="질문 보내기" onBack={onBack}><Loading /></StudentPageShell>;
@@ -956,23 +971,31 @@ function QnaForm({ onBack, onSuccess }: { onBack: () => void; onSuccess: () => v
         <label className="community-field">
           <span className="community-label">강의 (선택)</span>
           <select
-            value={hasLectureOptions ? categoryLabel : ""}
-            onChange={(e) => setCategoryLabel(e.target.value)}
+            aria-label="강의 (선택)"
+            value={parent ? categoryLabel : chosen?.id ?? ""}
+            onChange={(e) => {
+              const selection = lectureOptions.find((l) => (parent ? l.title : String(l.id)) === e.target.value);
+              setLectureId(!parent && selection ? selection.id : null);
+              setCategoryLabel(selection?.title ?? "");
+            }}
             className="stu-input community-input-full"
-            disabled={!hasLectureOptions || mutation.isPending || pendingUpload != null}
+            disabled={!hasLectureOptions || loadingCourses || mutation.isPending || pendingUpload != null}
           >
-            {hasLectureOptions ? (
-              <>
-                <option value="">선택 안 함</option>
-                {lectureOptions.map((t) => <option key={t} value={t}>{t}</option>)}
-              </>
-            ) : (
-              <option value="">{videoMeQ.isError ? "강의 목록 불러오기 실패" : "수강 중인 강의 없음"}</option>
-            )}
+            <option value="">{loadingCourses ? "강의 목록 확인 중" : hasLectureOptions ? "선택 안 함"
+              : failedCourses ? "강의 목록 불러오기 실패" : "수강 중인 강의 없음"}</option>
+            {lectureOptions.map((l) => <option key={l.id} value={parent ? l.title : l.id}>
+              {l.title}{!parent && lectureOptions.some((other) => l.id !== other.id && other.title === l.title) ? " · 강의 " + l.id : ""}
+            </option>)}
           </select>
-          {videoMeQ.isError && (
-            <button type="button" className="stu-btn stu-btn--ghost" onClick={() => void videoMeQ.refetch()}>
-              강의 목록 다시 시도
+          {!parent && categoryLabel && !chosen && !pendingUpload && !loadingCourses &&
+            <span role="status">기존 강의 「{categoryLabel}」의 담당자를 연결하려면 강의를 다시 선택하세요.
+              <button type="button" className="stu-btn stu-btn--ghost" disabled={mutation.isPending} onClick={clearLecture}>선택 해제</button>
+            </span>}
+          {failedCourses && <span role="alert">강의 목록을 확인할 수 없습니다. 다시 불러오거나 강의 없이 질문할 수 있습니다.</span>}
+          {(failedCourses || !parent) && !pendingUpload && (
+            <button type="button" className="stu-btn stu-btn--ghost" disabled={loadingCourses || mutation.isPending}
+              onClick={() => { if (parent) void videoMeQ.refetch(); else void fresh.refetch(); }}>
+              {failedCourses ? "강의 목록 다시 시도" : "수강 목록 새로고침"}
             </button>
           )}
         </label>
@@ -1138,6 +1161,7 @@ function CounselTab({
         <IconPlus className="community-icon-sm" />
         상담 신청하기
       </button>
+      {profile?.id != null && <CounselScheduleEntry key={profile.id} studentId={profile.id} />}
 
       <SegmentedTabs
         items={[

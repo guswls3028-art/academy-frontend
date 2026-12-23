@@ -4,7 +4,28 @@ import { fetchClinicSessionPages } from "@/shared/clinic/fetchClinicSessionPages
 import dayjs from "dayjs";
 import type { ClinicBookingAvailability } from "@/shared/ui/clinic/ClinicActualTimePicker";
 
-export type ClinicSessionTreeNode = {
+import type { BookingRuleInput, BookingRules } from "@/shared/clinic/bookingRules";
+
+function readBookingRules(row: Record<string, unknown>): BookingRules {
+  return {
+    updated_at: toStringValue(row.updated_at),
+    booking_opens_at: toStringValue(row.booking_opens_at) || null,
+    booking_closes_at: toStringValue(row.booking_closes_at) || null,
+    booking_window_state: row.booking_window_state === "before" || row.booking_window_state === "closed"
+      ? row.booking_window_state : "open",
+    lecture_limits: Array.isArray(row.lecture_limits) ? row.lecture_limits.filter(isRecord).map((limit) => ({
+      lecture_id: toNumber(limit.lecture_id), max_participants: toNumber(limit.max_participants),
+    })) : [],
+    lecture_availability: Array.isArray(row.lecture_availability)
+      ? row.lecture_availability.filter(isRecord).map((seat) => ({
+          lecture_id: toNumber(seat.lecture_id), max_participants: toNumber(seat.max_participants),
+          lecture_title: toStringValue(seat.lecture_title), enrollment_id: toNullableNumber(seat.enrollment_id),
+          remaining_capacity: toNumber(seat.remaining_capacity),
+        })) : [],
+  };
+}
+
+export type ClinicSessionTreeNode = BookingRules & {
   id: number;
   title?: string;
   date: string; // YYYY-MM-DD
@@ -136,6 +157,7 @@ export async function fetchClinicSessionTree(params: ({
     .filter(isRecord)
     .map((row) => ({
       id: toNumber(row.id),
+      ...readBookingRules(row),
       title: row.title == null ? undefined : toStringValue(row.title),
       date: normalizeDate(toStringValue(row.date)),
       start_time: toStringValue(row.start_time),
@@ -188,7 +210,8 @@ export async function deleteClinicSession(sessionId: number): Promise<void> {
  */
 export async function updateClinicSession(
   sessionId: number,
-  payload: {
+  payload: BookingRuleInput & {
+    expected_updated_at?: string;
     title?: string;
     date?: string;
     start_time?: string;
@@ -223,6 +246,7 @@ export async function fetchClinicSessions(params: {
   return sessions
     .map((row) => ({
       id: toNumber(row.id),
+      ...readBookingRules(row),
       title: toStringValue(row.title),
       date: normalizeDate(toStringValue(row.date)),
       start_time: toStringValue(row.start_time),
@@ -251,12 +275,14 @@ export async function fetchClinicSessions(params: {
     }));
 }
 
-export async function fetchClinicAvailability(sessionId: number): Promise<ClinicBookingAvailability> {
-  const res = await api.get<ClinicBookingAvailability>(`/clinic/sessions/${sessionId}/availability/`);
+export async function fetchClinicAvailability(sessionId: number, studentIds?: number[]): Promise<ClinicBookingAvailability> {
+  const res = await api.get<ClinicBookingAvailability>(`/clinic/sessions/${sessionId}/availability/`, {
+    params: studentIds?.length ? { student_ids: studentIds.join(",") } : undefined,
+  });
   return res.data;
 }
 
-export type ClinicSessionDetail = {
+export type ClinicSessionDetail = BookingRules & {
   id: number;
   title: string;
   date: string;

@@ -4,7 +4,9 @@ import api from "@/shared/api/axios";
 import { fetchClinicSessionPages } from "@/shared/clinic/fetchClinicSessionPages";
 import type { ClinicBookingAvailability } from "@/shared/ui/clinic/ClinicActualTimePicker";
 
-export type TeacherClinicSession = {
+import type { BookingRules } from "@/shared/clinic/bookingRules";
+
+export type TeacherClinicSession = BookingRules & {
   id: number;
   title?: string | null;
   date?: string | null;
@@ -168,6 +170,7 @@ export async function changeParticipantBooking(
   participantId: number,
   payload: {
     new_session_id: number;
+    enrollment_id?: number;
     memo?: string;
     send_to: TeacherClinicRecipient;
     preferred_start_time?: string;
@@ -242,7 +245,8 @@ export async function createClinicParticipant(payload: {
 
 export async function createClinicParticipantsBulk(payload: {
   session_ids: number[];
-  student_ids: number[];
+  student_ids?: number[];
+  enrollment_ids?: number[];
   booking_start_time?: string;
   booking_end_time?: string;
 }): Promise<{ count: number; participants: TeacherClinicParticipant[] }> {
@@ -250,8 +254,10 @@ export async function createClinicParticipantsBulk(payload: {
   return res.data;
 }
 
-export async function fetchClinicAvailability(sessionId: number): Promise<ClinicBookingAvailability> {
-  const res = await api.get<ClinicBookingAvailability>(`/clinic/sessions/${sessionId}/availability/`);
+export async function fetchClinicAvailability(sessionId: number, studentIds?: number[]): Promise<ClinicBookingAvailability> {
+  const res = await api.get<ClinicBookingAvailability>(`/clinic/sessions/${sessionId}/availability/`, {
+    params: studentIds?.length ? { student_ids: studentIds.join(",") } : undefined,
+  });
   return res.data;
 }
 

@@ -128,6 +128,16 @@ function labelForCategory(c: FilterKey): string {
   }
 }
 
+// Compare the server's ISO timestamps at full microsecond resolution, including equal milliseconds.
+function newerRevision(next?: string | null, base?: string | null) {
+  if (!next || !base || next === base) return false;
+  const a = Date.parse(next);
+  const b = Date.parse(base);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  const micros = (value: string) => Number((value.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0").slice(3, 6));
+  return a > b || (a === b && micros(next) > micros(base));
+}
+
 function formatTime(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -223,6 +233,15 @@ export default function OmrReviewWorkspace({
     queryFn: () => listOmrReviewIssuesPage(examId, { focusId: initialSubmissionId, sessionId }),
     enabled: open && initialSubmissionId != null,
   });
+  const outsideRecent = open && selectedId != null && !listLoading && !listError
+    && !recentRows.some(row => row.id === selectedId);
+  const history = useQuery({
+    queryKey: adminResultsQueryKeys.omrReviewHistory(examId, selectedId, sessionId),
+    queryFn: () => listOmrReviewRows(examId, sessionId, selectedId!),
+    enabled: outsideRecent,
+    refetchInterval: outsideRecent ? 8000 : false,
+  });
+  const historicalRow = outsideRecent ? history.data?.find(row => row.id === selectedId) : undefined;
   const rows = useMemo(() => {
     // Keep focused/issues rows first, but use the polled status for recent scans.
     const byId = new Map<number, OmrReviewRow>();
@@ -230,11 +249,12 @@ export default function OmrReviewWorkspace({
       ...(focusedIssue.data?.items ?? []),
       ...(issues.data?.pages.flatMap((page) => page.items) ?? []),
       ...recentRows,
+      ...(historicalRow ? [historicalRow] : []),
     ]) {
       byId.set(row.id, row);
     }
     return Array.from(byId.values());
-  }, [focusedIssue.data, issues.data, recentRows]);
+  }, [focusedIssue.data, issues.data, recentRows, historicalRow]);
 
   // 상세
   const {
@@ -257,14 +277,16 @@ export default function OmrReviewWorkspace({
   const selectedRow = rows.find((row) => row.id === selectedId);
   const detailStatus = detail?.submission_status;
   const listStatus = selectedRow?.status;
+  const newerListRevision = newerRevision(selectedRow?.updated_at, detail?.edit_revision);
   useEffect(() => {
-    if (open && !editDirty && detailStatus && listStatus && detailStatus !== listStatus) {
+    if (open && !editDirty && detailStatus && listStatus && (detailStatus !== listStatus || newerListRevision)) {
       void refetchDetail();
     }
-  }, [open, editDirty, detailStatus, listStatus, refetchDetail, selectedId]);
+  }, [open, editDirty, detailStatus, listStatus, newerListRevision, refetchDetail, selectedId]);
 
   const refreshReview = () => {
     void refetchList();
+    if (outsideRecent) void history.refetch();
     void issues.refetch();
     if (initialSubmissionId != null) void focusedIssue.refetch();
     if (selectedId != null && !editDirty) void refetchDetail();
@@ -1048,10 +1070,14 @@ function EditPane({
   const [pickedStudent, setPickedStudent] = useState<CandidateRow | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const draftRevision = useRef<string | null | undefined>(undefined);
-  const [editConflict, setEditConflict] = useState(false);
+  const [serverConflict, setEditConflict] = useState(false);
+  const draftEnrollment = useRef<number | null | undefined>(undefined);
   const [reviewingLatest, setReviewingLatest] = useState(false);
   const captureDraftRevision = () => {
-    draftRevision.current ??= detail?.edit_revision;
+    if (draftRevision.current == null) {
+      draftRevision.current = detail?.edit_revision;
+      draftEnrollment.current = detail?.enrollment_id;
+    }
   };
 
   const setFocusedQid = onFocusedQidChange;
@@ -1110,6 +1136,10 @@ function EditPane({
   );
 
   const dirty = Object.keys(answerEdits).length > 0 || pickedStudent != null;
+  const editConflict = serverConflict || (dirty && (
+    newerRevision(reviewRow?.updated_at, draftRevision.current)
+    || newerRevision(detail?.edit_revision, draftRevision.current)
+  ));
   // The sibling list belongs to the saved student, not a new selection.
   const siblings: DuplicateSibling[] = pickedStudent ? [] : detail?.duplicate_siblings ?? [];
   const hasDuplicates = siblings.length > 0 && detail?.enrollment_id != null;
@@ -1135,6 +1165,10 @@ function EditPane({
   // 상위 워크스페이스에 dirty 상태 전파 (백드롭·ESC·X 버튼 close 가드에 사용)
   // A picker selection can be followed immediately by Escape, before passive effects run.
   useLayoutEffect(() => {
+    if (!dirty) {
+      draftRevision.current = undefined;
+      draftEnrollment.current = undefined;
+    }
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
@@ -1658,7 +1692,7 @@ function EditPane({
                 const approved = await confirm({
                   title: "최신 답안지와 내 수정 확인",
                   message: [
-                    latest.enrollment_id !== detail.enrollment_id ? "다른 교사가 학생 연결을 변경했습니다." : "현재 학생 연결을 유지합니다.",
+                    latest.enrollment_id !== draftEnrollment.current ? "다른 교사가 학생 연결을 변경했습니다." : "현재 학생 연결을 유지합니다.",
                     pickedStudent ? `내 학생 지정: ${pickedStudent.student_name}` : "",
                     "검토한 수정 사항은 저장 버튼을 누를 때 반영됩니다.",
                   ].filter(Boolean).join("\n"),
@@ -1668,6 +1702,7 @@ function EditPane({
                 });
                 if (approved) {
                   draftRevision.current = latest.edit_revision;
+                  draftEnrollment.current = latest.enrollment_id;
                   setEditConflict(false);
                 }
               } catch {
@@ -1805,6 +1840,11 @@ function AnswerRow({
         <div className="orw-q-row__chips">
           {isChoice && selectedChoices.length === 0 && <span className="orw-chip orw-chip--ok">미응답</span>}
           {selectedChoices.length > 1 && <span className="orw-chip orw-chip--ok">복수 선택</span>}
+          {Object.entries(answer.omr?.stroke_marks ?? {}).map(([choice, signal]) => (
+            <span className={`orw-chip orw-chip--${signal === "cross" ? "low" : "ok"}`} key={choice}>
+              {choice}번 {signal === "cross" ? "X 취소 추정" : "V 표시 추정"}
+            </span>
+          ))}
           {flagged && (
             <span className="orw-chip orw-chip--low">
               {typeof conf === "number" && conf < 0.5 ? `신뢰도 ${Math.round(conf * 100)}%` : "확인 필요"}

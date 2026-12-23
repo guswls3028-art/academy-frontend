@@ -568,6 +568,47 @@ async function installApi(
 }
 
 test.describe("학생 클리닉 예약 UX", () => {
+  for (const { role, width } of [{ role: "student", width: 390 }, { role: "parent", width: 1366 }] as const) {
+    test(`${role}은 접수 전 회차를 확인하고 복수 수강에서 배정 강의를 선택한다`, async ({ page }) => {
+      const state = createState();
+      state.sessions = sessions.map((session) => {
+        if (session.id === 201) return { ...session, booking_opens_at: new Date(Date.now() + 3_600_000).toISOString() };
+        if (session.id !== 202) return session;
+        return { ...session, max_participants: 8,
+          lecture_availability: [
+            { lecture_id: 41, lecture_title: "대수", enrollment_id: 311, max_participants: 5, remaining_capacity: 0 },
+            { lecture_id: 77, lecture_title: "기하", enrollment_id: 312, max_participants: 3, remaining_capacity: 2 },
+          ] };
+      });
+      await page.setViewportSize({ width, height: 900 });
+      await seed(page, { role });
+      await installApi(page, state, "SUCCESS", undefined, { role });
+      await page.goto(`${BASE}/student/clinic`, { waitUntil: "domcontentloaded" });
+      await page.getByTestId(`clinic-calendar-day-${openDate}`).click();
+      const region = page.getByRole("region", { name: koreanDateLabel(openDate) });
+      await expect(region.getByRole("button", { name: /토요일 1시 클리닉/ })).toBeDisabled();
+      await expect(region.getByText("접수 전", { exact: true })).toBeVisible();
+      await region.getByRole("button", { name: /토요일 5시 클리닉/ }).click();
+      const submit = page.getByRole("button", { name: "이 일정 예약하기" });
+      await expect(submit).toBeDisabled();
+      const choice = region.getByRole("combobox", { name: /예약 강의/ });
+      const full = choice.locator('option[value="311"]');
+      await expect(full).toHaveJSProperty("disabled", true);
+      await expect(full).toHaveText("대수 · 마감");
+      await expect(choice.locator('option[value="312"]')).toHaveJSProperty("disabled", false);
+      await choice.selectOption("312");
+      expect(await page.locator("body").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await submit.click();
+      await expect.poll(() => state.bookingPayloads).toEqual([{
+        session_ids: [202], session_enrollments: { "202": 312 },
+      }]);
+      await expect(page.getByText("예약 신청이 접수되었습니다.", { exact: true }).first()).toBeVisible();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("tab", { name: /내 일정/ }).click();
+      await expect(page.locator("article").filter({ hasText: "토요일 5시 클리닉" })).toBeVisible();
+    });
+  }
+
   for (const width of [390, 1366]) {
     test(`당일 개인 종료 시각과 달력에만 남은 내 예약을 확인한다 ${width}px`, async ({ page }) => {
       const today = dateAfter(0);

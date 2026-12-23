@@ -301,15 +301,31 @@ test("old guide links open the current edition while embedded recordings keep th
 });
 
 const GUIDES = [
-  { role: "admin", label: "관리자·선생님", articles: ADMIN_WORKFLOWS },
-  { role: "teacher", label: "직원·강사", articles: TEACHER_WORKFLOWS },
-  { role: "student", label: "학생", articles: STUDENT_WORKFLOWS },
+  { role: "admin", label: "관리자·선생님", articles: ADMIN_WORKFLOWS, prefix: /^\/workspace\/(?!mobile(?:\/|$))/ },
+  { role: "teacher", label: "직원·강사", articles: TEACHER_WORKFLOWS, prefix: /^\/workspace\/mobile(?:\/|$)/ },
+  { role: "student", label: "학생", articles: STUDENT_WORKFLOWS, prefix: /^\/student\// },
 ];
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/core/program/**", (route) => route.fulfill({
     json: { tenantCode: "hakwonplus", display_name: "학원플러스", ui_config: {}, feature_flags: {}, is_active: true },
   }));
+});
+
+test("each role has unique guide topics and all next steps resolve within that role", () => {
+  for (const { role, articles, prefix } of GUIDES) {
+    const ids = new Set(articles.map(article => article.id));
+    expect(ids.size, role).toBe(articles.length);
+    for (const { id, nextIds, path } of articles) {
+      const key = role + "/" + id;
+      expect(new Set(nextIds).size, key).toBe(nextIds.length);
+      for (const next of nextIds) {
+        expect(next, key).not.toBe(id);
+        expect(ids.has(next), key + " → " + next).toBe(true);
+      }
+      expect(path, key).toMatch(prefix);
+    }
+  }
 });
 
 test("published guide media has complete local files and known role/topic owners", async () => {
@@ -441,6 +457,37 @@ test("visual guide keeps written instructions and recovers failed image and vide
 });
 
 for (const width of [1366, 390]) {
+  test(`설문 검색에서 다른 분류로 이동 후 뒤로가기와 역할 전환 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${BASE}/promo/guide?role=admin`);
+    const search = page.getByRole("searchbox", { name: "어떤 작업이 필요한가요?" });
+    const contents = page.getByRole("navigation", { name: "주요 기능 이용 순서" });
+    const category = page.getByRole("button", { name: "소통·관리", exact: true });
+    await category.click();
+    await search.fill("응답내려받기 ZIP");
+    await expect(contents.getByRole("button")).toHaveCount(1);
+    await contents.getByRole("button", { name: /설문 만들기/ }).click();
+    const article = page.getByRole("article");
+    await expect(article.locator('a[href^="/workspace"]')).toHaveCount(0);
+    await article.getByRole("button", { name: /미제출자 재알림/ }).click();
+    await expect(contents.locator('[aria-current="step"]')).toContainText("미제출자 재알림");
+    await expect(search).toHaveValue("");
+    await expect(category).toHaveAttribute("aria-pressed", "false");
+    await page.goBack();
+    await expect(search).toHaveValue("응답내려받기 ZIP");
+    await page.reload();
+    await expect(category).toHaveAttribute("aria-pressed", "true");
+    await expect(contents.locator('[aria-current="step"]')).toContainText("설문 만들기");
+    await page.getByRole("group", { name: "가이드 이용 역할" }).getByRole("button", { name: "학생", exact: true }).click();
+    await expect(article).toHaveCount(0);
+    await expect(search).toHaveValue("");
+    await search.fill("설문응답".normalize("NFD"));
+    await contents.getByRole("button", { name: /설문 응답과 성적표 연결/ }).click();
+    await expect(article).toContainText("응답 제출");
+    await expect(article.locator('a[href^="/workspace"], a[href^="/student"]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+  });
+
   test(`guide recommendations stay within search and recover keyboard focus at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${BASE}/promo/guide?role=admin`);

@@ -29,6 +29,7 @@ export type OmrReviewRow = {
   source: string;
   score: number | null;
   created_at: string;
+  updated_at?: string;
   file_key: string;
   has_file: boolean;
   manual_review_required: boolean;
@@ -55,6 +56,7 @@ export type OmrAnswerMeta = {
   detected?: (string | number)[];
   marking?: "single" | "blank" | "multi" | string;
   expected_multi_answer?: boolean;
+  stroke_marks?: Record<string, "check" | "cross">;
   confidence?: number;
   status?: "ok" | string;
   /** 문항 전체 영역 bbox (모든 버블의 bounding box) */
@@ -169,9 +171,9 @@ export async function acceptFromDuplicatesApi(
   return res.data as AcceptFromDuplicatesResult;
 }
 
-export async function listOmrReviewRows(examId: number, sessionId?: number): Promise<OmrReviewRow[]> {
+export async function listOmrReviewRows(examId: number, sessionId?: number, focusId?: number): Promise<OmrReviewRow[]> {
   const res = await api.get(`/submissions/submissions/exams/${examId}/`, {
-    params: { session_id: sessionId },
+    params: { session_id: sessionId, focus_id: focusId },
   });
   const data = res.data;
   const items = Array.isArray(data)

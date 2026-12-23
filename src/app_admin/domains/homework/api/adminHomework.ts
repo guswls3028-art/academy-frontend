@@ -3,7 +3,10 @@ import api from "@/shared/api/axios";
 import { expectedUpdatedAtHeaders } from "@/shared/api/optimisticConcurrency";
 import type { HomeworkCutlineMode, HomeworkGradingMode } from "../types";
 
+export type HomeworkGradeScale = Array<{ min_percent: number; label: string }> | null;
+
 export type AdminHomeworkDetail = {
+  grade_scale?: HomeworkGradeScale;
   id: number;
   session_id?: number;
   homework_type?: "template" | "regular";
@@ -82,6 +85,7 @@ function normalize(raw: unknown): AdminHomeworkDetail {
     id: Number(record.id),
     session_id: asPositiveNumber(rawSession) ?? undefined,
     homework_type: normalizeHomeworkType(record.homework_type),
+    grade_scale: record.grade_scale === null || Array.isArray(record.grade_scale) ? record.grade_scale : undefined,
     template_homework_id: templateHomeworkId,
     source_exam_id: asPositiveNumber(record.source_exam_id),
     source_status: String(record.source_status ?? "none") as AdminHomeworkDetail["source_status"],
