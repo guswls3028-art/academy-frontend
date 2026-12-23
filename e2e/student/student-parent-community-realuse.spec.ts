@@ -510,7 +510,9 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
       const scheduleAdmin = adminPage.getByRole("dialog", { name: "상담 시간표" });
       await expect(scheduleAdmin.getByRole("listitem").filter({ hasText: rooms[0] })).toContainText("접수 마감");
       await scheduleAdmin.getByRole("button", { name: "상담 시간 열기" }).click();
-      await scheduleAdmin.getByLabel("담당자", { exact: true }).selectOption(String(staff.id));
+      const assignee = scheduleAdmin.getByRole("combobox", { name: "담당자", exact: true });
+      await assignee.selectOption(String(staff.id));
+      await expect(assignee).toHaveValue(String(staff.id));
       await scheduleAdmin.getByLabel("상담 날짜").fill(day);
       await scheduleAdmin.getByLabel("장소 (선택)").fill(place + " C");
       await scheduleAdmin.getByRole("button", { name: "일정 검토" }).click();
