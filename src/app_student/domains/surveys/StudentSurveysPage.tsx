@@ -1,4 +1,5 @@
 import { surveyQueryKeys } from "@/shared/api/surveyQueryKeys";
+import { isApiErrorStatus } from "@/shared/api/axios";
 import { ChevronRight, FileUp, Paperclip } from "lucide-react";
 import { Badge, ICON } from "@/shared/ui/ds";
 import ui from "./StudentSurvey.module.css";
@@ -25,7 +26,10 @@ function attachment(file: InventoryFile): SurveyAttachment { return { id: Number
 export default function StudentSurveysPage() {
   const profile = useQuery({ queryKey: studentQueryKeys.me, queryFn: fetchMyProfile });
   const [offset, setOffset] = useState(0); const studentId = profile.data?.id;
-  const query = useQuery({ queryKey: surveyQueryKeys.studentList(studentId, offset), queryFn: () => surveysApi.myList(studentId!, offset), enabled: Boolean(studentId) });
+  const query = useQuery({
+    queryKey: surveyQueryKeys.studentList(studentId, offset), queryFn: () => surveysApi.myList(studentId!, offset),
+    enabled: Boolean(studentId), staleTime: 0, refetchOnWindowFocus: true,
+  });
   return <StudentPageShell title="설문과 성적 취합" description="선생님이 요청한 내용을 확인하고 답해주세요." descriptionMode="help" onBack={() => window.history.back()}><main className={`${styles.page} ${styles.student}`}>
     {profile.isError ? <Failure error={profile.error} retry={() => { void profile.refetch(); }} /> :
       query.isPending ? <p role="status">설문을 불러오는 중…</p> :
@@ -56,11 +60,23 @@ export function StudentSurveyDetailPage() {
   const { user } = useAuth();
   const profile = useQuery({ queryKey: studentQueryKeys.me, queryFn: fetchMyProfile });
   const studentId = profile.data?.id;
-  const query = useQuery({ queryKey: surveyQueryKeys.studentDetail(studentId, id), queryFn: () => surveysApi.myDetail(id, studentId!), enabled: Boolean(studentId && id > 0), refetchOnWindowFocus: false });
-  const data = query.data;
+  const query = useQuery({
+    queryKey: surveyQueryKeys.studentDetail(studentId, id),
+    queryFn: () => surveysApi.myDetail(id, studentId!),
+    enabled: Boolean(studentId && id > 0), staleTime: 0, refetchOnWindowFocus: true,
+  });
+  const denied = isApiErrorStatus(query.error, [401, 403, 404]);
+  const data = denied ? undefined : query.data;
   return <StudentPageShell title={data?.survey.title || "설문"} description={data?.survey.description || "선생님이 요청한 내용에 답해주세요."} onBack={() => window.history.back()}><main className={`${styles.page} ${styles.student}`}>
     <Link className={styles.muted} to="/student/surveys">설문 목록</Link>
-    {profile.isError ? <Failure error={profile.error} retry={() => { void profile.refetch(); }} /> : query.isPending ? <p role="status">설문을 불러오는 중…</p> : query.isError ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : data && profile.data && user && <ResponseForm key={`${getTenantCodeForApiRequest()}:${user.id}:${studentId}:${id}`} actorId={user.id} survey={data.survey} existing={data.response} studentId={studentId!} studentPs={profile.data.ps_number || ""} studentName={profile.data.name || ""} />}
+    {profile.isError ? <Failure error={profile.error} retry={() => { void profile.refetch(); }} /> :
+      query.isPending ? <p role="status">설문을 불러오는 중…</p> : <>
+        {query.isError && <Failure error={query.error} retry={() => { void query.refetch(); }} />}
+        {data && profile.data && user && <ResponseForm
+          key={`${getTenantCodeForApiRequest()}:${user.id}:${studentId}:${id}`} actorId={user.id}
+          survey={data.survey} existing={data.response} studentId={studentId!}
+          studentPs={profile.data.ps_number || ""} studentName={profile.data.name || ""} />}
+      </>}
   </main></StudentPageShell>;
 }
 
@@ -82,9 +98,25 @@ function ResponseForm({ actorId, survey, existing, studentId, studentPs, student
   const [files, setFiles] = useState<SurveyAttachment[]>(existing?.attachments ?? []);
   const [scoreIds, setScoreIds] = useState<number[]>(existing?.score_submissions.map((score) => score.id) ?? []);
   const [version, setVersion] = useState(existing?.version ?? 0);
-  const [response, setResponse] = useState(existing); const [dirty, setDirty] = useState(false); const [editing, setEditing] = useState(!existing);
+  // Only explicit edits own a local snapshot. Read-only views follow the latest server response.
+  const response = existing;
+  const [dirty, setDirty] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState(""); const [uploading, setUploading] = useState(false); const [showScoreForm, setShowScoreForm] = useState(false);
-  const [unavailableReason, setUnavailableReason] = useState(survey.response_unavailable_reason);
+  const unavailableReason = survey.response_unavailable_reason;
+  const detailKey = surveyQueryKeys.studentDetail(studentId, survey.id);
+  const composing = editing || dirty || uploading || showScoreForm;
+  const changedElsewhere = composing && (response?.version ?? 0) !== version;
+  function loadResponse(value: SurveyResponse, edit: boolean) {
+    setAnswers(value.answers);
+    setFiles(value.attachments);
+    setScoreIds(value.score_submissions.map(score => score.id));
+    setVersion(value.version);
+    setDirty(false);
+    setEditing(edit);
+    setShowScoreForm(false);
+    setError("");
+  }
   const draft = useDurableDraft<SavedDraft>({
     storageKey, ttlMs: 86400000, isValid: validDraft, isEmpty: () => !dirty,
     value: { input: { answers, attachment_ids: files.map((file) => file.id), score_submission_ids: scoreIds, expected_version: version }, attachments: files },
@@ -98,7 +130,15 @@ function ResponseForm({ actorId, survey, existing, studentId, studentPs, student
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty || uploading) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty, uploading]);
   const save = useMutation({
     mutationFn: () => surveysApi.respond(survey.id, studentId, { answers, attachment_ids: files.map((file) => file.id), score_submission_ids: scoreIds, expected_version: version }),
-    onSuccess: (value) => { draft.markSubmitted(); setResponse(value); setVersion(value.version); setAnswers(value.answers); setFiles(value.attachments); setScoreIds(value.score_submissions.map((score) => score.id)); setDirty(false); setEditing(false); setError(""); void qc.invalidateQueries({ queryKey: surveyQueryKeys.studentRoot(studentId) }); void qc.invalidateQueries({ queryKey: surveyQueryKeys.studentDetail(studentId, survey.id) }); },
+    onSuccess: async value => {
+      draft.markSubmitted();
+      await qc.cancelQueries({ queryKey: detailKey, exact: true });
+      qc.setQueryData<Awaited<ReturnType<typeof surveysApi.myDetail>>>(detailKey, current =>
+        current && (current.response?.version ?? 0) <= value.version ? { ...current, response: value } : current);
+      loadResponse(value, false);
+      void qc.invalidateQueries({ queryKey: surveyQueryKeys.studentRoot(studentId) });
+      void qc.invalidateQueries({ queryKey: detailKey });
+    },
     onError: (value) => setError(surveyError(value)),
   });
   const chooseScore = (file: InventoryFile) => { const scores = (file.scoreSubmissions?.length ? file.scoreSubmissions : file.scoreSubmission ? [file.scoreSubmission] : []).filter((score) => ["pending", "verified"].includes(score.status) && Object.entries(survey.score_defaults).every(([key, value]) => score[key as keyof typeof score] === value)); setFiles([attachment(file)]); setScoreIds(scores.map((score) => score.id)); setDirty(true); setShowScoreForm(false); };
@@ -114,11 +154,20 @@ function ResponseForm({ actorId, survey, existing, studentId, studentPs, student
     setUploading(false);
   };
   const refresh = async () => {
-    try { const latest = await surveysApi.myDetail(survey.id, studentId); setUnavailableReason(latest.survey.response_unavailable_reason); if (latest.response && window.confirm("입력 중인 내용 대신 저장된 최신 응답을 불러올까요?")) { draft.clearDraft(); setResponse(latest.response); setAnswers(latest.response.answers); setFiles(latest.response.attachments); setScoreIds(latest.response.score_submissions.map((score) => score.id)); setVersion(latest.response.version); setDirty(false); setEditing(false); setError(""); } } catch (value) { setError(surveyError(value)); }
+    if (uploading || save.isPending) return;
+    try {
+      const latest = await qc.fetchQuery({
+        queryKey: detailKey, queryFn: () => surveysApi.myDetail(survey.id, studentId), staleTime: 0,
+      });
+      if (latest.response && composing && window.confirm("입력 중인 내용 대신 저장된 최신 응답을 불러올까요?")) {
+        draft.clearDraft();
+        loadResponse(latest.response, false);
+      }
+    } catch (value) { setError(surveyError(value)); }
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (save.isPending || uploading || unavailableReason) return;
+    if (save.isPending || uploading || unavailableReason || changedElsewhere || showScoreForm) return;
     setError("");
     if (survey.kind === "school_score" && !scoreIds.length) {
       setError("성적표를 등록하거나 이전에 제출한 성적표를 선택해 주세요.");
@@ -131,12 +180,28 @@ function ResponseForm({ actorId, survey, existing, studentId, studentPs, student
     {draft.newerDraft && <div className={styles.notice}>다른 탭에서 작성한 새 초안이 있습니다.<div className={styles.actions}><button type="button" className={styles.button} onClick={draft.acceptNewerDraft}>새 초안 불러오기</button><button type="button" className={styles.button} onClick={draft.keepCurrentDraft}>현재 입력 유지</button></div></div>}
     {draft.errorMessage && <div role="alert" className={styles.error}>{draft.errorMessage}<button type="button" className={styles.button} onClick={draft.retrySave}>초안 저장 재시도</button></div>}
   </>;
-  if (response && !editing) return <>{recovery}<div className={styles.success} role="status"><strong>응답을 제출했습니다.</strong><div>{studentName} 학생의 기록에 저장되었습니다.</div></div><SurveyResponseContent response={response} studentId={studentId} />{!unavailableReason ? <button type="button" className={styles.button} onClick={() => setEditing(true)}>응답 수정</button> : <p className={styles.notice}>{unavailableReason} 제출한 내용은 계속 확인할 수 있습니다.</p>}</>;
+  if (response && !composing && !save.isPending) return <>
+    {recovery}
+    <div className={styles.success} role="status"><strong>응답을 제출했습니다.</strong><div>{studentName} 학생의 기록에 저장되었습니다.</div></div>
+    <SurveyResponseContent response={response} studentId={studentId} />
+    {!unavailableReason
+      ? <button type="button" className={styles.button} onClick={() => loadResponse(response, true)}>응답 수정</button>
+      : <p className={styles.notice}>{unavailableReason} 제출한 내용은 계속 확인할 수 있습니다.
+          <button type="button" className={styles.button} onClick={() => void refresh()}>상태 다시 확인</button>
+        </p>}
+  </>;
   return <form onSubmit={submit} className={`${styles.form} ${ui.response}`}>
     <div className={ui.lead}>
       <strong>{studentName} 학생의 응답</strong><span>{surveyDate(survey.closes_at)}</span>
     </div>
-    {unavailableReason && <div className={styles.notice} role="status">{unavailableReason}<button type="button" className={styles.button} onClick={() => { void refresh(); }}>상태 다시 확인</button></div>}
+    {unavailableReason && <div className={styles.notice} role="status">{unavailableReason}
+      <button type="button" className={styles.button} disabled={uploading || save.isPending}
+        onClick={() => void qc.invalidateQueries({ queryKey: detailKey })}>상태 다시 확인</button>
+    </div>}
+    {changedElsewhere && !save.isPending && <div className={styles.notice} role="status">
+      다른 기기에서 응답을 저장했어요. 작성 중인 내용은 유지됩니다.
+      <button type="button" className={styles.button} disabled={uploading} onClick={() => void refresh()}>최신 응답 불러오기</button>
+    </div>}
     {recovery}
     {draft.status === "restored" && <p className={styles.notice}>작성하던 응답을 불러왔습니다. 아직 제출되지 않은 내용입니다.</p>}
     {survey.questions.map((question, index) => {
@@ -165,7 +230,14 @@ function ResponseForm({ actorId, survey, existing, studentId, studentPs, student
     })}
     {survey.kind === "school_score" && <section className={styles.section}><h2>성적표와 점수</h2><p className={styles.muted}>성적표 한 장에 여러 과목을 함께 입력할 수 있어요. 선생님이 원본을 확인한 뒤 성적 추이에 반영됩니다.</p>{files.length > 0 && scoreIds.length > 0 && <div className={styles.success} role="status">{files[0].name}을 선택했습니다. {scoreIds.length}과목이 이 설문과 연결됩니다.</div>}
       {inventory.isError && <Failure error={inventory.error} retry={() => { void inventory.refetch(); }} />}
-      {scoreFiles.length > 0 && <details className={styles.advanced}><summary>이전에 제출한 성적표 선택</summary>{scoreFiles.map((file) => <div key={file.id} className={styles.fileRow}><span>{file.displayName || file.name}</span><button type="button" className={styles.button} onClick={() => chooseScore(file)}>이 성적표 선택</button></div>)}</details>}
+      {scoreFiles.length > 0 && <details className={styles.advanced}>
+        <summary>이전에 제출한 성적표 선택</summary>
+        {scoreFiles.map(file => <div key={file.id} className={styles.fileRow}>
+          <span>{file.displayName || file.name}</span>
+          <button type="button" className={styles.button} disabled={uploading || save.isPending}
+            onClick={() => chooseScore(file)}>이 성적표 선택</button>
+        </div>)}
+      </details>}
       <button type="button" className={`${styles.button} ${ui.addScore}`} aria-expanded={showScoreForm}
         disabled={uploading || save.isPending} onClick={() => setShowScoreForm(!showScoreForm)}>
         <FileUp size={ICON.md} aria-hidden />{showScoreForm ? "성적표 입력 접기" : "성적표 새로 등록"}
@@ -196,10 +268,12 @@ function ResponseForm({ actorId, survey, existing, studentId, studentPs, student
     )}
     {error && <div role="alert" className={styles.error}>{error}<button type="button" className={styles.button} onClick={() => { void refresh(); }}>저장된 응답 확인</button></div>}
     <footer className={`${styles.footer} ${ui.footer}`}>
-      <span className={styles.muted}>{survey.kind === "school_score" && scoreIds.length > 0 && dirty
+      <span className={styles.muted}>{showScoreForm
+        ? "새 성적표를 등록하거나 입력을 접은 뒤 응답을 제출하세요."
+        : survey.kind === "school_score" && scoreIds.length > 0 && dirty
         ? "성적표가 연결됐어요. 아래 버튼을 눌러 설문 응답을 저장하세요."
         : dirty ? "제출한 뒤에도 응답 기간에는 수정할 수 있어요." : "제출한 응답은 기간 내 다시 수정할 수 있어요."}</span>
-      <button type="submit" className={`${styles.button} ${styles.primary}`} disabled={save.isPending || uploading || Boolean(unavailableReason)}>
+      <button type="submit" className={`${styles.button} ${styles.primary}`} disabled={save.isPending || uploading || showScoreForm || changedElsewhere || Boolean(unavailableReason)}>
         {save.isPending ? "응답 저장 중…" : response ? "수정한 응답 저장" : "응답 제출"}
       </button>
     </footer>

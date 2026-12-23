@@ -1,5 +1,5 @@
 import StudentPushSchedule from "@/shared/ui/submissions/StudentPushSchedule";
-import { BookOpen, ChartColumn, ChevronDown, Download, Link2, ListChecks, Plus, Search } from "lucide-react";
+import { BookOpen, ChartColumn, ChevronDown, Download, Link2, ListChecks, Plus, RefreshCw, Search } from "lucide-react";
 import { ChoiceStatistics, ResponseSummary, SurveyList } from "./SurveyOverview";
 import ui from "./SurveyWorkspace.module.css";
 import { surveyQueryKeys } from "@/shared/api/surveyQueryKeys";
@@ -52,7 +52,7 @@ export default function SurveysPage() {
   }, [creating]);
   const [status, setStatus] = useState(""); const [offset, setOffset] = useState(0); const [text, setText] = useState("");
   const search = useSearch(text);
-  const query = useQuery({ queryKey: surveyQueryKeys.list(status, search, offset), queryFn: () => surveysApi.list({ status, search, offset }) });
+  const query = useQuery({ queryKey: surveyQueryKeys.list(status, search, offset), queryFn: () => surveysApi.list({ status, search, offset }), staleTime: 0 });
   return <main className={`${styles.page} ${ui.workspace}`}>
     <header className={ui.header}>
       <h1>설문과 성적 취합</h1>
@@ -90,8 +90,8 @@ export default function SurveysPage() {
 
 export function SurveyEditorPage() {
   const { surveyId } = useParams(); const id = Number(surveyId);
-  const query = useQuery({ queryKey: surveyQueryKeys.detail(id), queryFn: () => surveysApi.get(id), enabled: id > 0, refetchOnWindowFocus: false });
-  if (query.isPending) return <main className={styles.page} role="status">설문을 불러오는 중…</main>;
+  const query = useQuery({ queryKey: surveyQueryKeys.detail(id), queryFn: () => surveysApi.get(id), enabled: id > 0, staleTime: 0, refetchOnWindowFocus: false });
+  if (query.isPending || (query.isFetching && !query.isFetchedAfterMount)) return <main className={styles.page} role="status">설문을 불러오는 중…</main>;
   if (query.isError) return <main className={styles.page}><ErrorBox error={query.error} retry={() => { void query.refetch(); }} /></main>;
   return <SurveyEditor key={id} initial={query.data} />;
 }
@@ -280,17 +280,26 @@ function SurveyEditor({ initial, onClose }: SurveyEditorProps) {
 export function SurveyDetailPage() {
   const { surveyId } = useParams(); const id = Number(surveyId); const qc = useQueryClient();
   const [status, setStatus] = useState("all"); const [offset, setOffset] = useState(0); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [exporting, setExporting] = useState(false); const [showStats, setShowStats] = useState(false);
-  const query = useQuery({ queryKey: surveyQueryKeys.detail(id), queryFn: () => surveysApi.get(id) });
-  const survey = query.data;
+  const query = useQuery({ queryKey: surveyQueryKeys.detail(id), queryFn: () => surveysApi.get(id), staleTime: 0 });
   const [name, setName] = useState("");
   const search = useSearch(name.trim());
   const searching = search !== name.trim();
   const responses = useQuery({
     queryKey: surveyQueryKeys.responses(id, status, offset, search),
     queryFn: () => surveysApi.responses(id, { response_status: status, offset, search }),
-    enabled: Boolean(survey?.published_at),
+    enabled: Boolean(query.data?.published_at),
+    staleTime: 0, refetchOnWindowFocus: true,
   });
-  const statistics = useQuery({ queryKey: surveyQueryKeys.statistics(id), queryFn: () => surveysApi.statistics(id), enabled: showStats });
+  // The list includes the full survey totals even when only one name or status is shown.
+  // A delayed list must never reverse a more recent close or reopen.
+  const fromList = responses.data?.survey;
+  const survey = fromList && query.data && fromList.version >= query.data.version ? fromList : query.data;
+  const statistics = useQuery({
+    queryKey: [...surveyQueryKeys.statistics(id), responses.dataUpdatedAt],
+    queryFn: () => surveysApi.statistics(id),
+    enabled: showStats && responses.isSuccess && !responses.isFetching && !searching,
+    gcTime: 0,
+  });
   const action = useMutation({ mutationFn: (kind: "publish" | "close") => { if (!survey) throw new Error("설문을 먼저 불러와 주세요."); return kind === "publish" ? surveysApi.publish(id, survey.version) : surveysApi.close(id, survey.version); }, onSuccess: (saved) => { qc.setQueryData(surveyQueryKeys.detail(id), saved); void qc.invalidateQueries({ queryKey: surveyQueryKeys.root }); setNotice(saved.status === "open" ? "대상 학생의 설문 목록에 표시됩니다. 학생 또는 연결된 학부모가 응답할 수 있습니다." : "응답을 마감했습니다. 제출한 기록은 그대로 보관됩니다."); } });
   const copyLink = async () => {
     setNotice(""); setError("");
@@ -325,7 +334,7 @@ export function SurveyDetailPage() {
     {survey.description && <p className={styles.description}>{survey.description}</p>}{(error || action.isError) && <ErrorBox error={error ? new Error(error) : action.error} />}{notice && <div className={styles.success} role="status">{notice}</div>}
     {survey.status === "draft" ? <section className={styles.section}><h2>배포 전 확인</h2><p>{survey.audience.mode === "all" ? "응답을 시작하면 현재 등록된 모든 학생이 참여할 수 있습니다." : `선택한 학생 ${survey.audience.student_ids.length}명에게 표시됩니다.`}</p><p className={styles.muted}>질문과 대상은 응답을 시작한 뒤에는 유지됩니다. 기간과 정원은 이후에도 수정할 수 있습니다.</p>{survey.questions.map((question, index) => <div className={styles.question} key={question.id}><strong>{index + 1}. {question.label}</strong>{question.required && <span className={styles.required}>필수</span>}<p className={styles.muted}>{questionTypes[question.type]}{question.options.length ? `: ${question.options.join(", ")}` : ""}</p></div>)}{survey.kind === "school_score" && <div className={styles.notice}>성적표 원본과 과목별 점수를 받습니다. 교직원 확인 후 성적 통계에 반영됩니다.</div>}</section> : <>
       <section className={ui.results} aria-label="설문 결과">
-        <ResponseSummary survey={survey} />
+        {!responses.isError && <ResponseSummary survey={survey} />}
         <div className={ui.tools}>
           <div className={styles.actions}>
             <Button size="sm" intent="secondary" onClick={() => void copyLink()} leftIcon={<Link2 size={ICON.sm} aria-hidden />}>
@@ -334,12 +343,19 @@ export function SurveyDetailPage() {
             <a href={`/student/surveys/${id}`} target="_blank" rel="noreferrer">학생용 설문 열기</a>
           </div>
           {survey.kind === "school_score" && <Link to="/workspace/results">성적 콘솔에서 원본 검수</Link>}
-          <Button size="sm" intent="secondary" onClick={() => setShowStats(!showStats)}
+          <Button size="sm" intent="ghost" disabled={searching || responses.isFetching}
+            leftIcon={<RefreshCw size={ICON.sm} aria-hidden />} onClick={() => void responses.refetch()}>
+            응답 새로고침
+          </Button>
+          <Button size="sm" intent="secondary" onClick={() => {
+            if (!showStats && !searching && !responses.isFetching) void responses.refetch();
+            setShowStats(!showStats);
+          }}
             aria-expanded={showStats} leftIcon={<ChartColumn size={ICON.sm} aria-hidden />}>
             {showStats ? "선택형 통계 접기" : "선택형 통계 보기"}
           </Button>
         </div>
-        {showStats && (statistics.isPending ? <p role="status">통계를 불러오는 중…</p> :
+        {showStats && !responses.isError && (statistics.isPending || responses.isFetching || searching ? <p role="status">통계를 불러오는 중…</p> :
           statistics.isError ? <ErrorBox error={statistics.error} retry={() => { void statistics.refetch(); }} /> :
           <ChoiceStatistics data={statistics.data} />)}
         <div className={ui.filters}>
@@ -357,7 +373,12 @@ export function SurveyDetailPage() {
         </div>
         {searching || responses.isPending ? <p role="status">응답을 불러오는 중…</p> :
           responses.isError ? <ErrorBox error={responses.error} retry={() => { void responses.refetch(); }} /> :
-          !responses.data.results.length ? <div className={styles.empty}>해당하는 학생이 없습니다.</div> :
+          !responses.data.results.length ? <div className={styles.empty}>
+            {offset > 0 && responses.data.count > 0 ? <>
+              <p>응답 현황이 바뀌어 이 페이지에 표시할 학생이 없습니다.</p>
+              <Button size="sm" intent="secondary" onClick={() => setOffset(0)}>첫 페이지로</Button>
+            </> : "해당하는 학생이 없습니다."}
+          </div> :
           <>
             <div className={ui.downloads}>
               <Button size="sm" intent="secondary" disabled={exporting}
@@ -394,6 +415,6 @@ export function SurveyDetailPage() {
 
 export function StudentSurveyHistory({ studentId }: { studentId: number }) {
   const [open, setOpen] = useState(false); const [offset, setOffset] = useState(0);
-  const query = useQuery({ queryKey: surveyQueryKeys.history(studentId, offset), queryFn: () => surveysApi.studentHistory(studentId, offset), enabled: open });
+  const query = useQuery({ queryKey: surveyQueryKeys.history(studentId, offset), queryFn: () => surveysApi.studentHistory(studentId, offset), enabled: open, staleTime: 0 });
   return <details className={styles.history} onToggle={(event) => setOpen(event.currentTarget.open)}><summary>설문으로 받은 정보</summary>{open && (query.isPending ? <p role="status">응답을 불러오는 중…</p> : query.isError ? <ErrorBox error={query.error} retry={() => { void query.refetch(); }} /> : <>{!query.data.results.length && <p className={styles.muted}>아직 받은 응답이 없습니다.</p>}{query.data.results.map((response) => <details className={styles.answer} key={response.id}><summary>{response.survey_title}</summary><SurveyResponseContent response={response} /></details>)}<Pager offset={offset} count={query.data.count} change={setOffset} size={10} /></>)}</details>;
 }

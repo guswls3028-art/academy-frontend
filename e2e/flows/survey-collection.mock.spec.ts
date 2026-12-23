@@ -19,6 +19,7 @@ async function installApi(page: Page, authenticated = true) {
   }, authenticated ? token : "");
   const state = {
     holdCreate: null as Promise<void> | null,
+    holdUpload: null as Promise<void> | null,
     role: "admin" as "admin" | "student" | "parent", failNextSave: false, studentHeaders: [] as string[], createdKeys: [] as string[],
     response: null as SurveyResponse | null, scoreUploaded: false, uploads: [] as string[], failDownloadOnce: true,
     survey: { id: 91, title: "보강 시간 조사", description: "가능한 시간을 선택하고 시험 범위를 첨부해 주세요.", kind: "general", status: "draft", questions: [], audience: { mode: "all", student_ids: [] }, score_defaults: {}, allow_attachments: true, opens_at: null, closes_at: null, response_limit: null, version: 1, published_at: null, created_at: now, updated_at: now, target_count: 2, response_count: 0, can_respond: true, answered: false, response_unavailable_reason: "" } as Survey,
@@ -39,6 +40,7 @@ async function installApi(page: Page, authenticated = true) {
     if (path === "/student/me/") return json({ id: 11, name: "김학생", ps_number: "S0011", grade: 2, school_type: "HIGH", high_school: "검증고", isParentReadOnly: state.role === "parent" });
     if (path === "/storage/inventory/upload/") {
       state.uploads.push(request.postData() || "");
+      if (state.holdUpload) await state.holdUpload;
       state.scoreUploaded = state.survey.kind === "school_score";
       return json(state.scoreUploaded ? { ...file, scoreSubmissions: [reportedScore] } : file);
     }
@@ -67,11 +69,18 @@ async function installApi(page: Page, authenticated = true) {
       return json(state.response);
     }
     if (path === "/surveys/91/responses/") {
-      const rows = [{ student_id: 11, student_name: "김학생", answered: Boolean(state.response), response: state.response }, { student_id: 12, student_name: "이학생", answered: false, response: null }].filter((row) => url.searchParams.get("response_status") !== "unanswered" || !row.answered);
+      const status = url.searchParams.get("response_status");
+      const rows = [
+        { student_id: 11, student_name: "김학생", answered: Boolean(state.response), response: state.response },
+        { student_id: 12, student_name: "이학생", answered: false, response: null },
+      ].filter(row => status === "answered" ? row.answered : status === "unanswered" ? !row.answered : true);
       const filtered = rows.filter(row => row.student_name.includes(url.searchParams.get("search") ?? ""));
       return json({ count: filtered.length, survey: state.survey, results: filtered });
     }
-    if (path === "/surveys/91/statistics/") return json({ response_count: 1, target_count: 2, questions: [{ id: "time", label: "가능한 시간", options: [{ label: "토요일", count: 1 }, { label: "일요일", count: 0 }] }] });
+    if (path === "/surveys/91/statistics/") return json({ response_count: state.survey.response_count, target_count: 2,
+      questions: [{ id: "time", label: "가능한 시간", options: ["토요일", "일요일"].map(label => ({
+        label, count: Object.values(state.response?.answers ?? {}).includes(label) ? 1 : 0,
+      })) }] });
     if (path === "/surveys/91/export/") return route.fulfill({ body: "\ufeff학생,응답 상태\r\n김학생,응답 완료\r\n", contentType: "text/csv" });
     if (path === "/surveys/" && !state.survey.title.includes(url.searchParams.get("search") ?? "")) return json({ count: 0, results: [] });
     if (path === "/surveys/" || path === "/surveys/student/") return json({ count: 1, results: [state.survey] });
@@ -80,9 +89,113 @@ async function installApi(page: Page, authenticated = true) {
   return state;
 }
 
+function savedAnswer(survey: Survey, answer: string, version: number): SurveyResponse {
+  return {
+    id: 501, survey_id: survey.id, survey_title: survey.title, kind: survey.kind, questions: survey.questions,
+    student_id: 11, student_name: "김학생", student_ps: "S0011", answers: { time: answer }, version,
+    created_at: now, updated_at: now, attachments: [], score_submissions: [],
+  };
+}
+
 test.describe("설문 작성·응답·취합", () => {
   test.skip(!/^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(BASE), "Local route-mock contract only");
   test.use({ serviceWorkers: "block" });
+  test("다른 기기가 제출하거나 수정하면 응답 목록과 전체 집계가 함께 갱신된다", async ({ page }) => {
+    const state = await installApi(page);
+    Object.assign(state.survey, {
+      status: "open", published_at: now, response_limit: 1,
+      questions: [{ id: "time", label: "가능한 시간", type: "single_choice", required: true, options: ["토요일", "일요일"] }],
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/students/surveys/91`);
+    const rate = page.getByRole("progressbar", { name: "보강 시간 조사 응답률" });
+    const saturday = page.getByRole("progressbar", { name: "토요일" });
+    await page.getByRole("button", { name: "선택형 통계 보기" }).click();
+    await expect(saturday).toHaveAttribute("value", "0");
+    await expect(rate).toHaveAttribute("value", "0");
+    await expect(page.getByText("잔여 1명")).toBeVisible();
+    state.survey.response_count = 1;
+    state.response = savedAnswer(state.survey, "토요일", 1);
+    await page.getByRole("button", { name: "응답 완료", exact: true }).click();
+    await page.getByText("응답 보기", { exact: true }).click();
+    await expect(page.getByText("이학생", { exact: true })).toHaveCount(0);
+    await expect(page.locator("dd").filter({ hasText: "토요일" })).toBeVisible();
+    await expect(rate).toHaveAttribute("value", "1");
+    await expect(rate).toHaveAttribute("max", "2");
+    await expect(page.getByText("정원 마감", { exact: true })).toBeVisible();
+    await expect(saturday).toHaveAttribute("value", "1");
+    state.response = savedAnswer(state.survey, "일요일", 2);
+    await page.getByRole("button", { name: "응답 새로고침" }).click();
+    await expect(page.locator("dd").filter({ hasText: "일요일" })).toBeVisible();
+    await expect(saturday).toHaveAttribute("value", "0");
+    await expect(page.getByRole("progressbar", { name: "일요일" })).toHaveAttribute("value", "1");
+  });
+
+  test("학생이 설문에 다시 들어오면 변경 응답과 마감을 반영하고 작성 중인 답변은 유지한다", async ({ page }) => {
+    const state = await installApi(page);
+    state.role = "student";
+    Object.assign(state.survey, {
+      status: "open", published_at: now, response_count: 1, answered: true,
+      questions: [{ id: "time", label: "가능한 시간", type: "text", required: true, options: [] }],
+    });
+    state.response = savedAnswer(state.survey, "토요일", 1);
+    await gotoAndSettle(page, `${BASE}/student/surveys/91`);
+    await expect(page.getByText("토요일", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "설문 목록", exact: true }).click();
+    state.response = savedAnswer(state.survey, "일요일", 2);
+    Object.assign(state.survey, { status: "closed", can_respond: false, response_unavailable_reason: "응답이 마감되었습니다." });
+    await page.getByRole("link", { name: /보강 시간 조사/ }).click();
+    await expect(page.getByText("일요일", { exact: true })).toBeVisible();
+    await expect(page.getByText(/응답이 마감되었습니다/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "응답 수정" })).toHaveCount(0);
+    Object.assign(state.survey, { status: "open", can_respond: true, response_unavailable_reason: "" });
+    await page.getByRole("button", { name: "상태 다시 확인" }).click();
+    await page.getByRole("button", { name: "응답 수정" }).click();
+    const answer = page.getByRole("textbox", { name: "가능한 시간" });
+    await expect(answer).toHaveValue("일요일");
+    await answer.fill("작성 중인 답변");
+    state.response = savedAnswer(state.survey, "월요일", 3);
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.getByText(/다른 기기에서 응답을 저장했어요/)).toBeVisible();
+    await expect(answer).toHaveValue("작성 중인 답변");
+    await expect(page.getByRole("button", { name: "수정한 응답 저장" })).toBeDisabled();
+    const loadLatest = page.getByRole("button", { name: "최신 응답 불러오기" });
+    const cancelled = page.waitForEvent("dialog");
+    page.once("dialog", dialog => void dialog.dismiss());
+    await loadLatest.click();
+    expect((await cancelled).message()).toContain("저장된 최신 응답");
+    await expect(answer).toHaveValue("작성 중인 답변");
+    await page.reload();
+    await page.getByRole("button", { name: "작성하던 응답 이어쓰기" }).click();
+    await expect(answer).toHaveValue("작성 중인 답변");
+    await expect(page.getByRole("button", { name: "수정한 응답 저장" })).toBeDisabled();
+    page.once("dialog", dialog => void dialog.accept());
+    await loadLatest.click();
+    await expect(page.getByText("월요일", { exact: true })).toBeVisible();
+    expect(state.studentHeaders).toHaveLength(0);
+  });
+
+  test("첨부 업로드 중 다른 기기가 먼저 응답해도 첨부와 작성 화면을 유지한다", async ({ page }) => {
+    const state = await installApi(page);
+    state.role = "student";
+    Object.assign(state.survey, { status: "open", published_at: now });
+    let release!: () => void;
+    state.holdUpload = new Promise<void>(resolve => { release = resolve; });
+    await gotoAndSettle(page, `${BASE}/student/surveys/91`);
+    try {
+      await page.getByLabel("설문 첨부파일").setInputFiles({ name: "시험범위.pdf", mimeType: "application/pdf", buffer: evidence });
+      await expect(page.getByText("파일을 올리는 중…")).toBeVisible();
+      state.response = { ...savedAnswer(state.survey, "", 1), answers: {} };
+      Object.assign(state.survey, { answered: true, response_count: 1 });
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+      await expect(page.getByRole("button", { name: "최신 응답 불러오기" })).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(page.getByText("시험범위.pdf", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "최신 응답 불러오기" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "수정한 응답 저장" })).toBeDisabled();
+    expect(state.studentHeaders).toHaveLength(0);
+  });
   for (const width of [1100, 390]) test(`설문 작성 취소 시 목록 조건과 입력 중인 내용을 보호한다 (${width}px)`, async ({ page }) => {
     const state = await installApi(page);
     await page.setViewportSize({ width, height: 800 });
@@ -175,6 +288,7 @@ test.describe("설문 작성·응답·취합", () => {
     await gotoAndSettle(page, `${BASE}/student/surveys/91`);
     await expect(page.getByRole("button", { name: "성적표 새로 등록", exact: true })).toBeVisible({ timeout: 45_000 });
     await page.getByRole("button", { name: "성적표 새로 등록", exact: true }).click();
+    await expect(page.getByRole("button", { name: "응답 제출", exact: true })).toBeDisabled();
     await expect(page.getByRole("combobox", { name: "학기", exact: true })).toHaveValue("2");
     await expect(page.getByRole("combobox", { name: "학기", exact: true })).toBeDisabled();
     await expect(page.getByTestId("score-exam-round")).toBeDisabled();

@@ -10,19 +10,24 @@ test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anonymous" | "admin", alimtalkAvailable = false) {
   await installTenantOneInitScript(page);
   const payload = Buffer.from(JSON.stringify({ exp: 4_000_000_000, user_id: 12, tenant_code: "hakwonplus" })).toString("base64url");
+  const access = `e30.${payload}.signature`;
+  let signedIn = role !== "anonymous";
   if (role !== "anonymous") {
     await page.addInitScript((token) => {
       localStorage.setItem("access", token);
       localStorage.setItem("refresh", `${token}-refresh`);
-    }, `e30.${payload}.signature`);
+    }, access);
   }
+  const outstanding = { academic_year: 2026, semester: 2, exam_round: "first" };
+  const periodKey = (period: Record<string, string | number>) =>
+    [period.academic_year, period.semester, period.exam_round, period.source, period.exam_month].join("/");
+  const scoresByPeriod = new Map<string, Array<{ id: number; subject: string; score: number; max_score: number; grade_rank: null }>>();
   const state = {
     reminders: [] as unknown[],
     directSaves: [] as unknown[],
     selectedLectures: [] as string[],
     alimtalkPreviews: [] as unknown[],
     alimtalkConfirms: [] as unknown[],
-    scores: [] as Array<{ id: number; subject: string; score: number; max_score: number; grade_rank: null }>,
   };
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -31,9 +36,24 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
     const reply = (data: unknown) => route.fulfill({ json: data });
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
     if (path === "/core/program/") return reply({ tenantCode: "hakwonplus", display_name: "검증 학원", is_active: true, feature_flags: {} });
-    if (path === "/core/me/") return reply({ id: 12, name: "검증 계정", username: "qa-score", is_staff: role === "teacher" || role === "admin", is_superuser: role === "admin", tenantRole: role, must_change_password: false, first_login_guide_required: false });
+    if (role === "anonymous") {
+      if (path === "/token/" && request.method() === "POST") {
+        const body = request.postDataJSON();
+        if (body.username !== "qa-score" || body.password !== "synthetic-password" || body.tenant_code !== "hakwonplus") {
+          return route.fulfill({ status: 401, json: { detail: "로그인 정보를 확인해 주세요." } });
+        }
+        signedIn = true;
+        return reply({ access, refresh: `${access}-refresh` });
+      }
+      if (path === "/core/me/" || path === "/student/me/" || path.startsWith("/results/school-reports/")) {
+        if (!signedIn || request.headers().authorization !== `Bearer ${access}` || request.headers()["x-tenant-code"] !== "hakwonplus") {
+          return route.fulfill({ status: 401, json: { detail: "로그인이 필요합니다." } });
+        }
+      }
+    }
+    if (path === "/core/me/") return reply({ id: 12, name: "검증 계정", username: "qa-score", is_staff: role === "teacher" || role === "admin", is_superuser: role === "admin", tenantRole: role === "anonymous" ? "student" : role, must_change_password: false, first_login_guide_required: false });
     if (path === "/core/subscription/") return reply({ plan: "all", subscription_status: "active", is_subscription_active: true, days_remaining: 30 });
-    if (path === "/results/school-reports/me/outstanding/") return reply({ results: state.scores.length ? [] : [{ academic_year: 2026, semester: 2, exam_round: "first" }] });
+    if (path === "/results/school-reports/me/outstanding/") return reply({ results: scoresByPeriod.has(periodKey(outstanding)) ? [] : [outstanding] });
     if (path === "/students/13/") return reply({ id: 13, name: "제출 학생", ps_number: "qa-s13", account_state: "ACTIVE", is_managed: true, tags: [], enrollments: [] });
     if (path === "/student/me/") return reply({ id: 12, name: "검증 학생", ps_number: "qa-score", first_login_guide_required: false });
     if (path === "/lectures/lectures/") return reply([{ id: 71, title: "검증 강의", is_active: true }]);
@@ -71,15 +91,17 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
       });
     }
     if (path === "/results/school-reports/me/") {
+      const period = Object.fromEntries(url.searchParams);
+      const key = periodKey(period);
       if (request.method() === "PUT") {
         const data = request.postDataJSON();
-        state.directSaves.push({ period: Object.fromEntries(url.searchParams), data });
-        state.scores = data.subjects.map((subject: { subject: string; score: number; max_score: number }, index: number) => ({
+        state.directSaves.push({ period, data });
+        scoresByPeriod.set(key, data.subjects.map((subject: { subject: string; score: number; max_score: number }, index: number) => ({
           ...subject, id: index + 1, grade_rank: null, direct_entry: true,
-        }));
+        })));
       }
-      const scores = url.searchParams.get("exam_round") === "first" ? state.scores : [];
-      return reply({ ...Object.fromEntries(url.searchParams), student_name: "검증 학생", status: scores.length ? "submitted" : "missing",
+      const scores = scoresByPeriod.get(key) ?? [];
+      return reply({ ...period, student_name: "검증 학생", status: scores.length ? "submitted" : "missing",
         submitted_at: null, requested_at: null, scores, direct_scores: scores });
     }
     return reply([]);
@@ -194,12 +216,33 @@ test("학생이 파일 없이 0점과 소수점을 제출하며 시험 구분이
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1367);
 });
 
-test("로그아웃 상태에서 받은 성적표 링크는 로그인 후 복귀할 시험 구분을 보존한다", async ({ page }) => {
-  await mockSchoolReports(page, "anonymous");
-  const reportPath = "/student/submit/school-report?academic_year=2026&semester=1&exam_round=second";
+test("로그아웃 상태에서 받은 성적표 링크는 학생 로그인 후에도 같은 시험에 제출한다", async ({ page }) => {
+  const state = await mockSchoolReports(page, "anonymous");
+  const period = { academic_year: "2025", semester: "1", exam_round: "second" };
+  const query = new URLSearchParams(period).toString();
+  const reportPath = `/student/submit/school-report?${query}`;
   await gotoAndSettle(page, `${base}${reportPath}`);
   await expect(page).toHaveURL(/\/login(?:\/|$)/);
   expect(await page.evaluate(() => sessionStorage.getItem("session_return_path"))).toBe(reportPath);
+  await page.getByTestId("login-username").fill("qa-score");
+  await page.getByTestId("login-password").fill("synthetic-password");
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(`${base}${reportPath}`);
+  expect(await page.evaluate(() => sessionStorage.getItem("session_return_path"))).toBeNull();
+  await expect(page.getByRole("combobox", { name: "학년도" })).toHaveValue(period.academic_year);
+  await expect(page.getByRole("button", { name: "1학기 기말", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("link", { name: "파일로 제출", exact: true })).toHaveAttribute("href", `/student/submit/score?${query}`);
+
+  await page.getByRole("button", { name: "점수 직접 입력" }).click();
+  await page.getByLabel("과목 1", { exact: true }).fill("국어");
+  await page.getByLabel("받은 점수 1", { exact: true }).fill("87.5");
+  await page.getByRole("button", { name: "성적표 제출", exact: true }).click();
+  await expect(page.getByText("성적표를 제출했습니다.", { exact: true })).toBeVisible();
+  expect(state.directSaves).toEqual([{ period, data: { subjects: [{ subject: "국어", score: 87.5, max_score: 100 }] } }]);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "1학기 기말 성적표", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "학년도" })).toHaveValue(period.academic_year);
+  await expect(page.getByRole("row").filter({ hasText: "국어" })).toContainText("87.5");
 });
 
 test("PC 대시보드에서 조건별 일괄 요청과 재알림을 구분하고 학생 상세에 선택한 회차를 유지한다", async ({ page }, testInfo) => {
