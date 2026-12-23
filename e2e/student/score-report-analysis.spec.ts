@@ -102,6 +102,11 @@ test("student score report shows rank and wrong question analysis", async ({ pag
     });
   });
 
+  let published = false;
+  await page.route("**/api/v1/results/me/exams/101/scan/1/**", async (route) => {
+    expect(new URL(route.request().url()).searchParams.get("version")).toBe("offer-1");
+    await route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
+  });
   await page.route("**/api/v1/student/results/me/exams/101/", async (route) => {
     await route.fulfill({
       status: 200,
@@ -120,7 +125,8 @@ test("student score report shows rank and wrong question analysis", async ({ pag
         submitted_at: "2026-05-25T09:00:00+09:00",
         can_retake: false,
         answer_visibility: "hidden",
-        answers_visible: false,
+        answers_visible: published,
+        scan_review: published ? { version: "offer-1", pages: 1 } : undefined,
         rank: 3,
         percentile: 15,
         cohort_size: 20,
@@ -177,6 +183,15 @@ test("student score report shows rank and wrong question analysis", async ({ pag
   await expect(page.getByText("20명 응시", { exact: true })).toBeVisible();
   await expect(page.getByText("3/20등", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: "test-results/student-correction-status/student-result-detail-390.png", fullPage: true });
+  const scan = page.getByRole("region", { name: "채점 원본" });
+  await expect(scan).toHaveCount(0);
+  published = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await scan.getByRole("button", { name: /내 답안지 원본/ }).click();
+  await expect(scan.getByRole("img")).toBeVisible();
+  published = false;
+  await scan.getByRole("button", { name: "결과 새로고침" }).click();
+  await expect(scan).toHaveCount(0);
 });
 
 test("unpublished exam result explains the state without exposing score data", async ({ page }) => {

@@ -275,6 +275,15 @@ for (const width of [390, 1366]) {
     await installApi(page, { gradingMode: "mixed", manualGradingMethod: "score" });
     let score = 0;
     let rejectFirstSave = width === 390;
+    let release = { version: "review-1", published: false, pages: 2 };
+    const scanPath = `**/api/v1/results/admin/exams/${EXAM_ID}/enrollments/${ENROLLMENT_ID}/scan/`;
+    await page.route(scanPath + "*/**", route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") }));
+    await page.route(scanPath, async route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+      expect(route.request().postDataJSON()).toEqual({ expected_version: "review-1", published: true, verified: true });
+      release = { ...release, published: true, version: "review-2" };
+      await route.fulfill({ json: release });
+    });
     let writes = 0;
     const student = { enrollment_id: ENROLLMENT_ID, student_id: 100, student_name: "김학생" };
     const exam = { exam_id: EXAM_ID, title: "7월 진단평가", grading_mode: "mixed", manual_grading_method: "score",
@@ -308,6 +317,7 @@ for (const width of [390, 1366]) {
         } }],
     } }));
     await page.route(`**/results/admin/exams/${EXAM_ID}/enrollments/${ENROLLMENT_ID}/`, (route) => route.fulfill({ json: {
+      scan_publication: release,
       target_type: "exam", target_id: EXAM_ID, enrollment_id: ENROLLMENT_ID, total_score: 40 + score, max_score: 100,
       correct_answers: { [QUESTION_IDS[0]]: "1", [QUESTION_IDS[1]]: "해설 참조" },
       score_shape: { total_questions: 2, choice_count: 1, essay_count: 1, objective_max_score: 40, subjective_max_score: 60, total_max_score: 100 },
@@ -357,6 +367,14 @@ for (const width of [390, 1366]) {
     await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_ID}/scores\\?reviewExam=${EXAM_ID}&reviewEnrollment=${ENROLLMENT_ID}$`));
     const studentDrawer = page.locator(".student-scores-drawer");
     const answerDialog = page.getByRole("dialog").filter({ hasText: "7월 진단평가 답안 상세" });
+    const scan = answerDialog.getByRole("region", { name: "채점 원본" });
+    await scan.getByRole("button", { name: /비공개 · 2쪽 보기/ }).click();
+    await expect(scan.getByRole("button", { name: "1쪽 확인" })).toBeVisible();
+    await expect(scan.getByRole("checkbox")).toBeDisabled();
+    await scan.getByRole("button", { name: "2쪽", exact: true }).click();
+    await scan.getByRole("checkbox").check();
+    await scan.getByRole("button", { name: "본인에게 원본 공개" }).click();
+    await expect(scan.getByRole("button", { name: /본인 공개 설정됨/ })).toBeVisible();
     await answerDialog.getByRole("button", { name: "성적 수정", exact: true }).click();
     const input = answerDialog.getByRole("spinbutton", { name: "2번 서술형 점수", exact: true });
     await input.fill("60");
