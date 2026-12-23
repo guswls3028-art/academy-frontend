@@ -47,7 +47,10 @@ function tableValues(words: Word[], columns: NonNullable<ReturnType<typeof table
   for (const word of words) {
     const middle = word.x + word.width / 2;
     const closest = columns.reduce((a, b) => Math.abs(middle - a.x) < Math.abs(middle - b.x) ? a : b);
-    cells[closest.name] = (cells[closest.name] || "") + word.text;
+    const prior = cells[closest.name] || "";
+    // Do not join two unrelated figures into one score when a column was missed.
+    const separate = /\d$/.test(prior) && /^\d/.test(word.text);
+    cells[closest.name] = prior + (separate ? " " : "") + word.text;
   }
   return cells;
 }
@@ -69,13 +72,18 @@ export function scoreProposals(tsv: string): ScoreProposal {
   const duplicates = new Set<string>();
   const schoolRanks = new Set<string>();
   let columns: ReturnType<typeof tableColumns> = null;
+  let scoreWithAverage = false;
   for (const words of lines.values()) {
     const text = words.map(word => word.text).join("");
     for (const school of text.matchAll(/(?:전교(?:석차|등수)?|schoolrank)[:：]?([1-9]\d{0,5})(?=등(?!급)|위|\/|$)/gi)) {
       schoolRanks.add(rank(school[1]));
     }
     const header = tableColumns(words);
-    if (header) { columns = header; continue; }
+    if (header) {
+      columns = header;
+      scoreWithAverage = /(?:원점수|점수)\/(?:과목)?평균/.test(text);
+      continue;
+    }
     const cells = columns ? tableValues(words, columns) : {};
     const raw = cells.subject || text;
     const match = raw.match(subjectName);
@@ -85,7 +93,10 @@ export function scoreProposals(tsv: string): ScoreProposal {
     // Keep a separate numeric grade token from becoming part of the score or denominator.
     const gradeSuffix = words.map(word => word.text).join(" ").match(/\s([1-9])\s*등\s*급/);
     const labelled = gradeSuffix ? tail.replace(gradeSuffix[1] + "등급", "") : tail;
-    const scoreString = cells.score || labelled.match(/^(?::|-)?(?:(?:원점수|점수|score):?)?(\d+(?:\.\d{1,2})?(?:\/\d+(?:\.\d{1,2})?)?)(?:점|$|등급\d|석차|과목|grade|rank)/i)?.[1];
+    if (!columns && !gradeSuffix && /\d\s+\d/.test(words.map(word => word.text).join(" "))) continue;
+    const scoreString = columns
+      ? (scoreWithAverage ? cells.score?.split("/")[0] : cells.score)
+      : labelled.match(/^(?::|-)?(?:(?:원점수|점수|score):?)?(\d+(?:\.\d{1,2})?(?:\/\d+(?:\.\d{1,2})?)?)(?:점|$|등급\d|석차|과목|grade|rank)/i)?.[1];
     const points = scoreString?.match(/^(\d{1,4}(?:\.\d{1,2})?)(?:\/(\d{1,4}(?:\.\d{1,2})?))?(?:점)?$/);
     if (!points) continue;
     const score = points[1];

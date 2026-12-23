@@ -28,7 +28,7 @@ async function pageImage(file: File, pageNumber: number, signal: AbortSignal) {
         const cancel = () => task.cancel();
         signal.addEventListener("abort", cancel, { once: true });
         try { await task.promise; } finally { signal.removeEventListener("abort", cancel); }
-      } finally { await doc.destroy(); }
+      } finally { await doc.loadingTask.destroy(); }
     } else {
       const image = new Image();
       const url = URL.createObjectURL(file);
