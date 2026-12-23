@@ -75,7 +75,7 @@ async function installApi(
   reviewLockOnFirstUpload: boolean | number = false,
   backgroundMediaReadDelayMs = 0,
   positionRaceUploadAttempts: readonly number[] = [],
-  academy?: { tenantCode: string; token: string },
+  academy?: { tenantCode: string; token: string; learningFeatures?: boolean },
 ) {
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE),
@@ -133,7 +133,7 @@ async function installApi(
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
     if (path.endsWith("/token/refresh/")) return json({ access: token, refresh: `${token}-refresh` });
     if (path.endsWith("/core/program/")) {
-      return json({ tenantCode: programTenantCode, display_name: programTenantCode === "jeongseongwon-lab" ? "정성원영어" : "학원플러스", is_active: true, feature_flags: {}, ui_config: {} });
+      return json({ tenantCode: programTenantCode, learning_features_enabled: academy?.learningFeatures, display_name: programTenantCode === "jeongseongwon-lab" ? "정성원영어" : "학원플러스", is_active: true, feature_flags: {}, ui_config: {} });
     }
     if (path.endsWith("/core/me/")) {
       return json(viewer === "parent"
@@ -1274,6 +1274,49 @@ test("390px에서 20초 넘는 사진 업로드도 다건 제출과 새로고침
 });
 
 for (const width of [1366, 390]) {
+  test(`학원플러스 숙제 기본 단계·파일별 재시도·다시 열기 ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const academy = { tenantCode: "hakwonplus", token: fakeJwt(), learningFeatures: true };
+    const origin = await installPreviewOrigin(page, BASE, "hakwonplus.com", { token: academy.token, role: "student" });
+    const state = await installApi(page, 0, "student", {
+      title: "도형 풀이 인증 · 문제별 보조선과 풀이 순서를 모두 작성하기", session_title: "4차시",
+    }, false, 0, [], academy);
+    await page.goto(`${origin}/student/submit/assignment`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("1. 제출 대상 선택")).toBeVisible();
+    const target = page.getByRole("button", { name: /도형 풀이 인증/ });
+    await target.click();
+    await expect(target).toHaveAttribute("aria-pressed", "true");
+    await expect(target).toHaveCSS("background-image", /linear-gradient/);
+    await expect(page.getByText("2. 사진·동영상 준비")).toBeVisible();
+    await expect(page.getByRole("button", { name: "사진 찍기" }).locator("svg")).toHaveCount(0);
+    const saved = page.getByRole("region", { name: "이미 제출한 파일" });
+    await expect(saved.getByText("기존 제출.jpg")).toBeVisible();
+    await expect(page.locator('[data-guide="submit-btn"]')).toHaveCount(0);
+    const [targets, media] = await Promise.all(["submit-target", "submit-file"].map(key =>
+      page.locator(`[data-guide="${key}"]`).boundingBox()));
+    if (width === 390) expect(targets!.y + targets!.height).toBeLessThanOrEqual(media!.y);
+    else expect(targets!.x + targets!.width).toBeLessThanOrEqual(media!.x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath(`hakwonplus-assignment-${width}.png`), animations: "disabled", fullPage: true });
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: "풀이-1.png", mimeType: "image/png", buffer: RESTORE_RACE_PNG },
+      { name: "설명-2.mp4", mimeType: "video/mp4", buffer: Buffer.from("video-two") },
+    ]);
+    await expect(page.getByText(/아직 제출 전이에요/)).toBeVisible();
+    await page.getByRole("button", { name: "파일 2개 제출하기" }).click();
+    await page.getByRole("button", { name: "제출한 파일 보기" }).click();
+    await expect(saved).toBeFocused();
+    await expect(saved.getByText("풀이-1.png")).toHaveCount(1);
+    await page.getByRole("button", { name: "실패한 파일 1개 다시 제출" }).click();
+    await expect(page.getByText("선택한 파일을 모두 제출했습니다.")).toBeVisible();
+    const [first, second] = state.getUploadClientIds();
+    expect(state.getUploadClientIds()).toEqual([first, second, second]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await target.click();
+    await expect(saved.getByText("풀이-1.png")).toHaveCount(1);
+    await expect(saved.getByText("설명-2.mp4")).toHaveCount(1);
+  });
+
   test(`정성원영어 숙제 선택·일부 실패·재시도·재접속 ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     const academy = { tenantCode: "jeongseongwon-lab", token: fakeJwt("jeongseongwon-lab") };

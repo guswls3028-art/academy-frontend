@@ -1,6 +1,11 @@
 .reviewAttendance {
   padding: 6px 16px 9px;
   background: var(--stu-surface-1);
+  border: 1px solid var(--stu-border);
+  border-radius: var(--stu-radius-md);
+}
+:global([data-jsw-student]) .reviewAttendance {
+  border: 0;
   border-radius: 20px;
   box-shadow: var(--home-shadow, 0 4px 14px #14171a08);
 }

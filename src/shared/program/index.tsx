@@ -179,14 +179,6 @@ export function ProgramProvider({ children }: { children: React.ReactNode }) {
     return () => { delete root.dataset.jswWorkspace; };
   }, [program]);
 
-  const learning = hasLearningFeatures(program);
-  useEffect(() => {
-    if (!learning) return;
-    const root = document.documentElement;
-    root.dataset.learningWorkspace = "true";
-    return () => { delete root.dataset.learningWorkspace; };
-  }, [learning]);
-
   const value = useMemo<ProgramState>(
     () => ({ program, isLoading, error, refetch: load }),
     [program, isLoading, error, load],

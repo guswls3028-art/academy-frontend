@@ -39,7 +39,6 @@ const StudentsDetailOverlay = lazy(
 ) as ComponentType<{ studentId?: number; onClose?: () => void }>;
 
 /* ================= Lazy: Lectures ================= */
-const LecturesLayout = lazy(() => import("@admin/domains/lectures/LecturesLayout"));
 const LecturesPage = lazy(() => import("@admin/domains/lectures/pages/lectures/LecturesPage"));
 const LectureLayout = lazy(() => import("@admin/domains/lectures/LectureLayout"));
 const LectureStudentsPage = lazy(() => import("@admin/domains/lectures/pages/lectures/LectureStudentsPage"));
@@ -207,7 +206,7 @@ export default function AdminRouter() {
         </Route>
 
         {/* ================= Lectures (SSOT 동일 구조) ================= */}
-        <Route path="lectures" element={renderLazyRoute(LecturesLayout)}>
+        <Route path="lectures">
           <Route index element={renderLazyRoute(LecturesPage)} />
           <Route path="past" element={<Suspense fallback={<RouteFallback />}>{(() => { const LP = LecturesPage as ComponentType<{ tab?: string }>; return <LP tab="past" />; })()}</Suspense>} />
         </Route>

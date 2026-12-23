@@ -10,8 +10,7 @@ import AdminNavDrawer from "./AdminNavDrawer";
 import TeacherBottomBar from "./TeacherBottomBar";
 import { AsyncStatusBar } from "@/shared/ui/asyncStatus";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
-import { useProgram } from "@/shared/program";
-import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { getLocalItem, setLocalItem } from "@/shared/utils/safeLocalStorage";
 import styles from "./ResponsiveAdminLayout.module.css";
 
@@ -32,8 +31,7 @@ export default function ResponsiveAdminLayout({ onOpenQuickNavigation }: { onOpe
     previousPath.current = location.pathname;
   }, [location.pathname]);
   const isMobile = useIsMobile();
-  const { program } = useProgram();
-  const iconRail = hasLearningFeatures(program) && program?.tenantCode !== "hakwonplus";
+  const iconRail = useJeongseongwonProgram();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => getLocalItem(SIDEBAR_PREF) === "1");
   useLayoutEffect(() => {
     if (isMobile) return;

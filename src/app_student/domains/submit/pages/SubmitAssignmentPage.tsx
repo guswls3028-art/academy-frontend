@@ -104,11 +104,13 @@ export default function SubmitAssignmentPage() {
   const qc = useQueryClient();
   const { user } = useAuthContext();
   const { program } = useProgram();
-  const showWeeklyOmr = isJeongseongwon(program);
+  const jsw = isJeongseongwon(program);
+  const showWeeklyOmr = jsw;
   const weeklyOmr = useMyWeeklyOmrDays(user?.id, showWeeklyOmr, user?.tenantRole === "parent");
   const weeklyOmrIds = useMemo(() => new Set(showWeeklyOmr ? weeklyOmr.data?.map((d) => d.homework_id) : []), [showWeeklyOmr, weeklyOmr.data]);
   const recordsStudentActivity = user?.tenantRole === "student";
-  const academyStudent = hasLearningFeatures(program) && recordsStudentActivity;
+  const learningStudent = hasLearningFeatures(program) && recordsStudentActivity;
+  const jswStudent = learningStudent && jsw;
   const [showAlternatives, setShowAlternatives] = useState(false);
   const [searchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
@@ -345,7 +347,7 @@ export default function SubmitAssignmentPage() {
       if (failed.length === 0) {
         setError(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
-        if (!academyStudent) studentToast.success((selected?.title ?? "과제") + " 파일 " + succeeded.length + "개를 제출했습니다.");
+        if (!learningStudent) studentToast.success((selected?.title ?? "과제") + " 파일 " + succeeded.length + "개를 제출했습니다.");
       } else {
         setError(succeeded.length > 0
           ? succeeded.length + "개는 제출됐고 " + failed.length + "개는 실패했습니다. 실패한 파일만 다시 시도해 주세요."
@@ -357,15 +359,15 @@ export default function SubmitAssignmentPage() {
     },
   });
   useEffect(() => {
-    if (academyStudent && (error || uploadMut.isSuccess || uploadMut.isError)) {
+    if (learningStudent && (error || uploadMut.isSuccess || uploadMut.isError)) {
       resultRef.current?.scrollIntoView({ block: "nearest" });
     }
-  }, [academyStudent, error, uploadMut.isSuccess, uploadMut.isError]);
+  }, [learningStudent, error, uploadMut.isSuccess, uploadMut.isError]);
   // A media preview can expand after selection. Keep its recovery action above
   // the sticky submit controls without moving the viewport on progress events.
   const firstFailure = pendingFiles.findIndex(item => item.status === "failed");
   useEffect(() => {
-    if (!academyStudent || uploadMut.isPending || !pendingFiles.length) return;
+    if (!learningStudent || uploadMut.isPending || !pendingFiles.length) return;
     const section = pendingRef.current;
     const bar = submissionRef.current;
     if (!section || !bar) return;
@@ -384,7 +386,7 @@ export default function SubmitAssignmentPage() {
     observer.observe(bar);
     observer.observe(section);
     return () => observer.disconnect();
-  }, [academyStudent, firstFailure, pendingFiles.length, uploadMut.isPending]);
+  }, [learningStudent, firstFailure, pendingFiles.length, uploadMut.isPending]);
   const resetUpload = uploadMut.reset;
   useEffect(() => {
     if (!selectionOutsideRoute) return;
@@ -568,7 +570,7 @@ export default function SubmitAssignmentPage() {
     }
   };
   const canSubmit = selected != null && retryableCount > 0 && online && draftStatus !== "loading" && !reviewLocked && !uploadMut.isPending && !isPreparingFiles && !mediaQ.isFetching && !gradesQ.isError && !mediaQ.isError;
-  const mixedQueue = academyStudent && pendingFiles.some(file => file.status === "failed")
+  const mixedQueue = learningStudent && pendingFiles.some(file => file.status === "failed")
     && pendingFiles.some(file => file.status === "queued");
   const submitButtonLabel = uploadMut.isPending
     ? "파일별로 제출 중…"
@@ -582,12 +584,12 @@ export default function SubmitAssignmentPage() {
         ? `실패한 파일 ${retryableCount}개 다시 제출`
         : `파일 ${retryableCount}개 제출하기`;
 
-  const canSwitchTarget = academyStudent && selected && unfinishedHomeworks.length + unfinishedExams.length > 1
+  const canSwitchTarget = learningStudent && selected && unfinishedHomeworks.length + unfinishedExams.length > 1
     && unfinishedHomeworks.some((homework) => homework.homework_id === selected.id);
   const feedback = (
     <>
       {!selectionOutsideRoute && (uploadMut.isError || error) && <div ref={resultRef} role="alert" className={styles.errorMessage}>{error || apiErrorMessage(uploadMut.error)}
-        {academyStudent && uploadMut.data?.succeeded.length && uploadMut.data.failed.length && visibleServerFiles.length ? (
+        {learningStudent && uploadMut.data?.succeeded.length && uploadMut.data.failed.length && visibleServerFiles.length ? (
           <button className={styles.showSaved} type="button" onClick={() => {
             savedRef.current?.focus({ preventScroll: true });
             savedRef.current?.scrollIntoView({ block: "start" });
@@ -600,16 +602,16 @@ export default function SubmitAssignmentPage() {
       </div>}
     </>
   );
-  const success = (!academyStudent || !error) && !selectionOutsideRoute && uploadMut.isSuccess && uploadMut.data?.failed.length === 0 && !uploadMut.data.paused && uploadMut.data.reviewLocked !== true && (
+  const success = (!learningStudent || !error) && !selectionOutsideRoute && uploadMut.isSuccess && uploadMut.data?.failed.length === 0 && !uploadMut.data.paused && uploadMut.data.reviewLocked !== true && (
     <div ref={resultRef} role="status" className={styles.successMessage}>
-      {academyStudent && <CircleCheck size={19} aria-hidden />}선택한 파일을 모두 제출했습니다.
+      {jswStudent && <CircleCheck size={19} aria-hidden />}선택한 파일을 모두 제출했습니다.
     </div>
   );
   const submittedFiles = visibleServerFiles.length > 0 && (
-    <section ref={savedRef} tabIndex={academyStudent ? -1 : undefined} className={styles.persistedSection} aria-label="이미 제출한 파일">
+    <section ref={savedRef} tabIndex={learningStudent ? -1 : undefined} className={styles.persistedSection} aria-label="이미 제출한 파일">
       <div className={styles.fileSectionTitle}>이미 제출한 파일 <b>{visibleServerFiles.length}</b></div>
       <div className={styles.persistedList}>{visibleServerFiles.map((file) => (
-        <div className={styles.persistedFile} key={file.id} role={academyStudent ? "group" : undefined} aria-label={academyStudent ? file.original_filename : undefined} data-status={file.status}>
+        <div className={styles.persistedFile} key={file.id} role={learningStudent ? "group" : undefined} aria-label={learningStudent ? file.original_filename : undefined} data-status={file.status}>
           <span className={styles.persistedIcon}>{file.media_kind === "video" ? <IconVideo /> : <IconImage />}</span>
           <span className={styles.persistedInfo}><b>{file.original_filename}</b><small>{formatCompactFileSize(file.file_size)} · {mediaStatusLabel(file)}</small>{file.error_message && <em>{file.error_message}</em>}</span>
           <div className={styles.persistedActions}>
@@ -622,8 +624,8 @@ export default function SubmitAssignmentPage() {
   );
   const submitAction = selected && (
     <div ref={submissionRef} className={styles.submitRow}>
-      {!academyStudent && <div className={styles.submitSummary}><span>제출 대상</span><b>{selected.title}</b>{selected.context && <span>{selected.context}</span>}<small>파일별로 저장되어 일부 실패해도 성공한 파일은 유지됩니다.</small></div>}
-      {academyStudent && <span className={styles.submitDestination}>{selected.title}</span>}
+      {!learningStudent && <div className={styles.submitSummary}><span>제출 대상</span><b>{selected.title}</b>{selected.context && <span>{selected.context}</span>}<small>파일별로 저장되어 일부 실패해도 성공한 파일은 유지됩니다.</small></div>}
+      {learningStudent && <span className={styles.submitDestination}>{selected.title}</span>}
       <button type="button" data-guide="submit-btn" className={`stu-btn stu-btn--primary ${styles.submitButton}`} disabled={!canSubmit} onClick={() => uploadMut.mutate(selected)}>
         {submitButtonLabel}
       </button>
@@ -634,33 +636,33 @@ export default function SubmitAssignmentPage() {
   return (
     <StudentPageShell
       title="과제 제출"
-      sectionClassName={academyStudent ? styles.academyPage : undefined}
+      sectionClassName={jswStudent ? styles.academyPage : learningStudent ? styles.learningPage : undefined}
       description="과제를 선택하면 이미 제출한 파일을 보거나 새 파일을 올릴 수 있어요."
       descriptionMode="help"
       onBack={() => window.history.back()}
-      actions={<Link className={academyStudent ? styles.resultLink : "stu-btn stu-btn--secondary"} to="/student/grades?view=homework&homework_status=all">
-        과제 확인 결과{academyStudent && <ChevronRight size={16} aria-hidden />}
+      actions={<Link className={jswStudent ? styles.resultLink : "stu-btn stu-btn--secondary"} to="/student/grades?view=homework&homework_status=all">
+        과제 확인 결과{jswStudent && <ChevronRight size={16} aria-hidden />}
       </Link>}
     >
-      <div className={academyStudent ? styles.academyContent : `stu-section stu-section--nested ${styles.section}`}>
+      <div className={jswStudent ? styles.academyContent : `stu-section stu-section--nested ${styles.section} ${learningStudent ? styles.learningContent : ""}`}>
         {showWeeklyOmr && user && <WeeklyOmrAssignments query={weeklyOmr} readOnly={user.tenantRole !== "student"}
           studentName={user.tenantRole === "parent" ? user.linkedStudents?.find((s) => s.id === getParentStudentId())?.name : user.name ?? undefined}
           sessionId={requestedSessionId} homeworkId={requestedHomeworkId} />}
-        {(!academyStudent || !selected) && feedback}
+        {(!learningStudent || !selected) && feedback}
         {requestedSessionId != null && (
           <div className={styles.scopeNotice} role="status">
-            {academyStudent ? <strong>이 차시의 제출 항목만 표시 중</strong> : (
+            {jswStudent ? <strong>이 차시의 제출 항목만 표시 중</strong> : (
               <div><strong>현재 차시의 제출 항목만 표시합니다</strong><span>다른 수업의 파일을 잘못 제출하지 않도록 범위를 고정했습니다.</span></div>
             )}
-            <Link to="/student/submit/assignment" onClick={() => setShowAlternatives(true)} className={styles.scopeLink}>{academyStudent ? "전체 목록 보기" : "전체 제출 대상 보기"}</Link>
+            <Link to="/student/submit/assignment" onClick={() => setShowAlternatives(true)} className={styles.scopeLink}>{learningStudent ? "전체 목록 보기" : "전체 제출 대상 보기"}</Link>
           </div>
         )}
-        {!academyStudent && success}
+        {!learningStudent && success}
 
-        <div data-guide="submit-target" className={academyStudent ? styles.academyTargets : undefined}>
-          {academyStudent ? ((!selected || canSwitchTarget) &&
+        <div data-guide="submit-target" className={jswStudent ? styles.academyTargets : learningStudent ? styles.learningTargets : undefined}>
+          {learningStudent ? ((!jswStudent || !selected || canSwitchTarget) &&
             <div className={styles.targetHeading}>
-              <h2>{selected ? "선택한 과제" : "제출할 과제·시험"}</h2>
+              {jswStudent ? <h2>{selected ? "선택한 과제" : "제출할 과제·시험"}</h2> : <div className={styles.stepLabel}>1. 제출 대상 선택</div>}
               {canSwitchTarget && <button type="button" aria-expanded={showAlternatives}
                 onClick={() => setShowAlternatives(value => !value)}>
                 {showAlternatives ? "목록 접기" : "다른 항목 보기"}
@@ -674,16 +676,16 @@ export default function SubmitAssignmentPage() {
           )}
           {requestedSessionId != null && examSession.isLoading && <p role="status">이 차시에 배정된 시험 확인 중…</p>}
           {requestedSessionId != null && examSession.isError && <EmptyState title="이 차시의 시험을 확인하지 못했습니다." onRetry={() => void examSession.refetch()} />}
-          {!gradesQ.isLoading && !gradesQ.isError && (requestedSessionId == null || selectedSession) && unfinishedHomeworks.length === 0 && unfinishedExams.length === 0 && <div className={styles.emptyTarget}>{academyStudent
+          {!gradesQ.isLoading && !gradesQ.isError && (requestedSessionId == null || selectedSession) && unfinishedHomeworks.length === 0 && unfinishedExams.length === 0 && <div className={styles.emptyTarget}>{jswStudent
             ? "지금 제출할 일반 과제나 시험이 없어요."
             : requestedSessionId == null ? "제출할 미완료 과제·시험이 없습니다." : "이 차시에 제출할 미완료 과제·시험이 없습니다."}</div>}
           {!gradesQ.isError && <div className={styles.targetList} data-collapsed={canSwitchTarget && !showAlternatives ? true : undefined}>
             {unfinishedHomeworks.map((homework) => (
               <button key={`hw-${homework.homework_id}`} type="button" onClick={() => selectHomework(homework)} disabled={uploadMut.isPending || isPreparingFiles || (reviewLocked && gradesQ.isFetching)} className={styles.targetItem} data-selected={selected?.id === homework.homework_id}
-                aria-pressed={academyStudent ? selected?.id === homework.homework_id : undefined}>
+                aria-pressed={learningStudent ? selected?.id === homework.homework_id : undefined}>
                 <span className={styles.targetIcon}><IconClipboard className={styles.targetIconSvg} /></span><span className={styles.targetBadge}>{homework.submission_state === "awaiting_review" ? "제출됨 · 파일 수정 가능"
-                  : academyStudent && selected?.id === homework.homework_id && !canSwitchTarget ? "선택한 과제" : "과제"}</span><span className={styles.targetTitle}>{homework.title}</span>{(homework.lecture_title || homework.session_title) && <span className={`stu-muted ${styles.targetLecture}`}>{[homework.lecture_title, homework.session_title].filter(Boolean).join(" · ")}</span>}
-                {academyStudent && (selected?.id === homework.homework_id
+                  : learningStudent && selected?.id === homework.homework_id && !canSwitchTarget ? "선택한 과제" : "과제"}</span><span className={styles.targetTitle}>{homework.title}</span>{(homework.lecture_title || homework.session_title) && <span className={`stu-muted ${styles.targetLecture}`}>{[homework.lecture_title, homework.session_title].filter(Boolean).join(" · ")}</span>}
+                {jswStudent && (selected?.id === homework.homework_id
                   ? <Check className={styles.targetEnd} size={17} aria-hidden />
                   : <ChevronRight className={styles.targetEnd} size={17} aria-hidden />)}
               </button>
@@ -691,7 +693,7 @@ export default function SubmitAssignmentPage() {
             {unfinishedExams.map((exam: MyExamGradeSummary) => (
               <Link key={`ex-${exam.exam_id}`} to={`/student/exams/${exam.exam_id}/submit${entrySessionSearch(requestedSessionId)}`} className={styles.targetItem} aria-disabled={uploadMut.isPending || isPreparingFiles} tabIndex={uploadMut.isPending || isPreparingFiles ? -1 : undefined} onClick={(event) => { if (uploadMut.isPending || isPreparingFiles) event.preventDefault(); }}>
                 <span className={styles.targetIcon}><IconExam className={styles.targetIconSvg} /></span><span className={styles.targetBadge}>시험</span><span className={styles.targetTitle}>{exam.title}</span><span className={`stu-muted ${styles.targetLecture}`}>{selectedSession ? selectedSession.title : [exam.lecture_title, exam.session_title].filter(Boolean).join(" · ")}</span>
-                {academyStudent && <ChevronRight className={styles.targetEnd} size={17} aria-hidden />}
+                {jswStudent && <ChevronRight className={styles.targetEnd} size={17} aria-hidden />}
               </Link>
             ))}
           </div>}
@@ -700,23 +702,23 @@ export default function SubmitAssignmentPage() {
         {selected && (
           <div data-guide="submit-file" className={styles.mediaWorkspace}>
             <div className={styles.mediaHeading}>
-              <div>{academyStudent ? <h2>사진·동영상 첨부</h2> : <div className={styles.stepLabel}>2. 사진·동영상 준비</div>}
-                {academyStudent ? mediaQ.data && !mediaQ.isError && (
+              <div>{jswStudent ? <h2>사진·동영상 첨부</h2> : <div className={styles.stepLabel}>2. 사진·동영상 준비</div>}
+                {jswStudent ? mediaQ.data && !mediaQ.isError && (
                   <p>파일당 {formatCompactFileSize(limits.max_file_size_bytes)} · 전체 {formatCompactFileSize(limits.max_total_size_bytes)}</p>
                 ) : <p>한 번에 최대 {limits.max_files}개 · 파일당 {formatCompactFileSize(limits.max_file_size_bytes)} · 전체 {formatCompactFileSize(limits.max_total_size_bytes)}</p>}</div>
-              <span className={styles.fileCount}>{academyStudent && (!mediaQ.data || mediaQ.isError)
-                ? (mediaQ.isError ? "확인 필요" : "확인 중") : `${academyStudent ? "기존 포함 " : ""}${visibleServerFiles.length + pendingFiles.length}/${limits.max_files}`}</span>
+              <span className={styles.fileCount}>{learningStudent && (!mediaQ.data || mediaQ.isError)
+                ? (mediaQ.isError ? "확인 필요" : "확인 중") : `${jswStudent ? "기존 포함 " : ""}${visibleServerFiles.length + pendingFiles.length}/${limits.max_files}`}</span>
             </div>
             <input ref={fileInputRef} type="file" accept={ACCEPT} multiple onChange={onFileChange} className={styles.hiddenInput} disabled={filePickerDisabled} />
             <div className={styles.fileActions}>
               <button type="button" className="stu-btn stu-btn--primary" onClick={() => openFilePicker("camera")} disabled={filePickerDisabled}>
-                {academyStudent && <Camera size={21} aria-hidden />}사진 찍기
+                {jswStudent && <Camera size={21} aria-hidden />}사진 찍기
               </button>
               <button type="button" className="stu-btn stu-btn--secondary" onClick={() => openFilePicker("library")} disabled={filePickerDisabled}>
-                {academyStudent && <Images size={21} aria-hidden />}사진·동영상 여러 개 선택
+                {jswStudent && <Images size={21} aria-hidden />}사진·동영상 여러 개 선택
               </button>
             </div>
-            {academyStudent ? (
+            {learningStudent ? (
               <>
                 {success}
                 {feedback}
@@ -729,13 +731,13 @@ export default function SubmitAssignmentPage() {
             {(isPreparingFiles || mediaQ.isFetching) && <div className={styles.mediaLoading}>현재 제출 파일을 최신 상태로 확인하는 중…</div>}
             {mediaQ.isError && <div className={styles.mediaQueryError} role="alert"><span>현재 제출 파일을 불러오지 못해 새 업로드를 잠갔습니다.</span><button type="button" className="stu-btn stu-btn--ghost stu-btn--sm" onClick={() => void mediaQ.refetch()}>다시 시도</button></div>}
 
-            {!academyStudent && submittedFiles}
+            {!learningStudent && submittedFiles}
             {previewFile && <SavedHomeworkMediaPreview key={`${selected.id}:${selected.enrollmentId}:${previewFile.id}`} homeworkId={selected.id} enrollmentId={selected.enrollmentId} file={previewFile} context={[selected.context, selected.title].filter(Boolean).join(" · ")} onClose={() => setPreviewFile(null)} />}
 
             {pendingFiles.length > 0 && (
               <section ref={pendingRef} className={styles.pendingSection} aria-label="이번에 제출할 파일">
                 <div className={styles.fileSectionTitle}>이번에 제출할 파일 <b>{pendingFiles.length}</b></div>
-                <p className={styles.draftNotice} role="status">{academyStudent && draftStatus === "saved"
+                <p className={styles.draftNotice} role="status">{learningStudent && draftStatus === "saved"
                   ? "아직 제출 전이에요. 이 기기에서 같은 로그인으로 24시간 보관하며, 제출하거나 로그아웃하면 지워져요."
                   : draftStatus === "saved"
                   ? "이 기기에 임시 보관했습니다. 같은 로그인에서 24시간 동안 이어서 제출할 수 있습니다. 제출하거나 로그아웃하면 보관 파일을 지웁니다."
@@ -744,18 +746,18 @@ export default function SubmitAssignmentPage() {
                 <div className={styles.pendingGrid}>{pendingFiles.map((item, index) => (
                   <article className={styles.pendingCard} key={item.clientFileId} data-status={item.status}>
                     <div className={styles.previewFrame}><LocalMediaPreview file={item.file} /><span className={styles.orderChip}>{index + 1}</span></div>
-                    <div className={styles.pendingMeta}><b title={item.file.name}>{item.file.name}</b><span>{formatCompactFileSize(item.file.size)}</span>{(item.status === "uploading" || item.status === "saving") && <><progress className={styles.progressTrack} aria-label={`${item.file.name} ${item.progress}% 업로드`} max={100} value={item.progress} /><span role="status">{item.status === "saving" ? "전송 완료 · 서버에 저장 확인 중…" : `${item.progress}% 전송 중`}</span></>}{item.status === "failed" && <em>{academyStudent && <strong>업로드 실패 · </strong>}{item.error || "이 파일을 올리지 못했습니다."}</em>}</div>
+                    <div className={styles.pendingMeta}><b title={item.file.name}>{item.file.name}</b><span>{formatCompactFileSize(item.file.size)}</span>{(item.status === "uploading" || item.status === "saving") && <><progress className={styles.progressTrack} aria-label={`${item.file.name} ${item.progress}% 업로드`} max={100} value={item.progress} /><span role="status">{item.status === "saving" ? "전송 완료 · 서버에 저장 확인 중…" : `${item.progress}% 전송 중`}</span></>}{item.status === "failed" && <em>{learningStudent && <strong>업로드 실패 · </strong>}{item.error || "이 파일을 올리지 못했습니다."}</em>}</div>
                     <button type="button" className="stu-btn stu-btn--ghost stu-btn--sm" onClick={() => removePending(item.clientFileId)} disabled={item.status === "uploading" || uploadMut.isPending}>선택 취소</button>
                   </article>
                 ))}</div>
               </section>
             )}
-            {academyStudent && pendingFiles.length > 0 && submitAction}
-            {academyStudent && submittedFiles}
+            {learningStudent && pendingFiles.length > 0 && submitAction}
+            {learningStudent && submittedFiles}
           </div>
         )}
 
-        {!academyStudent && submitAction}
+        {!learningStudent && submitAction}
       </div>
     </StudentPageShell>
   );
