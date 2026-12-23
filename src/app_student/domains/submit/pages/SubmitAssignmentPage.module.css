@@ -179,6 +179,16 @@
   display: none;
 }
 
+.fileActions .pdfPicker {
+  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 44px;
+  white-space: normal;
+}
+.pdfPicker small { font-size: 12px; font-weight: 500; }
+
 .fileActions {
   display: flex;
   gap: var(--stu-space-2);

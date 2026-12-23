@@ -1,8 +1,8 @@
-/** 과제 제출 — 사진·동영상 여러 개를 파일별로 안전하게 제출한다. */
+/** 과제 제출 — 사진·동영상·PDF 여러 개를 파일별로 안전하게 제출한다. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearchParams } from "react-router";
-import { Camera, Check, ChevronRight, CircleCheck, Images } from "lucide-react";
+import { Camera, Check, ChevronRight, CircleCheck, FileText, Images } from "lucide-react";
 
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
 import EmptyState from "@student/layout/EmptyState";
@@ -11,7 +11,7 @@ import type { MyExamGradeSummary, MyHomeworkGradeSummary } from "@student/domain
 import { useSessionDetail } from "@student/domains/sessions/public/sessionDetail";
 import { entrySessionSearch } from "@student/domains/exams/public/examEntrySession";
 import { acceptsHomeworkFiles } from "@student/domains/grades/public/homeworkSubmission";
-import type { HomeworkMediaFile } from "@student/domains/submit/api/homeworkMedia.api";
+import type { HomeworkMediaFile, HomeworkMediaLimits } from "@student/domains/submit/api/homeworkMedia.api";
 import { fetchHomeworkMedia, removeHomeworkMedia } from "@student/domains/submit/api/homeworkMedia.api";
 import studentApi from "@student/shared/api/student.api";
 import { IconExam, IconClipboard, IconImage, IconVideo } from "@student/shared/ui/icons/Icons";
@@ -37,7 +37,7 @@ import { useHomeworkDraft, type PendingMedia } from "../hooks/useHomeworkDraft";
 import { uploadHomeworkFile } from "../api/uploadHomeworkFile";
 
 const ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif,.mp4,.m4v,.mov,.webm,image/*,video/*";
-const DEFAULT_LIMITS = {
+const DEFAULT_LIMITS: HomeworkMediaLimits = {
   max_files: 20,
   max_file_size_bytes: 100 * 1024 * 1024,
   max_total_size_bytes: 500 * 1024 * 1024,
@@ -50,7 +50,10 @@ function positiveId(value: string | null): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+const pdfName = (file: File) => /\.pdf$/i.test(file.name);
+
 function isSupportedSubmissionFile(file: File): boolean {
+  if (pdfName(file)) return !file.type || /^(application\/pdf|application\/octet-stream)$/i.test(file.type.split(";", 1)[0]);
   return /\.(?:avif|gif|heic|heif|jpe?g|png|webp|m4v|mov|mp4|webm)$/i.test(file.name)
     || /^(?:image\/(?:jpe?g|png|gif|webp|heic|heif|heic-sequence|heif-sequence|avif)|video\/(?:mp4|x-m4v|quicktime|webm))$/.test(file.type.split(";", 1)[0].toLowerCase());
 }
@@ -182,6 +185,7 @@ export default function SubmitAssignmentPage() {
     staleTime: 0,
   });
   const limits = mediaQ.data?.limits ?? DEFAULT_LIMITS;
+  const pdfEnabled = !!limits.max_pdf_size_bytes && !!limits.max_pdf_pages;
   const pendingClientIds = useMemo(() => new Set(pendingFiles.map((file) => file.clientFileId)), [pendingFiles]);
   const visibleServerFiles = (mediaQ.data?.files ?? []).filter(
     (file) => !file.client_file_id || !pendingClientIds.has(file.client_file_id),
@@ -413,11 +417,11 @@ export default function SubmitAssignmentPage() {
   });
 
   const filePickerDisabled = draftStatus === "loading" || reviewLocked || uploadMut.isPending || isPreparingFiles || mediaQ.isFetching || mediaQ.isError;
-  const openFilePicker = (source: "camera" | "library") => {
+  const openFilePicker = (source: "camera" | "library" | "pdf") => {
     const input = fileInputRef.current;
     if (!input || input.disabled) return;
-    input.multiple = source === "library";
-    input.accept = source === "camera" ? "image/*" : ACCEPT;
+    input.multiple = source !== "camera";
+    input.accept = source === "camera" ? "image/*" : source === "pdf" ? ".pdf,application/pdf" : ACCEPT;
     if (source === "camera") input.setAttribute("capture", "environment");
     else input.removeAttribute("capture");
     input.click();
@@ -460,6 +464,12 @@ export default function SubmitAssignmentPage() {
         const signature = `${file.name}:${file.size}:${file.lastModified}`;
         if (localSignatures.has(signature)) { rejected.push(`${file.name}: 이미 선택됨`); continue; }
         if (!isSupportedSubmissionFile(file)) { rejected.push(`${file.name}: 지원하지 않는 형식`); continue; }
+        if (pdfName(file) && (!currentLimits.max_pdf_size_bytes || !currentLimits.max_pdf_pages)) {
+          rejected.push(`${file.name}: 이 과제에서는 PDF를 제출할 수 없습니다.`); continue;
+        }
+        if (pdfName(file) && file.size > (currentLimits.max_pdf_size_bytes ?? 0)) {
+          rejected.push(`${file.name}: PDF는 파일당 ${formatCompactFileSize(currentLimits.max_pdf_size_bytes ?? 0)}까지 제출할 수 있습니다.`); continue;
+        }
         if (file.size <= 0) { rejected.push(`${file.name}: 빈 파일`); continue; }
         if (file.size > currentLimits.max_file_size_bytes) { rejected.push(`${file.name}: 파일당 ${formatCompactFileSize(currentLimits.max_file_size_bytes)} 초과`); continue; }
         const persistedRetry = existing.find((serverFile) => (
@@ -612,7 +622,7 @@ export default function SubmitAssignmentPage() {
       <div className={styles.fileSectionTitle}>이미 제출한 파일 <b>{visibleServerFiles.length}</b></div>
       <div className={styles.persistedList}>{visibleServerFiles.map((file) => (
         <div className={styles.persistedFile} key={file.id} role={learningStudent ? "group" : undefined} aria-label={learningStudent ? file.original_filename : undefined} data-status={file.status}>
-          <span className={styles.persistedIcon}>{file.media_kind === "video" ? <IconVideo /> : <IconImage />}</span>
+          <span className={styles.persistedIcon}>{file.mime_type === "application/pdf" ? <FileText aria-hidden /> : file.media_kind === "video" ? <IconVideo /> : <IconImage />}</span>
           <span className={styles.persistedInfo}><b>{file.original_filename}</b><small>{formatCompactFileSize(file.file_size)} · {mediaStatusLabel(file)}</small>{file.error_message && <em>{file.error_message}</em>}</span>
           <div className={styles.persistedActions}>
             <button type="button" className="stu-btn stu-btn--ghost stu-btn--sm" onClick={() => setPreviewFile(file)}>미리보기</button>
@@ -706,14 +716,14 @@ export default function SubmitAssignmentPage() {
         {selected && (
           <div data-guide="submit-file" className={styles.mediaWorkspace}>
             <div className={styles.mediaHeading}>
-              <div>{jswStudent ? <h2>사진·동영상 첨부</h2> : <div className={styles.stepLabel}>2. 사진·동영상 준비</div>}
+              <div>{jswStudent ? <h2>{pdfEnabled ? "과제 파일 첨부" : "사진·동영상 첨부"}</h2> : <div className={styles.stepLabel}>2. {pdfEnabled ? "과제 파일" : "사진·동영상"} 준비</div>}
                 {(!learningStudent || (mediaQ.data && !mediaQ.isError)) && (
                   <p>{!learningStudent && `한 번에 최대 ${limits.max_files}개 · `}파일당 {formatCompactFileSize(limits.max_file_size_bytes)} · 전체 {formatCompactFileSize(limits.max_total_size_bytes)}</p>
                 )}</div>
               <span className={styles.fileCount}>{learningStudent && (!mediaQ.data || mediaQ.isError)
                 ? (mediaQ.isError ? "확인 필요" : "확인 중") : `${learningStudent ? "기존 포함 " : ""}${visibleServerFiles.length + pendingFiles.length}/${limits.max_files}`}</span>
             </div>
-            <input ref={fileInputRef} type="file" accept={ACCEPT} multiple onChange={onFileChange} className={styles.hiddenInput} disabled={filePickerDisabled} />
+            <input ref={fileInputRef} type="file" accept={pdfEnabled ? ACCEPT + ",.pdf,application/pdf" : ACCEPT} multiple onChange={onFileChange} className={styles.hiddenInput} disabled={filePickerDisabled} />
             <div className={styles.fileActions}>
               <button type="button" className="stu-btn stu-btn--primary" onClick={() => openFilePicker("camera")} disabled={filePickerDisabled}>
                 {jswStudent && <Camera size={21} aria-hidden />}사진 찍기
@@ -721,15 +731,20 @@ export default function SubmitAssignmentPage() {
               <button type="button" className="stu-btn stu-btn--secondary" onClick={() => openFilePicker("library")} disabled={filePickerDisabled}>
                 {jswStudent && <Images size={21} aria-hidden />}사진·동영상 여러 개 선택
               </button>
+              {pdfEnabled && <button type="button" className={`stu-btn stu-btn--secondary ${styles.pdfPicker}`}
+                disabled={filePickerDisabled} onClick={() => openFilePicker("pdf")}>
+                <FileText size={18} aria-hidden /> PDF 선택
+                <small>암호 없이 {formatCompactFileSize(limits.max_pdf_size_bytes ?? 0)} · {limits.max_pdf_pages}쪽 이내</small>
+              </button>}
             </div>
             {learningStudent ? (
               <>
                 {success}
                 {feedback}
                 {!pendingFiles.length && !uploadMut.isSuccess && !reviewLocked &&
-                  <p className={styles.pickerHelp}>사진이나 동영상을 선택한 뒤 제출해 주세요.</p>}
+                  <p className={styles.pickerHelp}>파일을 선택한 뒤 제출해 주세요.</p>}
               </>
-            ) : <p className={styles.pickerHelp}>찍거나 선택한 사진을 확인한 뒤 아래 제출 버튼을 눌러 주세요.</p>}
+            ) : <p className={styles.pickerHelp}>선택한 파일을 확인한 뒤 아래 제출 버튼을 눌러 주세요.</p>}
             {draftStatus === "loading" && <div className={styles.mediaLoading} role="status">이전에 선택한 파일을 확인하는 중…</div>}
             {!online && <div className={styles.draftNotice} role="status">인터넷 연결을 기다리고 있습니다. 선택한 파일은 유지됩니다.</div>}
             {(isPreparingFiles || mediaQ.isFetching) && <div className={styles.mediaLoading}>현재 제출 파일을 최신 상태로 확인하는 중…</div>}
@@ -749,7 +764,7 @@ export default function SubmitAssignmentPage() {
                   : "이 기기에 임시 보관하지 못했습니다. 화면을 새로고침하거나 닫지 말고 제출해 주세요."}</p>
                 <div className={styles.pendingGrid}>{pendingFiles.map((item, index) => (
                   <article className={styles.pendingCard} key={item.clientFileId} data-status={item.status}>
-                    <div className={styles.previewFrame}><LocalMediaPreview file={item.file} /><span className={styles.orderChip}>{index + 1}</span></div>
+                    <div className={styles.previewFrame}>{pdfName(item.file) ? <span className={styles.previewPlaceholder}><FileText aria-hidden /> PDF</span> : <LocalMediaPreview file={item.file} />}<span className={styles.orderChip}>{index + 1}</span></div>
                     <div className={styles.pendingMeta}><b title={item.file.name}>{item.file.name}</b><span>{formatCompactFileSize(item.file.size)}</span>{(item.status === "uploading" || item.status === "saving") && <><progress className={styles.progressTrack} aria-label={`${item.file.name} ${item.progress}% 업로드`} max={100} value={item.progress} /><span role="status">{item.status === "saving" ? "전송 완료 · 서버에 저장 확인 중…" : `${item.progress}% 전송 중`}</span></>}{item.status === "failed" && <em>{learningStudent && <strong>업로드 실패 · </strong>}{item.error || "이 파일을 올리지 못했습니다."}</em>}</div>
                     <button type="button" className="stu-btn stu-btn--ghost stu-btn--sm" onClick={() => removePending(item.clientFileId)} disabled={item.status === "uploading" || uploadMut.isPending}>선택 취소</button>
                   </article>

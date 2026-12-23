@@ -245,6 +245,8 @@ async function installApi(
         files,
         limits: {
           max_files: 20,
+          max_pdf_size_bytes: 20 * 1024 * 1024,
+          max_pdf_pages: 100,
           max_file_size_bytes: 100 * 1024 * 1024,
           max_total_size_bytes: 500 * 1024 * 1024,
         },
@@ -300,7 +302,7 @@ async function installApi(
         position,
         original_filename: filename,
         media_kind: isVideo ? "video" : "image",
-        mime_type: isVideo ? "video/mp4" : "image/png",
+        mime_type: isVideo ? "video/mp4" : /\.pdf$/i.test(filename) ? "application/pdf" : "image/png",
         file_size: isVideo ? 2500 : 1800,
         status: "uploaded",
         error_message: "",
@@ -419,6 +421,32 @@ for (const width of [390, 1366]) {
     });
   }
 }
+
+test("PDF는 사진으로 표시하지 않고 새로고침 후에도 원본을 확인한다", async ({ page }) => {
+  const state = await installApi(page, 0);
+  state.setPreviewUrl("https://example.test/submission.pdf");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/student/submit/assignment`);
+  await page.getByRole("button", { name: /도형 풀이 인증/ }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /PDF 선택/ }).click();
+  const files = await chooser;
+  expect(await files.element().getAttribute("accept")).toBe(".pdf,application/pdf");
+  await files.setFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+  await expect(page.getByText("pages.pdf", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "선택한 과제 사진 미리보기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "파일 1개 제출하기", exact: true }).click();
+  await expect(page.getByText("선택한 파일을 모두 제출했습니다.")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /도형 풀이 인증/ }).click();
+  await page.locator("[data-status]").filter({ hasText: "pages.pdf" }).getByRole("button", { name: "미리보기" }).click();
+  await expect(page.getByRole("link", { name: "PDF 원본 열기" })).toHaveAttribute("href", "https://example.test/submission.pdf");
+  state.setPreviewUrl("https://example.test/renewed.pdf");
+  await page.getByRole("button", { name: "만료된 링크 갱신" }).click();
+  await expect(page.getByRole("link", { name: "PDF 원본 열기" })).toHaveAttribute("href", "https://example.test/renewed.pdf");
+  expect(state.getUploadAttempts()).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
 
 test("HEIC 사진은 선택·제출·새로고침 후 열리고 실패한 미리보기도 복구한다", async ({ page }) => {
   const state = await installApi(page, 0);

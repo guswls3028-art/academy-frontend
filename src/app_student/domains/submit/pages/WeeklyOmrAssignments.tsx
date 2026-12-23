@@ -102,9 +102,9 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
           setExistingId(""); setProgress(0);
         }} />
       </label>
-      {media.data?.files.some((item) => item.media_kind === "image" && item.status === "uploaded" && !item.legacy) && <label>이미 올린 사진 선택{" "}
+      {media.data?.files.some((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy) && <label>이미 올린 사진 선택{" "}
         <select disabled={submit.isPending || !!file} value={existingId} onChange={(e) => setExistingId(e.currentTarget.value)}>
-          <option value="">사진 선택</option>{media.data.files.filter((item) => item.media_kind === "image" && item.status === "uploaded" && !item.legacy)
+          <option value="">사진 선택</option>{media.data.files.filter((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy)
             .map((item) => <option key={item.id} value={item.id}>{item.original_filename}</option>)}</select></label>}
       {media.isError && <button type="button" className="stu-btn stu-btn--secondary" onClick={() => void media.refetch()}>기존 사진 다시 확인</button>}
       {submit.isPending && progress > 0 && <progress value={progress} max={100} aria-label="OMR 사진 업로드" />}

@@ -96,6 +96,7 @@ const completionTitle = `QA 준비물 통과형 ${runStamp}`;
 // Camera/share-sheet files may carry a valid MIME type without an extension.
 const uploadName = `qa-homework-${runStamp}`;
 const parentUploadName = `qa-parent-homework-${runStamp}.png`;
+const pdfUploadName = `qa-homework-paper-${runStamp}.pdf`;
 const videoUploadName = `qa-homework-video-${runStamp}.mp4`;
 const parentHomeworkComment = "QA 과제 피드백: 풀이 과정을 꼼꼼히 기록했습니다.\n가정에서는 틀린 문제의 계산 순서를 소리 내어 설명하고, 스스로 채점한 뒤 다시 확인하는 연습을 도와주세요.";
 
@@ -1679,17 +1680,26 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
       await page.locator("[data-guide='submit-target'] button").filter({
         has: page.getByText(homeworkTitle, { exact: true }),
       }).click();
-      await page.locator("input[type='file']").first().setInputFiles({
+      const pdf = await PDFDocument.create();
+      pdf.addPage().drawText("Synthetic homework page");
+      await expect(page.getByRole("button", { name: /PDF 선택/ })).toBeEnabled();
+      await page.locator("input[type='file']").first().setInputFiles([{
+        name: pdfUploadName, mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()),
+      }, {
         name: videoUploadName,
         mimeType: "video/mp4",
         buffer: readFileSync(new URL("../fixtures/files/homework-hevc.mp4", import.meta.url)),
-      });
-      await page.getByRole("button", { name: "파일 1개 제출하기" }).click();
+      }]);
+      await page.getByRole("button", { name: "파일 2개 제출하기" }).click();
       await expect(page.getByText("선택한 파일을 모두 제출했습니다.")).toBeVisible({ timeout: 45_000 });
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.locator("[data-guide='submit-target'] button").filter({
         has: page.getByText(homeworkTitle, { exact: true }),
       }).click();
+      await page.getByRole("region", { name: "이미 제출한 파일" }).locator("[data-status]")
+        .filter({ hasText: pdfUploadName }).getByRole("button", { name: "미리보기", exact: true }).click();
+      await expect(page.getByRole("link", { name: "PDF 원본 열기" })).toHaveAttribute("href", /^https:\/\//);
+      await page.getByRole("button", { name: "미리보기 닫기", exact: true }).click();
       await page.getByRole("region", { name: "이미 제출한 파일" }).locator("[data-status]")
         .filter({ hasText: videoUploadName }).getByRole("button", { name: "미리보기", exact: true }).click();
       await expectRealHomeworkVideo(page.getByRole("region", { name: "제출 파일 미리보기" }));
@@ -1697,6 +1707,11 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
       await page.getByRole("button", { name: "미리보기 닫기", exact: true }).click();
       await gotoAndSettle(staffPage, `${QA_BASE}/workspace/lectures/${created.lectureId}/sessions/${created.sessionId}/assignments?homeworkId=${created.homeworkId}`);
       await openAssessmentWorkAction(staffPage, "submissions", "submissions");
+      await staffPage.locator('[class*="fileRow"]').filter({ hasText: pdfUploadName })
+        .getByRole("button", { name: "미리보기", exact: true }).click();
+      const staffPaper = staffPage.getByRole("dialog").filter({ hasText: pdfUploadName });
+      await expect(staffPaper.getByRole("link", { name: "PDF 원본 열기" })).toHaveAttribute("href", /^https:\/\//);
+      await staffPaper.getByRole("button", { name: "닫기", exact: true }).click();
       await staffPage.locator('[class*="fileRow"]').filter({ hasText: videoUploadName })
         .getByRole("button", { name: "미리보기", exact: true }).click();
       const staffVideo = staffPage.getByRole("dialog").filter({ hasText: videoUploadName });
@@ -1783,7 +1798,7 @@ test.describe.serial("[real-use] 학생과 학부모의 과제 제출", () => {
     expect(parentMediaResponse.status()).toBe(200);
     const parentMedia = await parentMediaResponse.json() as { files: Array<{ original_filename: string }> };
     expect(parentMedia.files.map((file) => file.original_filename)).toEqual(
-      expect.arrayContaining([uploadName, videoUploadName, parentUploadName]),
+      expect.arrayContaining([uploadName, pdfUploadName, videoUploadName, parentUploadName]),
     );
 
     await waitForHomeworkSummary(
