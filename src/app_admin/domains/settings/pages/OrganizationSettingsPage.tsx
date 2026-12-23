@@ -2,7 +2,7 @@
 // 설정 > 학원 정보 — 섹션형, 여러 학원 등록/추가/수정/제거 (owner 전용)
 
 import { useState, useEffect } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { isAxiosError } from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FiCheck, FiX, FiLock, FiPlus, FiTrash2, FiMessageCircle, FiFileText } from "react-icons/fi";
@@ -163,7 +163,23 @@ function AcademyRow({
 
 export default function OrganizationSettingsPage() {
   const { hash } = useLocation();
-  const passwordSettings = <AccountPasswordSettings openFromGuide={hash === "#initial-password"} />;
+  // Keep the guide destination stable while unrelated organisation panels load.
+  if (hash === "#initial-password") {
+    return (
+      <div className={s.page}>
+        <div>
+          <AccountPasswordSettings openFromGuide />
+          <Link to="/workspace/students/home" className="inline-flex min-h-11 items-center rounded text-sm font-semibold text-[var(--color-primary)] hover:underline">
+            학생 관리로 돌아가기
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  return <OrganizationSettings />;
+}
+
+function OrganizationSettings() {
   const qc = useQueryClient();
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -247,7 +263,7 @@ export default function OrganizationSettingsPage() {
     return (
       <div className={s.page}>
         <AcademyModeSection />
-        {passwordSettings}
+        <AccountPasswordSettings />
         {canManageStudentReport && <StudentGradeReportLayoutEditor />}
         <div className={s.sectionHeader}>
           <h2 className={s.sectionTitle}>학원 정보</h2>
@@ -271,7 +287,7 @@ export default function OrganizationSettingsPage() {
     return (
       <div className={s.page}>
         <AcademyModeSection />
-        {passwordSettings}
+        <AccountPasswordSettings />
         <div className={s.sectionHeader}><h2 className={s.sectionTitle}>학원 정보</h2></div>
         {tenantQ.isError ? (
           <div className={s.recoveryBox} role="alert">
@@ -289,7 +305,7 @@ export default function OrganizationSettingsPage() {
   return (
     <div className={s.page}>
       <AcademyModeSection />
-      {passwordSettings}
+      <AccountPasswordSettings />
 
       <div className={s.sectionHeader}>
         <h2 className={s.sectionTitle}>학원 정보</h2>
