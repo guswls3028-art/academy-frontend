@@ -18,7 +18,7 @@ function jwt(): string {
 type Evidence = {
   playbackRequests: number;
   renewalRequests: number;
-  manifestRequests: number;
+  manifestRenewals: Array<string | null>;
   accessChecks: number;
   requestedPaths: string[];
   mutationPaths: string[];
@@ -36,7 +36,7 @@ async function installApp(
   const evidence: Evidence = {
     playbackRequests: 0,
     renewalRequests: 0,
-    manifestRequests: 0,
+    manifestRenewals: [],
     accessChecks: 0,
     requestedPaths: [],
     mutationPaths: [],
@@ -44,7 +44,11 @@ async function installApp(
   };
   let revoked = false;
   const baseEpoch = Math.floor(CLOCK_START.getTime() / 1000);
-  await page.clock.install({ time: CLOCK_START });
+  // For the short direct grant, let the player mount before the first renewal tick.
+  // Start in the past so pauseAt can safely advance to the fixture epoch.
+  const pauseForCheckpoint = mode === "direct" && !loadMedia;
+  await page.clock.install({ time: pauseForCheckpoint ? new Date(CLOCK_START.getTime() - 60_000) : CLOCK_START });
+  if (pauseForCheckpoint) await page.clock.pauseAt(CLOCK_START);
   await page.addInitScript(({ token, parent }) => {
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", `${token}-refresh`);
@@ -54,8 +58,9 @@ async function installApp(
   }, { token: jwt(), parent: viewer === "parent" });
 
   await page.route("https://cdn.example.test/direct/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === "/direct/master.m3u8") evidence.manifestRequests += 1;
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    if (path === "/direct/master.m3u8") evidence.manifestRenewals.push(url.searchParams.get("renewed"));
     if (loadMedia) {
       const asset = syntheticLongVideoAsset(path.replace("/direct/", "/__qa__/video-long/"));
       await route.fulfill({ body: asset.body, contentType: asset.contentType, headers: { "access-control-allow-origin": "*" } });
@@ -216,30 +221,23 @@ test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), "로컬 r
 
 test("개별 영상 학생 재생은 canonical bootstrap·exact-only·로컬 이어보기·짧은 갱신 경계를 지킨다", async ({ page }) => {
   const { evidence, revoke } = await installApp(page);
-  // The initial grant is already in the renewal window. Hold its replacement
-  // until the test has observed a checkpoint on the initial source.
-  const checkpointSaved = Promise.withResolvers<void>();
-  page.once("close", () => checkpointSaved.resolve());
-  await page.route("**/api/v1/media/playback/renew/", async (route) => {
-    await checkpointSaved.promise;
-    if (!page.isClosed()) await route.fallback();
-  });
   await page.goto(`${BASE}/student/video/play?video=902&session=802`, {
     waitUntil: "domcontentloaded",
     timeout: 45_000,
   });
 
+  // Tick rendering and query callbacks while the HLS controller attaches. Even
+  // 30s of polling advances < 1s in the player. Never park a live POST behind
+  // the checkpoint, since XHR timeouts run on wall time and trigger a retry.
+  await expect.poll(async () => {
+    await page.clock.runFor(16);
+    return evidence.manifestRenewals;
+  }, { timeout: 30_000, intervals: [20, 50, 100, 250, 750] }).toEqual([null]);
   await expect(page.getByRole("heading", { name: "개별 허용된 중간고사 해설" })).toBeVisible();
   await expect(page.getByText("개별 영상 권한 · 이 기기에서만 이어보기", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /좋아요/ })).toHaveCount(0);
-  await page.clock.runFor(2_100);
-  await expect(page.getByText("댓글", { exact: true })).toHaveCount(0);
-
   const video = page.locator("video");
   await expect(video).toHaveCount(1);
-  // The video node can mount before the HLS controller attaches its listeners.
-  await expect.poll(() => evidence.manifestRequests, { timeout: 30_000 }).toBe(1);
-  expect(evidence.renewalRequests).toBe(0);
   await video.evaluate((element) => {
     Object.defineProperty(element, "currentTime", { configurable: true, get: () => 125 });
     Object.defineProperty(element, "duration", { configurable: true, get: () => 600 });
@@ -261,10 +259,14 @@ test("개별 영상 학생 재생은 canonical bootstrap·exact-only·로컬 이
   });
   await expect.poll(storedPosition).toBe(125);
 
-  checkpointSaved.resolve();
-  await page.clock.runFor(26_000);
+  expect(evidence.renewalRequests).toBe(0);
+  await page.clock.runFor(2_100);
   await expect.poll(() => evidence.renewalRequests).toBe(1);
-  await expect.poll(() => evidence.manifestRequests).toBe(2);
+  await page.clock.resume();
+  await expect(page.getByText("댓글", { exact: true })).toHaveCount(0);
+  // A retry of the old manifest must not count as a successful source switch.
+  await expect.poll(() => evidence.manifestRenewals).toEqual([null, "1"]);
+  await page.clock.runFor(26_000);
   await expect.poll(storedPosition).toBe(125);
   expect(evidence.mutationPaths.filter(
     (path) => path === "/student/video/videos/902/playback/",
