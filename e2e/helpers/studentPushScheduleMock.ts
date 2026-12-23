@@ -61,6 +61,8 @@ export async function verifyStudentPushSchedule(page: Page, target: string, titl
 export async function verifySelectiveReminder(page: Page, target: string) {
   const launch = page.getByRole("button", { name: "학생 앱 알림 예약", exact: true });
   const dialog = page.getByRole("dialog").filter({ hasText: "학생 앱 알림 예약" });
+  await page.clock.install();
+  let reads = 0;
   const candidates = ["가람", "나래", "다정", "라온", "마루"].map((student_name, index) =>
     ({ student_name, student_id: index + 11 }));
   const writes: number[][] = [];
@@ -73,6 +75,7 @@ export async function verifySelectiveReminder(page: Page, target: string) {
     const request = route.request();
     const url = new URL(request.url());
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (request.method() === "GET" && url.searchParams.get("preview") === "1") reads++;
     if (request.method() === "GET") return route.fulfill({ json: {
       ...stored, ...(url.searchParams.get("preview") === "1" ? { candidates } : {}),
     } });
@@ -95,6 +98,21 @@ export async function verifySelectiveReminder(page: Page, target: string) {
   await when.fill(time);
   await dialog.getByRole("button", { name: "학생 직접 선택" }).click();
   await dialog.getByRole("button", { name: "검색 결과 5명 선택" }).click();
+  const auto = dialog.getByRole("checkbox", { name: "미제출 명단 1분마다 확인" });
+  await auto.check();
+  const missing = candidates.pop()!;
+  await page.clock.fastForward(61_000);
+  await expect(dialog).toContainText("선택한 학생 중 1명은 더 이상 대상이 아닙니다.");
+  await expect(dialog).toContainText("선택한 학생 5명");
+  await expect(when).toHaveValue(time);
+  candidates.push(missing);
+  await page.clock.fastForward(61_000);
+  await expect(dialog.getByRole("checkbox", { name: "마루" })).toBeChecked();
+  expect(reads).toBe(3);
+  await auto.uncheck();
+  await page.clock.fastForward(61_000);
+  expect(reads).toBe(3);
+  expect(writes).toEqual([]);
   const save = dialog.getByRole("button", { name: "예약 저장" });
   await save.click();
   await expect(dialog.getByRole("alert")).toContainText("예약 상태가 바뀌었습니다.");
