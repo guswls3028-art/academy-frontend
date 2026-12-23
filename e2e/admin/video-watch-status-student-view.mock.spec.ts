@@ -466,8 +466,11 @@ for (const width of [390, 1366]) {
     await button("자동 생성본 1개 가져오기").click();
     await button("확인하고 진행").click();
     await modal.getByLabel("편집할 구간 검색").fill("칠 번");
-    await modal.getByLabel("자막", { exact: true }).fill("7번을 봅시다.");
-    await expect(modal.getByLabel("자막", { exact: true })).toBeFocused();
+    const caption = modal.getByRole("group", { name: "1번째 자막", exact: true })
+      .getByRole("textbox", { name: "자막", exact: true });
+    await expect(caption).toHaveValue("칠 번");
+    await caption.fill("7번을 봅시다.");
+    await expect(caption).toBeFocused();
     await expect(button("저장본 공개")).toBeDisabled();
     await button("초안 저장").click();
     await expect(modal.getByText("초안을 저장했습니다.")).toBeVisible();
@@ -475,7 +478,7 @@ for (const width of [390, 1366]) {
     processing = width === 1366;
     await page.reload({ waitUntil: "domcontentloaded" });
     await open.click();
-    await expect(modal.getByLabel("자막", { exact: true })).toHaveValue("7번을 봅시다.");
+    await expect(caption).toHaveValue("7번을 봅시다.");
     await button("저장본 공개").click();
     if (processing) {
       processing = false;
@@ -486,7 +489,7 @@ for (const width of [390, 1366]) {
       await expect(button("확인하고 진행")).toBeDisabled();
       expect(published).toBe(false);
       await button("돌아가기").click();
-      await expect(modal.getByLabel("자막", { exact: true })).toHaveValue("다른 교사가 고친 문장");
+      await expect(caption).toHaveValue("다른 교사가 고친 문장");
       await button("저장본 공개").click();
     }
     await button("확인하고 진행").click();
