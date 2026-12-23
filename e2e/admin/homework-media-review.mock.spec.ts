@@ -78,6 +78,7 @@ async function installApi(page: Page, submissionStatus = "submitted", newAssista
     session_id: SESSION_ID,
     homework_type: "regular",
     title: options.resultTitles?.homework ?? "도형 풀이 인증",
+    grade_scale: null,
     grading_mode: options.resultMode ?? "SCORE",
     max_score: options.resultMode === "COMPLETION" ? 1 : 100,
     cutline_mode: "PERCENT",
@@ -657,6 +658,52 @@ test("@homework-results 390px 과제 상세를 열어도 화면에 가로 스크
   await expect(detail).toBeHidden();
   await expect(detailButton).toBeFocused();
   expect(await readOverflow()).toBeLessThanOrEqual(1);
+});
+
+test("@homework-results 평가 척도 변경 중 점수가 바뀌면 입력을 보존하고 재검토한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await installApi(page, "submitted", false, { resultMode: "SCORE", resultScores: [92] });
+  let revision = 1;
+  let applied = false;
+  await page.route(`**/homeworks/${HOMEWORK_ID}/grade-scale/`, route => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: { scale: null, version: String(revision) } });
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+    const payload = request.postDataJSON();
+    expect(payload.scale[0]).toEqual({ min_percent: 91, label: "A+" });
+    expect(payload.expected_version).toBe(String(revision));
+    if (request.method() === "POST") return route.fulfill({ json: {
+      graded_count: 1, changed_count: 1, preview_version: `review-${revision}`,
+      examples: [{ score: revision === 1 ? 92 : 95, max_score: 100, before: null, after: "A+" }],
+    } });
+    expect(payload.preview_version).toBe(`review-${revision}`);
+    if (revision++ === 1) return route.fulfill({ status: 409, json: { detail: "채점 변경" } });
+    applied = true;
+    return route.fulfill({ json: { scale: payload.scale, version: String(revision) } });
+  });
+  await openSubmissionReview(page);
+  await openAssessmentWorkAction(page, "results", "results");
+  await page.getByRole("button", { name: "평가 척도 설정" }).click();
+  const dialog = page.getByRole("dialog", { name: "평가 척도 설정" });
+  await dialog.getByRole("button", { name: "등급 예시" }).click();
+  await dialog.getByLabel("1구간 이름").fill("A+");
+  const preview = dialog.getByRole("button", { name: "변경 미리보기" });
+  const save = dialog.getByRole("button", { name: "평가 척도 저장" });
+  await dialog.getByLabel("1구간 기준").fill("80");
+  await expect(preview).toBeDisabled();
+  await dialog.getByLabel("1구간 기준").fill("91");
+  await preview.click();
+  await expect(dialog).toContainText("92 / 100점");
+  await save.click();
+  await expect(preview).toBeDisabled();
+  await dialog.getByRole("button", { name: "입력을 유지하고 최신 기준 불러오기" }).click();
+  await expect(dialog.getByLabel("1구간 이름")).toHaveValue("A+");
+  await preview.click();
+  await expect(dialog).toContainText("95 / 100점");
+  expect(await dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(applied).toBe(true);
 });
 
 test("@homework-results 점수형 소수점 경계는 분포에서 누락되지 않고 기존 점수를 유지한다", async ({ page }, testInfo) => {

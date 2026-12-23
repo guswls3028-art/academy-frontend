@@ -56,6 +56,8 @@ export type MyExamGradeSummary = {
 };
 
 export type MyHomeworkGradeSummary = {
+  grade_label?: string | null;
+  grade_max_score?: number | null;
   homework_id: number;
   enrollment_id: number;
   title: string;

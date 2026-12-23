@@ -11,6 +11,8 @@ export const QUERY_KEYS = {
   ADMIN_HOMEWORK: (homeworkId: number) =>
     ["admin-homework", homeworkId] as const,
 
+  GRADE_SCALE: (homeworkId: number) => ["homework-grade-scale", homeworkId] as const,
+
   HOMEWORK_SUBMISSIONS: assessmentQueryKeys.adminHomeworkSubmissions,
 
   HOMEWORK_ASSIGNMENTS: (homeworkId: number) =>

@@ -25,6 +25,7 @@ import {
   downloadStudentScoreReportsPdf,
   downloadStudentScoreReportsZip,
   getStudentScoreReportPageCount,
+  type ReportPrintLayout,
   type StudentScoreReportParams,
   type StudentScoreReportMode,
 } from "../utils/studentScoreReportGenerator";
@@ -32,6 +33,7 @@ import { resolveStudentScoreReportTheme } from "../utils/studentScoreReportTheme
 import { fetchReportComparison } from "../utils/studentScoreReportComparison";
 import { useReportUnits } from "../hooks/useReportUnits";
 import { ReportUnitEditor } from "./ReportUnitEditor";
+import ReportPrintSettings from "./ReportPrintSettings";
 import "./StudentScoreReportModal.css";
 
 type Props = {
@@ -111,6 +113,7 @@ export default function StudentScoreReportModal({
   const [comments, setComments] = useState<Record<number, string>>({});
   const [editingComment, setEditingComment] = useState(false);
   const [includeComparison, setIncludeComparison] = useState(false);
+  const [printLayout, setPrintLayout] = useState<ReportPrintLayout>({});
   const [separateFiles, setSeparateFiles] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState("");
@@ -214,6 +217,7 @@ export default function StudentScoreReportModal({
   const reportParams = useMemo(() => selectedRow ? ({
     row: selectedRow,
     teacherComment: comment,
+    printLayout,
     units: unitSettings.units,
     comparisons,
     meta,
@@ -228,6 +232,7 @@ export default function StudentScoreReportModal({
     mode,
   }) : null, [
     selectedRow,
+    printLayout,
     comment,
     unitSettings.units,
     comparisons,
@@ -381,6 +386,7 @@ export default function StudentScoreReportModal({
         paramsList.push({
           row,
           teacherComment: comments[row.enrollment_id],
+          printLayout,
           units: unitSettings.units,
           comparisons: freshComparison?.data,
           meta,
@@ -573,6 +579,7 @@ export default function StudentScoreReportModal({
                 <Button type="button" intent="secondary" size="sm" onClick={() => void gradesQuery.refetch()}>다시 불러오기</Button>
               )}
             </div>
+            <ReportPrintSettings value={printLayout} disabled={downloading} onChange={setPrintLayout} />
             {downloadWarning && <div className="student-score-report-option" role="alert">{downloadWarning}</div>}
             {unitSettings.warning && <div className="student-score-report-option" role="alert">{unitSettings.warning}</div>}
             {selectedRow && selectedReportRows.length > 0 && !selectedReportSet.has(selectedRow.enrollment_id) && (

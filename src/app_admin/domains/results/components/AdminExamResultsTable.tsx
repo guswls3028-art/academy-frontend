@@ -11,6 +11,7 @@
 
 import { useMemo, useState } from "react";
 import { AdminExamResultRow } from "../types/results.types";
+import { compareFirstAttempts, methodLabels, type Comparison } from "../utils/firstAttemptComparison";
 import { deriveFrontResultStatus } from "../utils/deriveFrontResultStatus";
 import FrontResultStatusBadge from "./FrontResultStatusBadge";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
@@ -45,10 +46,14 @@ export default function AdminExamResultsTable({
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<ResultSort>("rank");
   const [statusFilter, setStatusFilter] = useState<ResultStatusFilter>("all");
+  const [method, setMethod] = useState<Comparison>("all");
+  const supported = rows.some(row => row.first_submission_method != null);
+  const current = supported ? method : "all";
+  const comparison = useMemo(() => compareFirstAttempts(rows, current), [rows, current]);
   const sorted = useMemo(
     () => {
       const keyword = search.trim().toLocaleLowerCase("ko-KR");
-      const visible = rows.filter((row) => {
+      const visible = comparison.rows.filter((row) => {
         if (keyword && !row.student_name.toLocaleLowerCase("ko-KR").includes(keyword)) {
           return false;
         }
@@ -77,11 +82,36 @@ export default function AdminExamResultsTable({
           || a.enrollment_id - b.enrollment_id;
       });
     },
-    [rows, search, sort, statusFilter],
+    [comparison.rows, search, sort, statusFilter],
   );
 
   return (
     <div className="space-y-2">
+      {supported && <section aria-label="1차 제출 방식별 비교" className="space-y-2 rounded-md border border-[var(--border-divider)] p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="inline-flex min-w-0 items-center gap-2 font-semibold">
+            비교 집단
+            <select className="ds-input min-h-11 w-auto min-w-0 text-base sm:min-h-9 sm:text-sm"
+              aria-label="1차 제출 방식" value={current} onChange={e => setMethod(e.target.value as Comparison)}>
+              {Object.entries(methodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <span role="status" className="tabular-nums">
+            {methodLabels[current]} · 확정 {comparison.count}명
+            {comparison.count > 0 ? ` · 평균 ${comparison.average}점 · 중앙값 ${comparison.median}점 · 최고 ${comparison.highest}점 · 최저 ${comparison.lowest}점` : " · 비교할 성적이 없습니다"}
+          </span>
+        </div>
+        <details className="text-xs text-[var(--color-text-muted)]">
+          <summary className="cursor-pointer">득점률 분포와 석차 기준</summary>
+          {comparison.bins && <ul className="my-2 flex flex-wrap gap-2">
+            {comparison.bins.map((count, i) => <li className="rounded bg-[var(--color-bg-surface-soft)] px-2 py-1" key={i}>
+              {i === 4 ? "80% 이상" : `${i * 20}~${i * 20 + 20}% 미만`} · {count}명
+            </li>)}
+          </ul>}
+          <p className="mt-1">첫 제출의 스캔·온라인 기록으로 구분합니다. 수기 입력 등 기록이 없는 성적은 방식 미확인에 포함됩니다. 검색·상태 필터는 비교 인원과 석차를 바꾸지 않습니다.</p>
+          {comparison.count > 0 && !comparison.bins && <p>만점을 확인할 수 없는 성적이 있어 분포를 표시하지 않습니다.</p>}
+        </details>
+      </section>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <input
           type="search"
@@ -171,6 +201,7 @@ export default function AdminExamResultsTable({
                       · 최종 {r.final_score}점
                     </span>
                   )}
+                  {r.first_submission_method && <span className="text-xs text-[var(--color-text-muted)]">{methodLabels[r.first_submission_method]}</span>}
                   <FrontResultStatusBadge status={frontStatus} />
                   {r.is_provisional && (
                     <Badge variant="solid" tone="warning" size="xs" title={subjectivePending ? "객관식 저장 완료 · 서술형 점수 입력 필요" : "채점 미확정 — 임시 점수"}>
@@ -280,6 +311,7 @@ export default function AdminExamResultsTable({
 
                 {/* eslint-disable-next-line no-restricted-syntax */}
                 <td style={{ fontWeight: 600 }}>
+                  {r.first_submission_method && <span className="block text-[10px] font-normal text-[var(--color-text-muted)]">{methodLabels[r.first_submission_method]}</span>}
                   <span
                     className="inline-flex items-center gap-1.5"
                     title={hasDifferentFinalScore ? `1차 ${r.ranking_score}점 · 최종 ${r.final_score}점` : "등수 산정 점수"}

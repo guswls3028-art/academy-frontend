@@ -30,7 +30,12 @@ import {
 
 export type StudentScoreReportMode = "summary" | "detailed";
 
+export type ReportPrintLayout = {
+  hideTrend?: boolean; commentBelow?: boolean; qr?: string; left?: boolean; large?: boolean;
+};
+
 export type StudentScoreReportParams = {
+  printLayout?: ReportPrintLayout;
   row: SessionScoreRow;
   meta: SessionScoreMeta;
   grades?: StudentGradesResponse | null;
@@ -595,14 +600,20 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
   const coachingPoints = buildCoachingPoints(row, recentTrend, summary);
 
   const comment = params.teacherComment?.trim().replace(/\s+/g, " ");
-  const compact = assessments.count >= 4 || (first?.title.length ?? 0) > 40 || !!first?.groups.length;
+  const layout = params.printLayout;
+  const feedback = comment ? `<aside class="teacher-comment"><strong>선생님 총평</strong><span>${escapeHtml(comment)}</span></aside>` : "";
+  const qr = layout?.qr && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(layout.qr)
+    ? `<div class="grade-qr${layout.large ? " large" : ""}${layout.left ? " left" : ""}">
+        <img src="${layout.qr}" alt="로그인 후 성적 확인 QR" />
+        <span>모바일 성적 확인</span></div>` : "";
+  const compact = !!qr || assessments.count >= 4 || (first?.title.length ?? 0) > 40 || !!first?.groups.length;
   const pageOne = `
     <section class="student-report-page${compact ? " compact" : ""}${first?.groups.length ? " with-analysis" : ""}" data-page="1">
       <div class="report-topline">
         ${buildBrandIdentity(tenantName, theme)}
         <span>학생 개인 성적표</span>
       </div>
-      <div class="report-title-row">
+      <div class="report-title-row${qr ? " with-qr" : ""}">
         <div>
           <h1>${escapeHtml(row.student_name)}</h1>
           <div class="report-student-meta">${escapeHtml(params.lectureTitle)}</div>
@@ -611,8 +622,9 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
           <strong>${escapeHtml(params.sessionTitle)}</strong>
           <span>${escapeHtml(date)} 기준</span>
         </div>
+        ${qr}
       </div>
-      ${comment ? `<aside class="teacher-comment"><strong>선생님 총평</strong><span>${escapeHtml(comment)}</span></aside>` : ""}
+      ${layout?.commentBelow ? "" : feedback}
       <div class="section">
         <div class="section-heading"><h2>현재 차시 결과</h2><span>${continued.length
           ? `총 ${assessments.count}건 중 ${current.length}건 · ${mode === "detailed" ? "다음 쪽에 계속" : "상세 성적표에서 전체 확인"}`
@@ -631,7 +643,7 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
         </div>
       </div>
       ${first ? buildAnalysis(first, theme.primary) : ""}
-      ${recentTrend.length ? `<div class="section">
+      ${!layout?.hideTrend && recentTrend.length ? `<div class="section">
         <div class="section-heading"><h2>최근 ${windowSize}회 학습 흐름</h2><span>같은 강의의 성적 기록</span></div>
         <div class="flow-band">
           <div class="flow-label"><strong>개인 득점률</strong><span>100점 환산</span></div>
@@ -642,6 +654,7 @@ export function buildStudentScoreReportHtml(params: StudentScoreReportParams): s
         </div>
         <div class="trend-panel">${buildTrendSvg(recentTrend, theme)}</div>
       </div>` : ""}
+      ${layout?.commentBelow ? feedback : ""}
       ${buildFooter(tenantName, date, 1, totalPages)}
     </section>
   `;
@@ -880,6 +893,10 @@ async function appendStudentScoreReportPages(
     doc.close();
     await waitForIframeDocument(doc);
     fitReportPages(doc);
+    if (params.printLayout?.qr) {
+      const qr = doc.querySelector<HTMLImageElement>(".grade-qr img");
+      if (!qr?.complete || !qr.naturalWidth) throw new Error("QR을 확인하지 못했습니다. 인쇄 배치에서 QR을 다시 선택해 주세요.");
+    }
 
     const pageElements = Array.from(doc.querySelectorAll<HTMLElement>(".student-report-page"));
     if (pageElements.length === 0) throw new Error("PDF로 변환할 성적표 페이지가 없습니다.");

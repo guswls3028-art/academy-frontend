@@ -297,6 +297,11 @@ async function verifyHomeworkFeedback(
         await expect(preview.locator(".session-fact").filter({ hasText: "과제 총점" })).toHaveText("과제 총점92 / 100");
         await expect(preview.locator(".session-fact").filter({ hasText: "과제 평균" })).toHaveText("과제 평균92%");
         await completionResult.scrollIntoViewIfNeeded();
+        const printOptions = report.locator("summary").filter({ hasText: "인쇄 배치와 성적 확인 QR" });
+        await printOptions.click();
+        await report.getByRole("checkbox", { name: "성적 확인 QR" }).check();
+        await expect(preview.locator(".grade-qr img")).toBeVisible();
+        await printOptions.click();
         const reportDownload = report.getByRole("button", { name: "개인 성적표 PDF 다운로드", exact: true });
         await expect(reportDownload).toBeInViewport({ ratio: 1 });
         const reportScroll = report.getByRole("region", { name: "성적표 미리보기" });
@@ -353,6 +358,23 @@ async function verifyHomeworkFeedback(
         await staffPage.reload();
         await openAssessmentWorkAction(staffPage, "results", "results");
         await expect(completionCell).toBeVisible();
+        await expect(staffPage.getByRole("button", { name: "평가 척도 설정" })).toHaveCount(0);
+        checkpoint.phase = "homework-grade-scale";
+        const bandLabel = width === 1366 ? "A" : "★★★★★";
+        await gotoAndSettle(staffPage, `${QA_BASE}/workspace/lectures/${created.lectureId}/sessions/${created.sessionId}/assignments?homeworkId=${created.homeworkId}`);
+        await expect(staffPage.getByRole("heading", { name: homeworkTitle, exact: true })).toBeVisible();
+        await openAssessmentWorkAction(staffPage, "results", "results");
+        await staffPage.getByRole("button", { name: "평가 척도 설정" }).click();
+        const scale = staffPage.getByRole("dialog", { name: "평가 척도 설정" });
+        await scale.getByRole("button", { name: width === 1366 ? "등급 예시" : "별점 예시" }).click();
+        await scale.getByRole("button", { name: "변경 미리보기" }).click();
+        await expect(scale).toContainText(`→ ${bandLabel}`);
+        await assertNoHorizontalOverflow(staffPage);
+        await scale.getByRole("button", { name: "평가 척도 저장" }).click();
+        await expect(scale).toBeHidden();
+        await staffPage.reload();
+        await openAssessmentWorkAction(staffPage, "results", "results");
+        await expect(resultRow).toContainText(`92 / 100 · ${bandLabel}`);
         checkpoint.phase = "feedback-restore-order";
         await gotoAndSettle(staffPage, `${QA_BASE}/workspace/lectures/${created.lectureId}/sessions/${created.sessionId}/scores`);
         // Restore exact order via the same excluded-area UI before existing comment checks.
@@ -403,6 +425,7 @@ async function verifyHomeworkFeedback(
         // This parent already acknowledged the login prompts. Wait for the saved report itself.
         await parentPage.reload({ waitUntil: "domcontentloaded" });
         await showAllHomeworkGrades(parentPage);
+        await expect(parentPage.getByText(`환산 ${bandLabel}`, { exact: true })).toBeVisible();
         const practice = parentPage.getByRole("region", { name: "과제 검사 결과", exact: true });
         await expect(practice).toContainText(width === 1366 ? "0/15문제 풀이" : "12/15문제 풀이");
         await expect(practice).toContainText(inspectionFeedback);

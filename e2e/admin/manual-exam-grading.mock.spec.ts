@@ -3186,6 +3186,8 @@ test.describe("문항별 직접 채점", () => {
         {
           enrollment_id: 902,
           student_name: "이도규",
+          first_submission_method: "online",
+          exam_max_score: 20,
           rank: 2,
           ranking_score: 19,
           final_score: 20,
@@ -3202,6 +3204,8 @@ test.describe("문항별 직접 채점", () => {
         {
           enrollment_id: 901,
           student_name: "심하윤",
+          first_submission_method: "paper",
+          exam_max_score: 20,
           rank: 1,
           ranking_score: 20,
           final_score: 19,
@@ -3270,6 +3274,14 @@ test.describe("문항별 직접 채점", () => {
     await expect(answerButton).toBeFocused();
     await resultRegion.screenshot({ path: testInfo.outputPath("results-desktop-1600.png") });
 
+    const method = resultRegion.getByRole("combobox", { name: "1차 제출 방식" });
+    await expect(resultRegion).toContainText("전체 · 확정 2명 · 평균 19.5점");
+    await method.selectOption("online");
+    await expect(resultRegion).toContainText("온라인 · 확정 1명 · 평균 19점");
+    await expect(resultRows).toHaveCount(1);
+    await expect(resultRows.first()).toContainText("이도규");
+    await expect(resultRegion.locator('[title="1명 중 1등 · 1차 점수 기준"]')).toBeVisible();
+    await method.selectOption("all");
     await resultRegion.getByRole("combobox", { name: "시험 결과 정렬" }).selectOption("final_score");
     await expect(resultRows.nth(0)).toContainText("이도규");
     await resultRegion.getByRole("combobox", { name: "시험 결과 상태 필터" }).selectOption("waiting");
@@ -3288,6 +3300,10 @@ test.describe("문항별 직접 채점", () => {
     await openAssessmentWorkAction(page, "results", "results");
     await expect(resultRegion).toBeVisible();
     await resultRegion.scrollIntoViewIfNeeded();
+    await method.selectOption("paper");
+    await expect(resultRegion).toContainText("종이 OMR · 확정 1명 · 평균 20점");
+    await expect(resultRegion.locator("button:visible")).toHaveCount(1);
+    await method.selectOption("all");
     const mobileResultRows = resultRegion.locator("button:visible");
     await expect(mobileResultRows).toHaveCount(3);
     await expect(mobileResultRows.nth(0)).toContainText("심하윤");

@@ -120,6 +120,12 @@ export const REPORT_STYLE = `
     font-size: 11px;
   }
   .report-session-stamp span { font-size: 11px; }
+  .report-title-row.with-qr { align-items: center; gap: 4mm; padding-block: 2mm; }
+  .with-qr > div:first-child { min-width: 0; flex: 1; }
+  .grade-qr { flex: none; color: #172033; display: grid; justify-items: center; text-align: center; font-size: 9px; }
+  .grade-qr img { width: 20mm; height: 20mm; display: block; image-rendering: pixelated; }
+  .grade-qr.large img { width: 25mm; height: 25mm; }
+  .grade-qr.left { order: -1; }
   .flow-band {
     display: grid;
     grid-template-columns: 34mm repeat(4, 1fr);
@@ -554,6 +560,10 @@ export const REPORT_STYLE = `
       gap: 14px;
       padding: 18px 0 12px;
     }
+    .report-title-row.with-qr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .with-qr .report-session-stamp { grid-column: 1 / -1; grid-row: 2; }
+    .with-qr:has(.left) { grid-template-columns: auto minmax(0, 1fr); }
+    .with-qr .grade-qr { grid-row: 1; }
     h1 { font-size: clamp(27px, 9vw, 36px); }
     .report-student-meta { margin-top: 8px; font-size: 12px; }
     .report-session-stamp {

@@ -72,6 +72,7 @@ export type SessionScoreExamEntry = Pick<PublishedScoreExam, "exam_id" | "title"
 };
 
 export type SessionScoreHomeworkEntry = {
+  grade_label?: string | null;
   homework_id: number;
   title: string;
   block: ScoreBlock;

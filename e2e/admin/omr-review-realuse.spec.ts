@@ -2086,6 +2086,12 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     // No navigation, reload or explicit refetch before these assertions: the
     // mounted lecture scope and the previously cached all scope must update.
     await assertWrittenStatistics();
+    const method = adminResults.getByRole("combobox", { name: "1차 제출 방식" });
+    await method.selectOption("paper");
+    await expect(adminResults).toContainText(`종이 OMR · 확정 1명 · 평균 ${EXPECTED_SCORE}점`);
+    await method.selectOption("online");
+    await expect(adminResults).toContainText("온라인 · 확정 0명");
+    await method.selectOption("all");
     await scope.getByRole("button", { name: /전체 성적/ }).click();
     await assertWrittenStatistics();
     await page.clock.setSystemTime(Date.now());

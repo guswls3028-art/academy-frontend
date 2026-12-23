@@ -9,6 +9,7 @@ import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_WIDTH } from "@/
 import { useQuery } from "@tanstack/react-query";
 import { getHomeworkStatus, homeworkStatusLabel, type HomeworkStatus, type HomeworkMetaStatus } from "@/shared/scoring/homeworkStatus";
 import { useTenantLabels } from "@/shared/hooks/useTenantLabels";
+import GradeScaleEditor from "./GradeScaleEditor";
 import HomeworkQuestionLedger from "./HomeworkQuestionLedger";
 import distributionStyles from "./HomeworkScoreDistribution.module.css";
 import { compareKoreanText, compareNullableNumbers } from "@/shared/utils/dataOrdering";
@@ -19,6 +20,7 @@ type HomeworkResultRow = {
   student_name: string;
   status: HomeworkStatus;
   score: number | null;
+  grade_label?: string | null;
   max_score: number | null;
   passed: boolean | null;
   clinic_required: boolean;
@@ -50,7 +52,7 @@ function statusLabel(status: HomeworkStatus, completion: boolean) {
 function resultValue(row: HomeworkResultRow, completion: boolean) {
   if (row.status === "NOT_SUBMITTED") return "미제출";
   if (row.score == null) return "미입력";
-  return completion ? (row.score >= 1 ? "O" : "X") : `${row.score}${row.max_score != null ? ` / ${row.max_score}` : ""}`;
+  return completion ? (row.score >= 1 ? "O" : "X") : `${row.score}${row.max_score != null ? ` / ${row.max_score}` : ""}${row.grade_label ? ` · ${row.grade_label}` : ""}`;
 }
 
 function StatusBadge({ status, completion = false }: { status: HomeworkStatus; completion?: boolean }) {
@@ -120,6 +122,7 @@ export default function HomeworkResultsPanel({ homeworkId, focusSection }: {
         student_name: row.student_name ?? "-",
         status,
         score: hw.block?.score ?? null,
+        grade_label: hw.grade_label,
         max_score: hw.block?.max_score ?? null,
         passed: hw.block?.passed ?? null,
         clinic_required: hw.block?.clinic_required ?? false,
@@ -242,7 +245,12 @@ export default function HomeworkResultsPanel({ homeworkId, focusSection }: {
     <div className="space-y-4">
       <section className="space-y-4 rounded border border-[var(--color-border-divider)] bg-[var(--color-bg-surface)] p-5">
         <div>
-          <h2 className="text-lg font-semibold">학생별 결과</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">학생별 결과</h2>
+            {!completion && homework.homework_type === "regular" && homework.grade_scale !== undefined && (
+              <GradeScaleEditor key={homeworkId} homeworkId={homeworkId} sessionId={sessionId} />
+            )}
+          </div>
           <div className="text-xs text-[var(--color-text-muted)]">점수 입력·미제출 처리·잠금은 세션 &gt; 성적 탭에서 진행하세요.</div>
         </div>
 
