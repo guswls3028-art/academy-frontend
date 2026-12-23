@@ -11,7 +11,7 @@ type Engine = {
     End(): void;
   };
 };
-type Input = { image: ArrayBuffer; core: string; wasm: string; kor: string; eng: string };
+type Input = { image: ArrayBuffer; core: string; wasm: ArrayBuffer; kor: ArrayBuffer; eng: ArrayBuffer };
 const scope = self as unknown as {
   importScripts(url: string): void;
   TesseractCore(opts: { wasmBinary: Uint8Array }): Promise<Engine>;
@@ -25,10 +25,8 @@ function local(url: string) {
   return asset;
 }
 
-async function bytes(url: string) {
-  const response = await fetch(local(url), { redirect: "error" });
-  if (!response.ok) throw new Error("Resource unavailable");
-  const data = new Uint8Array(await response.arrayBuffer());
+async function bytes(buffer: ArrayBuffer) {
+  const data = new Uint8Array(buffer);
   if (data[0] !== 31 || data[1] !== 139) return data;
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());

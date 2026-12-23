@@ -3,6 +3,7 @@
  * 실제 stale chunk 오류 복구는 ErrorBoundary가 별도로 제한해서 소유한다.
  */
 import { useEffect, useState } from "react";
+import { getLocalAsset } from "@/shared/api/getLocalAsset";
 
 declare const __BUILD_TIMESTAMP__: string;
 
@@ -25,11 +26,7 @@ async function hasNewVersion(): Promise<boolean> {
   const url = versionUrl();
   if (!url) return false;
   try {
-    const res = await fetch(url, {
-      cache: "no-store",
-      credentials: "same-origin",
-      mode: "same-origin",
-    });
+    const res = await getLocalAsset(url, { cache: "no-store" });
     if (!res.ok) return false;
     const contentType = res.headers.get("content-type") || "";
     if (!contentType.includes("json")) return false;
