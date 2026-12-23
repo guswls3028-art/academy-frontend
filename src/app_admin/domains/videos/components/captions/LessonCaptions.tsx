@@ -32,7 +32,8 @@ function EditorDialog({ videoId, title, close }: { videoId: number; title: strin
   const path = `/media/videos/${videoId}/captions/`;
   const cache = useQueryClient();
   const key = adminVideoQueryKeys.captions(videoId);
-  const [confirm, ask] = useState<Confirm | null>(null);
+  const [pending, setPending] = useState<{ action: Confirm; version?: string } | null>(null);
+  const confirm = pending?.action;
   const [changes, setChanges] = useState<{ rows: InputCue[]; version: string } | null>(null);
   const [message, setMessage] = useState("");
   const editor = useQuery({
@@ -41,18 +42,21 @@ function EditorDialog({ videoId, title, close }: { videoId: number; title: strin
     refetchInterval: query => ["queued", "running"].includes(query.state.data?.state ?? "") ? 12_000 : false,
   });
   const data = editor.data;
+  const ask = (action: Confirm | null) => setPending(action ? { action, version: data?.version } : null);
+  const changedDuringReview = !!pending && !["reload", "close"].includes(pending.action)
+    && (!pending.version || pending.version !== data?.version);
   const saved = useMemo(() => data?.draft.map(editable) ?? [], [data?.draft]);
   const rows = changes?.rows ?? saved;
   const ready = useMemo(() => prepare(rows, data?.duration ?? 0), [data?.duration, rows]);
   const update = useMutation({
-    mutationFn: async (action: Action) => {
+    mutationFn: async ({ action, version }: { action: Action; version: string }) => {
       await cache.cancelQueries({ queryKey: key });
       return (await api.put<Editor>(path, {
-        action, expected_version: changes?.version ?? data?.version,
+        action, expected_version: version,
         ...(action === "save" ? { cues: ready.cues } : { confirmed: true }),
       })).data;
     },
-    onSuccess: (next, action) => {
+    onSuccess: (next, { action }) => {
       cache.setQueryData(key, next);
       setChanges(null);
       setMessage(({ save: "초안을 저장했습니다.", publish: "저장한 자막을 공개했습니다.",
@@ -69,12 +73,15 @@ function EditorDialog({ videoId, title, close }: { videoId: number; title: strin
     ask(null);
   };
   const proceed = () => {
+    if (changedDuringReview) return;
     ask(null);
     if (confirm === "close") close();
     else if (confirm === "reload") {
       update.reset(); setChanges(null); setMessage(""); void editor.refetch();
     } else if (confirm === "load" && data) edit(data.proposal.map(editable));
-    else if (confirm === "generate" || confirm === "withdraw" || confirm === "publish") update.mutate(confirm);
+    else if (pending?.version && (confirm === "generate" || confirm === "withdraw" || confirm === "publish")) {
+      update.mutate({ action: confirm, version: pending.version });
+    }
   };
   return <AdminModal open size="xwide" onClose={() => { if (!busy) { if (changes) ask("close"); else close(); } }}>
     <ModalHeader title="자막·목차 Beta" description={title} />
@@ -107,16 +114,17 @@ function EditorDialog({ videoId, title, close }: { videoId: number; title: strin
           onFocus={event => event.target.select()} />
       </details>}
       {confirm ? <div className={styles.confirm}>
-        <p>{confirmText[confirm]}</p>
+        {changedDuringReview ? <p role="alert">확인 중 자막이 변경되었습니다. 돌아가서 최신 내용을 다시 검토해 주세요.</p>
+          : <p>{confirmText[confirm]}</p>}
         <Button size="sm" intent="secondary" onClick={() => ask(null)}>돌아가기</Button>
-        <Button size="sm" intent="primary" onClick={proceed}>확인하고 진행</Button>
+        <Button size="sm" intent="primary" disabled={changedDuringReview} onClick={proceed}>확인하고 진행</Button>
       </div> : <div className={styles.actions}>
         <Button size="sm" intent="ghost" disabled={busy} onClick={() => changes ? ask("close") : close()}>닫기</Button>
         <Button size="sm" intent="secondary" disabled={busy || editor.isFetching}
           onClick={() => changes ? ask("reload") : void editor.refetch()}>새로고침</Button>
         {data && <>
           <Button size="sm" intent="primary" disabled={!changes || busy || !!stale || !ready.cues?.length || running}
-            onClick={() => update.mutate("save")}>초안 저장</Button>
+            onClick={() => changes && update.mutate({ action: "save", version: changes.version })}>초안 저장</Button>
           <Button size="sm" intent="secondary" disabled={!!changes || busy || !saved.length || data.review_limited || data.media_changed || data.published_matches}
             onClick={() => ask("publish")}>저장본 공개</Button>
           {data.published && <Button size="sm" intent="secondary" disabled={busy || !!changes}

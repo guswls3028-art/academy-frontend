@@ -441,7 +441,9 @@ for (const width of [390, 1366]) {
     let draft: typeof proposal = [];
     let published = false;
     let generated = false;
+    let processing = false;
     let rev = 0;
+    if (width === 1366) await page.clock.install();
     await page.route("**/api/v1/media/videos/596/captions/", async route => {
       if (route.request().method() === "PUT") {
         const body = route.request().postDataJSON();
@@ -451,7 +453,7 @@ for (const width of [390, 1366]) {
         else published = body.action === "publish" && body.confirmed;
         rev++;
       }
-      await route.fulfill({ json: { version: String(rev), state: generated ? "ready" : "idle", duration: 3600,
+      await route.fulfill({ json: { version: String(rev), state: processing ? "running" : generated ? "ready" : "idle", duration: 3600,
         media_changed: false, review_limited: false, proposal: generated ? proposal : [], draft, published, published_matches: published } });
     });
     await gotoAndSettle(page, `${BASE}/workspace/videos/tree?videoId=596&lectureId=502&sessionId=542`);
@@ -470,10 +472,23 @@ for (const width of [390, 1366]) {
     await button("초안 저장").click();
     await expect(modal.getByText("초안을 저장했습니다.")).toBeVisible();
     expect(published).toBe(false);
+    processing = width === 1366;
     await page.reload({ waitUntil: "domcontentloaded" });
     await open.click();
     await expect(modal.getByLabel("자막", { exact: true })).toHaveValue("7번을 봅시다.");
     await button("저장본 공개").click();
+    if (processing) {
+      processing = false;
+      draft = [{ ...draft[0], text: "다른 교사가 고친 문장" }];
+      rev++;
+      await page.clock.fastForward(13_000);
+      await expect(modal.getByRole("alert")).toContainText("확인 중 자막이 변경되었습니다.");
+      await expect(button("확인하고 진행")).toBeDisabled();
+      expect(published).toBe(false);
+      await button("돌아가기").click();
+      await expect(modal.getByLabel("자막", { exact: true })).toHaveValue("다른 교사가 고친 문장");
+      await button("저장본 공개").click();
+    }
     await button("확인하고 진행").click();
     await expect(button("공개 철회")).toBeVisible();
     expect(published).toBe(true);

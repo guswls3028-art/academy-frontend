@@ -2,7 +2,7 @@
 import { expect, test } from "../fixtures/strictTest";
 import {
   api, assertNoHorizontalOverflow, assertQaStudentParentRuntime, cleanupQaFamily,
-  createQaFamily, installQaStudentParentBoundary, loginAdmin,
+  createQaFamily, installQaStudentParentBoundary, loginAdmin, loginApi,
   QA_ADMIN_PASSWORD, QA_ADMIN_USER, QA_BASE, QA_TENANT,
   STUDENT_PARENT_REALUSE_ENABLED, type QaFamily,
 } from "../helpers/qaStudentParentScenario";
@@ -13,7 +13,7 @@ import { gotoAndSettle } from "../helpers/wait";
 test.setTimeout(240_000);
 test.use({ serviceWorkers: "block", screenshot: "off", trace: "off", video: "off" });
 
-type Invoice = { id: number; student: number; status: string; due_date: string; paid_amount: number; total_amount: number };
+type Invoice = { id: number; invoice_number: string; student: number; status: string; due_date: string; paid_amount: number; total_amount: number };
 type List<T> = T[] | { count: number; results: T[] };
 const rows = <T,>(value: List<T>): T[] => Array.isArray(value) ? value : value.results;
 let family: QaFamily | null = null;
@@ -53,7 +53,7 @@ test.describe.serial("[real-use] 납기 경과 청구 즉시 연체", () => {
     expect(rows(before.body)).toHaveLength(0);
     const templateName = `QA overdue ${student.id}`;
     const template = await api(request, "POST", "/fees/templates/", access, {
-      name: templateName, fee_type: "TUITION", billing_cycle: "MONTHLY",
+      name: templateName, fee_type: "TEXTBOOK", billing_cycle: "MONTHLY",
       amount: 120000, is_active: true, auto_assign: false,
     });
     expect(template.status).toBe(201);
@@ -114,6 +114,37 @@ test.describe.serial("[real-use] 납기 경과 청구 즉시 연체", () => {
     const invoiceRow = page.getByRole("row").filter({ hasText: student.name });
     await expect(invoiceRow).toHaveAttribute("data-status", "OVERDUE");
     await expect(invoiceRow.getByText("연체", { exact: true })).toBeVisible();
+    await expect(invoiceRow.getByText("교재 포함", { exact: true })).toBeVisible();
+    await invoiceRow.getByRole("button", { name: invoice.invoice_number, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("교재 안내 · 납부 증빙 · 내부 메모").click();
+    const publicNote = "첫 수업에 교재 지참";
+    const privateNote = "검증용 내부 수납 메모";
+    await dialog.getByLabel(/· 교재 안내$/).fill(publicNote);
+    await dialog.getByLabel(/내부 메모 · 수납 관리자만/).fill(privateNote);
+    const saving = page.waitForResponse(response => response.request().method() === "POST"
+      && new URL(response.url()).pathname.endsWith(`/fees/invoices/${invoice.id}/guide/`));
+    await dialog.getByRole("button", { name: "안내와 메모 저장" }).click();
+    const saved = await saving;
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({ memo: privateNote, items: [{ is_textbook: true, textbook_note: publicNote }] });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(invoiceRow.getByText("교재 포함", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "미납 재안내" }).click();
+    const candidate = dialog.getByRole("checkbox", { name: new RegExp(student.name) });
+    await expect(candidate).toHaveCount(1);
+    await expect(candidate).toHaveAccessibleName(new RegExp(student.name));
+    await candidate.check();
+    await dialog.getByRole("button", { name: /선택 1건/ }).click();
+    await expect(invoiceRow).toContainText("앱 안내 1회");
+    const learner = await loginApi(request, student.ps_number, student.password);
+    const readable = await api(request, "GET", `/student/fees/invoices/${invoice.id}/`, learner.access);
+    expect(readable.status).toBe(200);
+    expect(readable.body).toMatchObject({
+      has_textbooks: true, active_reminder_at: expect.any(String), items: [{ is_textbook: true, textbook_note: publicNote }],
+    });
+    expect(readable.body).not.toHaveProperty("memo");
+    expect(JSON.stringify(readable.body)).not.toContain(privateNote);
 
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 900 });

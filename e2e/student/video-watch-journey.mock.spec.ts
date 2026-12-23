@@ -1286,7 +1286,8 @@ for (const width of [390, 1366]) {
           policy: { access_mode: "FREE_REVIEW", monitoring_enabled: false, allow_seek: true,
             playback_rate: { max: 2, ui_control: true }, source: { type: "s3", provider: "uploaded" } } },
     }));
-    await page.route("**/api/v1/media/videos/562/captions/viewer/**", route => route.fulfill({ json: { cues: [
+    let views = 0;
+    await page.route("**/api/v1/media/videos/562/captions/viewer/**", route => route.fulfill({ json: { cues: ++views > 1 ? [] : [
       { start: 0, end: 4000, text: "인사", chapter: "시작", question: null },
       { start: 24000, end: 39000, text: "식을 정리합니다", chapter: "방정식 풀이", question: 7 },
     ] } }));
@@ -1300,5 +1301,9 @@ for (const width of [390, 1366]) {
     await expect.poll(() => media.evaluate(node => (node as HTMLVideoElement).currentTime)).toBeGreaterThan(23);
     await page.getByRole("button", { name: "자막과 목차 닫기" }).click();
     await expect(page.getByText("식을 정리합니다")).toHaveCount(0);
+    await page.getByRole("button", { name: "자막 · 목차와 문항 찾기" }).click();
+    await expect(page.getByText("지금 공개된 자막이 없습니다.")).toBeVisible();
+    await expect(page.getByText("식을 정리합니다")).toHaveCount(0);
+    expect(views).toBe(2);
   });
 }

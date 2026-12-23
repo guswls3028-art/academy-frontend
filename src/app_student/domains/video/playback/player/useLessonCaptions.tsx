@@ -11,16 +11,17 @@ export function useLessonCaptions(
   jump: (seconds: number) => void,
 ) {
   const [open, setOpen] = useState(false);
+  const [opening, setOpening] = useState(0);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(40);
   const { user } = useAuthContext();
   const enabled = Boolean(user?.tenantRole === "student" && available && enrollmentId && enrollmentId > 0);
   const captions = useQuery({
-    queryKey: studentVideoQueryKeys.captions(studentVideoQueryScope(user), videoId, enrollmentId),
+    queryKey: studentVideoQueryKeys.captions(studentVideoQueryScope(user), videoId, enrollmentId, opening),
     queryFn: async ({ signal }) => (await api.get<{ cues: CaptionCue[] }>(
       `/media/videos/${videoId}/captions/viewer/`, { params: { enrollment_id: enrollmentId }, signal },
     )).data.cues,
-    enabled: enabled && open, gcTime: 0, retry: false,
+    enabled: enabled && open, staleTime: 0, gcTime: 0, retry: false,
     refetchInterval: enabled && open ? 60_000 : false,
   });
   const cues = captions.isError || !enabled || !open ? undefined : captions.data;
@@ -35,7 +36,10 @@ export function useLessonCaptions(
   return {
     overlay: active && <div className={styles.overlay}><span>{active.text}</span></div>,
     panel: enabled && <section className={styles.panel} aria-label="수업 자막">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <button type="button" aria-expanded={open} onClick={() => {
+        if (!open) setOpening(value => value + 1);
+        setOpen(!open);
+      }}>
         {open ? "자막과 목차 닫기" : "자막 · 목차와 문항 찾기"}
       </button>
       {open && (captions.isError ? <div role="alert">
