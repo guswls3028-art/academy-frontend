@@ -23,6 +23,12 @@ export default function AccountPasswordSettings({ openFromGuide = false }: { ope
     finally { setBusy(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  function edit(role: "student" | "parent", next: AccountPasswordPolicy) {
+    setPolicy(next);
+    setChangedRoles((current) => ({ ...current, [role]: true }));
+    setMessage("");
+    setError("");
+  }
   async function save() {
     if (!policy) return;
     const changes: Partial<AccountPasswordPolicy> = {};
@@ -52,7 +58,7 @@ export default function AccountPasswordSettings({ openFromGuide = false }: { ope
           <div key={role} className="min-w-0 space-y-2">
             <label htmlFor={`${id}-${role}`} className="block text-sm font-medium">{role === "student" ? "학생" : "학부모"} 초기 비밀번호 방식</label>
             <select id={`${id}-${role}`} className="ds-input w-full" value={policy[`${role}_mode`] ?? ""} disabled={busy}
-              onChange={(event) => { setPolicy({ ...policy, [`${role}_mode`]: event.target.value }); setChangedRoles({ ...changedRoles, [role]: true }); }}>
+              onChange={(event) => edit(role, { ...policy, [`${role}_mode`]: event.target.value })}>
               <option value="" disabled>미설정 · 방식을 선택해 주세요</option>
               <option value="fixed">직접 입력</option>
               <option value="phone_last4">본인 전화번호 뒤 4자리</option>
@@ -62,7 +68,7 @@ export default function AccountPasswordSettings({ openFromGuide = false }: { ope
               <label htmlFor={`${id}-${role}-fixed`} className="block text-sm">{role === "student" ? "학생" : "학부모"} 공통 초기 비밀번호</label>
               <input id={`${id}-${role}-fixed`} className="ds-input w-full" type="password" autoComplete="new-password" minLength={4}
                 value={policy[`${role}_fixed_password`]} disabled={busy} placeholder="4자 이상 입력"
-                onChange={(event) => { setPolicy({ ...policy, [`${role}_fixed_password`]: event.target.value }); setChangedRoles({ ...changedRoles, [role]: true }); }} />
+                onChange={(event) => edit(role, { ...policy, [`${role}_fixed_password`]: event.target.value })} />
             </>}
           </div>
         ))}
