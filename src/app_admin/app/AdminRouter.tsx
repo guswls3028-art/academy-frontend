@@ -189,7 +189,7 @@ export default function AdminRouter() {
           <Route path="home" element={renderLazyRoute(StudentsHomePage)} />
           <Route path="surveys" element={renderLazyRoute(SurveysPage)} />
           <Route path="surveys/collection" element={renderLazyRoute(SchoolReportCollectionPage)} />
-          <Route path="surveys/new" element={renderLazyRoute(SurveyEditorPage)} />
+          <Route path="surveys/new" element={renderLazyRoute(SurveysPage)} />
           <Route path="surveys/:surveyId" element={renderLazyRoute(SurveyDetailPage)} />
           <Route path="surveys/:surveyId/edit" element={renderLazyRoute(SurveyEditorPage)} />
           <Route path="requests" element={<Suspense fallback={<RouteFallback />}><StudentsRequestsPage /></Suspense>} />

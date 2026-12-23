@@ -1,7 +1,7 @@
 .detail,.results,.periodPicker { min-width:0; color:var(--color-text-primary); }
 .detail,.periodPicker,.results { container-type:inline-size; }
 .periodPicker,.choose,.segment,.heading,.note { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.periodPicker { margin-bottom: 18px; }
+.periodPicker { margin-bottom: var(--school-report-period-gap, 18px); }
 .periodPicker > button { margin-inline-start:auto; }
 .choose { gap:10px; }
 .choose select,.segment button {
