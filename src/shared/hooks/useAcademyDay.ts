@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { academyDate } from "@/shared/utils/localDate";
 
 const zone = { timeZone: "Asia/Seoul" };
-const calendar = new Intl.DateTimeFormat("en-CA", zone);
 const label = new Intl.DateTimeFormat("ko-KR", { ...zone, month: "long", day: "numeric", weekday: "long" });
 const clock = new Intl.DateTimeFormat("en-GB", { ...zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
@@ -9,12 +9,17 @@ export function useAcademyDay() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const refresh = () => setNow(new Date());
-    const timer = window.setInterval(refresh, 60_000);
+    const delay = () => 60_000 - Date.now() % 60_000;
+    const tick = () => {
+      refresh();
+      timer = window.setTimeout(tick, delay());
+    };
+    let timer = window.setTimeout(tick, delay());
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
-  return { day: calendar.format(now), dayLabel: label.format(now), time: clock.format(now) };
+  return { day: academyDate(now), dayLabel: label.format(now), time: clock.format(now) };
 }

@@ -162,6 +162,7 @@ arrivalOverview.items.sort((left, right) =>
 async function seed(page: Page) {
   test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), "등원 운영 route-mock 검증은 로컬 dev 서버 전용");
   await installTenantOneInitScript(page);
+  await page.clock.setFixedTime(new Date(arrivalOverview.generated_at));
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
@@ -311,6 +312,52 @@ test("대시보드와 우상단 알림이 보강·클리닉 준비를 같은 현
   expect(rect?.x ?? -1).toBeGreaterThanOrEqual(0);
   expect((rect?.x ?? 0) + (rect?.width ?? 999)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: "test-results/arrival-operations-390.png", fullPage: false });
+});
+
+test("한국 자정 뒤 탭 복귀 시 전날 등원을 숨기고 알림과 한 번만 조회한다", async ({ page }) => {
+  const state = createState();
+  await seed(page);
+  await page.clock.setFixedTime(new Date("2026-08-01T23:59:58+09:00"));
+  await installApi(page, state);
+  await page.goto(`${BASE}/workspace/dashboard`, { waitUntil: "domcontentloaded" });
+  const board = page.getByRole("region", { name: "오늘 등원 예정" });
+  const brief = page.getByRole("region", { name: "오늘 일과" });
+  await expect(board.getByRole("button", { name: "김준혁 보강 상세로 이동" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /클리닉 승인 대기.*3건/ })).toBeVisible();
+  expect(state.arrivalOverviewRequests).toBe(1);
+
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  let valid = false;
+  await page.route("**/lectures/attendance/arrival-overview/", async route => {
+    state.arrivalOverviewRequests++;
+    await delayed;
+    await route.fulfill({ json: valid ? {
+      ...arrivalOverview, today: "2026-08-02", tomorrow: "2026-08-03", range_end: "2026-08-08",
+      generated_at: "2026-08-02T00:00:01+09:00",
+      summary: { ...arrivalOverview.summary, today: 1, tomorrow: 0, upcoming: 2, overdue: 0, soon: 0, time_unset: 0 },
+      items: arrivalOverview.items.filter(item => item.date >= "2026-08-02"),
+    } : arrivalOverview });
+  });
+  await page.clock.setFixedTime(new Date("2026-08-02T00:00:01+09:00"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  try {
+    await expect(brief).toContainText("8월 2일");
+    await expect(brief).toContainText("보강 등원확인 중");
+    await expect(page.getByRole("button", { name: "김준혁 보강 상세로 이동" })).toHaveCount(0);
+    await expect.poll(() => state.arrivalOverviewRequests).toBe(2);
+  } finally {
+    release();
+  }
+  const error = page.getByRole("region", { name: "등원 예정 오류" });
+  await expect(error).toBeVisible();
+  await expect(brief).toContainText("보강 등원확인 필요");
+  valid = true;
+  await error.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(board.getByRole("button", { name: "최도윤 클리닉 상세로 이동" })).toBeVisible();
+  await expect(brief).toContainText("보강 등원0건");
+  await expect(brief).toContainText("클리닉 등원1건");
+  expect(state.arrivalOverviewRequests).toBe(3);
 });
 
 test("7일 일정이 없으면 대시보드를 압축하고 기존 입력 화면으로 바로 연결한다", async ({ page }) => {

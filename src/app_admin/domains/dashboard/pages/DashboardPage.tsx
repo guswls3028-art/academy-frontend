@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { fetchActiveExamCount } from "@admin/domains/exams/api/exams.api";
 import { useMessagingInfo } from "@admin/domains/messages/hooks/useMessagingInfo";
 import {
-  arrivalOverviewQueryKey,
+  arrivalOverviewForDay,
   fetchArrivalOverview,
   type ArrivalOverviewItem,
 } from "@/shared/api/contracts/arrivalOverview";
@@ -30,7 +30,7 @@ export default function DashboardPage() {
     refetchInterval: 60_000, refetchOnMount: "always", refetchOnWindowFocus: "always", retry: false,
   });
   const arrivals = useQuery({
-    queryKey: arrivalOverviewQueryKey,
+    queryKey: arrivalOverviewForDay(day),
     queryFn: fetchArrivalOverview,
     staleTime: 20_000,
     refetchInterval: 30_000,
@@ -38,7 +38,8 @@ export default function DashboardPage() {
   const lessons = classes.isSuccess ? classes.data : undefined;
   const missing = lessons?.every(row => row.progress)
     ? lessons.reduce((total, row) => total + (row.progress?.missing ?? 0), 0) : undefined;
-  const today = arrivals.isSuccess ? arrivals.data.items.filter(item => item.date === arrivals.data.today) : undefined;
+  const overview = arrivals.isSuccess && arrivals.data.today === day ? arrivals.data : undefined;
+  const today = overview?.items.filter(item => item.date === day);
   const metrics = [
     { label: "수업", count: lessons?.length, pending: classes.isPending },
     { label: "출결 미입력", count: missing, pending: classes.isPending },
@@ -85,9 +86,9 @@ export default function DashboardPage() {
           <div className={styles.schedule}>
             <TodayClassesPanel classes={classes} time={time} />
             <ArrivalOperationsBoard
-              data={arrivals.data}
+              data={overview}
               loading={arrivals.isPending}
-              error={arrivals.isError}
+              error={arrivals.isError || (arrivals.isSuccess && !overview)}
               onRetry={() => void arrivals.refetch()}
               onNavigate={openArrival}
               onOpenSupplement={() => navigate("/workspace/lectures")}
