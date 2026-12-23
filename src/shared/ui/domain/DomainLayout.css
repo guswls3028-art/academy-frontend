@@ -85,7 +85,8 @@
 }
 
 .domain-layout__help {
-  transform: translateY(1px);
+  /* Keep the mobile help popup fixed to the viewport, not the icon. */
+  top: 1px;
 }
 
 .domain-layout__content {

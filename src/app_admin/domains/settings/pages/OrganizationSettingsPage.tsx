@@ -2,6 +2,7 @@
 // 설정 > 학원 정보 — 섹션형, 여러 학원 등록/추가/수정/제거 (owner 전용)
 
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router";
 import { isAxiosError } from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FiCheck, FiX, FiLock, FiPlus, FiTrash2, FiMessageCircle, FiFileText } from "react-icons/fi";
@@ -161,6 +162,8 @@ function AcademyRow({
 }
 
 export default function OrganizationSettingsPage() {
+  const { hash } = useLocation();
+  const passwordSettings = <AccountPasswordSettings openFromGuide={hash === "#initial-password"} />;
   const qc = useQueryClient();
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -244,7 +247,7 @@ export default function OrganizationSettingsPage() {
     return (
       <div className={s.page}>
         <AcademyModeSection />
-        <AccountPasswordSettings />
+        {passwordSettings}
         {canManageStudentReport && <StudentGradeReportLayoutEditor />}
         <div className={s.sectionHeader}>
           <h2 className={s.sectionTitle}>학원 정보</h2>
@@ -268,7 +271,7 @@ export default function OrganizationSettingsPage() {
     return (
       <div className={s.page}>
         <AcademyModeSection />
-        <AccountPasswordSettings />
+        {passwordSettings}
         <div className={s.sectionHeader}><h2 className={s.sectionTitle}>학원 정보</h2></div>
         {tenantQ.isError ? (
           <div className={s.recoveryBox} role="alert">
@@ -286,7 +289,7 @@ export default function OrganizationSettingsPage() {
   return (
     <div className={s.page}>
       <AcademyModeSection />
-      <AccountPasswordSettings />
+      {passwordSettings}
 
       <div className={s.sectionHeader}>
         <h2 className={s.sectionTitle}>학원 정보</h2>

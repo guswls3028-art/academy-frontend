@@ -175,8 +175,16 @@ test.afterEach(async ({ request }) => {
 test("SSOT: role-only setting PATCH persists and does not preselect registration", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const before = await expectApi<Policy>(request, "GET", policyPath, admin);
-  await gotoAndSettle(page, `${QA_BASE}/workspace/settings/organization`);
-  await page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true }).click();
+  await gotoAndSettle(page, `${QA_BASE}/workspace/students/home`);
+  await expect(page.getByRole("button", { name: "학생 추가", exact: true })).toBeVisible();
+  const title = "학생 · 학부모 초기 비밀번호 설정";
+  await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "학생 관리 도움말", exact: true }).click();
+  const guide = page.getByRole("dialog", { name: "학생 관리 안내" });
+  await expect(guide).toBeInViewport({ ratio: 0.99 });
+  await guide.getByRole("link", { name: title }).click();
+  await expect(page).toHaveURL(`${QA_BASE}/workspace/settings/organization#initial-password`);
+  await expect(page.getByLabel("학생 초기 비밀번호 방식", { exact: true })).toBeVisible();
   await page.getByLabel("학생 초기 비밀번호 방식", { exact: true }).selectOption("fixed");
   await page.getByLabel("학생 공통 초기 비밀번호", { exact: true }).fill(direct);
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith(policyPath));
@@ -194,11 +202,14 @@ test("SSOT: role-only setting PATCH persists and does not preselect registration
   expect(second.status()).toBe(200);
   expect(Object.keys(second.request().postDataJSON())).toEqual(["parent_mode"]);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true }).click();
+  await expect(page.getByLabel("학부모 초기 비밀번호 방식", { exact: true })).toBeVisible();
   await expect(page.getByLabel("학생 초기 비밀번호 방식", { exact: true })).toHaveValue("fixed");
   await expect(page.getByLabel("학부모 초기 비밀번호 방식", { exact: true })).toHaveValue("phone_last4");
   expect((await expectApi<Policy>(request, "GET", policyPath, admin)).student_fixed_password === direct).toBe(true);
   const confirmation = await openRegistration(page, fixture("settings"));
+  await expect(confirmation.getByText("학원 기본 설정: 직접 입력", { exact: true })).toBeVisible();
+  await expect(confirmation.getByText("학원 기본 설정: 전화번호 뒤 4자리", { exact: true })).toBeVisible();
+  await expect(confirmation.getByRole("radio", { checked: true })).toHaveCount(0);
   await confirmation.getByRole("button", { name: "다시 확인", exact: true }).click();
 });
 
