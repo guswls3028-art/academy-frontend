@@ -26,6 +26,7 @@ import { isClinicSessionFull } from "@/shared/utils/clinicSessionCapacity";
 import { fetchClinicSessions, type ClinicSessionDetail } from "../../api/clinicSessions.api";
 import type { ClinicParticipant } from "../../api/clinicParticipants.api";
 import { useClinicParticipants } from "../../hooks/useClinicParticipants";
+import { ScheduleCommands } from "./ScheduleCommands";
 import { BookingPrompt } from "./BookingPrompt";
 import { clinicQueryKeys } from "../../queryKeys";
 import ClinicCreatePanel from "../../components/ClinicCreatePanel";
@@ -248,6 +249,11 @@ export default function ClinicSchedulePage() {
             </p>
           </div>
           <div className={styles.headerActions}>
+            <ScheduleCommands selectedDate={selectedDate} onApplied={(date) => {
+              selectCalendarDate(date);
+              refreshWeek();
+              void queryClient.invalidateQueries({ queryKey: clinicQueryKeys.sessionsTree });
+            }} />
             <Button
               intent="secondary"
               size="md"
