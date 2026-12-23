@@ -37,7 +37,6 @@ const scoreFile = `qa-parent-score-${runStamp}.pdf`;
 const folderName = `QA 학부모 폴더 ${runStamp}`;
 
 async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, primary: QaFamily["students"][number], testInfo: TestInfo) {
-  const reportUrl = `${QA_BASE}/workspace/mobile/results?tab=school-report`;
   let teacherRequests = 0;
   teacherPage.on("request", (request) => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/results/school-reports/requests/")) {
@@ -45,7 +44,17 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
     }
   });
   await gotoAndSettle(teacherPage, QA_BASE + "/workspace/mobile", { timeout: 30_000 });
+  const summary = teacherPage.getByRole("region", { name: "성적 취합", exact: true });
+  await summary.getByText("시험 변경", { exact: true }).click();
+  await summary.getByRole("button", { name: "2학기 중간", exact: true }).click();
+  await expect(teacherPage).toHaveURL(/semester=2&exam_round=first/);
+  const selectedDashboard = teacherPage.url();
+  const submitted = summary.getByRole("progressbar", { name: "성적표 제출" });
+  await expect(submitted).toBeVisible();
+  const beforeSubmission = Number(await submitted.getAttribute("value"));
+  await assertNoHorizontalOverflow(teacherPage);
   await teacherPage.getByRole("button", { name: /성적 취합 요청/ }).click();
+  await expect(teacherPage).toHaveURL(/mobile\/results\?tab=school-report&academic_year=\d{4}&semester=2&exam_round=first/);
   const midterm = teacherPage.getByRole("button", { name: "2학기 중간", exact: true });
   await expect(midterm).toBeVisible({ timeout: 20_000 });
   await midterm.click();
@@ -90,7 +99,13 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   await expect(studentPage.getByText("92.5", { exact: true })).toBeVisible();
   await expect(studentPage.getByText("0", { exact: true })).toBeVisible();
 
-  await gotoAndSettle(teacherPage, reportUrl, { timeout: 30_000 });
+  await gotoAndSettle(teacherPage, selectedDashboard, { timeout: 30_000 });
+  await expect(submitted).toHaveAttribute("value", String(beforeSubmission + 1));
+  await teacherPage.reload();
+  await expect(submitted).toHaveAttribute("value", String(beforeSubmission + 1));
+  await summary.scrollIntoViewIfNeeded();
+  await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-summary-390.png") });
+  await summary.getByRole("button", { name: "성적 취합 요청" }).click();
   await expect(midterm).toBeVisible({ timeout: 20_000 });
   await midterm.click();
   await teacherPage.getByRole("searchbox", { name: "학생 검색" }).fill(primary.name);
@@ -116,6 +131,11 @@ async function verifySchoolReportFlow(studentPage: Page, teacherPage: Page, prim
   await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-detail-390.png") });
   await teacherPage.setViewportSize({ width: 1366, height: 900 });
   await gotoAndSettle(teacherPage, QA_BASE + "/workspace/dashboard", { timeout: 30_000 });
+  await summary.getByText("시험 변경", { exact: true }).click();
+  await summary.getByRole("button", { name: "2학기 중간", exact: true }).click();
+  await expect(submitted).toHaveAttribute("value", String(beforeSubmission + 1));
+  await summary.getByText("시험 변경", { exact: true }).click();
+  await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-summary-1366.png") });
   await teacherPage.getByRole("button", { name: "성적 취합 요청" }).click();
   await teacherPage.getByRole("button", { name: "모의고사", exact: true }).click();
   await teacherPage.getByLabel("시행 월", { exact: true }).selectOption("10");

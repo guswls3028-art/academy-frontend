@@ -1,24 +1,6 @@
-/**
- * PATH: src/app_admin/domains/dashboard/pages/DashboardPage.tsx
- * Dashboard — today's academy operations board.
- *
- * Existing read contracts remain the SSOT. This page only reorganizes the
- * current lecture, exam, submission, QnA, clinic, and messaging signals.
- */
-import TodayClassesPanel from "../components/TodayClassesPanel";
-import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
-import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  CalendarClock,
-  ClipboardCheck,
-  FileCheck2,
-  MessageCircle,
-  MessageCircleQuestion,
-} from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { fetchActiveExamCount } from "@admin/domains/exams/api/exams.api";
 import { useMessagingInfo } from "@admin/domains/messages/hooks/useMessagingInfo";
 import {
@@ -26,50 +8,45 @@ import {
   fetchArrivalOverview,
   type ArrivalOverviewItem,
 } from "@/shared/api/contracts/arrivalOverview";
-import { Badge, Button } from "@/shared/ui/ds";
+import { useAcademyDay } from "@/shared/hooks/useAcademyDay";
+import { useOperationalNotificationCounts } from "@/shared/hooks/useOperationalNotificationCounts";
+import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSummary";
+import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
+import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
+import { Badge, Button, ICON } from "@/shared/ui/ds";
 import { InlineHelp } from "@/shared/ui/guide";
 import { DomainLayout } from "@/shared/ui/layout";
-import { useOperationalNotificationCounts } from "@/shared/hooks/useOperationalNotificationCounts";
+import { ArrivalOperationsBoard } from "../components/ArrivalOperationsBoard";
+import TodayClassesPanel from "../components/TodayClassesPanel";
 import { adminDashboardQueryKeys } from "../queryKeys";
-import {
-  ArrivalOperationsBoard,
-  UpcomingArrivalCard,
-} from "../components/ArrivalOperationsBoard";
+import { fetchTodayClasses } from "../todayClasses";
 import styles from "./DashboardPage.module.css";
 
 export default function DashboardPage() {
-  const navigate = useNavigate();
-  const operationalNotifications = useOperationalNotificationCounts();
-
-  const {
-    data: messagingInfo,
-    isLoading: messagingLoading,
-    isError: messagingError,
-  } = useMessagingInfo();
-  const { data: activeExamCount = 0, isLoading: eLoading, isError: eError, refetch: retryExams } = useQuery({
-    queryKey: adminDashboardQueryKeys.exams,
-    queryFn: fetchActiveExamCount,
-    staleTime: 60 * 1000,
+  const { day, dayLabel, time } = useAcademyDay();
+  const classes = useQuery({
+    queryKey: adminDashboardQueryKeys.todayClasses(day),
+    queryFn: ({ signal }) => fetchTodayClasses(day, signal),
+    refetchInterval: 60_000, refetchOnMount: "always", refetchOnWindowFocus: "always", retry: false,
   });
-  const arrivalQuery = useQuery({
+  const arrivals = useQuery({
     queryKey: arrivalOverviewQueryKey,
     queryFn: fetchArrivalOverview,
-    staleTime: 20 * 1000,
-    refetchInterval: 30 * 1000,
+    staleTime: 20_000,
+    refetchInterval: 30_000,
   });
+  const lessons = classes.isSuccess ? classes.data : undefined;
+  const missing = lessons?.every(row => row.progress)
+    ? lessons.reduce((total, row) => total + (row.progress?.missing ?? 0), 0) : undefined;
+  const today = arrivals.isSuccess ? arrivals.data.items.filter(item => item.date === arrivals.data.today) : undefined;
+  const metrics = [
+    { label: "수업", count: lessons?.length, pending: classes.isPending },
+    { label: "출결 미입력", count: missing, pending: classes.isPending },
+    { label: "보강 등원", count: today?.filter(item => item.source === "supplement").length, pending: arrivals.isPending },
+    { label: "클리닉 등원", count: today?.filter(item => item.source === "clinic").length, pending: arrivals.isPending },
+  ];
 
-  const notificationSourceFailed = (source: typeof operationalNotifications.failures[number]) => (
-    operationalNotifications.isError || operationalNotifications.failures.includes(source)
-  );
-  const extraTasks = operationalNotifications.items.filter(({ type }) =>
-    !notificationSourceFailed(type) &&
-    ["homework_review", "counsel", "registration_requests", "consult", "reports", "video_failed"].includes(type),
-  );
-  const taskError = eError || operationalNotifications.isError
-    || operationalNotifications.failures.some((source) => source !== "community" && !source.startsWith("arrivals_"));
-  const pendingQnaCount = operationalNotifications.counts.qnaPending;
-  const pendingSubmissionCount = operationalNotifications.counts.recentSubmissions;
-  const pendingClinicCount = operationalNotifications.counts.clinicPending;
+  const navigate = useNavigate();
   const openArrival = (item: ArrivalOverviewItem) => {
     if (item.source === "supplement" && item.lecture_id && item.session_id) {
       navigate(`/workspace/lectures/${item.lecture_id}/sessions/${item.session_id}/attendance`);
@@ -81,268 +58,141 @@ export default function DashboardPage() {
     }
     navigate("/workspace/clinic/bookings");
   };
-  const alimtalkState = messagingLoading
-    ? "loading"
-    : messagingError || !messagingInfo
-      ? "error"
-      : messagingInfo.alimtalk_available
-        ? "ready"
-        : "disconnected";
-  const customChannelActive = messagingInfo?.custom_channel_status === "active";
-  const customChannelPending = messagingInfo?.custom_channel_status === "pending_templates";
-  const customChannelSuspended = messagingInfo?.custom_channel_status === "suspended";
-  const readyGuide = "보낼 내용을 미리 확인하고, 결과는 발송 내역에서 확인하세요. 자동 안내는 메시지 설정에서 따로 확인할 수 있습니다.";
-  const alimtalkCopy = {
-    loading: {
-      title: "알림톡 상태를 확인하고 있습니다",
-      description: "연동 및 발송 설정을 불러오는 중입니다.",
-      badge: "확인 중",
-      tone: "info" as const,
-    },
-    error: {
-      title: "알림톡 상태를 확인하지 못했습니다",
-      description: "일시적으로 설정 상태를 불러오지 못했습니다. 메시지 설정에서 다시 확인해 주세요.",
-      badge: "불러오기 실패",
-      tone: "danger" as const,
-    },
-    disconnected: {
-      title: customChannelSuspended ? "우리 학원 채널 점검 필요" : "발송 준비를 확인해 주세요",
-      description: customChannelSuspended
-        ? "승인 양식 상태가 달라 전용 채널 발송을 안전하게 막았습니다. 메시지 설정에서 상태를 확인해 주세요."
-        : "현재 발송 준비가 완료되지 않았습니다. 설정 상태를 확인해 주세요.",
-      badge: "설정 필요",
-      tone: "warning" as const,
-    },
-    ready: {
-      title: "알림톡 발송 가능",
-      description: customChannelActive
-        ? `우리 학원 카카오 채널로 알림톡을 보낼 수 있습니다. ${readyGuide}`
-        : customChannelPending
-          ? `우리 학원 채널 양식 ${messagingInfo?.custom_channel_approved_templates ?? 0}/${messagingInfo?.custom_channel_required_templates ?? 0}개를 준비 중입니다. 완료 전에는 공용 카카오 채널로 보낼 수 있습니다. ${readyGuide}`
-          : `공용 카카오 채널로 알림톡을 보낼 수 있습니다. ${readyGuide}`,
-      badge: "정상",
-      tone: "success" as const,
-    },
-  }[alimtalkState];
 
   return (
-    <DomainLayout
-      title="대시보드"
-      headerActions={<DashboardAttendanceQr />}
-      description="학원 운영 현황을 한눈에 확인하세요."
-    >
+    <DomainLayout title="대시보드" density="compact" headerActions={<DashboardAttendanceQr />}
+      help={<p>학원 운영 현황을 한눈에 확인하세요. 수업과 등원은 오늘 일정이며, 성적 취합은 선택한 시험의 누적 현황입니다.</p>}>
       <div className={styles.dashboard}>
-        <StaffNoticePanel />
-        <TodayClassesPanel />
-        <ArrivalOperationsBoard
-          data={arrivalQuery.data}
-          loading={arrivalQuery.isLoading}
-          error={arrivalQuery.isError}
-          onRetry={() => arrivalQuery.refetch()}
-          onNavigate={openArrival}
-          onOpenSupplement={() => navigate("/workspace/lectures")}
-          onOpenClinic={() => navigate("/workspace/clinic/bookings")}
-        />
-
-        <div className={styles.workspaceGrid}>
-          <section className={styles.taskBoard} aria-labelledby="dashboard-task-title">
-            <header className={styles.sectionHeader}>
-              <div>
-                <span>먼저 확인할 업무</span>
-                <div className={styles.sectionTitleRow}>
-                  <h2 id="dashboard-task-title">오늘 처리할 일</h2>
-                  <InlineHelp
-                    title="오늘 처리할 일 안내"
-                    ariaLabel="오늘 처리할 일 도움말"
-                    tone="admin"
-                    align="left"
-                  >
-                    <p>아래 항목은 학생/학부모가 기다리고 있습니다.</p>
-                  </InlineHelp>
-                </div>
-                <p>대기 중인 업무를 누르면 바로 해당 화면으로 이동합니다.</p>
+        <section className={styles.brief} aria-label="오늘 일과">
+          <div>
+            <h2>오늘 일과</h2>
+            <time dateTime={day}>{dayLabel}</time>
+          </div>
+          <dl>
+            {metrics.map(({ label, count, pending }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{count == null ? <span>{pending ? "확인 중" : "확인 필요"}</span> : <>{count}<small>건</small></>}</dd>
               </div>
-              <Button intent="secondary" size="sm" onClick={() => navigate("/workspace/students/surveys/collection")}>성적 취합 요청</Button>
-            </header>
-
-            <div className={styles.taskGrid}>
-              <TaskCard
-                label="미답변 질문"
-                description="학생 질문에 답변합니다."
-                loading={operationalNotifications.isLoading}
-                error={notificationSourceFailed("qna")}
-                value={pendingQnaCount}
-                action="답변하기"
-                tone="question"
-                icon={<MessageCircleQuestion size={20} aria-hidden="true" />}
-                onClick={() => navigate("/workspace/community/qna")}
-              />
-              <TaskCard
-                label="제출 채점 대기"
-                description="들어온 제출 자료를 확인합니다."
-                loading={operationalNotifications.isLoading}
-                error={notificationSourceFailed("submissions")}
-                value={pendingSubmissionCount}
-                action="채점하기"
-                tone="submission"
-                icon={<FileCheck2 size={20} aria-hidden="true" />}
-                onClick={() => navigate("/workspace/results/submissions")}
-              />
-              <TaskCard
-                label="운영 중 시험"
-                description="진행 상태와 결과를 관리합니다."
-                loading={eLoading}
-                error={eError}
-                value={activeExamCount}
-                action="관리하기"
-                tone="exam"
-                icon={<ClipboardCheck size={20} aria-hidden="true" />}
-                onClick={() => navigate("/workspace/exams")}
-              />
-              <TaskCard
-                label="클리닉 승인 대기"
-                description="학생이 신청한 일정을 확인합니다."
-                loading={operationalNotifications.isLoading}
-                error={notificationSourceFailed("clinic")}
-                value={pendingClinicCount}
-                action="예약 확인"
-                tone="clinic"
-                icon={<CalendarClock size={20} aria-hidden="true" />}
-                onClick={() => navigate("/workspace/clinic/bookings?focus=pending")}
-              />
-            </div>
-            {extraTasks.length > 0 && (
-              <nav className={styles.extraTasks} aria-label="추가 대기 업무">
-                {extraTasks.map((task) => (
-                  <Link key={task.type} to={task.to}>{task.label} <strong>{task.count}건</strong></Link>
-                ))}
-              </nav>
-            )}
-            {taskError && (
-              <div className={styles.extraTasks} role="alert">
-                일부 업무 건수를 확인하지 못했습니다.
-                <Button size="sm" intent="secondary" onClick={() => {
-                  if (eError) void retryExams();
-                  void operationalNotifications.refetch();
-                }}>다시 확인</Button>
-              </div>
-            )}
-          </section>
-
-          <aside className={styles.sideColumn}>
-            <UpcomingArrivalCard
-              data={arrivalQuery.data}
-              loading={arrivalQuery.isLoading}
-              error={arrivalQuery.isError}
+            ))}
+          </dl>
+        </section>
+        <div className={styles.columns}>
+          <div className={styles.summary}>
+            <SchoolReportSummary key={day} />
+            <PendingWork />
+          </div>
+          <div className={styles.schedule}>
+            <TodayClassesPanel classes={classes} time={time} />
+            <ArrivalOperationsBoard
+              data={arrivals.data}
+              loading={arrivals.isPending}
+              error={arrivals.isError}
+              onRetry={() => void arrivals.refetch()}
               onNavigate={openArrival}
+              onOpenSupplement={() => navigate("/workspace/lectures")}
+              onOpenClinic={() => navigate("/workspace/clinic/bookings")}
             />
-
-            <section
-              className={styles.messageCard}
-              data-status={alimtalkState}
-              aria-labelledby="dashboard-message-title"
-            >
-              <div className={styles.messageCardTop}>
-                <span className={styles.messageIcon}>
-                  <MessageCircle size={20} fill="currentColor" aria-hidden="true" />
-                </span>
-                <span className={styles.messageChannel}>
-                  <strong>카카오 알림톡</strong>
-                  <small>{customChannelActive ? "우리 학원 전용 채널" : customChannelSuspended ? "우리 학원 채널 점검 필요" : customChannelPending ? "우리 학원 채널 준비 중" : "공용 안내 채널"}</small>
-                </span>
-                <Badge tone={alimtalkCopy.tone} size="sm" variant="soft">
-                  {alimtalkCopy.badge}
-                </Badge>
-              </div>
-              <div className={styles.messageBubble}>
-                <span>알림톡 상태</span>
-                <h2 id="dashboard-message-title">{alimtalkCopy.title}</h2>
-                <p>{alimtalkCopy.description}</p>
-              </div>
-              <div className={styles.messageActions}>
-                {alimtalkState === "ready" && (
-                  <Button
-                    size="sm"
-                    intent="primary"
-                    onClick={() => navigate("/workspace/students/home?compose=alimtalk")}
-                  >
-                    알림톡 보내기
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  intent="secondary"
-                  onClick={() => navigate("/workspace/message/log")}
-                >
-                  발송 내역
-                </Button>
-                {alimtalkState !== "ready" && (
-                  <Button
-                    size="sm"
-                    intent={alimtalkState === "loading" ? "secondary" : "primary"}
-                    onClick={() => navigate("/workspace/message/settings")}
-                  >
-                    메시지 설정
-                  </Button>
-                )}
-              </div>
-            </section>
-          </aside>
+            <div className={styles.more}>
+              <StaffNoticePanel />
+              <MessagingActions />
+            </div>
+          </div>
         </div>
       </div>
-
     </DomainLayout>
   );
 }
 
-function TaskCard({
-  label,
-  description,
-  value,
-  action,
-  loading,
-  error,
-  tone,
-  icon,
-  onClick,
-  ...rest
-}: {
-  label: string;
-  description: string;
-  value?: number;
-  action: string;
-  loading?: boolean;
-  error?: boolean;
-  tone: "question" | "submission" | "exam" | "clinic";
-  icon: ReactNode;
-  onClick: () => void;
-} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "onClick">) {
+function PendingWork() {
+  const navigate = useNavigate();
+  const work = useOperationalNotificationCounts();
+  const exams = useQuery({
+    queryKey: adminDashboardQueryKeys.exams,
+    queryFn: fetchActiveExamCount,
+    staleTime: 60_000,
+  });
+  const failed = (type: typeof work.failures[number]) => work.isError || work.failures.includes(type);
+  const extraTasks = work.items.filter(({ type }) => !failed(type)
+    && ["homework_review", "counsel", "registration_requests", "consult", "reports", "video_failed"].includes(type));
+  const taskError = exams.isError || work.isError
+    || work.failures.some(source => source !== "community" && !source.startsWith("arrivals_"));
+  const tasks = [
+    { label: "미답변 질문", count: work.counts.qnaPending, error: failed("qna"), pending: work.isLoading,
+      action: "답변하기", route: "/workspace/community/qna" },
+    { label: "제출 채점 대기", count: work.counts.recentSubmissions, error: failed("submissions"), pending: work.isLoading,
+      action: "채점하기", route: "/workspace/results/submissions" },
+    { label: "클리닉 승인 대기", count: work.counts.clinicPending, error: failed("clinic"), pending: work.isLoading,
+      action: "예약 확인", route: "/workspace/clinic/bookings?focus=pending" },
+    { label: "운영 중 시험", count: exams.data, error: exams.isError, pending: exams.isPending,
+      action: "관리하기", route: "/workspace/exams" },
+  ];
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={styles.taskCard}
-      data-tone={tone}
-      {...rest}
-    >
-      <span className={styles.taskIcon}>{icon}</span>
-      <span className={styles.taskCopy}>
-        <strong>{label}</strong>
-        <small>{description}</small>
-      </span>
-      <span className={styles.taskAction}>
-        {loading ? (
-          <span className={styles.taskLoading} aria-label="로딩 중" />
-        ) : error ? (
-          <strong className={styles.taskError}>확인 필요</strong>
-        ) : typeof value === "number" ? (
-          <strong>{value}건</strong>
-        ) : null}
-        <small>
-          {action}
-          <ArrowRight size={14} aria-hidden="true" />
-        </small>
-      </span>
-    </button>
+    <section className={styles.tasks} aria-labelledby="dashboard-task-title">
+      <div className={styles.heading}>
+        <h2 id="dashboard-task-title">오늘 처리할 일</h2>
+        <InlineHelp title="오늘 처리할 일 안내" ariaLabel="오늘 처리할 일 도움말" tone="admin" align="left">
+          <p>아래 항목은 학생/학부모가 기다리고 있습니다. 이전에 접수된 미처리 건도 포함합니다.</p>
+        </InlineHelp>
+      </div>
+      {tasks.map(({ label, count, pending, error, action, route }) => (
+        <button className={styles.row} key={label} type="button" onClick={() => navigate(route)}>
+          <span>{label}</span>
+          {pending ? <small>확인 중</small> : error || count == null ? <strong className={styles.failure}>확인 필요</strong>
+            : <strong data-empty={count === 0}>{count}건</strong>}
+          <span>{action}<ChevronRight size={ICON.sm} aria-hidden /></span>
+        </button>
+      ))}
+      {extraTasks.length > 0 && (
+        <nav className={styles.extra} aria-label="추가 대기 업무">
+          {extraTasks.map(task => (
+            <Link key={task.type} to={task.to}>{task.label} <strong>{task.count}건</strong></Link>
+          ))}
+        </nav>
+      )}
+      {taskError && <div className={styles.failure} role="alert">
+        일부 업무 건수를 확인하지 못했습니다.
+        <Button size="sm" intent="secondary" loading={work.isFetching || exams.isFetching} onClick={() => {
+          if (exams.isError) void exams.refetch();
+          void work.refetch();
+        }}>다시 확인</Button>
+      </div>}
+    </section>
+  );
+}
+
+function MessagingActions() {
+  const navigate = useNavigate();
+  const { data: info, isError, isPending, refetch, isFetching } = useMessagingInfo();
+  const state = isPending ? "loading" : isError || !info ? "error" : info.alimtalk_available ? "ready" : "disconnected";
+  const suspended = info?.custom_channel_status === "suspended";
+  const title = {
+    loading: "알림톡 상태 확인 중",
+    error: "알림톡 상태를 확인하지 못했습니다",
+    disconnected: suspended ? "우리 학원 채널 점검 필요" : "발송 준비를 확인해 주세요",
+    ready: "알림톡 발송 가능",
+  }[state];
+  return (
+    <section className={styles.messages} aria-label={title} data-status={state}>
+      <div className={styles.heading}>
+        <h2>{state === "ready" ? "카카오 알림톡" : title}</h2>
+        {state === "ready" && <>
+          <Badge tone="success" size="sm" variant="soft">정상</Badge>
+          <InlineHelp title={title} ariaLabel="알림톡 발송 안내" tone="admin" align="left">
+            <p>{info?.custom_channel_status === "active" ? "우리 학원 전용 채널" : "공용 안내 채널"}로 발송합니다.
+              보낼 내용을 미리 확인하고, 결과는 발송 내역에서 확인하세요.</p>
+          </InlineHelp>
+        </>}
+      </div>
+      {state === "disconnected" && suspended && <p>승인 양식 상태가 달라 전용 채널 발송이 중단됐습니다.</p>}
+      <div className={styles.actions}>
+        {state === "error" && <Button size="sm" loading={isFetching} onClick={() => void refetch()}>상태 다시 확인</Button>}
+        {state === "ready" && <Button size="sm" intent="secondary"
+          onClick={() => navigate("/workspace/students/home?compose=alimtalk")}>알림톡 보내기</Button>}
+        <Button size="sm" intent="secondary" onClick={() => navigate("/workspace/message/log")}>발송 내역</Button>
+        {state !== "ready" && <Button size="sm" intent="secondary"
+          onClick={() => navigate("/workspace/message/settings")}>메시지 설정</Button>}
+      </div>
+    </section>
   );
 }

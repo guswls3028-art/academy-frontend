@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/today/pages/TodayPage.tsx
 // 오늘 홈 — 우선순위 업무 + 오늘 수업 + 빠른 처리
-import { ClipboardCheck } from "lucide-react";
+import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSummary";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import { mobileBoardRoot } from "@/core/router/workspaceRoutes";
@@ -16,7 +16,7 @@ import { Card, KpiCard, SectionTitle } from "@teacher/shared/ui/Card";
 import { Badge } from "@teacher/shared/ui/Badge";
 import { AlertCircle, BookOpen, CheckCircle, ChevronRight, Clock, MessageSquare, Send, Sparkles } from "@teacher/shared/ui/Icons";
 import { TEACHER_PENDING_ROUTES } from "@teacher/domains/notifications/routes";
-import { todayLocalISO as todayISO } from "@/shared/utils/localDate";
+import { useAcademyDay } from "@/shared/hooks/useAcademyDay";
 import { fetchTodaySessions, todaySessionEntries } from "../api";
 import { teacherTodayQueryKeys } from "../queryKeys";
 import SessionCard from "../components/SessionCard";
@@ -36,7 +36,7 @@ import styles from "./TodayPage.module.css";
 };
 
 export default function TodayPage() {
-  const today = todayISO();
+  const { day: today, dayLabel: dateStr } = useAcademyDay();
   const navigate = useNavigate();
   const { user } = useAuth();
   const canSend = canSendManualAlimtalk(user?.tenantRole);
@@ -57,12 +57,6 @@ export default function TodayPage() {
     isError: pendingIsError,
     refetch: refetchPending,
   } = useTeacherPendingCounts();
-
-  const dateStr = new Date().toLocaleDateString("ko-KR", {
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-  });
 
   const sessionCount = sessions?.length ?? 0;
 
@@ -192,6 +186,7 @@ export default function TodayPage() {
   if (sessionsQ.isError) {
     return (
       <div className={styles.page}>
+        <SchoolReportSummary key={today} mobile />
         <StaffNoticePanel root={mobileBoardRoot} />
         <DashboardAttendanceQr />
         <EmptyState
@@ -241,8 +236,6 @@ export default function TodayPage() {
         </div>
       </section>
 
-      <StaffNoticePanel root={mobileBoardRoot} />
-      <DashboardAttendanceQr />
       <div className={styles.kpiGrid}>
         <KpiCard
           label="오늘 업무"
@@ -273,6 +266,9 @@ export default function TodayPage() {
         />
       </div>
 
+      <SchoolReportSummary key={today} mobile />
+      <DashboardAttendanceQr />
+      <StaffNoticePanel root={mobileBoardRoot} />
       <div className={styles.workGrid}>
         <section className={styles.workColumn}>
           <SectionTitle>바로 처리</SectionTitle>
@@ -291,13 +287,7 @@ export default function TodayPage() {
               tone={pendingQnaCount > 0 ? "danger" : "primary"}
               onClick={() => navigate("/workspace/mobile/comms?tab=qna")}
             />
-            <QuickAction
-              icon={<ClipboardCheck size={ICON.md} />}
-              label="성적 취합 요청"
-              detail="내신 · 모의고사"
-              tone="primary"
-              onClick={() => navigate("/workspace/mobile/results?tab=school-report")}
-            />
+
             {canSend && (
               <>
                 <QuickAction

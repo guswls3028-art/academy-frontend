@@ -1171,6 +1171,10 @@ for (const width of [1366, 1100, 390]) test(`관리자 오늘 수업은 반별 �
   await expect(panel.getByText('진행 중')).toBeVisible();
   await expect(panel.getByText('미입력 1명')).toHaveCount(1);
   await expect(panel.getByText('출결 확인 필요')).toBeVisible();
+  const brief = page.getByRole('region', { name: '오늘 일과' });
+  await expect(brief).toContainText('11월 5일 목요일');
+  await expect(brief).toContainText('수업2건');
+  await expect(brief).toContainText('출결 미입력확인 필요');
   const links = panel.getByRole('link', { name: /출결/ });
   await expect(links).toHaveCount(3);
   await expect(links.nth(0)).toHaveAttribute('href', /attendance\?schedule=71$/);
@@ -1194,4 +1198,6 @@ for (const width of [1366, 1100, 390]) test(`관리자 오늘 수업은 반별 �
   mode = 'empty';
   await panel.getByRole('button', { name: '다시 불러오기' }).click();
   await expect(panel).toContainText('오늘 예정된 수업이 없습니다.');
+  await expect(brief).toContainText('수업0건');
+  await expect(brief).toContainText('출결 미입력0건');
 });

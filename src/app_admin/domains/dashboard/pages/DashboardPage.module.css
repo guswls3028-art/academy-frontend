@@ -1,433 +1,121 @@
 .dashboard {
-  --dashboard-ink: #17233a;
-  --dashboard-muted: #64718a;
-  --dashboard-line: #dbe3ef;
-  --dashboard-paper: #f7f9fc;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  --dashboard-ink: var(--color-text-primary, #17233a);
+  --dashboard-muted: var(--color-text-secondary, #52627b);
+  --dashboard-line: var(--color-border-divider, #dbe3ef);
+  --dashboard-paper: var(--color-bg-surface-soft, #f5f8fd);
+  --dashboard-accent: var(--color-primary, #245bd6);
+  color: var(--dashboard-ink);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
 }
-
-.sectionHeader p,
-.messageCard p {
-  margin: 0;
-  color: var(--dashboard-muted);
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.taskIcon,
-.messageIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: #e9f0ff;
-  color: #2f66e8;
-}
-
-.taskCard[data-tone="exam"] .taskIcon {
-  background: #f0ebff;
-  color: #7052c7;
-}
-
-.taskCard[data-tone="submission"] .taskIcon {
-  background: #e4f7ef;
-  color: #16805a;
-}
-
-.taskCard[data-tone="question"] .taskIcon {
-  background: #fff1d9;
-  color: #a96b0f;
-}
-
-.taskCard[data-tone="clinic"] .taskIcon {
-  background: #e8f4ff;
-  color: #2676b7;
-}
-
-.taskLoading {
-  display: inline-block;
-  overflow: hidden;
-  width: 52px;
-  height: 18px;
-  margin: 7px 0 5px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, #edf1f7 25%, #f8fafd 50%, #edf1f7 75%);
-  background-size: 200% 100%;
-  animation: dashboard-loading 1.4s ease infinite;
-}
-
-.taskError {
-  color: #9b6814 !important;
-  font-size: 13px !important;
-}
-
-.workspaceGrid {
+.brief {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.75fr);
-  gap: 18px;
+  grid-template-columns: minmax(165px, 1.2fr) 4fr;
+  align-items: center;
+  background: color-mix(in srgb, var(--dashboard-accent) 6%, var(--color-bg-surface, white));
+  border-radius: 14px;
+  padding: 16px 22px;
+  margin-bottom: 16px;
+  gap: 12px;
 }
-
-.taskBoard,
-.messageCard {
+.brief h2, .heading h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 760;
+  line-height: 1.4;
+}
+.brief h2 { font-size: 20px; }
+.brief time { display: block; font-size: 14px; color: var(--dashboard-accent); margin-top: 3px; font-weight: 650; }
+.brief dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.brief dl > div {
+  padding-inline: clamp(12px, 3cqi, 46px) 6px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--dashboard-accent) 17%, transparent);
+}
+.brief dt { font-size: 14px; font-weight: 600; color: var(--dashboard-muted); }
+.brief dd { margin: 4px 0 0; font-size: 25px; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
+.brief dd small, .brief dd span { font-size: 13px; font-weight: 550; margin-left: 3px; }
+.brief dd span { margin: 0; }
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(335px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.schedule, .summary, .more { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.schedule { grid-area: 1 / 1; }
+.summary { grid-area: 1 / 2; }
+.tasks, .messages {
   border: 1px solid var(--dashboard-line);
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 12px 34px rgba(35, 53, 83, 0.05);
+  background: var(--color-bg-surface, white);
+  border-radius: 14px;
+  padding: 14px 18px;
+  font-size: 14px;
+  min-width: 0;
 }
-
-.taskBoard {
-  padding: 22px;
-}
-
-.sectionHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 17px;
-}
-
-.sectionHeader > div > span,
-.messageCard > div > span {
-  color: #3561aa;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.sectionTitleRow {
+.heading, .messages, .actions, .extra, .extra a, .row span:last-child, .tasks div.failure {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.sectionHeader h2,
-.messageCard h2 {
-  margin: 4px 0 5px;
-  color: var(--dashboard-ink);
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-}
-
-.extraTasks {
-  display: flex;
-  gap: 8px 14px;
   flex-wrap: wrap;
-  align-items: center;
-  margin-top: 14px;
-  font-size: 13px;
-  color: var(--dashboard-muted);
 }
-.extraTasks a {
-  border-bottom: 1px solid var(--dashboard-line);
-  padding-block: 7px;
-  color: #254d90;
-}
-.extraTasks a:hover, .extraTasks a:focus-visible { color: #163269; border-color: currentColor; }
-
-.taskGrid {
+.tasks .heading { margin-bottom: 8px; }
+.row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.taskCard {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  width: 100%;
-  min-width: 0;
-  gap: 11px;
-  border: 1px solid #e2e8f1;
-  border-radius: 14px;
-  background: var(--dashboard-paper);
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  padding: 15px;
-  text-align: left;
-  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
-}
-
-.taskCard:hover {
-  border-color: #a9bfe7;
-  box-shadow: 0 8px 18px rgba(41, 74, 128, 0.08);
-  transform: translateY(-1px);
-}
-
-.taskCard:focus-visible {
-  outline: 3px solid rgba(47, 102, 232, 0.23);
-  outline-offset: 2px;
-}
-
-.taskCopy,
-.taskAction {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
-.taskCopy strong {
-  color: var(--dashboard-ink);
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.taskCopy small {
-  overflow: hidden;
-  margin-top: 3px;
-  color: #78849a;
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.taskAction {
-  align-items: flex-end;
-  flex-shrink: 0;
-  gap: 3px;
-}
-
-.taskAction > strong {
-  color: #23395f;
-  font-size: 17px;
-  font-weight: 800;
-}
-
-.taskAction > small {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #2f66e8;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.sideColumn {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.messageCard {
-  position: relative;
-  display: flex;
-  overflow: hidden;
-  flex-direction: column;
-  gap: 14px;
-  border-color: #eadf9d;
-  background: #fffdf4;
-  padding: 18px;
-}
-
-.messageCard::after {
-  position: absolute;
-  right: -34px;
-  bottom: -42px;
-  width: 130px;
-  height: 130px;
-  border-radius: 999px;
-  background: rgba(254, 229, 0, 0.17);
-  content: "";
-  pointer-events: none;
-}
-
-.messageCard[data-status="disconnected"],
-.messageCard[data-status="loading"] {
-  border-color: #efd79f;
-  background: #fffaf0;
-}
-
-.messageCard[data-status="error"] {
-  border-color: #efcaca;
-  background: #fff7f7;
-}
-
-.messageCard .messageIcon {
-  width: 40px;
-  height: 40px;
-  border-radius: 14px;
-  background: #fee500;
-  color: #191919;
-  box-shadow: 0 6px 16px rgba(92, 79, 0, 0.12);
-}
-
-.messageCard[data-status="disconnected"] .messageIcon,
-.messageCard[data-status="loading"] .messageIcon {
-  background: #ffe26e;
-  color: #554c00;
-}
-
-.messageCard[data-status="error"] .messageIcon {
-  background: #ffe0e0;
-  color: #ad3434;
-}
-
-.messageCardTop {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-}
-
-.messageChannel {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.messageChannel strong {
-  color: #191919;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.messageChannel small {
-  color: #766f5f;
-  font-size: 10px;
-}
-
-.messageBubble {
-  position: relative;
-  z-index: 1;
-  padding: 15px 16px;
-  border: 1px solid rgba(70, 63, 24, 0.1);
-  border-radius: 4px 16px 16px;
-  background: #fff;
-  box-shadow: 0 8px 20px rgba(63, 53, 12, 0.07);
-}
-
-.messageBubble::before {
-  position: absolute;
-  top: -1px;
-  left: -8px;
-  border-top: 10px solid #fff;
-  border-left: 10px solid transparent;
-  content: "";
-}
-
-.messageBubble > span {
-  color: #7a6d12;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-}
-
-.messageBubble h2 {
-  margin-top: 4px;
-  font-size: 18px;
-}
-
-.messageBubble p {
-  color: #6f6a5c;
-}
-
-.messageActions {
-  position: relative;
-  z-index: 1;
-  display: flex;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
-  justify-content: flex-end;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  background: none;
+  color: inherit;
+  font: inherit;
+  min-height: 46px;
+  border: 0;
+  border-top: 1px solid var(--dashboard-line);
+  padding: 8px 0;
+  transition: background .15s ease;
 }
-
-.messageActions :global(.ant-btn) {
-  min-width: 88px;
+.row strong { font-size: 15px; }
+.row strong[data-empty="true"], .row small { color: var(--dashboard-muted); font-weight: 500; }
+.row span:last-child {
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--dashboard-accent);
+  margin-left: 6px;
+  gap: 0;
 }
+.row svg { transition: transform .15s ease; }
+.row:is(:hover, :focus-visible), .extra a:hover { background: var(--dashboard-paper); }
+.row:is(:hover, :focus-visible) svg { transform: translateX(2px); }
+.extra { padding-top: 8px; border-top: 1px solid var(--dashboard-line); column-gap: 14px; }
+.extra a { padding: 4px 0; font-size: 13px; color: inherit; min-height: 36px; }
+.extra strong { color: var(--dashboard-accent); }
+.failure { font-size: 13px; color: var(--color-danger, #9e3036); }
+.messages { padding-block: 12px; gap: 8px 16px; }
+.messages .heading h2 { font-size: 15px; }
+.messages > p { margin: 0; color: var(--dashboard-muted); }
+.actions { margin-inline-start: auto; }
+.dashboard :is(a, button):focus-visible { outline: 2px solid var(--dashboard-accent); outline-offset: 2px; }
 
-@keyframes dashboard-loading {
-  to {
-    background-position: -200% 0;
-  }
+@container (max-width: 790px) {
+  .columns { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+  .summary { display: contents; }
+  .schedule { display: contents; }
+  .tasks { order: 1; }
+  .more { order: 2; }
+  .brief { padding: 12px 14px; margin-bottom: 12px; grid-template-columns: minmax(0, 1fr); }
+  .brief > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+  .brief h2 { font-size: 17px; }
+  .brief time { margin: 0; font-size: 13px; }
+  .brief dl > div { text-align: center; padding: 0 2px; }
+  .brief dl > div:first-child { border: 0; }
+  .brief dt, .brief dd span { font-size: 12px; word-break: keep-all; }
+  .brief dd { font-size: 20px; }
+  .brief dd small { font-size: 12px; margin-left: 1px; }
+  .tasks, .messages { padding: 14px; }
+  .extra a { min-height: 44px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .taskLoading {
-    animation: none;
-  }
-
-  .taskCard {
-    transition: none;
-  }
-}
-
-@media (min-width: 1081px) and (max-width: 1260px) {
-  .taskCopy small { white-space: normal; word-break: keep-all; }
-  .taskCard { gap: 8px; padding: 12px; }
-}
-
-@media (max-width: 1080px) {
-  .workspaceGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .sideColumn {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .dashboard {
-    gap: 14px;
-  }
-
-  .taskBoard {
-    border-radius: 16px;
-    padding: 17px;
-  }
-
-  .sectionHeader { flex-wrap: wrap; gap: 10px; }
-  .sectionHeader > button { flex-shrink: 0; }
-  .taskGrid,
-  .sideColumn {
-    grid-template-columns: 1fr;
-  }
-
-  .taskCard {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .taskAction {
-    grid-column: 2;
-    align-items: flex-start;
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .taskCopy small {
-    overflow: visible;
-    text-overflow: initial;
-    white-space: normal;
-  }
-
-  .messageCard {
-    padding: 16px;
-  }
-}
-
-@media (max-width: 390px) {
-  .sectionHeader h2,
-  .messageCard h2 {
-    font-size: 18px;
-  }
-
-  .messageActions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .messageActions :global(.ant-btn) {
-    width: 100%;
-    min-width: 0;
-  }
+  .row, .row svg { transition: none; }
 }
