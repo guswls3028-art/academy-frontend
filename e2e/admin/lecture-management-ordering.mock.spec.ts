@@ -402,11 +402,14 @@ test.describe("정성원영어 개발 강의 현황", () => {
     await expect(handle).toBeEnabled();
   });
 
-  for (const wrong of ["host", "tenant"] as const) {
-    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다 @jsw-current-session`, async ({ page }) => {
+  for (const { wrong, learningFeatures } of [
+    { wrong: "host" }, { wrong: "tenant" },
+    { wrong: "host", learningFeatures: true }, { wrong: "tenant", learningFeatures: true },
+  ]) {
+    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다 · 기능 ${learningFeatures ? "활성" : "미지정"} @jsw-current-session`, async ({ page }) => {
       const origin = await installPreviewOrigin(page, BASE, wrong === "host" ? new URL(BASE).host : undefined);
       const tenantCode = wrong === "tenant" ? "hakwonplus" : "jeongseongwon-lab";
-      await seedLectureAdmin(page, { preview: { origin, tenantCode } });
+      await seedLectureAdmin(page, { preview: { origin, tenantCode, learningFeatures } });
       const dayQueries: string[] = [];
       page.on("request", request => {
         const url = new URL(request.url());
