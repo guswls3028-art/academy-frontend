@@ -262,6 +262,52 @@ async function installApi(page: Page, options: {
   };
 }
 
+for (const width of [1366, 390]) {
+  test(`문항 유형 사전과 분류, 강의별 정답률 비교 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await installApi(page, { hasResults: true });
+    let saved = false;
+    const item = { subject: "수학", unit: "방정식", name: "활용" };
+    await page.route("**/api/v1/results/admin/question-types/", (route) =>
+      json(route, { version: "catalog", items: [{ ...item, id: 8, usage_count: saved ? 1 : 0 }] }));
+    await page.route("**/api/v1/results/admin/exams/77/question-types/", (route) => {
+      if (route.request().method() === "PUT") {
+        expect(route.request().postDataJSON()).toEqual({ expected_version: "first", questions: [{ question_id: 9, type_id: 8 }] });
+        saved = true;
+      }
+      return json(route, { version: saved ? "next" : "first", questions: [{ question_id: 9, question_number: 1, type_id: saved ? 8 : null }] });
+    });
+    await page.route("**/api/v1/results/admin/exams/77/question-types/report/**", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      expect(params.get("lecture_id")).toBe("101");
+      const student = Number(params.get("enrollment_id")) || null;
+      return json(route, {
+        lecture_id: 101, enrollment_id: student, unclassified_count: saved ? 0 : 1,
+        items: saved ? [{ ...item, type_id: 8, question_numbers: [1],
+          group: { graded: 10, correct: 8, wrong: 2, rate: 80 },
+          student: student ? { graded: 1, correct: 0, wrong: 1, rate: 0 } : null }] : [],
+      });
+    });
+    await gotoAndSettle(page, `${BASE}/e2e-exam-results-export-harness.html`, { timeout: 60_000 });
+    await page.getByRole("button", { name: "문항 유형과 취약점" }).click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "문항 유형과 취약점" });
+    await expect(dialog.getByText(/미분류 1문항/)).toBeVisible();
+    await dialog.getByRole("button", { name: "유형 사전" }).click();
+    await expect(dialog.getByText(/수학 · 방정식 · 활용/)).toBeVisible();
+    await dialog.getByRole("button", { name: "문항 분류", exact: true }).click();
+    await dialog.getByRole("button", { name: /1번.*미분류/ }).click();
+    await dialog.getByLabel("연결할 유형").selectOption("8");
+    await dialog.getByRole("button", { name: "1문항에 적용" }).click();
+    await dialog.getByRole("button", { name: "문항 분류 저장" }).click();
+    await expect(dialog.getByRole("button", { name: "문항 분류 저장" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "유형별 성과" }).click();
+    await dialog.getByLabel("비교할 학생").selectOption("901");
+    await expect(dialog.getByText("0%", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("80%", { exact: true })).toBeVisible();
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}
+
 test("현재 사이트의 학생별 오답 엑셀을 데스크톱과 모바일에서 내려받는다", async ({ page }, testInfo) => {
   const calls = await installApi(page, { hasResults: true });
   await gotoAndSettle(page, `${BASE}/e2e-exam-results-export-harness.html`, {

@@ -42,6 +42,7 @@ type QuestionRow = { id: number; number: number };
 const created = {
   adminAccess: "",
   examId: 0,
+  typeId: 0,
   submissionIds: [] as number[],
 };
 
@@ -154,9 +155,56 @@ async function waitForResult(
   return latest!.body;
 }
 
+type TypeCatalog = { version: string; items: { id: number; name: string; usage_count: number }[] };
+type TypeLinks = { version: string; questions: { question_id: number; type_id: number | null }[] };
+const typePath = "/results/admin/question-types/";
+const mappingPath = () => `/results/admin/exams/${created.examId}/question-types/`;
+
+async function verifyTypes(request: APIRequestContext, enrollment: number) {
+  const token = created.adminAccess;
+  const catalog = await expectApi<TypeCatalog>(request, "POST", typePath, token, { name: MARKER, unit: "확률" });
+  const own = catalog.items.find((item) => item.name === MARKER)!;
+  expect(own).toBeTruthy();
+  created.typeId = own.id;
+  const current = await expectApi<TypeLinks>(request, "GET", mappingPath(), token);
+  expect(current.questions.map((q) => q.type_id)).toEqual([null, null, null, null, null]);
+  await expectApi(request, "PUT", mappingPath(), token, {
+    expected_version: current.version,
+    questions: current.questions.map(({ question_id }) => ({ question_id, type_id: own.id })),
+  });
+  const saved = await expectApi<TypeLinks>(request, "GET", mappingPath(), token);
+  expect(saved.questions.every((q) => q.type_id === own.id)).toBe(true);
+  const url = mappingPath() + `report/?lecture_id=${LECTURE_ID}&enrollment_id=${enrollment}`;
+  const report = await expectApi<{ items: unknown[] }>(request, "GET", url, token);
+  expect(report.items).toMatchObject([{
+    type_id: own.id, student: { correct: 3, graded: 5, rate: 60 }, group: { correct: 4, graded: 10, rate: 40 },
+  }]);
+}
+
+async function clearTypes(request: APIRequestContext) {
+  const token = created.adminAccess;
+  const current = await expectApi<TypeLinks>(request, "GET", mappingPath(), token);
+  if (current.questions.some((q) => q.type_id === created.typeId)) {
+    await expectApi(request, "PUT", mappingPath(), token, {
+      expected_version: current.version,
+      questions: current.questions.map(({ question_id, type_id }) =>
+        ({ question_id, type_id: type_id === created.typeId ? null : type_id })),
+    });
+  }
+  const catalog = await expectApi<TypeCatalog>(request, "GET", typePath, token);
+  const target = catalog.items.find((item) => item.id === created.typeId);
+  expect(target).toMatchObject({ name: MARKER, usage_count: 0 });
+  await expectApi(request, "DELETE", typePath + created.typeId + "/?expected_version=" + catalog.version, token);
+  const after = await expectApi<TypeCatalog>(request, "GET", typePath, token);
+  expect(after.items.some((item) => item.id === created.typeId)).toBe(false);
+}
+
 async function cleanup(request: APIRequestContext): Promise<void> {
   if (!created.adminAccess) return;
   const failures: string[] = [];
+  if (created.typeId) {
+    try { await clearTypes(request); } catch { failures.push("question type cleanup failed"); }
+  }
   for (const submissionId of [...created.submissionIds].reverse()) {
     const result = await api(request, "DELETE", `/submissions/submissions/${submissionId}/`, created.adminAccess);
     if (![200, 204, 404].includes(result.status)) {
@@ -350,6 +398,7 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
     expect(primaryResult.answers_visible).toBe(false);
     await expect(page.getByTestId("wrong-number-chip")).toHaveText(["2번", "5번"]);
     await expect(page.getByText("정답 내용은 비공개입니다. 틀린 번호와 내 답만 확인할 수 있습니다.")).toBeVisible();
+    await verifyTypes(request, primaryEnrollment!.id);
     const analysisPath = `/results/admin/exams/${created.examId}/choice-analysis/?lecture_id=${LECTURE_ID}`;
     type Settings = { version: string; published: boolean };
     const before = await expectApi<Settings>(request, "GET", analysisPath, admin.access);

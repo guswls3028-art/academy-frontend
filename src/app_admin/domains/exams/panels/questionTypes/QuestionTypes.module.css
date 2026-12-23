@@ -1,0 +1,67 @@
+.body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.body p, .body small { color: var(--color-text-muted); margin: 0; }
+.body small { display: block; font-size: 12px; font-weight: 400; }
+.body label { display: grid; gap: 5px; min-width: 0; font-weight: 600; }
+.body input, .body select { min-width: 0; max-width: 100%; font-weight: 400; }
+.body input[type=file] { width: min(310px, 100%); }
+
+.tabs, .entry, .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.line { align-items: end; }
+.entry { padding: 8px 0; border-bottom: 1px solid var(--color-border-divider); }
+.entry span, .line span, .grow { flex: 1 1 150px; min-width: 0; }
+.tabs { gap: 4px; padding: 4px; border-radius: 10px; background: var(--color-bg-subtle); }
+
+.questions { max-height: 34vh; overflow: auto; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr)); }
+.tabs button, .questions button {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.questions button { display: grid; text-align: left; padding: 9px; border-color: var(--color-border-divider); }
+.tabs button[aria-pressed=true], .questions button[aria-pressed=true] {
+  color: var(--color-primary);
+  font-weight: 700;
+  border-color: currentColor;
+  background-color: color-mix(in srgb, var(--color-primary) 7%, var(--color-bg-surface));
+}
+.body button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; }
+.body button:disabled { cursor: default; }
+.excel { padding: 12px; border-radius: 8px; border: 1px solid var(--color-border-divider); }
+.excel summary { cursor: pointer; font-weight: 600; }
+.excel[open] > * + * { margin-top: 10px; }
+.scroll { max-height: 32vh; overflow: auto; }
+.table { table-layout: fixed; border-collapse: collapse; width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
+.table td, .table th { border-bottom: 1px solid var(--color-border-divider); padding: 10px 6px; text-align: left; }
+.table th:first-child { width: 42%; }
+.excel .table th:first-child { width: 15%; }
+.metric { display: grid; gap: 4px; }
+.metric progress { width: 100%; min-width: 0; height: 7px; accent-color: var(--color-primary); }
+@media (max-width: 500px) {
+  .tabs button { font-size: 12px; padding: 10px 0; }
+  .body, .entry { gap: 8px; font-size: 13px; }
+  .questions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .line label { flex-basis: 100%; }
+  .table th:first-child { width: 36%; }
+  .table td, .table th { padding: 8px 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabs button, .questions button { transition: none; }
+}

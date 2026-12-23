@@ -32,6 +32,7 @@ import {
 import { adminExamsQueryKeys } from "../queryKeys";
 import { fetchExamLectureAssignments } from "../api/examLectureAssignments";
 import ExamChoiceAnalysis from "./ExamChoiceAnalysis";
+import QuestionTypes from "./questionTypes/QuestionTypes";
 import styles from "./ExamResultsViewerPanel.module.css";
 import ExamScoreTrends, { type ExamAnalysisInsights } from "./ExamScoreTrends";
 import SubjectiveGradingEntry from "./SubjectiveGradingEntry";
@@ -333,6 +334,9 @@ function ExamResultsViewerContent({
           <div className={styles.headingCopy}>
             <h2 id="exam-analysis-title">시험 성적 분석</h2>
             <p>확정된 1차 점수로 집계합니다.</p>
+            {analysisLecture && <QuestionTypes key={analysisLecture.lecture_id} examId={examId}
+              lecture={analysisLecture.lecture_id} title={analysisLecture.lecture_title} students={results} />}
+            {!analysisLecture && assignments.length > 1 && <p>강의를 선택하면 문항 유형과 취약점을 비교할 수 있습니다.</p>}
             {exam?.grading_mode !== "written" && (analysisLecture ? (
               <ExamChoiceAnalysis key={analysisLecture.lecture_id} examId={examId}
                 lectureId={analysisLecture.lecture_id} title={analysisLecture.lecture_title} />
