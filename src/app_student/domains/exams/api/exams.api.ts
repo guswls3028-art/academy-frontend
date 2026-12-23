@@ -71,6 +71,13 @@ export async function fetchStudentExamQuestions(
   return Array.isArray(data) ? data : [];
 }
 
+export async function fetchPhotoQuestions(examId: number, signal: AbortSignal) {
+  const res = await api.get<Array<StudentExamQuestion & { photo_choices?: Array<{ x: number; y: number }> }>>(
+    `/student/exams/${examId}/questions/`, { params: { photo_layout: 1 }, signal },
+  );
+  return res.data;
+}
+
 export type SubmitAnswersPayload = {
   entry_session_id?: number;
   answers: Array<{ exam_question_id: number; answer: string }>;

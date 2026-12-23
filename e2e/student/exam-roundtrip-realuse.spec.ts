@@ -11,6 +11,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeFirstLoginGuideIfVisible } from "../helpers/firstLoginGuide";
+import { studentPhotoSheet } from "../helpers/studentPhotoSheet";
 import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
 import { gotoAndSettle, waitForCondition, waitForRenderSettled } from "../helpers/wait";
@@ -318,9 +319,16 @@ test.describe.serial("[real-use] 학생 온라인 시험 roundtrip", () => {
     }] });
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByText(EXAM_TITLE)).toBeVisible();
-    for (const [index, answer] of ["1", "4", "3", "4", "1"].entries()) {
-      await page.getByLabel(`${index + 1}번 답`).fill(answer);
-    }
+    await page.getByLabel("1번 답", { exact: true }).fill("1");
+    await page.locator("summary").filter({ hasText: "OMR 사진으로 답 입력" }).click();
+    await page.getByLabel("OMR 답안지 사진").setInputFiles(await studentPhotoSheet(page));
+    await expect(page.getByText("5번 · 복수 표시")).toBeVisible();
+    await page.getByRole("button", { name: "확인한 답 2개 반영" }).click();
+    await expect(page.getByLabel("1번 답", { exact: true })).toHaveValue("1");
+    await expect(page.getByLabel("2번 답", { exact: true })).toHaveValue("4");
+    await expect(page.getByLabel("3번 답", { exact: true })).toHaveValue("3");
+    await page.getByLabel("4번 답", { exact: true }).fill("4");
+    await page.getByLabel("5번 답", { exact: true }).fill("1");
     await expect(page.getByText("5/5문항 (100%)")).toBeVisible();
     const submitResponse = page.waitForResponse((response) => (
       response.request().method() === "POST"

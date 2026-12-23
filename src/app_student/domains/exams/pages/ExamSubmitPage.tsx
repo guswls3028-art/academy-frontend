@@ -3,6 +3,7 @@
  * 시험 답안 입력 페이지 — 문항별 1, 2, 3, 4, 5 입력 후 제출
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import StudentPhotoInput from "../photo/StudentPhotoInput";
 import { examEntrySession, entrySessionSearch } from "../public/examEntrySession";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -455,6 +456,19 @@ export default function ExamSubmitPage() {
 
         {!loadingQuestions && questions.length > 0 && (
           <>
+            {!isParent && !questionsQ.isError && !pendingSubmission && !!draftKey && (
+              <StudentPhotoInput
+                key={`${draftKey}:${exam.attempt_count ?? 0}:${questions.map(q => q.id).join(",")}`}
+                examId={safeId} questions={questions} answers={answers} disabled={submitting}
+                onApply={readings => updateAnswers(previous => {
+                  const next = { ...previous };
+                  for (const { id, answer } of readings) {
+                    if (answer && !next[id]?.trim()) next[id] = answer;
+                  }
+                  return next;
+                })}
+              />
+            )}
             {/* Progress indicator */}
             <div className={styles.progressStack}>
               <div className={styles.progressHeader}>
