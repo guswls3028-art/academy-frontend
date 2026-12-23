@@ -1,8 +1,6 @@
 import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ChevronDown } from "lucide-react";
-import { useProgram } from "@/shared/program";
-import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { Badge, ICON } from "@/shared/ui/ds";
 import { WORKSPACE_SECTIONS, workspaceSectionForPath } from "@/core/navigation/workspaceSections";
 import { useOperationalNotificationCounts } from "@/shared/hooks/useOperationalNotificationCounts";
@@ -21,14 +19,13 @@ function PendingAnswers({ count }: { count: number }) {
   );
 }
 
-export default function AdminPrimaryNavigation({ compact = false, onExpandSidebar, onNavigate }: {
+export default function AdminPrimaryNavigation({ compact = false, showRailIcons = false, onExpandSidebar, onNavigate }: {
   compact?: boolean;
+  showRailIcons?: boolean;
   onExpandSidebar?: () => void;
   onNavigate?: () => void;
 }) {
   const id = useId();
-  const { program } = useProgram();
-  const showRailIcons = !onNavigate && hasLearningFeatures(program);
   const { pathname } = useLocation();
   const { groups, permissionsPending, permissionsError, retryPermissions } = useAdminNavigationState();
   const { counts } = useOperationalNotificationCounts();

@@ -126,7 +126,7 @@ async function seedLectureAdmin(page: Page, options?: {
 
 test.describe("공통 강의 현황", () => {
   test.use({ serviceWorkers: "block" });
-  for (const width of [1366, 390]) {
+  for (const width of [1366, 1100, 390]) {
     test("학원플러스의 현재 수업에서 해당 차시 출결로 이동한다 " + width + "px", async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
       await page.clock.install({ time: new Date("2026-08-02T15:10:00Z") });
@@ -145,12 +145,55 @@ test.describe("공통 강의 현황", () => {
       await expect(live.getByRole("progressbar")).toHaveAttribute("value", /^5\d$/);
       await expect(page.locator("html[data-jsw-workspace]")).toHaveCount(0);
       await expect(page.locator("html[data-learning-workspace]")).toHaveCount(1);
+      const sidebar = page.locator("#admin-workspace-sidebar");
+      if (width === 390) {
+        await expect(sidebar).toHaveCount(0);
+        await page.getByRole("button", { name: "메뉴 열기", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "메뉴", exact: true });
+        await expect(drawer.getByRole("link", { name: "강의", exact: true })).toHaveAttribute("aria-current", "page");
+        await page.keyboard.press("Escape");
+        await expect(drawer).toBeHidden();
+      } else {
+        await expect(sidebar).toHaveCSS("width", "184px");
+        await expect(sidebar.getByText("운영 현황", { exact: true })).toBeVisible();
+        await expect(sidebar.getByText("학생·수업", { exact: true })).toBeVisible();
+        const lectures = sidebar.getByRole("link", { name: "강의", exact: true });
+        await expect(lectures).toHaveCSS("flex-direction", "row");
+        await expect(lectures).toHaveAttribute("aria-current", "page");
+      }
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       await page.screenshot({ path: testInfo.outputPath("academy-current-session-" + width + ".png"), animations: "disabled" });
       await current.click();
       await expect(page).toHaveURL(/\/workspace\/lectures\/101\/sessions\/201\/attendance(?:[?#]|$)/);
     });
   }
+
+  test("학원플러스 사이드바 접기를 기억하고 분류 선택 시 가로형으로 돌아간다", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 768 });
+    const origin = await installPreviewOrigin(page, BASE, "hakwonplus.com");
+    await seedLectureAdmin(page, { preview: { origin, tenantCode: "hakwonplus", learningFeatures: true } });
+    await page.goto(origin + "/workspace/lectures", { waitUntil: "domcontentloaded" });
+    const sidebar = page.locator("#admin-workspace-sidebar");
+    const learning = sidebar.getByRole("button", { name: "학습·운영", exact: true });
+    await page.getByRole("button", { name: "사이드바 토글" }).click();
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await page.setViewportSize({ width: 1023, height: 768 });
+    await expect(sidebar).toHaveCount(0);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(sidebar).toHaveCSS("width", "60px");
+    await learning.press("Enter");
+    await expect(sidebar).toHaveCSS("width", "184px");
+    await expect(learning).toHaveAttribute("aria-expanded", "true");
+    const exams = sidebar.getByRole("link", { name: "시험", exact: true });
+    await expect(exams).toHaveCSS("flex-direction", "row");
+    await exams.click();
+    await expect(page).toHaveURL(/\/workspace\/exams(?:[/?#]|$)/);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(sidebar).toHaveCSS("width", "184px");
+    await expect(exams).toHaveAttribute("aria-current", "page");
+  });
 });
 
 test.describe("정성원영어 개발 강의 현황", () => {
@@ -259,6 +302,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
         expect((await row.boundingBox())!.y).toBeLessThan(420);
         const rail = page.locator("#admin-workspace-sidebar");
         await expect(rail).toHaveCSS("width", "96px");
+        await expect(rail.getByRole("link", { name: "강의", exact: true })).toHaveCSS("flex-direction", "column");
         await expect(rail.getByRole("link", { name: "강의", exact: true })).toHaveAttribute("aria-current", "page");
       }
       await expect(page.getByRole("button", { name: "강의 추가", exact: true })).toBeInViewport();
