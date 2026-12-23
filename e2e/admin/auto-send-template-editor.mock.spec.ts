@@ -152,8 +152,8 @@ for (const width of [1100, 1366, 390]) {
     const { state, templates, updates, openPage } = await setup(page);
     state.linked = 102;
     await page.getByRole("button", { name: "문구 수정", exact: true }).click();
-    // Trigger labels are UI-owned; identify the editor by its action and textbox.
-    const editorDialog = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "저장하고 적용" }) });
+    // The submit label changes while saving. Wait for the editor itself to close.
+    const editorDialog = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: "안내문", exact: true }) });
     const editor = editorDialog.getByRole("textbox", { name: "안내문", exact: true });
     await expect(editor).toContainText("최근 저장한 안내문");
     await expect(editor).not.toContainText("예전에 사용하던");
@@ -185,7 +185,7 @@ test("기본 문구의 수정본 연결 실패는 초안을 유지하고 재시�
   const { state, templates, original, updates, openPage } = await setup(page, true);
   state.failLink = true;
   await page.getByRole("button", { name: "문구 수정", exact: true }).click();
-  const modal = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "저장하고 적용" }) });
+  const modal = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: "안내문", exact: true }) });
   const editor = modal.getByRole("textbox", { name: "안내문", exact: true });
   await editor.fill("내가 직접 작성한 새 안내문");
   await modal.getByRole("button", { name: "저장하고 적용" }).click();
@@ -196,8 +196,8 @@ test("기본 문구의 수정본 연결 실패는 초안을 유지하고 재시�
   state.failLink = false;
   await modal.getByRole("button", { name: "저장하고 적용" }).click();
   await expect(modal).toBeHidden();
+  await expect.poll(() => state.linked).toBe(200);
   expect(state.creates).toBe(1);
-  expect(state.linked).toBe(200);
   expect(updates).toEqual([200]);
   expect(templates.get(101)).toEqual(original);
   await openPage();
@@ -213,7 +213,7 @@ test("조회 실패에서 재시도하고 저장 실패·닫기 취소에도 편
   expect(templates.get(101)?.body).toBe("예전에 사용하던 안내문");
   state.failLoad = false;
   await page.getByRole("button", { name: "다시 불러오기" }).click();
-  const modal = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "저장하고 적용" }) });
+  const modal = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: "안내문", exact: true }) });
   const editor = modal.getByRole("textbox", { name: "안내문", exact: true });
   await editor.fill("저장 실패 후 유지할 초안");
   state.failSave = true;

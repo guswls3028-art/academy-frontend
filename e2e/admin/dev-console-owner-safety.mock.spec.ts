@@ -157,14 +157,17 @@ test.describe("개발자 문의 운영함의 홈페이지 디자인 요청", () 
       expect(await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       const answer = "첫 화면은 강사 소개 사진으로 구성하겠습니다.";
-      await detail.getByPlaceholder("문의자에게 보낼 답변을 입력하세요.").fill(answer);
-      await expect.poll(() => detail.evaluate(node => {
+      const controlsReachable = () => detail.evaluate(node => {
         const buttons = node.querySelectorAll("button");
         return [buttons[0], buttons[buttons.length - 1]].every(button => {
           const rect = button.getBoundingClientRect();
           return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         });
-      })).toBe(true);
+      });
+      // Focusing a textarea during smooth scrolling interrupts the mobile pane transition.
+      await expect.poll(controlsReachable).toBe(true);
+      await detail.getByPlaceholder("문의자에게 보낼 답변을 입력하세요.").fill(answer);
+      await expect.poll(controlsReachable).toBe(true);
       await page.screenshot({ path: test.info().outputPath("design-inbox-" + width + ".png") });
       const popup = page.waitForEvent("popup");
       await detail.getByRole("button", { name: new RegExp(filename) }).click();
