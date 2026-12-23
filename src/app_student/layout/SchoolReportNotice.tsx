@@ -24,11 +24,11 @@ export default function SchoolReportNotice({ userId }: { userId: number }) {
   const editing = pathname === studentSchoolReportPath || pathname === "/student/submit/score";
   if (!first && !query.isError) return null;
 
-  const item = (period: SchoolReportPeriod) => (
+  const item = (period: SchoolReportPeriod & { require_evidence?: boolean }) => (
     <Link key={periodKey(period)} className={styles.request} to={studentSchoolReportLink(period)}>
       <ClipboardList size={ICON.md} aria-hidden />
       <span><small>선생님 요청 · {period.academic_year}학년도</small>
-        <strong>{schoolReportPeriodLabel(period)} 성적을 제출해 주세요</strong>
+        <strong>{schoolReportPeriodLabel(period)} {period.require_evidence ? "성적표 원본을 제출해 주세요" : "성적을 제출해 주세요"}</strong>
       </span>
       <b>제출하기 <ChevronRight size={ICON.sm} aria-hidden /></b>
     </Link>
@@ -39,7 +39,7 @@ export default function SchoolReportNotice({ userId }: { userId: number }) {
         <div className={styles.request}>
           <ClipboardList size={ICON.md} aria-hidden />
           <span><small>선생님 요청 · 미제출 {others.length + 1}건</small>
-            <strong>{first.academic_year}학년도 {schoolReportPeriodLabel(first)}</strong>
+            <strong>{first.academic_year}학년도 {schoolReportPeriodLabel(first)}{first.require_evidence && " · 원본 필수"}</strong>
           </span>
         </div>
       ) : item(first))}

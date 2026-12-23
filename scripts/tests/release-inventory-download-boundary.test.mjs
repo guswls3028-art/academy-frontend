@@ -49,8 +49,20 @@ function fixture(hwpx = false, survey = false, wrongNotes = false) {
     url: origin + "/academy-development-artifacts/" + r2Key.split("/").map(encode).join("/") + "?" + query };
 }
 
+function schoolReportFixture() {
+  const { body, contentType, url } = fixture(false, true);
+  const name = "qa-school-report.png";
+  const r2Key = "tenants/352/students/qa-sp-storage-0123-1/inventory/qa-school-report_261011_" + "a".repeat(32) + ".png";
+  const disposition = 'attachment; filename="qa-school-report.png"';
+  const target = new URL(url);
+  target.pathname = "/academy-development-artifacts/" + r2Key;
+  target.searchParams.set("response-content-disposition", disposition);
+  return { name, r2Key, contentType, body, sizeBytes: body.length, disposition, url: target.href };
+}
+
 async function exercise(options = {}) {
-  const file = fixture(options.hwpx, options.survey, options.wrongNotes);
+  const file = options.schoolReport ? schoolReportFixture() : fixture(options.hwpx, options.survey, options.wrongNotes);
+  const image = options.survey || options.schoolReport;
   let handler;
   const context = { request: { fetch: async () => assert.fail("No direct API transport") },
     exposeBinding: async () => {}, addInitScript: async () => {}, on() {},
@@ -74,6 +86,18 @@ async function exercise(options = {}) {
     }, { id: 123, students: [{ enrollment_id: 1 }, { enrollment_id: 2 }] }, options.registerStatus ?? 202);
     if (options.presign !== false) await api("results/wrong-notes/batches/123/download/", null,
       { filename: file.name, url: options.registerUrl ?? file.url }, options.presignStatus ?? 200, "GET");
+  } else if (options.schoolReport) {
+    const input = { studentId: 17, fileId: 23, r2Key: file.r2Key, bytes: file.body, ...options.registered };
+    if (options.register !== false) guard.registerSchoolReportOriginal(input);
+    if (options.repeat) guard.registerSchoolReportOriginal(input);
+    if (options.roster !== false) await api("results/school-reports/?" + new URLSearchParams({
+      academic_year: "2026", semester: "2", exam_round: "first", search: "QA storage 자녀 1", ...options.period,
+    }), null, { results: [{
+      student_id: 17, require_evidence: true, has_evidence: true, status: "submitted",
+      evidence_files: [{ id: 23, r2_key: file.r2Key, original_name: file.name, size_bytes: file.body.length,
+        content_type: file.contentType, status: "pending", ...options.metadata }], ...options.student,
+    }] }, options.registerStatus ?? 200, "GET");
+    Object.assign(apiHeaders, options.presignHeaders);
   } else if (options.survey) {
     if (options.register !== false) await api("surveys/123/responses/?filter=all", null, { survey: { id: 123 }, results: [{
       student_id: 17, answered: true, response: {
@@ -85,15 +109,16 @@ async function exercise(options = {}) {
   } else if (options.upload !== false) {
     await api("storage/inventory/upload/", {}, { ...file, ...options.metadata }, options.uploadStatus ?? 201);
   }
-  if (!options.wrongNotes && options.presign !== false) await api("storage/inventory/presign/", { r2_key: file.r2Key, download: true,
-    ...(options.survey ? { expires_in: 300 } : {}), ...options.presignData },
-    { url: options.registerUrl ?? file.url }, options.presignStatus ?? 200);
+  const presign = () => api("storage/inventory/presign/", { r2_key: file.r2Key, download: true,
+    ...(image ? { expires_in: 300 } : {}), ...(options.schoolReport ? { file_id: 23 } : {}), ...options.presignData },
+    { url: options.registerUrl ?? file.url, ...options.presignPayload }, options.presignStatus ?? 200);
+  if (!options.wrongNotes && options.presign !== false) await presign();
   const fetched = [], fulfilled = [];
   let aborted = 0;
-  const headers = { ...(options.survey ? { origin: boundary.webOrigin } : {}), ...options.headers };
-  await handler({
+  const headers = { ...(image ? { origin: boundary.webOrigin } : {}), ...options.headers };
+  const download = () => handler({
     request: () => ({ url: () => options.url ?? options.registerUrl ?? file.url, method: () => options.method ?? "GET",
-      resourceType: () => options.resourceType ?? (options.survey ? "xhr" : "document"), allHeaders: async () => headers,
+      resourceType: () => options.resourceType ?? (image ? "xhr" : "document"), allHeaders: async () => headers,
       headerValue: async (key) => headers[key] ?? null, postDataJSON: () => null,
       postDataBuffer: () => options.requestBody ?? null }),
     abort: async () => { aborted++; }, continue: async () => assert.fail("unguarded download"),
@@ -102,11 +127,12 @@ async function exercise(options = {}) {
       return { status: () => options.status ?? 200, headers: () => ({
         "content-type": options.contentType ?? file.contentType,
         "content-disposition": options.disposition ?? file.disposition,
-        ...(options.survey ? { "access-control-allow-origin": options.allowOrigin ?? boundary.webOrigin } : {}),
+        ...(image ? { "access-control-allow-origin": options.allowOrigin ?? boundary.webOrigin } : {}),
       }), body: async () => options.body ?? file.body }; },
     fulfill: async (response) => fulfilled.push(response),
   });
-  return { guard, fetched, fulfilled, aborted, file };
+  await download();
+  return { guard, fetched, fulfilled, get aborted() { return aborted; }, file, presign, download };
 }
 function rejected(result, fetches = 0) {
   assert.equal(result.fetched.length, fetches);
@@ -195,6 +221,62 @@ test("survey read fails closed on missing provenance, altered signature, other a
     { status: 302 }, { allowOrigin: "https://foreign.invalid" }, { disposition: "inline" },
     { body: Buffer.concat([body.subarray(0, -1), Buffer.from([0])]) },
   ]) rejected(await exercise({ survey: true, ...options }), 1);
+});
+
+test("school photo preview and bundle each need a new staff presign for the same registered student original", async () => {
+  const result = await exercise({ schoolReport: true });
+  await result.presign();
+  await result.download();
+  result.guard.assertClean();
+  assert.equal(result.aborted, 0);
+  assert.equal(result.fetched.length, 2);
+  assert.equal(result.fulfilled.length, 2);
+  for (const call of result.fetched) assert.deepEqual(call, { url: result.file.url, method: "GET",
+    headers: { accept: "image/png", origin: boundary.webOrigin }, maxRedirects: 0 });
+  for (const response of result.fulfilled) assert.deepEqual(response, { status: 200, headers: {
+    "content-type": "image/png", "access-control-allow-origin": boundary.webOrigin, "cache-control": "no-store",
+  }, body: result.file.body });
+  await result.download();
+  assert.equal(result.aborted, 1);
+  assert.equal(result.fetched.length, 2);
+  assert.throws(() => result.guard.assertClean(), /Release API boundary failed/);
+});
+
+test("school photo registration rejects non-QA, foreign, sibling, malformed or repeated originals", async () => {
+  const { r2Key } = schoolReportFixture();
+  for (const options of [
+    { boundary: { ...boundary, mode: "readonly" } }, { boundary: { ...boundary, tenantCode: "production" } },
+    { boundary: { ...boundary, omrR2TenantId: undefined } }, { repeat: true },
+    ...[{ studentId: 0 }, { fileId: "23" }, { bytes: Buffer.alloc(40) }, { bytes: Buffer.alloc(2) },
+      { r2Key: r2Key.replace("/352/", "/353/") }, { r2Key: r2Key.replace("-0123-1", "-0123-2") },
+      { r2Key: r2Key.replace("qa-school-report", "customer") }, { r2Key: r2Key + ".jpg" },
+    ].map(registered => ({ registered })),
+  ]) await assert.rejects(exercise({ schoolReport: true, ...options }), /isolated school report fixture/);
+});
+
+test("school photo requires exact staff roster provenance, presign, transport and bytes", async () => {
+  const { r2Key, url, body } = schoolReportFixture();
+  for (const options of [
+    { register: false }, { roster: false }, { registerStatus: 403 }, { presign: false }, { presignStatus: 201 },
+    { period: { semester: "1" } }, { period: { search: "QA storage 자녀 2" } },
+    { apiHeaders: { authorization: "" } }, { apiHeaders: { "x-tenant-code": "qa-other" } },
+    { apiHeaders: { "x-student-id": "17" } }, { presignHeaders: { "x-student-id": "17" } },
+    { presignHeaders: { authorization: "Bearer changed-token" } },
+    { student: { student_id: 18 } }, { student: { require_evidence: false } }, { student: { has_evidence: false } },
+    { metadata: { id: 24 } }, { metadata: { r2_key: r2Key.replace("/352/", "/353/") } },
+    { metadata: { original_name: "other.png" } }, { metadata: { size_bytes: 69 } }, { metadata: { status: "rejected" } },
+    { presignData: { file_id: 24 } }, { presignData: { download: false } }, { presignData: { expires_in: 301 } },
+    { presignData: { r2_key: "other" } }, { presignData: { extra: 1 } }, { presignPayload: { extra: 1 } },
+    { registerUrl: url.replace("Expires=300", "Expires=301") }, { registerUrl: url + "&extra=1" },
+    { registerUrl: url.replace("academy-development-artifacts", "academy-production-artifacts") },
+    { registerUrl: url.replace("-0123-1", "-0123-2") }, { registerUrl: url.replace("/352/", "/353/") },
+    { url: url.replace("a".repeat(64), "b".repeat(64)) }, { method: "POST" }, { resourceType: "document" },
+    { headers: { origin: "https://other.invalid" } }, { headers: { cookie: "blocked" } }, { headers: { range: "bytes=0-4" } },
+  ]) rejected(await exercise({ schoolReport: true, ...options }));
+  for (const options of [
+    { status: 302 }, { allowOrigin: "https://other.invalid" }, { disposition: "inline" }, { contentType: "image/jpeg" },
+    { body: body.subarray(0, -1) }, { body: Buffer.concat([body.subarray(0, -1), Buffer.from([0])]) },
+  ]) rejected(await exercise({ schoolReport: true, ...options }), 1);
 });
 
 

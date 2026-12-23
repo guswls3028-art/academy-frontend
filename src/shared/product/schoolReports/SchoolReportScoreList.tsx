@@ -32,6 +32,7 @@ function Evidence({ score }: { score: SchoolReportScore }) {
 }
 
 const details = [
+  ["subject_rank", "과목 석차"], ["school_rank", "전교 석차"],
   ["achievement_level", "성취도"], ["subject_average", "과목 평균"],
   ["standard_deviation", "표준편차"], ["cohort_size", "수강자 수"],
 ] as const;

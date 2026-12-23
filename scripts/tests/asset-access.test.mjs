@@ -11,6 +11,7 @@ const manifest = {
   "/assets/public.js": 1,
   "/assets/work.js": 2,
   "/assets/workbookHangul.worker-a1example.js": 2,
+  "/assets/schoolReportOcr.worker-a1example.js": 4,
   "/assets/pupil.css": 4,
   "/assets/shared.js": 6,
   "/assets/editor.js": 16,
@@ -232,7 +233,7 @@ test("preview requires both private assets to return 403, retrying only transien
   }
 });
 
-test("only a staff-authorized Hangul worker gets a WASM policy", async () => {
+test("document readers receive WASM only for their intended role", async () => {
   const target = "/assets/workbookHangul.worker-a1example.js";
   for (const role of ["student", "teacher"]) {
     const response = await exchange({ ...base, identity: async () => Response.json({ tenantRole: role }) });
@@ -240,6 +241,9 @@ test("only a staff-authorized Hangul worker gets a WASM policy", async () => {
     const worker = await fetchAsset(target, cookie);
     assert.equal(worker.status, role === "teacher" ? 200 : 403);
     assert.equal(Boolean(worker.headers.get("Content-Security-Policy")?.includes("wasm-unsafe-eval")), role === "teacher");
+    const reader = await fetchAsset("/assets/schoolReportOcr.worker-a1example.js", cookie);
+    assert.equal(reader.status, role === "student" ? 200 : 403);
+    assert.equal(Boolean(reader.headers.get("Content-Security-Policy")?.includes("wasm-unsafe-eval")), role === "student");
     const standard = await fetchAsset("/assets/work.js", cookie);
     assert.ok(!standard.headers.get("Content-Security-Policy")?.includes("wasm-unsafe-eval"));
   }

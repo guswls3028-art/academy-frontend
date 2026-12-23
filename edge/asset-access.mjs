@@ -203,11 +203,10 @@ export async function assetAccess(request, manifest, options) {
     return status(404);
   const headers = new Headers(upstream.headers);
   for (const [key, value] of Object.entries(sensitive)) headers.set(key, value);
-  // Only the authorized document reader worker needs WebAssembly. Leave pages
-  // and every other asset on their existing policy.
+  // Only the two document readers need WASM. Keep their role checks separate.
   if (
-    mask === 2 &&
-    /^\/assets\/workbookHangul\.worker-a1[\w-]+\.js$/.test(decoded) &&
+    ((mask === 2 && /^\/assets\/workbookHangul\.worker-a1[\w-]+\.js$/.test(decoded)) ||
+      (mask === 4 && /^\/assets\/schoolReportOcr\.worker-a1[\w-]+\.js$/.test(decoded))) &&
     /javascript/i.test(headers.get("Content-Type") || "")
   ) {
     headers.set(

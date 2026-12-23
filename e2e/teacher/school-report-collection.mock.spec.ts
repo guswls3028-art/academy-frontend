@@ -77,6 +77,15 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
       const lecture = url.searchParams.get("lecture_id");
       if (lecture) state.selectedLectures.push(lecture);
       const requested_at = state.reminders.length ? "2026-11-13T08:00:00Z" : null;
+      if (url.searchParams.get("require_evidence") === "true") return reply({
+        eligible_ids: requested_at ? [] : [13], remindable_ids: requested_at ? [13] : [], unavailable_count: 0,
+        evidence_count: 1, score_only_count: 1, evidence_missing_count: 1, missing_count: 1, submitted_count: 1,
+        count: 2, next: null, previous: null, total_count: 2, alimtalk_available: false, results: [
+          { student_id: 12, name: "원본 학생", status: "submitted", score_count: 1, has_evidence: true },
+          { student_id: 13, name: "점수 학생", status: "missing", score_count: 1, has_evidence: false,
+            require_evidence: !!requested_at, requested_at, can_request: !requested_at, can_remind: !!requested_at },
+        ],
+      });
       return reply({ filter_options: { lectures: [{ id: 71, title: "검증 강의" }], schools: ["검증고"], grades: [1], classes: [], tags: [] },
         eligible_ids: requested_at ? [] : [12], remindable_ids: requested_at ? [12] : [], unavailable_count: 0,
         count: 2, next: null, previous: null, total_count: 2, missing_count: 1, submitted_count: 1, alimtalk_available: alimtalkAvailable, results: [
@@ -181,6 +190,27 @@ for (const role of ["admin", "teacher"] as const) {
     expect(state.alimtalkConfirms).toHaveLength(0);
   });
 }
+
+test("원본 필수로 바꾸면 선택을 초기화하고 점수만 입력한 학생에게 원본을 요청한다", async ({ page }) => {
+  const state = await mockSchoolReports(page, "teacher", true);
+  await gotoAndSettle(page, base + "/workspace/mobile/results?tab=school-report");
+  await page.getByRole("button", { name: "2학기 중간", exact: true }).click();
+  await page.getByRole("checkbox", { name: "미제출 학생 선택", exact: true }).check();
+  await page.getByRole("checkbox", { name: "원본 필수" }).check();
+  await expect(page.getByRole("checkbox", { name: "점수 학생 선택" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "원본 학생 선택" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /알림톡 미리보기/ })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "점수 학생 선택" }).check();
+  await page.getByRole("button", { name: "앱으로 제출 요청" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "성적표 제출 요청" });
+  await expect(dialog).toContainText("점수만 입력한 학생");
+  await dialog.getByRole("button", { name: "앱 알림 보내기" }).click();
+  await expect(page.getByText("원본 필요", { exact: true })).toBeVisible();
+  expect(state.reminders).toEqual([{ academic_year: expect.any(Number), semester: 2, exam_round: "first",
+    require_evidence: true, student_ids: [13] }]);
+  await expect(page.getByRole("button", { name: "재알림 1명" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});
 
 test("미제출 대상만 선택하고 확인한 경우에만 앱 알림을 요청한다", async ({ page }) => {
   const state = await mockSchoolReports(page, "teacher");
