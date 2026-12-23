@@ -23,10 +23,11 @@ const rowId = (r: Report) => [r.enrollment_id, r.type, r.id].join("-");
 const summary = (numbers: number[] | null) =>
   numbers === null ? "미제출" : numbers.length ? `오답 ${numbers.join(", ")}번` : "전부 정답";
 
-function ReportEditor({ row, editable, cacheKey, refresh }: {
+function ReportEditor({ row, editable, cacheKey, refresh, notifyClosed }: {
   row: Report; editable: boolean;
   cacheKey: ReturnType<typeof studentQueryKeys.wrongReports>;
-  refresh: () => Promise<unknown>;
+  refresh: () => Promise<{ data?: Collection }>;
+  notifyClosed: () => void;
 }) {
   const client = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -45,7 +46,10 @@ function ReportEditor({ row, editable, cacheKey, refresh }: {
       }));
       setDraft(null);
     },
-    onSettled: async () => { await refresh(); },
+    onSettled: async (_, error) => {
+      const { data } = await refresh();
+      if (error && data && !data.results.some(item => rowId(item) === rowId(row))) notifyClosed();
+    },
   });
   const change = (next: number[] | null) => {
     submit.reset();
@@ -107,6 +111,7 @@ export default function WrongReportsPage() {
   const invalid = session !== null && (!Number.isSafeInteger(session) || session < 1);
   const allowed = Boolean(tenant && user?.id && (parent ? child : user.tenantRole === "student") && !invalid);
   const cacheKey = studentQueryKeys.wrongReports(tenant, user?.id, user?.tenantRole, child, session);
+  const [closed, setClosed] = useState("");
   const query = useQuery({
     queryKey: cacheKey,
     queryFn: async ({ signal }) => (await studentApi.get<Collection>(path, { signal, params: session ? { session_id: session } : undefined })).data,
@@ -125,11 +130,15 @@ export default function WrongReportsPage() {
             <button type="button" className="stu-btn stu-btn--secondary" disabled={query.isFetching}
               onClick={() => void query.refetch()}>새로고침</button>
           </div>
+          {closed === JSON.stringify(cacheKey) && <p role="alert" className={styles.error}>
+            이 자료는 접수가 끝났거나 배정이 바뀌었어요. 이번 제출은 확인되지 않았어요.
+          </p>}
           {query.isError && <p role="alert" className={styles.error}>
             {extractApiError(query.error, "목록을 불러오지 못했어요. 새로고침을 눌러 주세요.")}
           </p>}
           {query.isSuccess && !rows.length && <p role="status">지금 접수 중인 시험이나 과제가 없어요.</p>}
           {rows.map(row => <ReportEditor key={JSON.stringify([...cacheKey, rowId(row)])} row={row} cacheKey={cacheKey}
+            notifyClosed={() => setClosed(JSON.stringify(cacheKey))}
             editable={!parent && query.data?.can_edit === true && !query.isError} refresh={query.refetch} />)}
         </>}
       <Link to="/student/submit/assignment">과제 제출로 돌아가기</Link>

@@ -73,14 +73,17 @@ export function prepareSelection(catalog: Catalog, values: Record<string, string
     for (const source of catalog.sources) {
       const key = fieldKey(enrollment_id, source);
       const raw = values[key]?.trim();
-      if (!raw || !source.enrollment_ids.includes(enrollment_id)) continue;
+      if (!source.enrollment_ids.includes(enrollment_id)) continue;
+      if (!raw && !versions[key]) continue;
       seen.add(key);
-      const parts = raw.split(/[,，\s]+/u).filter(Boolean);
+      const parts = (raw ?? "").split(/[,，\s]+/u).filter(Boolean);
       const numbers = [...new Set(parts.map(Number))].sort((a, b) => a - b);
       const version = versions[key];
       const report = version && source.reports?.find(row => row.enrollment_id === enrollment_id);
       if (version && (!report || version !== report.version || report.numbers.join() !== numbers.join())) {
         errors.set(key, "학생 제출이 변경되었습니다. 최신 제출을 반영하거나 직접 입력해 주세요.");
+      } else if (!raw) {
+        continue; // Confirmed all-correct report intentionally contributes no pages.
       } else if (!parts.length || parts.some(part => !/^[1-9]\d*$/.test(part))) {
         errors.set(key, "문항 번호를 쉼표나 공백으로 구분해 주세요.");
       } else if (!source.ready || numbers.some(n => !source.question_numbers.includes(n) || source.unavailable_numbers.includes(n))) {
@@ -91,6 +94,6 @@ export function prepareSelection(catalog: Catalog, values: Record<string, string
     }
     if (sources.length) students.push({ enrollment_id, sources });
   }
-  const stale = Object.keys(values).filter(key => values[key]?.trim() && !seen.has(key));
+  const stale = Object.keys(values).filter(key => (values[key]?.trim() || versions[key]) && !seen.has(key));
   return { students, errors, stale };
 }

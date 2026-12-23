@@ -104,6 +104,14 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
     });
     create.reset();
   }
+  function editCell(key: string, value: string) {
+    setDraft(prev => {
+      const versions = { ...prev.versions };
+      delete versions[key];
+      return { ...prev, range, versions, values: { ...prev.values, [key]: value } };
+    });
+    create.reset();
+  }
   const changeRange = async (next: Range) => {
     if (Object.values(draft.values).some(v => v.trim()) && !await confirm({
       title: "차시 범위를 바꿀까요?",
@@ -210,15 +218,12 @@ export default function RangeWrongNoteModal({ lectureId, sessionId, scope, onClo
                             <input aria-label={`${student.name} 오답 번호`} aria-invalid={!!error} aria-describedby={error ? `wrong-note-${id}` : undefined}
                               data-modal-local-enter="" aria-keyshortcuts="Enter Shift+Enter" onKeyDown={moveBetweenStudents}
                               placeholder="예: 2, 7, 13" autoComplete="off" disabled={create.isPending || (!source.ready && !draft.values[key])}
-                              value={draft.values[key] ?? ""} onChange={e => {
-                                const versions = { ...draft.versions };
-                                delete versions[key];
-                                setDraft({ ...draft, range, versions, values: { ...draft.values, [key]: e.target.value } });
-                                create.reset();
-                              }} />
+                              value={draft.values[key] ?? ""} onChange={e => editCell(key, e.target.value)} />
                             {((source.collection_enabled && source.collection_enrollment_ids?.includes(id)) || report) && <ReportAnswer name={student.name} report={report}
                               value={draft.values[key]} applied={!!report && draft.versions?.[key] === report.version && !error}
                               disabled={create.isPending || catalog.isFetching} apply={() => report && applyReports([report])} />}
+                            {error && draft.versions?.[key] && <Button size="sm" disabled={create.isPending}
+                              onClick={() => editCell(key, "")}>반영 취소하고 비우기</Button>}
                             {error && <p id={`wrong-note-${id}`} className={styles.error}>{error}</p>}
                           </> : <span className={styles.muted}>이 자료 미배정</span>}</div>
                           <Button size="sm" disabled={!individual || hasError || create.isPending} aria-label={`${student.name} ${learning ? "미리보기" : "개인 PDF 만들기"}`}

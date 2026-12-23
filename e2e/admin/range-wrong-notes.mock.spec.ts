@@ -116,9 +116,13 @@ test("학생 제출은 교사 입력을 보존하며 이전 버전으로 출력�
   await expect(dialog.getByLabel("가온 오답 번호")).toHaveValue("25");
   await expect(dialog.getByLabel("나래 오답 번호")).toHaveValue("7");
   await expect(dialog.getByText("학생 제출 · 전부 정답")).toBeVisible();
+  await dialog.getByRole("button", { name: "다온 학생 제출 반영" }).click();
+  collection.reports[2] = { enrollment_id: 23, numbers: [7], version: "f".repeat(64) };
   collection.reports[1] = { enrollment_id: 22, numbers: [1, 7], version: "e".repeat(64) };
   await page.reload();
   dialog = await openRangeWrongNotes(page, 390);
+  await expect(dialog.getByText(/학생 제출이 변경되었습니다/)).toHaveCount(2);
+  await dialog.getByRole("group", { name: "다온", exact: true }).getByRole("button", { name: "반영 취소하고 비우기" }).click();
   await expect(dialog.getByText(/학생 제출이 변경되었습니다/)).toBeVisible();
   const print = dialog.getByRole("button", { name: /오답노트 묶음 만들기/ });
   await expect(print).toBeDisabled();
