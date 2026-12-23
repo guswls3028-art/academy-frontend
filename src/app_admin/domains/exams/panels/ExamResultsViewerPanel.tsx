@@ -334,11 +334,11 @@ function ExamResultsViewerContent({
           <div className={styles.headingCopy}>
             <h2 id="exam-analysis-title">시험 성적 분석</h2>
             <p>확정된 1차 점수로 집계합니다.</p>
-            {analysisLecture && <QuestionTypes key={analysisLecture.lecture_id} examId={examId}
+            {analysisLecture && <QuestionTypes key={`types:${examId}:${analysisLecture.lecture_id}`} examId={examId}
               lecture={analysisLecture.lecture_id} title={analysisLecture.lecture_title} students={results} />}
             {!analysisLecture && assignments.length > 1 && <p>강의를 선택하면 문항 유형과 취약점을 비교할 수 있습니다.</p>}
             {exam?.grading_mode !== "written" && (analysisLecture ? (
-              <ExamChoiceAnalysis key={analysisLecture.lecture_id} examId={examId}
+              <ExamChoiceAnalysis key={`choices:${examId}:${analysisLecture.lecture_id}`} examId={examId}
                 lectureId={analysisLecture.lecture_id} title={analysisLecture.lecture_title} />
             ) : assignments.length > 1 && <p>강의를 선택하면 선지 분포와 등급컷을 확인할 수 있습니다.</p>)}
           </div>

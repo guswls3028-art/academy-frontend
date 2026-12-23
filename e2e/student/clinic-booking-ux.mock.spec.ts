@@ -592,7 +592,10 @@ test.describe("학생 클리닉 예약 UX", () => {
       const submit = page.getByRole("button", { name: "이 일정 예약하기" });
       await expect(submit).toBeDisabled();
       const choice = region.getByRole("combobox", { name: /예약 강의/ });
-      await expect(choice.locator('option[value="311"]')).toBeDisabled();
+      const full = choice.locator('option[value="311"]');
+      await expect(full).toHaveJSProperty("disabled", true);
+      await expect(full).toHaveText("대수 · 마감");
+      await expect(choice.locator('option[value="312"]')).toHaveJSProperty("disabled", false);
       await choice.selectOption("312");
       expect(await page.locator("body").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       await submit.click();
