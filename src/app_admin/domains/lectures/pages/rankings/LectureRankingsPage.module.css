@@ -395,6 +395,8 @@
   padding: 12px;
   background: #e5e7eb;
   overflow: auto;
+  /* Keep the observed width fixed when the first A4 sheet scales down. */
+  scrollbar-gutter: stable;
 }
 
 .previewPaper {
