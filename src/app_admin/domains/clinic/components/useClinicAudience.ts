@@ -7,7 +7,7 @@ import { clinicQueryKeys } from "../queryKeys";
 import type { ClinicCreatePanelProps } from "./clinicCreatePanel.types";
 import { representativeSummary } from "./clinicCreatePanel.utils";
 import type { ClinicTargetSelectResult } from "./ClinicTargetSelectModal";
-import { useBookingRuleDraft } from "./ClinicBookingRulesFields";
+import { useBookingRuleDraft } from "./useBookingRuleDraft";
 
 type Audience = {
   editSession: ClinicCreatePanelProps["editSession"];

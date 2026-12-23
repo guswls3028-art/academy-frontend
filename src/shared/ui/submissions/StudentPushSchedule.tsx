@@ -11,8 +11,9 @@ import { batchSession } from "./saveHomeworkBatch";
 import useAuth from "@/auth/hooks/useAuth";
 import type { SchoolReportPeriod } from "@/shared/api/contracts/schoolReports";
 import { periodKey, schoolReportPeriodLabel } from "@/shared/product/schoolReports/period";
-import { ReminderRecipients, sameRecipients, selectedIds, validRoster,
-  type Recipient, type ReminderAudience } from "./ReminderRecipients";
+import { ReminderRecipients } from "./ReminderRecipients";
+import { sameRecipients, selectedIds, validRoster,
+  type Recipient, type ReminderAudience } from "./reminderAudience";
 import styles from "./StudentPushSchedule.module.css";
 
 const labels = {
