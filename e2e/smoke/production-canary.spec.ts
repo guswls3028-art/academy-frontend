@@ -348,6 +348,21 @@ test.describe("Production canary", () => {
         });
         await dialog.getByRole("button", { name: "취소", exact: true }).click();
         await expect(dialog).toHaveCount(0);
+
+        await page.goto(`${BASE}/workspace/students/home`, { waitUntil: "domcontentloaded" });
+        const title = "학생 · 학부모 초기 비밀번호 설정";
+        await expect(page.locator("[data-guide=students-search]")).toBeVisible();
+        await expect(page.locator("[data-guide=students-add-btn]")).toBeVisible();
+        await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+        await page.getByRole("button", { name: "학생 관리 도움말", exact: true }).click();
+        const guide = page.getByRole("dialog", { name: "학생 관리 안내" });
+        await expect(guide).toBeInViewport({ ratio: 0.99 });
+        const link = guide.getByRole("link", { name: title });
+        await expect(link).toBeInViewport({ ratio: 0.99 });
+        await link.click();
+        await expect(page).toHaveURL(`${BASE}/workspace/settings/organization#initial-password`);
+        await expect(page.getByLabel("학생 초기 비밀번호 방식", { exact: true })).toBeEnabled();
+        await expect(page.getByLabel("학부모 초기 비밀번호 방식", { exact: true })).toBeEnabled();
       }
     }
     guard.assertClean();
