@@ -639,6 +639,9 @@ test.describe("선생님 가입 정책과 대기 업무 경계", () => {
     await page.getByRole("button", { name: "상담 시간표 관리" }).click();
     const dialog = page.getByRole("dialog", { name: "상담 시간표" });
     await dialog.getByRole("button", { name: "상담 시간 열기" }).click();
+    const assignee = dialog.getByRole("combobox", { name: "담당자", exact: true });
+    await expect(assignee).toHaveValue("81");
+    await assignee.selectOption("81");
     const day = new Date(Date.now() + 172_800_000).toISOString().slice(0, 10);
     await dialog.getByLabel("상담 날짜").fill(day);
     await dialog.getByLabel("장소 (선택)").fill("진로상담실");
@@ -648,6 +651,7 @@ test.describe("선생님 가입 정책과 대기 업무 경계", () => {
     };
     await submit();
     await expect(dialog.getByRole("alert")).toContainText("최신 시간표");
+    await expect(assignee).toHaveValue("81");
     await expect(dialog.getByLabel("장소 (선택)")).toHaveValue("진로상담실");
     await dialog.getByLabel("종료 시각").fill("16:20");
     await submit();
