@@ -4,6 +4,7 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 import JSZip from "jszip";
 import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
+import { verifyStudentHomeAppearance } from "../helpers/studentHomeAppearance";
 import { openRangeWrongNotes } from "../helpers/openRangeWrongNotes";
 import { writeWrongNoteEntryObservation } from "../helpers/wrongNoteEntryObservation";
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
@@ -238,6 +239,7 @@ test("선생님이 1~2차시 시험·과제에서 번호를 입력해 학생별 
     }
   }
   expect(batchWrites).toBe(1);
+  await verifyStudentHomeAppearance(page, request, testInfo, scope.token, family);
   boundary.assertClean();
   guards.assertZeroDefects();
 });

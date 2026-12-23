@@ -43,6 +43,30 @@ export async function verifyWithdrawnSessionVideos(request: APIRequestContext, c
   const ledger = () => Promise.all(["invoices", "payments"].map(resource =>
     expectApi(request, "GET", `/student/fees/${resource}/`, c.student)));
   const before = await ledger();
+  const videoId = sessions[2].videoId;
+  const base = "/media/videos/" + videoId + "/";
+  type Snapshot = { version: string; allowed_statuses: string[] | null;
+    students: Array<{ enrollment_id: number; attendance_status: string; can_watch: boolean; can_request: boolean }> };
+  const path = base + "attendance-delivery/";
+  const snapshot = await expectApi<Snapshot>(request, "GET", path, c.admin);
+  const target = snapshot.students.find(student => student.enrollment_id === c.enrollmentId);
+  expect(target?.can_request).toBe(true);
+  const rule = await expectApi<Snapshot>(request, "PUT", path, c.admin,
+    { allowed_statuses: [target!.attendance_status], expected_version: snapshot.version });
+  const watch = (action: string, version: string) => expectApi<Snapshot>(request, "POST", base + "watch-requests/",
+    c.admin, { action, expected_version: version, enrollment_ids: [c.enrollmentId] });
+  const offered = await watch("request", rule.version);
+  const prompts = async () => {
+    const data = await expectApi<{ watch_requests: Array<{ video_id: number; enrollment_id: number }> }>(
+      request, "GET", "/student/video/me/?include_watch_requests=1", c.student);
+    return data.watch_requests.filter(item => item.video_id === videoId);
+  };
+  expect(await prompts()).toMatchObject([{ video_id: videoId, enrollment_id: c.enrollmentId }]);
+  await watch("request", rule.version);
+  expect(await prompts()).toHaveLength(1);
+  const canceled = await watch("cancel", offered.version);
+  expect(await prompts()).toEqual([]);
+  await expectApi(request, "PUT", path, c.admin, { allowed_statuses: null, expected_version: canceled.version });
   await expectApi(request, "PATCH", attendance(0), c.admin, {
     status: "SECESSION", confirm_secession: true, secession_scope: "session",
   });

@@ -1,6 +1,7 @@
 /** Parent selected-child QnA/counsel writes in the isolated qa-* development runtime. */
 import { expect, test } from "../fixtures/strictTest";
 import type { Page, Response, Route, TestInfo } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import { readFile } from "node:fs/promises";
 import {
   api,
@@ -14,6 +15,7 @@ import {
   loginApi,
   loginThroughUi,
   logoutStudentApp,
+  QA_API,
   QA_BASE,
   QA_TENANT,
   QA_ADMIN_USER,
@@ -161,6 +163,72 @@ async function openCommunityTab(page: Parameters<typeof gotoAndSettle>[0], tab: 
   const entryName = tab === "QnA" ? /^내 질문과 답변/ : /^상담/;
   await page.getByRole("button", { name: entryName }).click();
   await expect(page.getByRole("button", { name: tab, exact: true })).toHaveAttribute("aria-pressed", "true");
+}
+
+async function verifyProtectedMaterial(
+  request: Parameters<typeof api>[0], student: string, parent: string, studentId: number,
+) {
+  const title = `qa-protected-${Date.now()}`;
+  const post = await expectApi<{ id: number }>(request, "POST", "/community/posts/", adminAccess, {
+    title, post_type: "materials", status: "draft", content: "합성 자료", node_ids: [],
+  }, [201]);
+  expect(Number.isSafeInteger(post.id) && post.id > 0).toBe(true);
+  postIds.push(post.id);
+  const path = `/community/posts/${post.id}/`;
+  const url = `${QA_API}/api/v1${path}attachments/`;
+  const document = await PDFDocument.create();
+  document.addPage().drawText("QA protected resource");
+  const original = Buffer.from(await document.save());
+  const uploaded = await request.post(url, {
+    headers: { Authorization: `Bearer ${adminAccess}`, "X-Tenant-Code": QA_TENANT },
+    multipart: { files: { name: "qa-material.pdf", mimeType: "application/pdf", buffer: original }, idempotency_key: title },
+  });
+  expect([200, 201]).toContain(uploaded.status());
+  const settingsPath = path + "resource-settings/";
+  type Settings = { draft: boolean; version: string; attachments: { id: number; watermark: string }[] };
+  const settings = await expectApi<Settings>(request, "GET", settingsPath, adminAccess);
+  expect(settings.draft).toBe(true);
+  expect(settings.attachments).toHaveLength(1);
+  const id = settings.attachments[0].id;
+  const marked = await expectApi<Settings>(request, "PUT", settingsPath, adminAccess, {
+    expected_version: settings.version, attachments: [{ id, watermark: "normal" }],
+  });
+  expect(marked.attachments[0].watermark).toBe("normal");
+  const library = () => expectApi<{ results: { post_id: number }[] }>(
+    request, "GET", `/community/resource-library/?q=${title}`, student,
+  );
+  expect((await library()).results).toHaveLength(0);
+  const published = await expectApi<Settings>(request, "PUT", settingsPath, adminAccess, {
+    expected_version: marked.version, publish: true,
+  });
+  expect(published.draft).toBe(false);
+  expect((await library()).results.map(row => row.post_id)).toEqual([post.id]);
+  const open = async (token: string, action: "preview" | "download") => {
+    const response = await request.post(`${url}${id}/open/`, {
+      headers: { Authorization: `Bearer ${token}`, "X-Tenant-Code": QA_TENANT,
+        ...(token === parent ? { "X-Student-Id": String(studentId) } : {}) },
+      data: { action },
+    });
+    expect(response.status()).toBe(200);
+    const bytes = await response.body();
+    expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(bytes.equals(original)).toBe(false);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+    return bytes;
+  };
+  const preview = await open(student, "preview");
+  const download = await open(parent, "download");
+  expect(preview.equals(download)).toBe(false);
+  const { items } = await expectApi<{ items: { watermark_code: string }[] }>(
+    request, "GET", path + `attachments/${id}/activity/`, adminAccess,
+  );
+  expect(items).toHaveLength(2);
+  expect(items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ student_id: studentId, actor_role: "student", preview_count: 1, download_count: 0 }),
+    expect.objectContaining({ student_id: studentId, actor_role: "parent", preview_count: 0, download_count: 1 }),
+  ]));
+  for (const row of items) expect(row.watermark_code).toMatch(/^[A-F0-9]{16}$/);
+  expect(new Set(items.map(row => row.watermark_code)).size).toBe(2);
 }
 
 async function verifyScopeDeletionRecovery(
@@ -709,6 +777,9 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
         await expect(adminPage.getByText(qnaTitle, { exact: true })).toHaveCount(0);
         await expect(adminPage.getByText(counselTitle, { exact: true })).toHaveCount(0);
       }
+      await test.step("자료 초안의 노출 차단과 학생·보호자별 PDF 표시 및 열람 기록", async () => {
+        await verifyProtectedMaterial(request, studentTokens.access, parentTokens.access, primary.id);
+      });
       await test.step("연결 글의 공개 범위 보존과 강의·차시 삭제 복구", async () => {
         await verifyScopeDeletionRecovery(adminPage, request, studentTokens.access, testInfo);
       });
