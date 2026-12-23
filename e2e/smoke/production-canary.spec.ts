@@ -83,6 +83,18 @@ async function verifyGuideJourney(
     await page.goto(guideUrl, { waitUntil: "domcontentloaded" });
     const article = page.getByRole("article", { name: guide.title });
     await expect(article.getByRole("heading", { name: "여기까지 확인하면 완료" })).toBeVisible();
+    if (guide.scope === "admin" && process.env.E2E_RELEASE_API_MODE === "readonly" && process.env.E2E_TENANT_CODE === "hakwonplus") {
+      const sidebar = page.locator("#admin-workspace-sidebar");
+      if (width === 390) {
+        await expect(sidebar).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "메뉴 열기", exact: true })).toBeVisible();
+      } else {
+        await expect(sidebar.getByText("학생·수업", { exact: true })).toBeVisible();
+        const current = sidebar.getByRole("link", { name: "가이드", exact: true });
+        await expect(current).toHaveAttribute("aria-current", "page");
+        await expect(current).toHaveCSS("flex-direction", "row");
+      }
+    }
     const action = article.getByRole("link", { name: `${guide.title} 화면 열기` });
     await assertInteractiveSurface(page, article, action);
     await captureGuideEvidence(article, action, testInfo, `live-guide-${guide.scope}-${width}`);
