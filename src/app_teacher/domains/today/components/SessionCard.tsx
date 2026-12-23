@@ -7,12 +7,13 @@ import LectureChip from "@/shared/ui/chips/LectureChip";
 import { cx } from "@/shared/utils/cx";
 import { Check, Edit3 } from "@teacher/shared/ui/Icons";
 import { Badge } from "@teacher/shared/ui/Badge";
-import type { TodaySession } from "../api";
+import { hasAttendanceCounts, type TodaySession } from "../api";
 import styles from "./SessionCard.module.css";
 
 interface Props {
   session: TodaySession;
   date: string;
+  time: string;
   onRefresh: () => void;
 }
 
@@ -31,12 +32,11 @@ function toMinutes(hhmm?: string | null): number | null {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
-function getPhase(start?: string | null, end?: string | null): SessionPhase {
+function getPhase(time: string, start?: string | null, end?: string | null): SessionPhase {
   const startMin = toMinutes(start);
   const endMin = toMinutes(end);
-  if (startMin == null || endMin == null) return "unknown";
-  const now = new Date();
-  const cur = now.getHours() * 60 + now.getMinutes();
+  const cur = toMinutes(time);
+  if (startMin == null || endMin == null || cur == null) return "unknown";
   if (cur < startMin) return "upcoming";
   if (cur >= startMin && cur < endMin) return "ongoing";
   return "ended";
@@ -49,7 +49,7 @@ const PHASE_BADGE: Record<SessionPhase, { label: string; tone: "info" | "primary
   unknown: null,
 };
 
-export default function SessionCard({ session, date, onRefresh }: Props) {
+export default function SessionCard({ session, date, time, onRefresh }: Props) {
   const navigate = useNavigate();
   const [selectedScheduleId, setSelectedScheduleId] = useState<number | null>(null);
   const choiceRef = useRef<HTMLDivElement>(null);
@@ -67,12 +67,12 @@ export default function SessionCard({ session, date, onRefresh }: Props) {
     .filter(Boolean)
     .join(" · ");
 
-  const phase = getPhase(current?.start_time, current?.end_time);
+  const phase = getPhase(time, current?.start_time, current?.end_time);
   const phaseBadge = PHASE_BADGE[phase];
 
   const filled = session.attendance_filled ?? 0;
   const total = session.attendance_total ?? 0;
-  const hasProgress = total > 0;
+  const hasProgress = hasAttendanceCounts(session) && total > 0;
   const attendanceDone = hasProgress && filled >= total;
   const progressPct = hasProgress ? Math.min(100, Math.round((filled / total) * 100)) : 0;
 

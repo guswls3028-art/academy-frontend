@@ -71,7 +71,7 @@ function topicPages(article: GuideArticle, group: string): HandbookPage[] {
 }
 
 const groups: { id: string; title: string; topics: Record<string, string> }[] = [
-  { id: "students", title: "학생 등록과 계정", topics: { "getting-started": "첫 로그인", "register-student": "개별 등록", "bulk-students": "엑셀과 명부 관리" } },
+  { id: "students", title: "학생 등록과 계정", topics: { "getting-started": "첫 로그인", "register-student": "개별 등록", "bulk-students": "엑셀과 명부 관리", surveys: "설문과 응답" } },
   { id: "classes", title: "강의·수강생·출결", topics: { "create-lecture": "강의와 수강생", attendance: "출결과 마감" } },
   { id: "homework", title: "과제와 제출물", topics: { homework: "과제 배정과 평가" } },
   { id: "exams", title: "시험·채점·성적표", topics: { "create-exam": "시험 준비", "grade-exam": "답안 채점", "check-grades": "성적표와 출력" } },

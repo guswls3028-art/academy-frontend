@@ -493,6 +493,12 @@ jobs:
           role-duration-seconds: 7200
           aws-region: ap-northeast-2
           allowed-account-ids: 809466760795
+      # A failed-jobs rerun can reuse a successful readiness job from an older attempt.
+      - name: Recheck backend before retrying isolated development QA
+        if: github.run_attempt != '1'
+        run: node scripts/wait-development-backend.mjs --check-now
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Run required real-use and exact cleanup-zero gate
         run: node scripts/run-development-release-canary.mjs
         env:
@@ -507,6 +513,7 @@ jobs:
           name: development-release-evidence
           path: |
             test-results/development-release.json
+            test-results/backend-readiness.json
             test-results/**/wrong-note-entry-observation.json
             test-results/**/public-home-routing.json
             test-results/**/lecture-enrollment-390.png

@@ -1,41 +1,19 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Button, ICON } from "@/shared/ui/ds";
-import { fetchTodayClasses } from "../todayClasses";
-import { adminDashboardQueryKeys } from "../queryKeys";
+import type { fetchTodayClasses } from "../todayClasses";
 import styles from "./TodayClassesPanel.module.css";
 
-const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" });
-const timeFormat = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
-
-export default function TodayClassesPanel() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const refresh = () => setNow(new Date());
-    const timer = window.setInterval(refresh, 60_000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
-  const day = dateFormat.format(now);
-  const time = timeFormat.format(now);
-  const { data, isPending, isError, isFetching, refetch } = useQuery({
-    queryKey: adminDashboardQueryKeys.todayClasses(day),
-    queryFn: ({ signal }) => fetchTodayClasses(day, signal),
-    refetchInterval: 60_000, refetchOnMount: "always", refetchOnWindowFocus: "always", retry: false,
-  });
-
+export default function TodayClassesPanel({ classes, time }: {
+  classes: UseQueryResult<Awaited<ReturnType<typeof fetchTodayClasses>>>;
+  time: string;
+}) {
+  const { data, isPending, isError, isFetching, refetch } = classes;
   return (
     <section className={styles.panel} aria-labelledby="today-classes">
       <header>
         <h2 id="today-classes">오늘 수업</h2>
-        <span>{day.slice(5).replace("-", "월 ")}일</span>
         <Link to="/workspace/lectures">강의 목록<ChevronRight size={ICON.sm} aria-hidden /></Link>
       </header>
       {isPending ? <p role="status">수업을 불러오는 중…</p>

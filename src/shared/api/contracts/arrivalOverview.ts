@@ -43,6 +43,7 @@ export type ArrivalOverview = {
 };
 
 export const arrivalOverviewQueryKey = ["operations", "arrival-overview"] as const;
+export const arrivalOverviewForDay = (day: string) => [...arrivalOverviewQueryKey, day] as const;
 
 function isArrivalOverview(value: unknown): value is ArrivalOverview {
   if (value == null || typeof value !== "object") return false;

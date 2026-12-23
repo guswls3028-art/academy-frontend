@@ -32,6 +32,7 @@ export const schoolReportKeys = {
   detail: (studentId: number, period: SchoolReportPeriod) => ["school-reports", studentId, period] as const,
   roster: (period: SchoolReportPeriod, filters: SchoolReportRosterFilters) =>
     ["school-reports", "roster", period, filters] as const,
+  summary: (period: SchoolReportPeriod) => ["school-reports", "summary", period] as const,
 };
 
 export async function fetchOutstandingReports(signal?: AbortSignal) {
@@ -59,6 +60,18 @@ export async function fetchSchoolReport(studentId: number, period: SchoolReportP
 export async function fetchSchoolReportRoster(period: SchoolReportPeriod, filters: SchoolReportRosterFilters, signal?: AbortSignal) {
   const { data } = await api.get<SchoolReportRoster>(endpoint, { params: { ...period, ...filters }, paramsSerializer: { indexes: null }, signal });
   return data;
+}
+
+export async function fetchSchoolReportSummary(period: SchoolReportPeriod, signal: AbortSignal) {
+  // Counts and selection cover the full cohort. Keep names and student IDs out of this cache.
+  const { data } = await api.get<SchoolReportRoster>(endpoint, { params: { ...period, page_size: 1 }, signal });
+  const { total_count: total, submitted_count: submitted, missing_count: missing, unavailable_count: unavailable } = data;
+  if (![total, submitted, missing, unavailable].every(n => Number.isSafeInteger(n) && n >= 0)
+    || total !== submitted + missing || !Array.isArray(data.eligible_ids) || !Array.isArray(data.remindable_ids)
+    || data.eligible_ids.length + data.remindable_ids.length + unavailable !== missing) {
+    throw new Error("성적 취합 인원을 확인하지 못했습니다.");
+  }
+  return { total, submitted, missing, first: data.eligible_ids.length, reminders: data.remindable_ids.length, unavailable };
 }
 
 export async function requestSchoolReports(period: SchoolReportPeriod, studentIds: number[], reminderKey?: string) {

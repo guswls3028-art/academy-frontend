@@ -168,18 +168,18 @@ jobs:
           if-no-files-found: ignore
 
   pr-route-mock-shards:
-    name: E2E route mocks (shard ${{ matrix.shard }}/3)
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    name: ${{ matrix.shard == 'webkit' && 'E2E iPhone WebKit' || format('E2E route mocks (shard {0}/3)', matrix.shard) }}
     # Keep native WebKit download behavior on the validated platform;
     # ubuntu-latest image rollouts can change filenames without a source change.
     runs-on: ubuntu-24.04
-    # Shard 3 also runs WebKit, a production build, runtime smoke and theme checks.
-    # Their combined duration exceeded 60 minutes after the browser tests passed.
+    # The serial WebKit suite previously left too little time on shard 3
+    # for the required production build, runtime smoke and theme checks.
     timeout-minutes: ${{ matrix.shard == 3 && 90 || 75 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -194,8 +194,7 @@ jobs:
         run: pnpm install --frozen-lockfile --shamefully-hoist
 
       - name: Install Playwright
-        # Every shard uses Chromium; only shard 3 runs the mandatory WebKit gate.
-        # Keep native dependencies for each browser that the shard actually runs.
+        # Install only the browser and native dependencies used on each runner.
         run: |
           # Prefer the same official HTTPS mirrors over slow Azure native downloads.
           # Distribution sources and package signature checks remain unchanged.
@@ -203,7 +202,7 @@ jobs:
             printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://security.ubuntu.com/ubuntu/\tpriority:2\nhttp://azure.archive.ubuntu.com/ubuntu/\tpriority:3\n' \
               | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
           fi
-          pnpm exec playwright install --with-deps chromium ${{ matrix.shard == 3 && 'webkit' || '' }}
+          pnpm exec playwright install --with-deps ${{ matrix.shard == 'webkit' && 'webkit' || 'chromium' }}
 
       - name: Guard production E2E safety boundaries
         run: pnpm guard:e2e-safety
@@ -231,6 +230,7 @@ jobs:
         run: pnpm exec playwright test e2e/admin/excel-import-compatibility.spec.ts e2e/admin/score-alimtalk-payload-vars.spec.ts --project=chromium --workers=1 --retries=0 --reporter=github,list
 
       - name: Run parallel route-mock gate
+        if: matrix.shard != 'webkit'
         env:
           E2E_BASE_URL: http://127.0.0.1:5174
           E2E_LOCAL_BASE_URL: http://127.0.0.1:5174
@@ -240,7 +240,7 @@ jobs:
         run: pnpm test:e2e:gate:mock --reporter=github,html --shard=${{ matrix.shard }}/3
 
       - name: Run mandatory iPhone WebKit closed-proxy gate
-        if: matrix.shard == 3
+        if: matrix.shard == 'webkit'
         env:
           E2E_BASE_URL: http://127.0.0.1:5174
           E2E_LOCAL_BASE_URL: http://127.0.0.1:5174

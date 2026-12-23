@@ -23,16 +23,26 @@ export interface TodaySession {
   attendance_total?: number | null;
 }
 
+export function hasAttendanceCounts(session: TodaySession): session is TodaySession & {
+  attendance_filled: number;
+  attendance_total: number;
+} {
+  const { attendance_filled: filled, attendance_total: total } = session;
+  return typeof filled === "number" && typeof total === "number"
+    && Number.isSafeInteger(filled) && Number.isSafeInteger(total) && filled >= 0 && total >= filled;
+}
+
 /** Resolve each actual class date before choosing a Today shortcut. */
 export function todaySessionEntries(sessions: TodaySession[], date: string) {
   return sessions.flatMap(session => {
     const route = `/workspace/mobile/classes/${session.lecture}/sessions/${session.id}`;
     const title = session.lecture_title || session.title;
     if (!session.schedule_dates?.length) {
-      return [{ startTime: session.start_time ?? null, label: title, route }];
+      return [{ startTime: session.start_time ?? null, endTime: session.end_time ?? null, label: title, route }];
     }
     return session.schedule_dates.filter(schedule => schedule.date === date).map(schedule => ({
       startTime: schedule.start_time ?? null,
+      endTime: schedule.end_time ?? null,
       label: `${title} · ${schedule.label}`,
       route: `${route}?schedule=${schedule.id}`,
     }));
@@ -50,5 +60,7 @@ export async function fetchTodaySessions(date: string): Promise<TodaySession[]> 
     params: { date, page_size: 50, include_progress: 1 },
   });
   const raw = res.data;
-  return Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw?.results) && !raw.next && (raw.count == null || raw.count === raw.results.length)) return raw.results;
+  throw new Error("오늘 수업 전체를 확인하지 못했습니다.");
 }

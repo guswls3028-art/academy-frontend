@@ -161,7 +161,7 @@ export function backendReadiness(snapshot) {
   return "ready";
 }
 
-export async function waitForBackend({ readSnapshot, persist, now = Date.now,
+export async function waitForBackend({ readSnapshot, persist, checkNow = false, now = Date.now,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   timeoutMs = 45 * 60_000, intervalMs = 30_000 }) {
   const started = now();
@@ -195,6 +195,8 @@ export async function waitForBackend({ readSnapshot, persist, now = Date.now,
       ...(listingRetries ? { listingRetries } : {}) });
     checked("wait_deadline", "deadline", () => assert.ok(elapsedMs <= timeoutMs));
     if (state === "ready") return snapshot;
+    // Once this job owns the canary slot the backend can itself be waiting for us.
+    if (checkNow) throw new ReadinessFailure("active_run_listing", "backend_busy");
     checked("wait_deadline", "deadline", () => assert.ok(elapsedMs < timeoutMs));
     if (state !== previousState) console.log("Backend release is still running; waiting before development QA.");
     previousState = state;
@@ -298,7 +300,7 @@ export async function run() {
       assert.equal(process.env.GITHUB_REPOSITORY, "guswls3028-art/academy-frontend");
       assert.equal(process.env.GITHUB_REF, "refs/heads/main");
     });
-    await waitForBackend({ readSnapshot, persist });
+    await waitForBackend({ readSnapshot, persist, checkNow: process.argv.includes("--check-now") });
   } catch (error) {
     // Preserve only allowlisted metadata; CLI errors can contain environment data.
     const evidence = JSON.parse(fs.readFileSync(evidencePath, "utf8"));

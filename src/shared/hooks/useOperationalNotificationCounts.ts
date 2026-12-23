@@ -10,10 +10,11 @@ import {
 } from "@/shared/api/contracts/notifications";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import {
-  arrivalOverviewQueryKey,
+  arrivalOverviewForDay,
   fetchArrivalOverview,
 } from "@/shared/api/contracts/arrivalOverview";
 import useAuth from "@/auth/hooks/useAuth";
+import { academyDate } from "@/shared/utils/localDate";
 
 export function useOperationalNotificationCounts() {
   const queryClient = useQueryClient();
@@ -25,7 +26,7 @@ export function useOperationalNotificationCounts() {
     queryFn: async () => {
       return fetchOperationalNotificationCounts(
         () => queryClient.fetchQuery({
-          queryKey: arrivalOverviewQueryKey,
+          queryKey: arrivalOverviewForDay(academyDate()),
           queryFn: fetchArrivalOverview,
           staleTime: 20 * 1000,
         }),
@@ -39,6 +40,8 @@ export function useOperationalNotificationCounts() {
     },
     staleTime: 20 * 1000,
     refetchInterval: 30 * 1000,
+    refetchOnWindowFocus: query =>
+      query.state.dataUpdatedAt && academyDate(query.state.dataUpdatedAt) !== academyDate() ? "always" : false,
   });
 
   const counts: OperationalNotificationCounts = q.data?.counts ?? createEmptyOperationalNotificationCounts();

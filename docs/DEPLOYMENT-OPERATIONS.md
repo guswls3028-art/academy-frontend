@@ -302,19 +302,18 @@ read-only·WebKit·개발 실사용·수동 UI 검증의 기록 정책과 실행
 `retain-on-failure` 영상도 매번 녹화한 뒤 성공분을 삭제하므로 이 비용을 피한다.
 기록 옵션의 의미는 [Playwright 정본](https://playwright.dev/docs/test-use-options#recording-options)을 따른다.
 Chromium route-mock은 실행기당 최대 3 worker를 유지하고, 한 shard가 실패해도
-나머지 검사를 취소하지 않는다. shard 3의 필수 WebKit gate는 package script에서
+나머지 검사를 취소하지 않는다. 별도 실행기의 필수 WebKit gate는 package script에서
 `--workers=1`로 직렬 실행한다. 3 worker 실행에서 서로 다른 spec의 network process
 충돌과 표시된 버튼의 action 대기 시간 초과가 발생했으므로, 브라우저 자원 경합을
 줄이는 [Playwright CI 권고](https://playwright.dev/docs/ci#workers)를 적용한다.
 WebKit의 필수 목록·action timeout·재시도 0·실패 기록은 유지하며, 재발하면 trace와
 server log로 원인을 확인한다. shard 3은 production bundle smoke와 theme 검증도 수행한다.
-shard 1·2의 job 한도는 75분, Chromium·WebKit·build·bundle smoke·theme 검증을
-연속 수행하는 shard 3의 job 한도는 90분이다. 성공한 브라우저 검사 뒤 남은 필수
-검증이 합산 실행 시간 때문에 취소되는 것을 방지한다. 개별 test·action·navigation
-제한 시간, 재시도 0, strict 오류 및 모든 단계 성공을 요구하는 집계 조건은 유지한다.
-모든 shard는 Chromium과 해당 native 의존성을 설치하고, WebKit과 그 native 의존성은
-실제로 iPhone 검증을 실행하는 shard 3에만 설치해 나머지 두 job의 불필요한 설치를 줄인다.
-필수 check 이름 `E2E closed-proxy route mocks`는 세 shard의 결과를 합치며,
+Chromium과 WebKit을 연속 실행할 때 두 검사가 모두 통과해도 합산 시간이 90분을 넘어
+번들 검증이 중단된 사례가 있었다. PR과 수동 실행에서 Chromium은 기존 세 묶음으로
+나누고 WebKit은 같은 커밋의 독립된 네 번째 작업에서 실행한다. 각 실행기는 해당
+브라우저와 시스템 의존성만 설치한다. Chromium 1·2와 WebKit은 각각 75분, 번들 검증이
+있는 Chromium 3은 90분 한도를 적용한다. 개별 검사와 동작·탐색 시간 제한은 유지한다.
+필수 검사 `E2E closed-proxy route mocks`는 네 작업의 결과를 합치며,
 실패·취소·건너뜀 중 하나라도 있으면 통과하지 않는다. 테스트 목록·재시도·쓰기
 경계는 그대로이고 report/server-log는 shard 번호로 구분해 보존한다.
 운영 read-only chain과 shard는 독립 실행되며 수동 전 메뉴 감사는 둘 다 성공한
@@ -678,6 +677,14 @@ runtime으로 프런트 실사용을 계속할 수 있다. GitHub의 같은 실�
 성공한 관측으로 이후 검증을 생략하지 않는다. 관측은 PII 없는
 `backend-readiness-evidence`에 남긴다. 실패 시 고정된 단계·오류 코드와 해당되는 HTTP 상태만 추가한다. 대기 이후 새 release가 시작되어 다시
 불일치하면 기존 preflight가 실패하며 QA나 운영 승격을 강행하지 않는다.
+
+실패한 job만 재실행하면 이전 시도의 준비 결과가 남을 수 있다. 두 번째 시도부터
+`development-canary`는 SSM 연결과 테스트 학원 생성 전에 `--check-now`로 현재
+backend 실행, manifest, 개발 호스트를 다시 확인한다. 서버 배포도 진행 중인
+화면 검사의 종료를 기다리므로 여기서 서로 기다리지 않는다. `backend_busy`면
+작업을 시작하지 않고 종료한다. 서버 배포가 끝난 후 같은 후보를 재검증한다.
+이때의 확인 결과는 `development-release-evidence`에 함께 보존한다.
+서버 측 순서는 backend의 `docs/operations/persistent-development-runtime.md`에서 관리한다.
 
 `scripts/run-development-release-canary.mjs`는 공식 main CI/OIDC에서만 실행된다.
 public backend main을 immutable SHA로 resolve하여 successful manifest와 고정 SSM

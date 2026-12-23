@@ -339,7 +339,10 @@ test.describe("알림톡 발송 기록 UX", () => {
     await expect(card).toBeVisible({ timeout: 60_000 });
     await expect(card.getByText("카카오 알림톡", { exact: true })).toBeVisible();
     await expect(card.getByText("정상", { exact: true })).toBeVisible();
+    const help = card.getByRole("button", { name: "알림톡 발송 안내" });
+    await help.click();
     await expect(card.getByText(/보낼 내용을 미리 확인하고, 결과는 발송 내역에서 확인/)).toBeVisible();
+    await help.press("Escape");
     await expect(card.getByRole("button", { name: "발송 내역" })).toBeVisible();
     await expect(card.getByRole("button", { name: "알림톡 보내기" })).toBeVisible();
     await card.getByRole("button", { name: "알림톡 보내기" }).click();

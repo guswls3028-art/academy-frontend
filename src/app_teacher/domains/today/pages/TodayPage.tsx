@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/today/pages/TodayPage.tsx
 // 오늘 홈 — 우선순위 업무 + 오늘 수업 + 빠른 처리
-import { ClipboardCheck } from "lucide-react";
+import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSummary";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import { mobileBoardRoot } from "@/core/router/workspaceRoutes";
@@ -16,8 +16,8 @@ import { Card, KpiCard, SectionTitle } from "@teacher/shared/ui/Card";
 import { Badge } from "@teacher/shared/ui/Badge";
 import { AlertCircle, BookOpen, CheckCircle, ChevronRight, Clock, MessageSquare, Send, Sparkles } from "@teacher/shared/ui/Icons";
 import { TEACHER_PENDING_ROUTES } from "@teacher/domains/notifications/routes";
-import { todayLocalISO as todayISO } from "@/shared/utils/localDate";
-import { fetchTodaySessions, todaySessionEntries } from "../api";
+import { useAcademyDay } from "@/shared/hooks/useAcademyDay";
+import { fetchTodaySessions, hasAttendanceCounts, todaySessionEntries } from "../api";
 import { teacherTodayQueryKeys } from "../queryKeys";
 import SessionCard from "../components/SessionCard";
 import styles from "./TodayPage.module.css";
@@ -36,7 +36,7 @@ import styles from "./TodayPage.module.css";
 };
 
 export default function TodayPage() {
-  const today = todayISO();
+  const { day: today, dayLabel: dateStr, time } = useAcademyDay();
   const navigate = useNavigate();
   const { user } = useAuth();
   const canSend = canSendManualAlimtalk(user?.tenantRole);
@@ -45,6 +45,9 @@ export default function TodayPage() {
     queryKey: teacherTodayQueryKeys.sessions(today),
     queryFn: () => fetchTodaySessions(today),
     staleTime: 60_000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 60_000,
   });
   const sessions = sessionsQ.data;
   const isLoading = sessionsQ.isLoading;
@@ -53,38 +56,34 @@ export default function TodayPage() {
     items: pendingItems,
     counts: pendingCounts,
     failures: pendingFailures,
-    isLoading: pendingIsLoading,
+    isLoading: loadingCounts,
     isError: pendingIsError,
     refetch: refetchPending,
   } = useTeacherPendingCounts();
 
-  const dateStr = new Date().toLocaleDateString("ko-KR", {
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-  });
-
+  const pendingIsLoading = loadingCounts || isLoading;
   const sessionCount = sessions?.length ?? 0;
+  const incomplete = sessions?.some(session => !hasAttendanceCounts(session));
 
   const attendanceProgress = useMemo(() => {
-    if (!sessions || sessions.length === 0) return { filled: 0, total: 0, pct: null as number | null };
-    const filled = sessions.reduce((s, x) => s + (x.attendance_filled ?? 0), 0);
-    const total = sessions.reduce((s, x) => s + (x.attendance_total ?? 0), 0);
+    if (!sessions?.every(hasAttendanceCounts)) return { filled: 0, total: 0, pct: null };
+    const filled = sessions.reduce((s, x) => s + x.attendance_filled, 0);
+    const total = sessions.reduce((s, x) => s + x.attendance_total, 0);
     const pct = total > 0 ? Math.round((filled / total) * 100) : null;
     return { filled, total, pct };
   }, [sessions]);
 
   const attendanceGap = Math.max(attendanceProgress.total - attendanceProgress.filled, 0);
-  const nextSession = useMemo(() => {
-    return todaySessionEntries(sessions ?? [], today)
-      .sort((a, b) => (a.startTime ?? "99:99").localeCompare(b.startTime ?? "99:99"))[0] ?? null;
-  }, [sessions, today]);
+  const entries = useMemo(() => todaySessionEntries(sessions ?? [], today)
+    .sort((a, b) => (a.startTime ?? "99:99").localeCompare(b.startTime ?? "99:99")), [sessions, today]);
+  const nextSession = entries.find(({ startTime, endTime }) =>
+    endTime ? time < endTime.slice(0, 5) : !startTime || time <= startTime.slice(0, 5));
 
   const nextSessionLabel = nextSession?.startTime
     ? `${nextSession.startTime.slice(0, 5)} 시작`
     : nextSession
       ? "시간 미정"
-      : "수업 없음";
+      : entries.length ? "남은 수업 없음" : "수업 없음";
 
   const honorific = (() => {
     const role = user?.tenantRole;
@@ -94,7 +93,7 @@ export default function TodayPage() {
   })();
   const userName = user?.name?.trim();
   const greetingName = userName ? (userName.endsWith("님") ? userName : `${userName}님`) : honorific;
-  const pendingUnavailable = pendingIsError || pendingFailures.length > 0;
+  const pendingUnavailable = pendingIsError || pendingFailures.length > 0 || Boolean(incomplete);
   const pendingTotal = pendingIsLoading || pendingUnavailable ? null : pendingCounts?.total ?? 0;
   const pendingQnaCount = pendingCounts?.qnaPending ?? 0;
   const todayWorkTotal = pendingTotal == null ? null : pendingTotal + attendanceGap;
@@ -192,6 +191,7 @@ export default function TodayPage() {
   if (sessionsQ.isError) {
     return (
       <div className={styles.page}>
+        <SchoolReportSummary key={today} mobile />
         <StaffNoticePanel root={mobileBoardRoot} />
         <DashboardAttendanceQr />
         <EmptyState
@@ -241,8 +241,6 @@ export default function TodayPage() {
         </div>
       </section>
 
-      <StaffNoticePanel root={mobileBoardRoot} />
-      <DashboardAttendanceQr />
       <div className={styles.kpiGrid}>
         <KpiCard
           label="오늘 업무"
@@ -253,26 +251,30 @@ export default function TodayPage() {
         />
         <KpiCard
           label="오늘 수업"
-          value={sessionCount}
-          sub={sessionCount > 0 ? "건" : "없음"}
+          value={isLoading ? "—" : sessionCount}
+          sub={isLoading ? "확인 중" : sessionCount > 0 ? "건" : "없음"}
           color={sessionCount > 0 ? "var(--tc-text)" : "var(--tc-text-muted)"}
           onClick={() => navigate("/workspace/mobile/classes")}
         />
         <KpiCard
           label="출결 입력"
           value={attendanceProgress.pct != null ? `${attendanceProgress.pct}%` : "—"}
-          sub={attendanceProgress.total > 0 ? `${attendanceProgress.filled}/${attendanceProgress.total}` : "수업 없음"}
+          sub={isLoading ? "확인 중" : incomplete ? "확인 필요" : attendanceProgress.total > 0
+            ? `${attendanceProgress.filled}/${attendanceProgress.total}` : sessionCount ? "배정 학생 없음" : "수업 없음"}
           color={attendanceProgress.pct != null && attendanceProgress.pct >= 100 ? "var(--tc-success)" : "var(--tc-primary)"}
         />
         <KpiCard
           label="다음 수업"
           value={nextSession ? nextSessionLabel : "—"}
-          sub={nextSession?.label || "일정 없음"}
+          sub={isLoading ? "확인 중" : nextSession?.label || nextSessionLabel}
           color={nextSession ? "var(--tc-primary)" : "var(--tc-text-muted)"}
           onClick={() => navigate(nextSession?.route ?? "/workspace/mobile/classes")}
         />
       </div>
 
+      <SchoolReportSummary key={today} mobile />
+      <DashboardAttendanceQr />
+      <StaffNoticePanel root={mobileBoardRoot} />
       <div className={styles.workGrid}>
         <section className={styles.workColumn}>
           <SectionTitle>바로 처리</SectionTitle>
@@ -291,13 +293,7 @@ export default function TodayPage() {
               tone={pendingQnaCount > 0 ? "danger" : "primary"}
               onClick={() => navigate("/workspace/mobile/comms?tab=qna")}
             />
-            <QuickAction
-              icon={<ClipboardCheck size={ICON.md} />}
-              label="성적 취합 요청"
-              detail="내신 · 모의고사"
-              tone="primary"
-              onClick={() => navigate("/workspace/mobile/results?tab=school-report")}
-            />
+
             {canSend && (
               <>
                 <QuickAction
@@ -354,7 +350,10 @@ export default function TodayPage() {
                 title="일부 업무를 불러오지 못했습니다"
                 description="확인된 업무는 아래에 유지했습니다. 전체 합계는 다시 조회한 뒤 확정합니다."
                 actions={
-                  <button type="button" onClick={() => void refetchPending()} className={styles.emptyActionButton}>
+                  <button type="button" onClick={() => {
+                    if (incomplete) void sessionsQ.refetch();
+                    void refetchPending();
+                  }} className={styles.emptyActionButton}>
                     다시 시도
                   </button>
                 }
@@ -432,7 +431,7 @@ export default function TodayPage() {
           ) : sessions && sessions.length > 0 ? (
             <div className={styles.sessionList}>
               {sessions.map((s) => (
-                <SessionCard key={s.id} session={s} date={today} onRefresh={() => void sessionsQ.refetch()} />
+                <SessionCard key={s.id} session={s} date={today} time={time} onRefresh={() => void sessionsQ.refetch()} />
               ))}
             </div>
           ) : (

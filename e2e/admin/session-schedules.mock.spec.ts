@@ -1088,7 +1088,9 @@ test('교사 같은 날짜의 오전·오후는 반 선택 후 진입하고 stal
   await page.getByRole('button', { name: /09:00 시작.*요일별 수업 · 오전반.*다음 수업/ }).click();
   await expect(page).toHaveURL(/classes\/9901\/sessions\/9902\?schedule=71/);
   await expect(page.getByText('2026-11-05 · 오전반', { exact: true })).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-11-05T10:00:00+09:00'));
   await page.goto(`${BASE}/workspace/mobile`);
+  await expect(page.getByRole('button', { name: /16:00 시작.*요일별 수업 · 오후반.*다음 수업/ })).toBeVisible();
   const score = page.getByRole('button', { name: '요일별 수업 성적 입력', exact: true });
   await expect(score).toBeDisabled();
   await page.getByRole('group', { name: '오늘 수업일 선택' }).getByRole('button', { name: '오후반 · 16:00', exact: true }).click();
@@ -1112,6 +1114,22 @@ test('교사 같은 날짜의 오전·오후는 반 선택 후 진입하고 stal
   await expect(score).toBeEnabled();
   await score.click();
   await expect(page).toHaveURL(/scores\/9902\?schedule=72/);
+});
+
+test('교사 홈은 출결 진척이 잘못되면 완료를 표시하지 않고 다시 조회한다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-11-05T18:00:00+09:00'));
+  const state = fixture(true);
+  state.config.schedules[1] = { ...state.config.schedules[1], start_time: '16:00', end_time: '18:00' };
+  state.attendanceFilled = 2;
+  await install(page, state);
+  await page.goto(`${BASE}/workspace/mobile`);
+  await expect(page.getByText('일부 업무를 불러오지 못했습니다', { exact: true })).toBeVisible();
+  await expect(page.getByText('정리됨', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('남은 수업 없음', { exact: true })).toBeVisible();
+  state.attendanceFilled = 0;
+  await page.getByRole('button', { name: '다시 시도', exact: true }).click();
+  await expect(page.getByRole('button', { name: '출결 미입력 1건 처리하기' })).toBeVisible();
 });
 
 test('수업일별 일괄 출결 복구는 해당 반으로 돌아왔을 때만 가능하다', async ({ page }) => {
@@ -1171,6 +1189,10 @@ for (const width of [1366, 1100, 390]) test(`관리자 오늘 수업은 반별 �
   await expect(panel.getByText('진행 중')).toBeVisible();
   await expect(panel.getByText('미입력 1명')).toHaveCount(1);
   await expect(panel.getByText('출결 확인 필요')).toBeVisible();
+  const brief = page.getByRole('region', { name: '오늘 일과' });
+  await expect(brief).toContainText('11월 5일 목요일');
+  await expect(brief).toContainText('수업2건');
+  await expect(brief).toContainText('출결 미입력확인 필요');
   const links = panel.getByRole('link', { name: /출결/ });
   await expect(links).toHaveCount(3);
   await expect(links.nth(0)).toHaveAttribute('href', /attendance\?schedule=71$/);
@@ -1194,4 +1216,6 @@ for (const width of [1366, 1100, 390]) test(`관리자 오늘 수업은 반별 �
   mode = 'empty';
   await panel.getByRole('button', { name: '다시 불러오기' }).click();
   await expect(panel).toContainText('오늘 예정된 수업이 없습니다.');
+  await expect(brief).toContainText('수업0건');
+  await expect(brief).toContainText('출결 미입력0건');
 });

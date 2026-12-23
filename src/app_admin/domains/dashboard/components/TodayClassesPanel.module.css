@@ -1,9 +1,9 @@
 .panel {
   min-width: 0;
-  background: #fff;
+  background: var(--color-bg-surface, white);
   color: var(--dashboard-ink);
   border: 1px solid var(--dashboard-line);
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 16px 20px;
   container-type: inline-size;
 }
@@ -12,9 +12,9 @@
   align-items: center;
   gap: 6px;
 }
-.panel h2 { margin: 0; font-size: 18px; font-weight: 800; }
-.panel header span, .panel p, .lesson span, .progress small {
-  color: #566781;
+.panel h2 { margin: 0; font-size: 17px; font-weight: 760; }
+.panel p, .lesson span, .progress small {
+  color: var(--dashboard-muted);
   font-size: 13px;
 }
 .panel header a {
@@ -75,6 +75,7 @@
 .times b { color: #007661; font-size: 12px; margin-right: 6px; }
 .times a:hover, .times a:focus-visible { background: #e1edff; }
 .panel a:focus-visible { outline: 2px solid #3468d1; outline-offset: 2px; }
+@media (max-width: 600px) { .panel { padding: 14px; } }
 @container (max-width: 620px) {
   .panel li { grid-template-columns: minmax(0, 1fr) minmax(98px, auto); gap: 10px; }
   .times { grid-column: 1 / -1; grid-row: 2; }
