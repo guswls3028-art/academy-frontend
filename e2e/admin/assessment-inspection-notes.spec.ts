@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
 import { getBaseUrl } from "../helpers/auth";
@@ -877,6 +877,41 @@ test.describe("시험·과제 수동 검사 상태", () => {
     const url = `${baseUrl}/admin/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`;
     await page.goto(url, { waitUntil: "load", timeout: 45_000 });
 
+    async function saveAndVerify(button: Locator, expected: {
+      source_type: "homework" | "exam";
+      completed: boolean;
+      note: string;
+    }) {
+      const before = api.correctionRequests.length;
+      const path = `/results/admin/sessions/${SESSION_ID}/`;
+      // The textarea already contains the draft. Observe this save and the ensuing score readback.
+      const [saved, refreshed] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "PATCH"
+          && new URL(response.url()).pathname.endsWith(path + "score-correction/")),
+        page.waitForResponse(response => api.correctionRequests.length > before
+          && response.request().method() === "GET"
+          && new URL(response.url()).pathname.endsWith(path + "scores/")),
+        button.click(),
+      ]);
+      const homework = expected.source_type === "homework";
+      const sourceId = homework ? 4101 : 3101;
+      const block = {
+        correction_status: expected.completed ? "COMPLETED" : "PENDING",
+        correction_note: expected.note,
+      };
+      expect(saved.ok()).toBe(true);
+      expect(await saved.json()).toMatchObject(block);
+      expect(api.correctionRequests.slice(before)).toMatchObject([{
+        enrollment_id: 9101, source_id: sourceId, ...expected,
+      }]);
+      expect(refreshed.ok()).toBe(true);
+      const [row] = (await refreshed.json()).rows;
+      expect(row.enrollment_id).toBe(9101);
+      expect(homework ? row.homeworks[0] : row.exams[0]).toMatchObject({
+        [homework ? "homework_id" : "exam_id"]: sourceId, block,
+      });
+    }
+
     let drawer = await openHomeworkInspection(page);
     await expect(drawer.getByText("검수 대기", { exact: true }).first()).toBeVisible();
     await expect(drawer.getByText("방정식 단원평가", { exact: true }).first()).toBeVisible();
@@ -888,53 +923,53 @@ test.describe("시험·과제 수동 검사 상태", () => {
     const note = drawer.getByRole("textbox", { name: "과제 완료 상태 사유" });
     await expect(note).toBeEnabled();
     await note.fill("연습문제 12~15번 미완료");
-    await drawer.getByRole("button", { name: "미완료로 표시", exact: true }).click();
-    await expect(drawer.getByText("교사 미완료", { exact: true }).first()).toBeVisible();
-    await expect(note).toHaveValue("연습문제 12~15번 미완료");
-    expect(api.correctionRequests.at(-1)).toMatchObject({
+    await saveAndVerify(drawer.getByRole("button", { name: "미완료로 표시", exact: true }), {
       source_type: "homework",
       completed: false,
       note: "연습문제 12~15번 미완료",
     });
+    await expect(drawer.getByText("교사 미완료", { exact: true }).first()).toBeVisible();
+    await expect(note).toHaveValue("연습문제 12~15번 미완료");
 
     await note.fill("12~13번 완료, 14~15번 남음");
-    await drawer.getByRole("button", { name: "비고 저장", exact: true }).click();
-    await expect(note).toHaveValue("12~13번 완료, 14~15번 남음");
-    expect(api.correctionRequests.at(-1)).toMatchObject({
+    await saveAndVerify(drawer.getByRole("button", { name: "비고 저장", exact: true }), {
       source_type: "homework",
       completed: false,
       note: "12~13번 완료, 14~15번 남음",
     });
+    await expect(note).toHaveValue("12~13번 완료, 14~15번 남음");
 
-    await drawer.locator(".student-scores-drawer__exam-card")
-      .filter({ hasText: "방정식 단원평가" })
-      .getByText("방정식 단원평가", { exact: true })
-      .click();
-    const examNote = drawer.getByRole("textbox", { name: "시험 통과 판정 사유" });
+    const examCard = drawer.locator(".student-scores-drawer__exam-card").filter({ hasText: "방정식 단원평가" });
+    const examTitle = examCard.getByText("방정식 단원평가", { exact: true });
+    await examTitle.click();
+    const examNote = examCard.getByRole("textbox", { name: "시험 통과 판정 사유" });
     await expect(examNote).toHaveValue("서술형 3번 풀이 확인");
     await examNote.fill("서술형 3번 풀이와 단위를 다시 확인");
-    await drawer.locator(".student-scores-drawer__exam-card")
-      .getByRole("button", { name: "비고 저장", exact: true })
-      .click();
-    expect(api.correctionRequests.at(-1)).toMatchObject({
+    await saveAndVerify(examCard.getByRole("button", { name: "비고 저장", exact: true }), {
       source_type: "exam",
       completed: false,
       note: "서술형 3번 풀이와 단위를 다시 확인",
     });
+    await expect(examNote).toHaveValue("서술형 3번 풀이와 단위를 다시 확인");
 
     await page.reload({ waitUntil: "load" });
     drawer = await openHomeworkInspection(page);
     await expect(drawer.getByRole("textbox", { name: "과제 완료 상태 사유" }))
       .toHaveValue("12~13번 완료, 14~15번 남음");
-    await drawer.getByRole("button", { name: "완료로 표시", exact: true }).click();
-    await expect(drawer.getByText("교사 완료", { exact: true }).first()).toBeVisible();
-    await expect(drawer.getByText("1/1 완료", { exact: false })).toBeVisible();
-    await expect(drawer.getByText("미입력", { exact: true })).toHaveCount(0);
-    expect(api.correctionRequests.at(-1)).toMatchObject({
+    await expect(drawer.getByRole("button", { name: "미완료로 표시", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await examTitle.click();
+    await expect(examNote).toHaveValue("서술형 3번 풀이와 단위를 다시 확인");
+    await expect(examCard.getByRole("button", { name: "보완 필요로 표시", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await examTitle.click();
+    await saveAndVerify(drawer.getByRole("button", { name: "완료로 표시", exact: true }), {
       source_type: "homework",
       completed: true,
       note: "12~13번 완료, 14~15번 남음",
     });
+    await expect(drawer.getByText("교사 완료", { exact: true }).first()).toBeVisible();
+    await expect(drawer.getByText("1/1 완료", { exact: false })).toBeVisible();
+    await expect(drawer.getByText("미입력", { exact: true })).toHaveCount(0);
+    expect(api.correctionRequests).toHaveLength(4);
 
     await page.screenshot({
       path: testInfo.outputPath("assessment-inspection-completed-1366.png"),
