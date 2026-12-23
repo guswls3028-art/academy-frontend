@@ -400,6 +400,8 @@
 }
 
 .previewPaper {
+  /* A previous desktop scale must not add a horizontal bar during a resize. */
+  max-width: 100%;
   margin: 0 auto;
   overflow: hidden;
   box-shadow: 0 4px 18px rgb(0 0 0 / 0.15);
