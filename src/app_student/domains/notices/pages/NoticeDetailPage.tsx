@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
+import { ResourceSection } from "@student/domains/community/public/ResourceFiles";
 import PhotoPreview from "@/shared/ui/media/PhotoPreview";
 import { isPhotoFile } from "@/shared/ui/media/photoType";
 import RichHtmlContent from "@/shared/ui/content/RichHtmlContent";
@@ -104,9 +105,9 @@ export default function NoticeDetailPage() {
           />
 
           {/* 첨부파일 */}
-          {notice.attachments && notice.attachments.length > 0 && (
-            <NoticeAttachments key={notice.id} postId={notice.id} attachments={notice.attachments} />
-          )}
+          <ResourceSection key={notice.id} postId={notice.id} attachments={notice.attachments}>
+            {files => <NoticeAttachments postId={notice.id} attachments={files} />}
+          </ResourceSection>
 
           {/* 목록으로 돌아가기 */}
           <div className={styles.footer}>

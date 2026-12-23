@@ -237,6 +237,48 @@ test.describe("커뮤니티 QnA 작업대", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`${width}px 폴더와 PDF 표시를 바꾸고 보호자와 학생의 열람 기록을 분리한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await installEditableNotice(page);
+      let folderId: number | null = null;
+      let watermark = "off";
+      let version = 1;
+      await page.route("**/community/resource-folders/", route => route.fulfill({ json: {
+        version: "f1", items: [{ id: 22, name: "연습장", post_count: 1 }],
+      } }));
+      await page.route("**/community/posts/998/resource-settings/", route => {
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+        if (route.request().method() === "PUT") {
+          const body = route.request().postDataJSON();
+          expect(body.expected_version).toBe(String(version++));
+          if (body.attachments) watermark = body.attachments[0].watermark;
+          if ("folder_id" in body) folderId = body.folder_id;
+        }
+        return route.fulfill({ json: {
+          version: String(version), draft: false, folder_id: folderId, attachments: [
+            { id: 9, original_name: "연습.pdf", can_watermark: true, watermark },
+          ],
+        } });
+      });
+      await page.route("**/community/posts/998/attachments/9/activity/", route => route.fulfill({ json: {
+        items: ["parent", "student"].map((actor_role, i) => ({ student_name: "모형학생", student_id: 781,
+          actor_role, preview_count: i, download_count: i ? 5 : 0, unusual: !!i, watermark_code: "CODE" + i })),
+      } }));
+      await gotoAndSettle(page, `${BASE}/workspace/community/notice?id=998`, { timeout: 60_000 });
+      await page.getByText("폴더·워터마크·열람 기록", { exact: true }).click();
+      await page.getByLabel("이 글의 폴더").selectOption("22");
+      await expect(page.getByText("폴더를 변경했습니다.", { exact: true })).toBeVisible();
+      await page.getByLabel("연습.pdf 워터마크").selectOption("strong");
+      await expect(page.getByText("워터마크 설정을 저장했습니다.", { exact: true })).toBeVisible();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByText("폴더·워터마크·열람 기록", { exact: true }).click();
+      await expect(page.getByLabel("연습.pdf 워터마크")).toHaveValue("strong");
+      await page.getByRole("button", { name: "열람 기록", exact: true }).click();
+      await expect(page.getByText(/모형학생 · #781 보호자/)).toBeVisible();
+      await expect(page.getByText(/모형학생 · #781 학생/)).toBeVisible();
+      await expect(page.getByText(/반복 다운로드 확인/)).toBeVisible();
+    });
+
     test(`${width}px 기존 공지에 사진만 추가하고 저장·새로고침한다`, async ({ page }) => {
       const state = await installEditableNotice(page);
       await page.setViewportSize({ width, height: 900 });

@@ -6,6 +6,8 @@ import { ReplyPhotos } from "@/shared/ui/content/ReplyPhotos";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import ResourceLibrary from "./ResourceLibrary";
+import { ResourceSection } from "../public/ResourceFiles";
 import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -80,6 +82,7 @@ type CommunityLocationState = {
 const COUNSEL_CATEGORIES = ["진로 상담", "학습 방법", "성적 상담", "출결·생활", "결제·수강", "기타"] as const;
 type View =
   | { kind: "tabs" }
+  | { kind: "resources" }
   | { kind: "notice-detail"; id: number }
   | { kind: "qna-form" }
   | { kind: "qna-detail"; id: number; cached?: PostEntity }
@@ -382,6 +385,7 @@ export default function CommunityPage() {
   const back = () => setView({ kind: "tabs" });
 
   // ─── Sub-views ───
+  if (view.kind === "resources") return <ResourceLibrary back={back} />;
   if (view.kind === "notice-detail") return <NoticeDetail id={view.id} onBack={back} />;
   if (view.kind === "qna-form") return <QnaForm onBack={back} onSuccess={back} />;
   if (view.kind === "qna-detail") return <QnaDetail id={view.id} cached={view.cached} onBack={back} />;
@@ -404,6 +408,11 @@ export default function CommunityPage() {
           <MyActivitySummary />
           <SegmentedTabs items={TABS} value={tab} onChange={selectTab} />
           <div className="community-tab-panel">
+            {(tab === "notice" || tab === "materials") && (
+              <button type="button" className="stu-btn stu-btn--secondary" onClick={() => setView({ kind: "resources" })}>
+                공지·자료 모아보기
+              </button>
+            )}
             {tab === "notice" && (
               <NoticeTab onDetail={(id) => setView({ kind: "notice-detail", id })} />
             )}
@@ -499,7 +508,9 @@ function NoticeDetail({ id, onBack }: { id: number; onBack: () => void }) {
         <div className="community-content-divider">
           <HtmlContent html={post.content} />
         </div>
-        <AttachmentList key={post.id} postId={post.id} attachments={post.attachments} />
+        <ResourceSection key={post.id} postId={post.id} attachments={post.attachments}>
+          {files => <AttachmentList postId={post.id} attachments={files} />}
+        </ResourceSection>
       </div>
     </StudentPageShell>
   );
@@ -1582,9 +1593,11 @@ function MaterialsDetail({ id, onBack }: { id: number; onBack: () => void }) {
         <div className="community-content-divider">
           <HtmlContent html={post.content} />
         </div>
-        <AttachmentList key={post.id} postId={post.id} attachments={post.attachments} />
+        <ResourceSection key={post.id} postId={post.id} attachments={post.attachments}>
+          {files => <AttachmentList postId={post.id} attachments={files} />}
+        </ResourceSection>
         <p className="community-materials-note">
-          💡 자료실은 다운로드 전용입니다. 질문은 QnA 탭에서 등록해 주세요.
+          수업 자료에 관한 질문은 QnA 탭에 남겨 주세요.
         </p>
       </div>
     </StudentPageShell>

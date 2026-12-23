@@ -43,6 +43,8 @@ export interface PostAttachment {
   created_at: string;
   /** R2 presigned URL (1h TTL). 이미지/문서 inline 표시용. */
   download_url?: string | null;
+  resource_open?: boolean;
+  can_preview?: boolean;
 }
 
 export type PostType = "notice" | "board" | "materials" | "qna" | "counsel";

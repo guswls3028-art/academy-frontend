@@ -32,6 +32,7 @@ import { feedback } from "@/shared/ui/feedback/feedback";
 import ScopeBadge from "../components/ScopeBadge";
 import { resolveScopeType } from "../utils/scopeBadge";
 import PostCreatePane from "../components/PostCreatePane";
+import ResourceControl from "../components/ResourceControl";
 import PostContentEditor from "../components/PostContentEditor";
 import PostAttachmentManager from "../components/PostAttachmentManager";
 import CommunityContextBar from "../components/CommunityContextBar";
@@ -328,7 +329,7 @@ export function MatPostCard({ post, isActive, onClick }: { post: PostEntity; isA
           <span className="cms-list-card__scope">{scopePath}</span>
           <span className="cms-list-card__date">{timeAgo(post.created_at)}</span>
         </div>
-        <div className="cms-list-card__title">{post.title || "(제목 없음)"}</div>
+        <div className="cms-list-card__title">{post.status === "draft" ? "비공개 초안 · " : ""}{post.title || "(제목 없음)"}</div>
         {snippet && <div className="cms-list-card__snippet">{snippet}</div>}
         <div className="cms-list-card__meta">
           <span>{authorName}</span>
@@ -464,6 +465,8 @@ export function MaterialsPostDetail({ post, onClose, onDeleted, onContentStateCh
         <div className="cms-detail__section">
           <PostAttachmentManager key={postId} postId={postId} onDraftStateChange={onAttachmentStateChange} attachments={post.attachments ?? []} nativePicker />
         </div>
+
+        <ResourceControl key={post.id + "-" + (post.attachments?.length ?? 0)} id={post.id} draft={post.status === "draft"} />
 
         {/* Section: 내용 */}
         <div className="cms-detail__section">

@@ -8,6 +8,8 @@ export const studentCommunityQueryKeys = {
   questionLectures: (scope: unknown) => ["student", "community", "question-lectures", scope] as const,
   notificationCounts: studentQueryKeys.notificationCounts,
 
+  library: (scope: string, filter: unknown, page: number) => ["student", "library", scope, filter, page] as const,
+  libraryPost: (scope: string, id: number) => ["student", "library-detail", scope, id] as const,
   noticePosts: ["student", "notice", "posts"] as const,
   noticePost: (postId: number) => ["student", "notice", "post", postId] as const,
   boardPosts: ["student", "board", "posts"] as const,

@@ -1,6 +1,8 @@
 // PATH: src/app_admin/domains/community/queryKeys.ts
 
 export const adminCommunityQueryKeys = {
+  resources: (id: number) => ["community-resource-settings", id] as const,
+  readers: (id: number, fileId: number) => ["community-resource-activity", id, fileId] as const,
   scopeNodes: ["community-scope-nodes"] as const,
   lectureScopeNodes: (tenant: string | null) => ["community-scope-nodes", tenant] as const,
   lectureBoardPosts: (type: "notice" | "materials", tenant: string | null, lectureId: number, page: number) =>

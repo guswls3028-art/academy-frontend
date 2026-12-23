@@ -8,10 +8,10 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import DomainTabShell from "@student/shared/ui/pages/DomainTabShell";
 import { IconPlay } from "@student/shared/ui/icons/Icons";
-import { fetchVideoHome } from "../api/video.api";
+import { fetchVideoHome, fetchVideoMe } from "../api/video.api";
 import VideoHomeTab from "../components/VideoHomeTab";
 import VideoStatsTab from "../components/VideoStatsTab";
-import { studentVideoQueryKeys, studentVideoQueryScope } from "../queryKeys";
+import { STUDENT_VIDEO_CATALOG_STALE_MS, studentVideoQueryKeys, studentVideoQueryScope } from "../queryKeys";
 import { useAuthContext } from "@/auth/context/AuthContext";
 
 const TABS = [
@@ -25,9 +25,9 @@ export default function VideoHomePage() {
   const queryScope = studentVideoQueryScope(user);
 
   const videoMeQ = useQuery({
-    queryKey: studentVideoQueryKeys.home(queryScope),
-    queryFn: fetchVideoHome,
-    staleTime: 0,
+    queryKey: studentVideoQueryKeys.me(queryScope),
+    queryFn: user?.tenantRole === "student" ? fetchVideoHome : fetchVideoMe,
+    staleTime: user?.tenantRole === "student" ? 0 : STUDENT_VIDEO_CATALOG_STALE_MS,
   });
   const videoMe = videoMeQ.data;
   const isLoading = videoMeQ.isLoading;
@@ -58,7 +58,7 @@ export default function VideoHomePage() {
 
         {!isLoading && !videoMeQ.isError && tab === "home" && (
           <>
-            {user?.tenantRole === "student" && !!videoMe?.watch_requests?.length && (
+            {user?.tenantRole === "student" && !videoMeQ.isFetching && !!videoMe?.watch_requests?.length && (
               <section aria-label="선생님의 시청 요청" className="video-home-stack">
                 {videoMe.watch_requests.map((row) => {
                   const enrollment = row.enrollment_id;

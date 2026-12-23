@@ -1,0 +1,13 @@
+.files, .file { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.files { padding-block: 12px; }
+.file { border-top: 1px solid var(--stu-border, #e1e5ed); padding-top: 12px; }
+.files p { font-size: 13px; line-height: 1.55; margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.files button { cursor: pointer; padding: 8px 12px; min-height: 44px; font-size: 14px; border-radius: 10px; color: inherit; background: transparent; border: 1px solid var(--stu-border, #c8cfdf); transition: border-color 150ms ease; }
+.files button:hover { border-color: currentColor; }
+.files button:disabled { opacity: .6; }
+.scroll { overflow: auto; max-height: 65vh; }
+.files canvas, .image img { display: block; width: 100%; }
+.files .image { width: 100%; padding: 0; cursor: zoom-in; }
+.files .image[aria-pressed="true"] { width: 200%; cursor: zoom-out; }
+@media (prefers-reduced-motion: reduce) { .files button { transition: none; } }
