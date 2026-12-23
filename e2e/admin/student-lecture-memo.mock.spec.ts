@@ -148,6 +148,8 @@ test("조회 실패·저장 실패 재시도는 초안을 보존하고 메모 �
   const reopened = await openEditor(page);
   await reopened.getByRole("textbox", { name: "강의 메모", exact: true }).fill("");
   await reopened.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(reopened).toBeHidden();
+  await expect(page.getByRole("button", { name: `${NAME} 강의 메모 추가` })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: `${NAME} 강의 메모 추가` })).toBeVisible();
   expect(state.memos[3001]).toBe("");

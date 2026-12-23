@@ -671,7 +671,8 @@ test.describe("시험·과제 수동 검사 상태", () => {
     });
 
     await examCard.getByRole("button", { name: "교사 통과 상태에서 보완 필요로 변경" }).click();
-    expect(api.correctionRequests.at(-1)).toMatchObject({
+    await expect(quickPass).toBeVisible();
+    await expect.poll(() => api.correctionRequests.at(-1)).toMatchObject({
       source_type: "exam",
       completed: false,
       note: "서술형 3번 풀이 확인",

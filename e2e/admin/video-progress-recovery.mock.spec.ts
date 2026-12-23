@@ -234,7 +234,12 @@ test("지연된 상세 조회는 UNKNOWN이 반복돼도 하나만 실행한다"
   });
 
   await reachDetailFallback(recovery);
-  await recovery.advance(POLL_INTERVAL_MS * 5);
+  const before = recovery.counts().progressRequests;
+  // Cross the 30s cooldown without firing the transport's 20s timeout.
+  // Only the in-flight guard now prevents a second detail request.
+  await page.clock.setSystemTime(await page.evaluate(() => Date.now() + 30_000));
+  await recovery.advance(POLL_INTERVAL_MS * 3);
+  await expect.poll(() => recovery.counts().progressRequests).toBeGreaterThanOrEqual(before + 3);
   expect(recovery.counts().detailRequests).toBe(1);
 
   recovery.releaseDetail(1);
