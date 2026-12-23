@@ -1,0 +1,38 @@
+.list, .response { overflow-wrap: anywhere; }
+.row, .lead, .files h2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.row { padding: 16px 2px; color: inherit; border-bottom: 1px solid var(--color-border-divider); text-decoration: none; }
+.row > div { flex: 1; min-width: 0; }
+.row > div > span, .row small, .lead span, .upload span, .files small { font-size: 13px; color: var(--color-text-secondary); font-weight: 500; }
+.row strong { display: block; margin: 3px 0; font-size: 16px; letter-spacing: -.02em; }
+.row svg { color: var(--color-text-secondary); flex: none; }
+.row:focus-visible, .upload:focus-within { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.lead { flex-wrap: wrap; font-size: 14px; padding: 12px 0; border-bottom: 1px solid var(--color-border-divider); }
+.response .question { padding-block: 20px; }
+.response .question label {
+  border: 1px solid var(--color-border-divider); background: var(--color-bg-surface);
+  padding: 8px 12px; border-radius: 9px; min-height: 46px; font-size: 15px;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.response .question label:has(:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); font-weight: 650; }
+.response .question label input { margin: 0; }
+.response .question :is(input, textarea):not([type="radio"], [type="checkbox"]) { font-size: 16px; min-width: 0; }
+.response .addScore { width: 100%; margin: 12px 0; color: var(--color-primary); }
+.files { margin: 20px 0 8px; }
+.files h2 { font-weight: 650; font-size: 16px; margin: 0 0 12px; }
+.upload {
+  position: relative; display: grid; justify-items: center; gap: 6px; padding: 20px 8px;
+  text-align: center; color: var(--color-primary); font-size: 15px; cursor: pointer;
+  background: var(--color-bg-surface-soft); border: 1px dashed var(--color-border-divider); border-radius: 10px;
+}
+.upload:hover { border-color: var(--color-primary); }
+.upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.upload:has(:disabled) { color: var(--color-text-secondary); }
+.response .footer { gap: 10px; }
+.response .footer button { min-height: 48px; }
+@media (max-width: 600px) {
+  .response .footer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .response .footer button { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .response .question label { transition: none; }
+}

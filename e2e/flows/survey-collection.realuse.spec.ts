@@ -64,11 +64,29 @@ async function observeSurveyRead(
   return data.response;
 }
 
-async function createThroughUi(page: Page, kind: "memo" | "school_score"): Promise<Survey> {
-  await gotoAndSettle(page, `${QA_BASE}/workspace/students/surveys/new`);
-  await expect(page.getByLabel("설문 제목")).toBeVisible({ timeout: 45_000 });
-  await page.getByRole("radio", { name: kind === "memo" ? "학생 메모" : "성적 취합", exact: true }).check();
-  await page.getByLabel("설문 제목").fill(`QA 설문 ${kind} ${stamp}`);
+async function createThroughUi(page: Page, kind: "memo" | "school_score", testInfo: TestInfo): Promise<Survey> {
+  const width = kind === "memo" ? 1366 : 390;
+  await page.setViewportSize({ width, height: 900 });
+  const list = `${QA_BASE}/workspace/students/surveys`;
+  if (kind === "memo") {
+    await gotoAndSettle(page, list);
+    await page.getByRole("button", { name: "설문 만들기", exact: true }).first().click();
+    await expect(page).toHaveURL(list);
+  } else {
+    await gotoAndSettle(page, `${list}/new`);
+  }
+  const modal = page.getByRole("dialog", { name: "설문 만들기", exact: true });
+  await expect(modal).toBeVisible({ timeout: 45_000 });
+  await expect(modal.getByRole("button", { name: "설문 저장", exact: true })).toBeInViewport();
+  await expect.poll(() => modal.locator(".modal-body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await capture(page, testInfo, `real-exam-survey-create-${width}`);
+  if (kind === "memo") {
+    await modal.getByRole("radio", { name: "학생 메모", exact: true }).check();
+  } else {
+    await modal.getByRole("button", { name: "성적표 수집", exact: true }).click();
+    await expect(modal.getByRole("radio", { name: "성적 취합", exact: true })).toBeChecked();
+  }
+  await modal.getByLabel("설문 제목", { exact: true }).fill(`QA 설문 ${kind} ${stamp}`);
   await page.getByLabel("학생에게 안내할 내용").fill("선택한 자녀의 자료와 응답을 제출해 주세요.");
   await page.getByLabel("대상 선택").selectOption("selected");
   for (const student of owned.family!.students) {
@@ -90,12 +108,17 @@ async function createThroughUi(page: Page, kind: "memo" | "school_score"): Promi
   }
   const created = page.waitForResponse((r) => r.request().method() === "POST"
     && new URL(r.url()).pathname === "/api/v1/surveys/");
-  await page.getByRole("button", { name: "설문 저장", exact: true }).click();
+  await modal.getByRole("button", { name: "설문 저장", exact: true }).click();
   const result = await created;
   expect(result.status()).toBe(201);
   const survey = await result.json() as Survey;
   owned.surveyIds.push(survey.id);
   expect(survey.audience.student_ids.sort()).toEqual(owned.family!.students.map((s) => s.id).sort());
+  await expect(page).toHaveURL(`${list}/${survey.id}`);
+  await expect(modal).toBeHidden();
+  await expect(page.getByRole("heading", { name: "배포 전 확인" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: survey.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "응답 시작", exact: true }).click();
   await expect(page.getByText(/대상 학생의 설문 목록/)).toBeVisible();
   return survey;
@@ -144,8 +167,9 @@ test.describe.serial("[real-use] 설문·성적 취합과 자녀별 응답", () 
     await page.getByTestId("login-submit").click();
     await expect(page).toHaveURL(/\/workspace(?:\/|$)/, { timeout: 45_000 });
     await acknowledgeInitialAccountPromptsIfVisible(page);
-    const memo = await createThroughUi(page, "memo");
-    const grade = await createThroughUi(page, "school_score");
+    const memo = await createThroughUi(page, "memo", testInfo);
+    const grade = await createThroughUi(page, "school_score", testInfo);
+    await page.setViewportSize({ width: 1366, height: 900 });
 
     const parentContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     let memoResponse: SurveyResponse;
@@ -167,7 +191,7 @@ test.describe.serial("[real-use] 설문·성적 취합과 자녀별 응답", () 
       await expect(parentPage.getByText("시험범위.png", { exact: true })).toBeVisible();
       memoResponse = await submitThroughUi(parentPage, memo.id, primary.id);
       expect(memoResponse.attachments).toHaveLength(1);
-      await capture(parentPage, testInfo, "survey-parent-saved-390");
+      await capture(parentPage, testInfo, "real-exam-survey-parent-saved-390");
       await selectParentStudentThroughUi(parentPage, peer);
       // Changing children returns to the dashboard. Re-enter via the normal menu.
       const peerResponse = await test.step("Open peer survey through the parent menu",
@@ -202,6 +226,9 @@ test.describe.serial("[real-use] 설문·성적 취합과 자녀별 응답", () 
     } finally { await parentContext.close(); }
 
     await gotoAndSettle(page, `${QA_BASE}/workspace/students/surveys/${memo.id}`);
+    await page.getByRole("button", { name: "선택형 통계 보기" }).click();
+    await expect(page.getByRole("progressbar", { name: "토요일", exact: true })).toHaveAttribute("value", "1");
+    await expect(page.getByRole("progressbar", { name: "일요일", exact: true })).toHaveAttribute("value", "0");
     await page.getByRole("button", { name: "미응답", exact: true }).click();
     await expect(page.getByText(peer.name, { exact: true })).toBeVisible();
     await expect(page.getByText(primary.name, { exact: true })).toHaveCount(0);
@@ -214,13 +241,19 @@ test.describe.serial("[real-use] 설문·성적 취합과 자녀별 응답", () 
     expect(files).toHaveLength(1);
     expect(await files[0].async("nodebuffer")).toEqual(evidence);
     expect(files[0].name).toContain(`${primary.name}-${primary.id}/`);
+    const recipientSearch = page.getByRole("searchbox", { name: "응답 대상 검색" });
+    await recipientSearch.fill(primary.name);
+    await expect(page.getByText("CSV · 현재 조건 1명", { exact: true })).toBeVisible();
     const csvDownload = page.waitForEvent("download");
     await page.getByRole("button", { name: "응답 내려받기", exact: true }).click();
     const csv = await readFile((await (await csvDownload).path())!, "utf8");
     expect(csv).toContain(primary.name); expect(csv).toContain("토요일");
+    expect(csv).not.toContain(peer.name);
+    await recipientSearch.clear();
+    await expect(page.getByText("CSV · 현재 조건 2명", { exact: true })).toBeVisible();
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await capture(page, testInfo, `survey-results-${width}`);
+      await capture(page, testInfo, `real-exam-survey-results-${width}`);
     }
     await page.locator("summary").filter({ hasText: primary.name }).click();
     await page.getByRole("link", { name: "학생 기록 보기", exact: true }).click();
@@ -245,6 +278,8 @@ test.describe.serial("[real-use] 설문·성적 취합과 자녀별 응답", () 
       await gotoAndSettle(studentPage, `${QA_BASE}/student/surveys/${grade.id}`);
       await studentPage.getByRole("button", { name: "성적표 새로 등록", exact: true }).click();
       await studentPage.getByLabel("받은 점수").fill("93");
+      await expect(studentPage.getByTestId("score-exam-round")).toBeDisabled();
+      await capture(studentPage, testInfo, "real-exam-survey-grade-entry-390");
       await studentPage.locator('input[type="file"]').setInputFiles({ name: "성적표.png", mimeType: "image/png", buffer: evidence });
       await studentPage.getByRole("button", { name: "성적표 보내기", exact: true }).click();
       await expect(studentPage.getByText(/1과목이 이 설문과 연결됩니다/)).toBeVisible();
@@ -253,7 +288,7 @@ test.describe.serial("[real-use] 설문·성적 취합과 자녀별 응답", () 
       expect(response.score_submissions[0]).toMatchObject({ subject: "수학", status: "pending" });
       expect(Number(response.score_submissions[0].score)).toBe(93);
       await expect(studentPage.getByText("선생님 확인 대기", { exact: true })).toBeVisible();
-      await capture(studentPage, testInfo, "survey-grade-saved-390");
+      await capture(studentPage, testInfo, "real-exam-survey-grade-saved-390");
       studentBoundary.assertClean(); guards.assertZeroDefects();
     } finally { await studentContext.close(); }
     await gotoAndSettle(page, `${QA_BASE}/workspace/students/surveys/${grade.id}`);

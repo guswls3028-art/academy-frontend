@@ -207,6 +207,7 @@ test("PC 대시보드에서 조건별 일괄 요청과 재알림을 구분하고
   await mockSchoolReports(page, "admin");
   const posts: { student_ids: number[]; reminder_key?: string }[] = [];
   const queries: URLSearchParams[] = [];
+  const previews: URLSearchParams[] = [];
   let failOnce = true;
   await page.route("**/results/school-reports/**", async route => {
     const url = new URL(route.request().url());
@@ -220,6 +221,7 @@ test("PC 대시보드에서 조건별 일괄 요청과 재알림을 구분하고
       return route.fulfill({ json: { requested: body.student_ids.length, skipped: 0 } });
     }
     if (url.pathname.endsWith("/13/")) {
+      previews.push(url.searchParams);
       const verified = { id: 1, subject: "수학", source: "national_mock", status: "verified", grade_rank: 1, score: 96, max_score: 100, standard_score: 136, percentile: 98 };
       return route.fulfill({ json: { student_name: "제출 학생", status: "submitted", scores: [verified], direct_scores: [],
         newer_scores: [{ ...verified, id: 2, verified_score_id: 1, score: 98, status: "pending" }] } });
@@ -246,7 +248,24 @@ test("PC 대시보드에서 조건별 일괄 요청과 재알림을 구분하고
   await page.getByLabel("태그", { exact: true }).selectOption("4");
   await page.getByRole("button", { name: /조건에 맞는 102명/ }).click();
   await page.getByLabel("미제출 학생 선택").uncheck();
+  const table = page.getByRole("table", { name: "학생별 제출 현황" });
+  await expect(table.getByRole("columnheader", { name: "학년 · 반" })).toBeVisible();
+  await expect(table.getByRole("button", { name: "미제출 학생 점수 보기", exact: true })).toHaveCount(0);
+  expect(previews).toHaveLength(0);
+  await table.getByRole("button", { name: "제출 학생 점수 보기", exact: true }).click();
+  const scores = table.getByRole("list", { name: "제출 학생 과목별 점수" });
+  await expect(scores).toContainText("96 / 100점");
+  await expect(scores).toContainText("새 제출 98 / 100점");
+  expect(Object.fromEntries(previews[0])).toMatchObject({ academic_year: "2025", source: "national_mock", exam_month: "10" });
+  await expect(page.getByText("101명 선택", { exact: true })).toBeVisible();
+  for (const width of [1100, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(table.getByRole("button", { name: "제출 학생 점수 접기", exact: true })).toBeInViewport();
+    expect(await table.evaluate(el => el.scrollWidth <= el.parentElement!.clientWidth + 1)).toBe(true);
+  }
   await page.screenshot({ path: testInfo.outputPath("roster.png") });
+  await table.getByRole("button", { name: "제출 학생 점수 접기", exact: true }).click();
+  await expect(scores).toHaveCount(0);
   expect(queries.at(-1)?.getAll("school")).toEqual(["검증고", "다른고"]);
   expect(queries.at(-1)?.get("tag_id")).toBe("4");
   await page.getByRole("button", { name: "앱으로 제출 요청" }).click();

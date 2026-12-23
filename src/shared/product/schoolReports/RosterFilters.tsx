@@ -1,4 +1,6 @@
 import type { SchoolReportRoster, SchoolReportRosterFilters } from "@/shared/api/contracts/schoolReports";
+import { Search } from "lucide-react";
+import { ICON } from "@/shared/ui/ds";
 import styles from "./Roster.module.css";
 
 export type Criteria = Omit<SchoolReportRosterFilters, "search" | "page" | "status">;
@@ -31,6 +33,11 @@ export default function RosterFilters({ options, value, change, search, onSearch
   return (
     <>
       <div className={styles.filters}>
+        <label className={styles.search}>
+          <Search size={ICON.sm} aria-hidden />
+          <input type="search" aria-label="학생 검색" placeholder="학생 이름 또는 학교 검색"
+            value={search} maxLength={100} disabled={disabled} onChange={e => onSearch(e.target.value)} />
+        </label>
         {fields.map(({ key, title, choices }) => (
           <select key={key} aria-label={title} value="__all" disabled={disabled || !choices.length}
             onChange={event => {
@@ -41,10 +48,8 @@ export default function RosterFilters({ options, value, change, search, onSearch
             {choices.map(item => <option key={item.id} value={item.id}>{applied.some(entry => entry.key === key && entry.id === item.id) ? "✓ " : ""}{item.label}</option>)}
           </select>
         ))}
-        <input type="search" aria-label="학생 검색" placeholder="학생 이름 또는 학교 검색"
-          value={search} maxLength={100} disabled={disabled} onChange={e => onSearch(e.target.value)} />
       </div>
-      {(applied.length > 0 || search) && (
+      {applied.length > 0 && (
         <div className={styles.chips}>
           {applied.map(item => <button key={item.key + "-" + item.id} type="button" disabled={disabled}
             aria-label={item.label + " 조건 삭제"} onClick={() => toggle(item.key, item.id)}>{item.title} · {item.label} ×</button>)}

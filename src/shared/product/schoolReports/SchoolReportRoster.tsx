@@ -1,5 +1,5 @@
 import StudentPushSchedule from "@/shared/ui/submissions/StudentPushSchedule";
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReportPeriod } from "./useReportPeriod";
 import {
@@ -7,15 +7,15 @@ import {
 } from "@/shared/api/contracts/schoolReports";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useConfirm } from "@/shared/ui/confirm";
-import { Badge, Button, EmptyState } from "@/shared/ui/ds";
+import { Button, EmptyState } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import RosterFilters, { type Criteria } from "./RosterFilters";
 import SchoolReportPeriodPicker from "./SchoolReportPeriodPicker";
-import { schoolReportPeriodLabel } from "./period";
+import { periodKey, schoolReportPeriodLabel } from "./period";
+import SchoolReportRosterTable from "./SchoolReportRosterTable";
 import styles from "./Roster.module.css";
 
 const NotificationPreviewModal = lazy(() => import("@/shared/ui/notifications/NotificationPreviewModal"));
-const date = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 type Dispatch = { ids: number[]; key?: string; sent: number; skipped: number };
 type Student = { id: number; name: string; period: SchoolReportPeriod };
 const empty = { lectures: [], schools: [], grades: [], classes: [], tags: [] };
@@ -38,7 +38,6 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const [result, setResult] = useState("");
   const [retry, setRetry] = useState<Dispatch | null>(null);
   const [alimtalk, setAlimtalk] = useState<number[]>([]);
-  const allCheckbox = useRef<HTMLInputElement>(null);
   const filters = { ...criteria, search: settled, status, page };
   const roster = useQuery({
     queryKey: schoolReportKeys.roster(period, filters),
@@ -55,13 +54,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const eligible = resend ? reminderIds : firstIds;
   const selectable = new Set(eligible);
   const selectedSet = new Set(selected.filter(id => selectable.has(id)));
-  const onPage = rows.filter(row => selectable.has(row.student_id)).map(row => row.student_id);
-  const checked = onPage.filter(id => selectedSet.has(id)).length;
-  const allSelected = checked > 0 && checked === onPage.length;
   const alimtalkIds = rows.filter(row => row.can_request_alimtalk && selectedSet.has(row.student_id)).map(row => row.student_id);
-  useLayoutEffect(() => {
-    if (allCheckbox.current) allCheckbox.current.indeterminate = checked > 0 && !allSelected;
-  }, [checked, allSelected, roster.isPending]);
 
   function reset() {
     setSelected([]);
@@ -133,7 +126,14 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
             {item.label} <b>{item.count == null || loading ? "…" : item.count + "명"}</b>
           </button>
         ))}
-        {settled && !loading && data && <small>검색 결과 {data.count}명</small>}
+        {data && !loading && !roster.isError && (settled
+          ? <strong className={styles.summary}>검색 결과 {data.count.toLocaleString("ko-KR")}명</strong>
+          : data.total_count > 0 && (
+            <span className={styles.summary}>
+              <progress aria-label="제출률" max={data.total_count} value={data.submitted_count} />
+              제출률 {Math.round(data.submitted_count / data.total_count * 1000) / 10}%
+            </span>
+          ))}
       </div>
       {roster.isError ? <EmptyState scope="panel" tone="error" title="제출 현황을 불러오지 못했습니다"
         actions={<Button intent="secondary" onClick={() => void roster.refetch()}>다시 시도</Button>} /> :
@@ -152,7 +152,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
                     {selectedSet.size && selectedSet.size === eligible.length ? "전체 선택 해제" : `조건에 맞는 ${eligible.length}명 전체 선택`}
                   </Button>
                   <b aria-live="polite">{selectedSet.size}명 선택</b>
-                  <Button disabled={frozen || !selectedSet.size || !!retry} onClick={() => void dispatch()}>
+                  <Button size="sm" disabled={frozen || !selectedSet.size || !!retry} onClick={() => void dispatch()}>
                     {busy ? "처리 중…" : resend ? "앱으로 다시 알림" : "앱으로 제출 요청"}
                   </Button>
                 </div>}
@@ -169,34 +169,10 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
             )}
             {!rows.length ? <EmptyState scope="panel" tone="empty" title="조건에 맞는 학생이 없습니다"
               actions={<Button intent="secondary" onClick={() => { reset(); setSearch(""); setStatus(undefined); setCriteria({}); }}>전체 학생 보기</Button>} /> :
-              <section className={styles.list} aria-label="학생별 제출 현황">
-                <div className={styles.header}>
-                  <label><input type="checkbox" aria-label="이 페이지 선택" ref={allCheckbox} disabled={frozen || !onPage.length} checked={allSelected}
-                    onChange={() => updateSelection(allSelected ? Array.from(selectedSet).filter(id => !onPage.includes(id)) : Array.from(new Set([...selectedSet, ...onPage])))} />
-                    <span>이 페이지 선택</span></label>
-                  <span>학생</span><span>학교 · 학년 · 반</span><span>제출 상태</span><span>최근 제출 / 요청</span><span />
-                </div>
-                <ul>{rows.map(row => {
-                  const id = row.student_id;
-                  const submitted = row.status === "submitted";
-                  const time = row.submitted_at ?? row.requested_at;
-                  const school = [row.school, row.grade ? row.grade + "학년" : null, row.school_class ? row.school_class.replace(/반$/, "") + "반" : null].filter(Boolean).join(" · ");
-                  const open = () => onOpenStudent({ id, name: row.name, period });
-                  return (
-                    <li key={id} className={styles.row} data-checked={selectedSet.has(id)}>
-                      {selectable.has(id) ? <input type="checkbox" checked={selectedSet.has(id)} aria-label={row.name + " 선택"} disabled={frozen}
-                        onChange={() => updateSelection(selectedSet.has(id) ? selected.filter(item => item !== id) : [...selected, id])} /> : <span />}
-                      <button type="button" className={styles.name} disabled={locked} onClick={open} aria-label={row.name + " 성적표 보기"}>{row.name}</button>
-                      <span className={styles.school}>{school || "학교 미등록"}</span>
-                      <span className={styles.status}><Badge tone={submitted ? "success" : "muted"}>
-                        {submitted ? `제출 · ${row.score_count}과목` : row.requested_at ? "요청함" : row.can_request ? "미제출" : "학생 계정 필요"}
-                      </Badge></span>
-                      <small className={styles.time}>{time ? date.format(new Date(time)) : "—"}</small>
-                      <button type="button" className={styles.open} disabled={locked} onClick={open}>학생 상세 →</button>
-                    </li>
-                  );
-                })}</ul>
-              </section>}
+              <SchoolReportRosterTable key={periodKey(period) + ":" + page}
+                rows={rows} period={period} selectable={selectable} selected={selectedSet}
+                showSelection={status !== "submitted"} frozen={frozen} locked={locked}
+                onSelection={updateSelection} onOpen={row => onOpenStudent({ id: row.student_id, name: row.name, period })} />}
             {(data.previous || data.next) && <nav className={styles.pages} aria-label="학생 목록 페이지">
               <Button intent="secondary" size="sm" disabled={!data.previous || frozen} onClick={() => setPage(page - 1)}>이전</Button>
               <span>{page}페이지 · {data.count}명</span>

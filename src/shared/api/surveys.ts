@@ -70,8 +70,8 @@ export function surveyError(error: unknown): string {
   return "연결을 확인하고 다시 시도해 주세요. 입력한 내용은 그대로 유지됩니다.";
 }
 
-export async function downloadSurveyCsv(id: number, responseStatus: string) {
-  const result = await api.get<Blob>(`/surveys/${id}/export/`, { params: { response_status: responseStatus }, responseType: "blob" });
+export async function downloadSurveyCsv(id: number, responseStatus: string, search: string) {
+  const result = await api.get<Blob>(`/surveys/${id}/export/`, { params: { response_status: responseStatus, search }, responseType: "blob" });
   const url = URL.createObjectURL(result.data);
   const anchor = document.createElement("a");
   anchor.href = url;

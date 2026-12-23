@@ -49,6 +49,11 @@ function Rank({ score }: { score: SchoolReportScore }) {
   return <>{score.grade_rank}등급{score.grade_scale && <small> · {score.grade_scale === "five" ? 5 : 9}등급제</small>}</>;
 }
 
+export function ScoreStatus({ score }: { score: SchoolReportScore }) {
+  if (score.direct_entry) return <Badge tone="neutral">직접 입력</Badge>;
+  return score.status === "verified" ? <Badge tone="success">확인 완료</Badge> : <Badge tone="warning">확인 대기</Badge>;
+}
+
 export default function SchoolReportScoreList({ report, staff = false }: {
   report: SchoolReportDetail;
   staff?: boolean;
@@ -85,8 +90,7 @@ export default function SchoolReportScoreList({ report, staff = false }: {
                 {mock && <><td><span>표준점수 </span>{row.standard_score ?? "—"}</td><td><span>백분위 </span>{row.percentile ?? "—"}</td></>}
                 <td className={styles.rank} data-empty={row.grade_rank == null}><Rank score={row} /></td>
                 <td className={styles.state}>
-                  {row.direct_entry ? <Badge tone="neutral">직접 입력</Badge>
-                    : row.status === "verified" ? <Badge tone="success">확인 완료</Badge> : <Badge tone="warning">확인 대기</Badge>}
+                  <ScoreStatus score={row} />
                 </td>
                 {staff && <td className={styles.evidence}>{row.evidence_r2_key ? <Evidence score={row} /> : <small>—</small>}</td>}
               </tr>
