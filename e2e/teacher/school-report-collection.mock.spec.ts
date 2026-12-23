@@ -152,6 +152,7 @@ test("대시보드의 시험별 취합은 전체 집계를 사용하고 실패�
   await summary.locator("summary").press("Enter");
   await summary.getByRole("button", { name: "모의고사", exact: true }).click();
   await summary.getByLabel("시행 월").selectOption("10");
+  await expect(page).toHaveURL(/source=national_mock&exam_month=10/);
   await expect(summary).toContainText("취합 대상 학생이 없습니다.");
   await expect(summary.getByRole("progressbar")).toHaveCount(0);
   await page.reload();
