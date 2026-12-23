@@ -29,6 +29,7 @@ import { watchLogsPath } from "@/shared/media/video/watchLogs";
 
 import PermissionModal from "@admin/domains/videos/components/features/video-detail/modals/PermissionModal";
 import VideoPreviewSection from "@admin/domains/videos/components/features/video-detail/components/VideoPreviewSection";
+import { LessonCaptions } from "../components/captions/LessonCaptions";
 import VideoSourceDownload from "@/shared/media/video/VideoSourceDownload";
 import VideoPolicySection from "@admin/domains/videos/components/features/video-detail/components/VideoPolicySection";
 import VideoStudentsSection from "@admin/domains/videos/components/features/video-detail/components/VideoStudentsSection";
@@ -259,6 +260,9 @@ export default function VideoDetailOverlay({
                           </>
                         )}
                         <span className="video-detail-meta-spacer" />
+                        {video.visibility === "ENROLLED" && video.status === "READY" && video.source_type !== "youtube" && (
+                          <LessonCaptions key={`captions-${videoId}`} videoId={videoId} title={video.title} />
+                        )}
                         {video.source_type !== "youtube" && <VideoSourceDownload key={videoId} videoId={videoId}
                           canExport={video.status === "READY"} styles={{ action: "video-detail-action", error: "video-detail-download-error" }} />}
                         {video.status === "READY" && video.source_type !== "youtube" && <button

@@ -21,6 +21,7 @@ import {
 } from "@/shared/api/contracts/videos";
 
 import { styles } from "./VideoDetail.styles";
+import { LessonCaptions } from "../components/captions/LessonCaptions";
 import { watchLogsPath } from "@/shared/media/video/watchLogs";
 
 import PermissionModal from "@admin/domains/videos/components/features/video-detail/modals/PermissionModal";
@@ -277,6 +278,9 @@ export default function VideoDetailPage() {
                   </>
                 )}
                 <span className="video-detail-meta-spacer" />
+                {video.visibility === "ENROLLED" && video.status === "READY" && video.source_type !== "youtube" && (
+                  <LessonCaptions key={`captions-${videoId}`} videoId={videoId} title={video.title} />
+                )}
                 {video.source_type !== "youtube" && <VideoSourceDownload key={videoId} videoId={videoId}
                   canExport={video.status === "READY"} styles={{ action: "video-detail-action", error: "video-detail-download-error" }} />}
                 {video.status === "READY" && video.source_type !== "youtube" && <button

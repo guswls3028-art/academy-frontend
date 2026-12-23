@@ -1,4 +1,5 @@
 export const adminVideoQueryKeys = {
+  captions: (id: number) => ["video-captions", id] as const,
   placements: ["video-placements"] as const,
   placementsForVideo: (videoId: number) => ["video-placements", videoId] as const,
   placementActiveLectures: ["video-placement-active-lectures"] as const,

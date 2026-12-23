@@ -142,6 +142,7 @@ function normalizeStudentVideoItem(video: StudentVideoListItem): StudentVideoLis
 
 
 export type StudentVideoPlayback = {
+  lesson_captions?: boolean;
   support_preview?: boolean;
   review_watch_summary?: ReviewWatchSummary | null;
   review_watch?: ReviewWatch | null;
