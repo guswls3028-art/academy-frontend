@@ -2596,7 +2596,10 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     // teardown blocks new requests. An unfinished reload must still fail here.
     await page.waitForLoadState("networkidle", { timeout: 20_000 });
     await expect(page.getByRole("link").filter({ hasText: EXAM_TITLE })).toContainText(`${EXPECTED_SCORE - 1}/50점`);
-    await verifyOriginalOnlyRescan(page, request, markedPdf);
+    // Teacher review edits answers, never the uploaded pixels. The rotation
+    // scenario needs a single mark, independent of the earlier cross review.
+    const rotationPdf = await markOmrPdf(examPdf, answers, CONTROLLED_PHONE.slice(-8), replacementBubbles);
+    await verifyOriginalOnlyRescan(page, request, rotationPdf);
     if (defaults.auto_apply_supported) {
       await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess,
         defaults.partial_apply_supported ? "automatic" : "legacy");
