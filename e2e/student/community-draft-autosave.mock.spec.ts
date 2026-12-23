@@ -199,7 +199,7 @@ test.describe("학생 커뮤니티 durable draft", () => {
       await page.getByLabel("미확인만").check();
       await expect.poll(() => unread).toBe(true);
       await page.getByRole("button", { name: /도형 단원 자료/ }).click();
-      await expect(page.getByRole("link", { name: /첫 시간으로 이동/ })).toHaveAttribute("href", "/student/sessions/301");
+      await expect(page.getByRole("link", { name: "기하 · 첫 시간 보기", exact: true })).toHaveAttribute("href", "/student/sessions/301");
       await page.getByRole("button", { name: "미리보기", exact: true }).click();
       await expect(page.getByRole("img", { name: file.original_name })).toBeVisible();
       const download = page.waitForEvent("download");

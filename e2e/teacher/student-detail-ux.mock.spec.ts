@@ -60,6 +60,8 @@ for (const width of [390, 1366]) {
     await history.getByRole("button", { name: "최초 안내 다시 요청" }).click();
     await expect(history.getByRole("alert")).toContainText("최초 안내 접수 실패");
     await history.getByRole("button", { name: "최초 안내 다시 요청" }).click();
+    await expect(history.getByRole("status")).toHaveText("최초 계정 안내 발송을 요청했습니다.");
+    await expect(history.getByText("첫 수강 계정 안내 대기가 없습니다.")).toBeVisible();
     await expect(history.getByRole("button", { name: "최초 안내 다시 요청" })).toHaveCount(0);
     expect(attempts).toBe(2);
     await page.reload();

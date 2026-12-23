@@ -46,7 +46,7 @@ function ResourceDetail({ row, scope, back }: { row: Entry; scope: string; back:
           }))} />
           {row.scopes.filter(item => item.session_id).map(item => (
             <Link key={item.session_id} to={"/student/sessions/" + item.session_id}>
-              {item.lecture_title} · {item.session_title || "차시"}로 이동
+              {item.lecture_title} · {item.session_title || "차시"} 보기
             </Link>
           ))}
         </>}
