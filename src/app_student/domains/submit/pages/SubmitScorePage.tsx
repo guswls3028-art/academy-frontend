@@ -333,7 +333,11 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
                 ) : (
                   <label><span>시험 월</span><select data-testid="score-exam-month" className="stu-input" disabled={embedded && defaults.exam_month != null} value={examMonth} onChange={(event) => setExamMonth(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month}월</option>)}</select>{source === "kice_mock" && <small className={styles.fieldHint}>공식 시행 월은 바뀔 수 있어 성적표에 적힌 월을 선택해 주세요.</small>}</label>
                 )}
-                <label className={styles.examDate}><span>시험일 <em>{requiresDate ? "필수" : "선택"}</em></span><input className="stu-input" type="date" value={examDate} onChange={(event) => setExamDate(event.target.value)} /></label>
+                <label className={styles.examDate}>
+                  <span>시험일 <em>{requiresDate ? "필수" : "선택"}</em></span>
+                  <input className="stu-input" type="date" required={requiresDate} value={examDate}
+                    onChange={event => setExamDate(event.target.value)} />
+                </label>
               </div>
             </section>
 
