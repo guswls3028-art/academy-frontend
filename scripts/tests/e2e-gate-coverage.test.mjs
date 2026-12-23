@@ -167,13 +167,27 @@ test("PR read-only and route-mock gates keep separate runtime boundaries", () =>
   }
   assert.match(e2eWorkflow, /name: E2E closed-proxy route mocks/);
   assert.match(e2eWorkflow, /VITE_DEV_PROXY_TARGET: http:\/\/127\.0\.0\.1:9/);
-  assert.ok(e2eWorkflow.includes("playwright install --with-deps chromium ${{ matrix.shard == 3 && 'webkit' || '' }}"));
-  assert.equal((e2eWorkflow.match(/if: matrix.shard == 3/g) || []).length, 5);
+  assert.ok(e2eWorkflow.includes("shard: [1, 2, 3, webkit]"));
+  assert.ok(e2eWorkflow.includes("playwright install --with-deps ${{ matrix.shard == 'webkit' && 'webkit' || 'chromium' }}"));
+  const steps = e2eWorkflow.split("  pr-route-mock-shards:")[1].split("  pr-route-mocks:")[0].split("      - name: ");
+  for (const [command, condition] of [
+    ["pnpm test:e2e:gate:mock ", "!= 'webkit'"],
+    ["pnpm test:e2e:gate:iphone-webkit ", "== 'webkit'"],
+    ["pnpm build", "== 3"],
+    ["pnpm preview ", "== 3"],
+    ["pnpm test:e2e:bundle-smoke", "== 3"],
+    ["pnpm exec playwright test e2e/visual/theme-control-states.spec.ts", "== 3"],
+  ]) {
+    const matches = steps.filter(step => step.includes(command));
+    assert.equal(matches.length, 1, command);
+    assert.equal(matches[0].split("\n")[1].trim(), "if: matrix.shard " + condition, command);
+    assert.doesNotMatch(matches[0], /continue-on-error|E2E_ALLOW_PRODUCTION_WRITES: "1"|E2E_ALLOW_REAL_ALIMTALK: "1"/);
+  }
   const excelStep = e2eWorkflow.match(/      - name: Verify synthetic Excel and score message contracts[\s\S]*?(?=      - name:)/)?.[0] ?? "";
   assert.match(excelStep, /if: matrix.shard == 1/);
   assert.match(excelStep, /playwright test e2e\/admin\/excel-import-compatibility.spec.ts e2e\/admin\/score-alimtalk-payload-vars.spec.ts --project=chromium --workers=1 --retries=0/);
   assert.doesNotMatch(excelStep, /secrets\.|continue-on-error|E2E_ALLOW_PRODUCTION_WRITES: "1"/);
-  // Synthetic parser/message contracts run on shard 1; mandatory browser gates stay on shard 3.
+  // Only the synthetic parser/message contracts run exclusively on shard 1.
   assert.doesNotMatch(e2eWorkflow.replace(excelStep, ""), /matrix.shard == 1/);
   assert.match(e2eWorkflow, /run: pnpm test:e2e:gate:readonly --reporter=github,html/);
   assert.match(e2eWorkflow, /run: pnpm test:e2e:gate:mock --reporter=github,html/);
