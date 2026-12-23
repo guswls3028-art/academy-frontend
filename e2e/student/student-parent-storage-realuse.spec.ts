@@ -143,12 +143,21 @@ async function verifySchoolReportFlow(
   await expect(submitted).toBeVisible();
   const beforeSubmission = Number(await submitted.getAttribute("value"));
   await assertNoHorizontalOverflow(teacherPage);
-  await teacherPage.getByRole("button", { name: /성적 취합 요청/ }).click();
-  await expect(teacherPage).toHaveURL(/mobile\/results\?tab=school-report&academic_year=\d{4}&semester=2&exam_round=first/);
   const midterm = teacherPage.getByRole("button", { name: "2학기 중간", exact: true });
-  await expect(midterm).toBeVisible({ timeout: 20_000 });
-  await midterm.click();
-  await teacherPage.getByRole("searchbox", { name: "학생 검색" }).fill(primary.name);
+  const search = teacherPage.getByRole("searchbox", { name: "학생 검색", exact: true });
+  const openCollection = async (mobile: boolean) => {
+    await summary.getByRole("button", { name: "성적 취합 요청", exact: true }).click();
+    // The dashboard and the roster share the period picker. A URL change can
+    // precede the route commit, so don't operate the outgoing dashboard picker.
+    await expect(summary).toHaveCount(0, { timeout: 20_000 });
+    await expect(search).toBeEditable({ timeout: 20_000 });
+    await expect(teacherPage).toHaveURL(mobile
+      ? /mobile\/results\?tab=school-report&academic_year=\d{4}&semester=2&exam_round=first/
+      : /students\/surveys\/collection\?academic_year=\d{4}&semester=2&exam_round=first/);
+    await expect(midterm).toHaveAttribute("aria-pressed", "true");
+  };
+  await openCollection(true);
+  await search.fill(primary.name);
   const target = teacherPage.getByRole("checkbox", { name: `${primary.name} 선택` });
   await target.check();
   const requestButton = teacherPage.getByRole("button", { name: "앱으로 제출 요청" });
@@ -195,10 +204,8 @@ async function verifySchoolReportFlow(
   await expect(submitted).toHaveAttribute("value", String(beforeSubmission + 1));
   await summary.scrollIntoViewIfNeeded();
   await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-summary-390.png") });
-  await summary.getByRole("button", { name: "성적 취합 요청" }).click();
-  await expect(midterm).toBeVisible({ timeout: 20_000 });
-  await midterm.click();
-  await teacherPage.getByRole("searchbox", { name: "학생 검색" }).fill(primary.name);
+  await openCollection(true);
+  await search.fill(primary.name);
   await expect(teacherPage.getByText("제출 · 2과목", { exact: true })).toBeVisible();
   await expect(teacherPage.getByText("검색 결과 1명", { exact: true })).toBeVisible();
   await teacherPage.getByRole("button", { name: primary.name + " 점수 보기", exact: true }).click();
@@ -226,10 +233,9 @@ async function verifySchoolReportFlow(
   await expect(submitted).toHaveAttribute("value", String(beforeSubmission + 1));
   await summary.getByText("시험 변경", { exact: true }).click();
   await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-summary-1366.png") });
-  await teacherPage.getByRole("button", { name: "성적 취합 요청" }).click();
+  await openCollection(false);
   await teacherPage.getByRole("button", { name: "모의고사", exact: true }).click();
   await teacherPage.getByLabel("시행 월", { exact: true }).selectOption("10");
-  const search = teacherPage.getByRole("searchbox", { name: "학생 검색" });
   await search.fill(primary.name);
   await target.check();
   await requestButton.click();

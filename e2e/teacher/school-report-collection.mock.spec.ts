@@ -172,6 +172,26 @@ test("대시보드의 시험별 취합은 전체 집계를 사용하고 실패�
   expect(state.reminders).toHaveLength(0);
 });
 
+test("교사 홈에서 고른 시험으로 명단을 열고 다시 선택하지 않아도 검색할 수 있다", async ({ page }) => {
+  const state = await mockSchoolReports(page, "teacher");
+  await page.clock.setFixedTime(new Date("2026-11-01T00:05:00+09:00"));
+  await gotoAndSettle(page, base + "/workspace/mobile");
+  const summary = page.getByRole("region", { name: "성적 취합", exact: true });
+  await summary.getByText("시험 변경", { exact: true }).click();
+  await summary.getByRole("button", { name: "2학기 중간", exact: true }).click();
+  await expect(summary.getByRole("progressbar", { name: "성적표 제출" })).toBeVisible();
+  await summary.getByRole("button", { name: "성적 취합 요청", exact: true }).click();
+  await expect(summary).toHaveCount(0);
+  await expect(page).toHaveURL(/mobile\/results\?tab=school-report&academic_year=2026&semester=2&exam_round=first/);
+  await expect(page.getByRole("button", { name: "2학기 중간", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const search = page.getByRole("searchbox", { name: "학생 검색", exact: true });
+  await search.fill("미제출 학생");
+  await expect(search).toHaveValue("미제출 학생");
+  await expect(page.getByRole("checkbox", { name: "미제출 학생 선택" })).toBeEnabled();
+  expect(state.reminders).toHaveLength(0);
+  expect(state.alimtalkConfirms).toHaveLength(0);
+});
+
 for (const role of ["admin", "teacher"] as const) {
   test(`${role} 성적 취합 안내에서 해당 명단을 열어도 알림은 전송되지 않는다`, async ({ page }) => {
     const state = await mockSchoolReports(page, role);
