@@ -1,4 +1,5 @@
 import type { GuideArticle } from "@/shared/ui/guide/types";
+import { schoolReportGuide } from "./schoolReportGuide";
 
 // Screen labels and save boundaries: docs/IN-APP-GUIDE.md.
 export const TEACHER_WORKFLOWS: GuideArticle[] = [
@@ -22,7 +23,7 @@ export const TEACHER_WORKFLOWS: GuideArticle[] = [
       { title: "오늘 수업이 없어요", description: "강의·차시의 날짜와 학생 배정을 확인합니다. 조회 오류면 다시 시도로 정상 자료를 먼저 읽습니다." },
       { title: "관리 메뉴가 없어요", description: "역할별 권한에 따라 다릅니다. 기능 찾기에서 가능한 업무를 찾고 필요한 권한은 관리자에게 확인합니다." },
     ],
-    nextIds: ["students","attendance"],
+    nextIds: ["students","attendance","school-report"],
     keywords: ["대시보드","오늘","수업"],
   },
   {
@@ -93,7 +94,7 @@ export const TEACHER_WORKFLOWS: GuideArticle[] = [
       { title: "시험이나 과제가 없어요", description: "차시에서 PC 화면의 시험·과제 추가 경로로 이동해 준비합니다. 잘못된 차시를 선택하지 않았는지도 확인합니다." },
       { title: "점수가 저장되지 않아요", description: "만점·입력 형식과 오류 사유를 확인합니다. 남아 있는 입력값을 검토하고 저장 결과를 확인하기 전에는 결과 안내를 보내지 않습니다." },
     ],
-    nextIds: ["submissions","clinic"],
+    nextIds: ["submissions","clinic","school-report"],
     keywords: ["점수","성적","오답","서술형"],
   },
   {
@@ -106,7 +107,8 @@ export const TEACHER_WORKFLOWS: GuideArticle[] = [
     path: "/workspace/mobile/submissions",
     prerequisites: ["강의·차시에 시험·과제와 학생이 연결되어야 합니다.","파일이나 답안을 검토할 수 있는 환경에서 진행합니다."],
     steps: [
-      { title: "제출함 열기", description: "제출 대기 화면에서 대기 중·전체 등 필터와 대상 학생을 확인합니다." },
+      { title: "시험 답안 찾기", description: "‘제출함’은 시험 답안부터 보여 줍니다. 대기 중인 답안은 모두, 완료·실패·폐기된 답안은 최근 24시간에 접수된 건만 보입니다." },
+      { title: "과제 찾기", description: "‘과제 제출 확인’을 누릅니다. 미처리 건은 ‘확인 대기만 보기’에서 찾고 다른 과제는 ‘전체 과제 보기’로 돌아가 확인합니다." },
       { title: "제출 내용 열기", description: "학생·시험·과제·차시를 확인하고 제공된 원본이나 상세 내용을 엽니다." },
       { title: "처리 상태 확인", description: "자동 처리 중·확인 대기·실패·완료 상태를 구분합니다. 화면에서 제공하는 검토·채점 작업을 진행합니다." },
       { title: "차시 평가 연결", description: "필요한 경우 차시 성적이나 시험·과제 상세로 이동해 평가를 마칩니다. 제출과 최종 채점 완료는 구분합니다." },
@@ -114,7 +116,7 @@ export const TEACHER_WORKFLOWS: GuideArticle[] = [
     ],
     completion: ["제출물과 처리 상태를 대조했습니다.","미처리·실패 대상과 완료 대상을 구분했습니다."],
     troubleshooting: [
-      { title: "대기함에 제출이 없어요", description: "대기 중 필터인지 전체인지 확인합니다. 이미 완료된 제출은 다른 상태에 있을 수 있습니다." },
+      { title: "과제만 보여요", description: "‘제출함으로 돌아가기’를 눌러 시험 답안을 확인합니다. 접수 시각과 처리 상태도 확인하세요." },
       { title: "처리가 실패했어요", description: "원본·대상 연결과 실패 사유를 확인합니다. 재요청 전에 기존 작업 결과를 확인해 중복 처리를 피합니다." },
     ],
     nextIds: ["scores","full-workspace"],
@@ -180,12 +182,13 @@ export const TEACHER_WORKFLOWS: GuideArticle[] = [
     steps: [
       { title: "대상 업무에서 발송 시작", description: "학생 선택 등 실제 업무 화면의 메시지 보내기에서 시작합니다. 성적은 먼저 저장하고 수신 대상을 선택합니다." },
       { title: "내용과 수신 번호 확인", description: "승인 템플릿의 미리보기와 학생·학부모 구분, 인원·번호를 확인하고 발송합니다." },
-      { title: "발송 내역 열기", description: "발송 내역에서 해당 날짜·대상·메시지를 찾아 대기·성공·실패 상태를 확인합니다." },
-      { title: "실패 원인 해결", description: "실패 사유와 연락처·발송 준비 상태를 확인합니다. 수정 후 성공·대기 대상을 제외해 필요한 건만 재발송합니다." },
+      { title: "발송 기록 찾기", description: "메뉴 → 자료·메시지 → 발송 내역에서 수신자, 양식, 발송 시각을 확인합니다. ‘접수 완료’는 공급사가 요청을 받은 단계입니다." },
+      { title: "최종 전달 확인", description: "‘최종 상태 확인’이 보이면 누릅니다. ‘최종 전달 확인’은 전달 결과이며 읽음 여부는 알 수 없습니다. ‘최종 전달 실패’라면 사유와 연락처를 확인합니다." },
     ],
-    completion: ["대상별 최종 발송 상태를 확인했습니다.","실패·대기 대상 후속 처리 여부를 구분했습니다."],
+    completion: ["수신자별로 전달 완료, 실패, 결과를 더 기다려야 하는 건을 구분했습니다."],
     troubleshooting: [
-      { title: "접수됐는데 도착하지 않았어요", description: "접수와 성공은 다릅니다. 대기 상태가 끝났는지 내역을 다시 확인합니다." },
+      { title: "접수됐는데 도착하지 않았어요", description: "‘공급사 접수’, ‘결과 확인 필요’, ‘재시도 대기’ 상태에서는 다시 보내지 마세요. ‘다시 불러오기’로 같은 기록을 확인합니다." },
+      { title: "최종 상태가 안 보여요", description: "조회 오류가 나면 ‘다시 확인’을 누릅니다. ‘최종 상태 확인 불가’이거나 버튼이 없으면 나중에 같은 기록을 다시 확인하세요." },
       { title: "문자 대체 발송이 되나요?", description: "알림톡 실패 시 SMS/LMS로 자동 대체하지 않습니다. 승인 템플릿과 연락처·발송 상태를 확인합니다." },
     ],
     nextIds: ["comms"],
@@ -262,4 +265,5 @@ export const TEACHER_WORKFLOWS: GuideArticle[] = [
     nextIds: ["today"],
     keywords: ["프로필","비밀번호","근무","비용","설정"],
   },
+  schoolReportGuide(true),
 ];

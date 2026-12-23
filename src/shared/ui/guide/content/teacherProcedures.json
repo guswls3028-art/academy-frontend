@@ -361,12 +361,13 @@
         "학생을 한 명씩 고르거나 ‘이 페이지 선택’을 누르세요. ‘조건에 맞는 N명 전체 선택’은 다른 페이지의 대상까지 포함합니다.",
         "‘앱으로 제출 요청’ 또는 ‘앱으로 다시 알림’을 누르세요. 시험과 인원을 확인한 뒤 ‘앱 알림 보내기’ 또는 ‘다시 알림 보내기’를 누르세요."
       ],
-      "done": "보낸 인원과 제외된 인원을 확인하세요. 학생이 제출하면 같은 시험에서 이름을 눌러 과목별 점수를 확인하세요.",
+      "done": "보낸 인원과 제외된 인원을 확인하세요. 같은 시험에서 제출한 학생의 ‘점수 보기’를 펼쳐 과목별 점수를 비교하세요. 이름을 누르면 학생 상세에서 원본도 확인할 수 있습니다.",
       "recovery": "이미 제출했거나 앱 계정이 없는 학생은 제외됩니다. 전송 도중 오류가 나면 처리 인원을 확인하고 ‘남은 대상 다시 시도’를 누르세요.",
       "sources": [
         "src/app_admin/domains/dashboard/pages/DashboardPage.tsx",
         "src/app_admin/domains/students/pages/SchoolReportCollectionPage.tsx",
         "src/shared/product/schoolReports/SchoolReportRoster.tsx",
+        "src/shared/product/schoolReports/SchoolReportRosterTable.tsx",
         "src/app_teacher/domains/results/components/SchoolReportCollection.tsx",
         "e2e/teacher/school-report-collection.mock.spec.ts",
         "docs/USER-GUIDE-ADMIN.md"

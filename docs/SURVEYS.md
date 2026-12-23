@@ -17,7 +17,7 @@ PC 대시보드와 간편 업무 홈의 **성적 취합**은 한국 날짜로 �
 
 ## 설문 진입과 역할
 
-교직원은 학생 관리의 **설문·성적취합** 탭(`/workspace/students/surveys`)에서 설문을 만들고 응답을 모은다. 학생·연결된 학부모는 제출 화면의 설문 진입 또는 `/student/surveys`에서 응답한다. 학생별 설문 이력은 학생 상세의 **설문으로 받은 정보**에서 읽는다.
+교직원은 학생 관리의 **설문·성적 취합** 탭(`/workspace/students/surveys`)에서 설문을 만들고 응답을 모은다. 학생·연결된 학부모는 제출 화면의 설문 진입 또는 `/student/surveys`에서 응답한다. 학생별 설문 이력은 학생 상세의 **설문으로 받은 정보**에서 읽는다.
 
 서버의 권한·대상 고정·동시성·데이터 보존은 [backend surveys.md](https://github.com/guswls3028-art/academy-backend/blob/main/docs/domain/surveys.md)가 소유한다. 기존 성적표 제출 화면을 임베드해 원본/점수를 등록하고 교직원 확인 후 통계에 반영한다. 공통 메모를 자동 덮어쓰지 않는다.
 

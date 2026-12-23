@@ -1,4 +1,5 @@
 import type { GuideArticle } from "@/shared/ui/guide/types";
+import { schoolReportGuide } from "./schoolReportGuide";
 
 // Screen labels and save boundaries: docs/IN-APP-GUIDE.md.
 export const ADMIN_WORKFLOWS: GuideArticle[] = [
@@ -15,7 +16,7 @@ export const ADMIN_WORKFLOWS: GuideArticle[] = [
       { title: "학원 주소에서 로그인", description: "주소와 화면의 학원명이 맞는지 확인하고 본인 아이디로 로그인합니다. 비밀번호 변경 권유가 나오면 지금 변경하거나 이번 로그인에서 나중으로 미룰 수 있습니다." },
       { title: "기본 정보 확인", description: "설정의 학원 정보에서 학원명과 문의 연락처를 확인합니다. 대표·관리자는 홈페이지에 공개할 정보와 상담 수신함도 점검합니다." },
       { title: "직원별 계정 준비", description: "직원 관리 권한이 있는 담당자가 계정과 업무 권한을 준비합니다. 여러 사람이 계정을 공유하지 말고 본인 계정으로 접속합니다." },
-      { title: "오늘 업무 확인", description: "대시보드에서 오늘 수업과 처리할 항목을 확인하고 해당 업무로 이동합니다. 학생·강의가 없다면 다음 단계의 학생 등록부터 진행합니다." },
+      { title: "오늘 업무 확인", description: "대시보드에서 오늘 수업과 등원 일정을 확인합니다. ‘성적 취합’에는 선택한 시험의 누적 제출 현황이 표시됩니다. 학생·강의가 없다면 학생 등록부터 진행합니다." },
       { title: "기기별 화면 선택", description: "PC에서는 전체 업무 화면을, 현장에서는 선생님 모바일 화면을 이용합니다. 파일 준비와 대량 입력은 PC에서 작업하면 전체 내용을 확인하기 쉽습니다." },
     ],
     completion: ["본인 학원과 계정으로 대시보드가 열립니다.","담당 업무 메뉴를 열 수 있고 다음에 할 일을 찾았습니다."],
@@ -23,7 +24,7 @@ export const ADMIN_WORKFLOWS: GuideArticle[] = [
       { title: "메뉴가 보이지 않아요", description: "직원·수납·설정 일부 메뉴는 권한에 따라 달라집니다. 학원 관리자에게 본인 계정의 업무 권한을 확인해 달라고 요청합니다." },
       { title: "로그인이 안 돼요", description: "학원 주소, 아이디, 등록 연락처를 확인합니다. 로그인 화면의 계정 찾기·비밀번호 찾기를 이용하고 표시된 오류를 확인합니다." },
     ],
-    nextIds: ["register-student","create-lecture","settings"],
+    nextIds: ["register-student","create-lecture","settings","school-report"],
     keywords: ["로그인","대시보드","시작","계정","비밀번호"],
   },
   {
@@ -45,8 +46,9 @@ export const ADMIN_WORKFLOWS: GuideArticle[] = [
     ],
     completion: ["학생 상세를 다시 열어 이름·연락처·아이디가 맞는지 확인했습니다.","강의 수강 등록과 필요한 차시 배정, 계정 안내 결과를 확인했습니다."],
     troubleshooting: [
-      { title: "이미 등록되었거나 삭제된 학생이라고 나와요", description: "이름뿐 아니라 연락처·아이디까지 비교합니다. 삭제 학생 복원 안내가 있으면 기존 기록 복원 여부를 검토하고 중복 생성하지 않습니다." },
-      { title: "계정 안내가 오지 않아요", description: "명부 등록과 첫 강의 수강 확정을 구분합니다. 실제 수강 등록 여부, 연락처, 발송 내역의 대기·실패 사유를 차례로 확인합니다." },
+      { title: "이미 등록되었거나 삭제된 학생이에요", description: "연락처와 아이디를 비교하고 기존 기록의 복원 여부를 확인합니다. 중복 등록은 피합니다." },
+      { title: "초기 비밀번호 기본값은 어디서 바꾸나요?", description: "학생 관리 → 홈에서 제목 옆 ‘?’를 열고 ‘학생 · 학부모 초기 비밀번호 설정’을 누릅니다. 설정 → 학원 정보에서도 바꿀 수 있습니다. 기존 계정의 비밀번호는 유지됩니다." },
+      { title: "계정 안내가 오지 않아요", description: "첫 수강 확정 여부, 연락처, 발송 내역의 대기·실패 사유를 확인합니다." },
     ],
     nextIds: ["create-lecture","bulk-students"],
     keywords: ["회원가입","승인","학부모","비밀번호","복원"],
@@ -218,9 +220,34 @@ export const ADMIN_WORKFLOWS: GuideArticle[] = [
       { title: "자동 저장 실패 또는 임시저장 복원이 보여요", description: "입력값을 유지한 채 연결과 오류를 확인하고 재시도합니다. 재진입 시 임시저장이 있으면 내용을 확인한 뒤 복원·버리기를 선택합니다." },
       { title: "발송 버튼을 사용할 수 없어요", description: "수정 중이면 점수 입력 마침으로 편집을 마칩니다. 수신 대상·연락처·발송 준비 상태도 확인합니다." },
     ],
-    nextIds: ["clinic","send-message"],
+    nextIds: ["clinic","send-message","school-report"],
     keywords: ["성적표","오답노트","정오","점수 입력 마침","점수","성적 공개 전","미입력","0점"],
   },
+  {
+    id: "surveys",
+    icon: null,
+    category: "소통·관리",
+    audience: "학생 관리 담당자",
+    title: "설문 만들기와 응답 내려받기",
+    summary: "보강 신청, 시험 범위, 성적표 등을 받고 미응답 학생을 찾습니다.",
+    path: "/workspace/students/surveys",
+    prerequisites: ["학생 관리 → 설문·성적 취합을 엽니다.", "대상 학생과 질문을 정합니다. 시험별 미제출자에게만 알리려면 ‘성적표 취합’을 엽니다."],
+    steps: [
+      { title: "질문 작성", description: "‘설문 만들기’에서 유형을 고르고 제목, 대상, 질문을 입력합니다. 보강 신청이라면 ‘응답 기간·정원·첨부 설정’에서 마감과 최대 인원을 정합니다." },
+      { title: "대상 확정", description: "‘설문 저장’ 후 학생과 질문을 검토합니다. ‘응답 시작’을 누르면 대상과 질문이 고정됩니다. 시작 전에 잘못된 내용은 ‘설문 수정’에서 고칩니다." },
+      { title: "참여 안내", description: "‘학생용 링크 복사’로 주소를 복사합니다. 대상 학생이나 연결된 학부모가 로그인해 답합니다. 성적표를 첨부한 뒤에도 ‘응답 제출’까지 눌러야 합니다." },
+      { title: "미응답 확인", description: "‘응답 새로고침’을 누르고 ‘미응답’으로 좁혀 이름을 확인합니다. 답변을 확인하려면 ‘응답 완료’에서 학생 이름을 펼칩니다." },
+      { title: "자료 받기", description: "‘응답 내려받기’는 응답 상태와 이름 검색에 맞는 전체 명단을 CSV로 받습니다. ‘현재 목록의 첨부 묶음 받기’는 현재 페이지 파일만 ZIP으로 받습니다." },
+    ],
+    completion: ["설문을 다시 열어 응답 인원과 미응답 인원을 확인했습니다. ‘응답 마감’ 후에도 답변을 조회하고 내려받을 수 있습니다."],
+    troubleshooting: [
+      { title: "학생에게 설문이 안 보여요", description: "‘작성 중’이면 대상과 기간을 확인한 뒤 응답을 시작합니다. 학부모는 해당 학생을 자녀로 선택했는지 확인합니다." },
+      { title: "첨부가 빠졌어요", description: "검색 조건과 페이지를 확인합니다. 다음 페이지 첨부는 페이지를 넘겨 받습니다. 다운로드가 끊기면 실패한 묶음만 다시 받습니다." },
+    ],
+    nextIds: ["school-report","register-student"],
+    keywords: ["성적표 수집", "학생 메모", "엑셀", "설문 배포", "보강 가능 시간"],
+  },
+  schoolReportGuide(false),
   {
     id: "clinic",
     icon: null,
@@ -316,7 +343,7 @@ export const ADMIN_WORKFLOWS: GuideArticle[] = [
       { title: "글이나 답변이 안 보여요", description: "게시판·필터와 공개 대상을 확인합니다. 저장 실패 안내가 있었다면 입력 내용을 확인한 후 다시 저장합니다." },
       { title: "첨부가 열리지 않아요", description: "등록 파일과 업로드 완료 여부를 확인합니다. 열리지 않는 파일은 원본을 확인하고 필요한 경우 올바른 파일로 수정합니다." },
     ],
-    nextIds: ["send-message","storage"],
+    nextIds: ["send-message","storage","surveys"],
     keywords: ["공지사항","QnA","질문","상담","자료실"],
   },
   {

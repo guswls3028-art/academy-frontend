@@ -163,6 +163,25 @@ test("대시보드의 시험별 취합은 전체 집계를 사용하고 실패�
   expect(state.reminders).toHaveLength(0);
 });
 
+for (const role of ["admin", "teacher"] as const) {
+  test(`${role} 성적 취합 안내에서 해당 명단을 열어도 알림은 전송되지 않는다`, async ({ page }) => {
+    const state = await mockSchoolReports(page, role);
+    const mobile = role === "teacher";
+    await page.setViewportSize({ width: mobile ? 390 : 1366, height: 900 });
+    const path = mobile ? "/workspace/mobile/guide" : "/workspace/guide";
+    await gotoAndSettle(page, base + path + "?topic=school-report");
+    const article = page.getByRole("article");
+    await article.locator("details").first().locator("summary").click();
+    await expect(article.getByText(/남은 대상 다시 시도/)).toBeVisible();
+    const action = article.getByRole("link", { name: /화면 열기/ });
+    await expect(action).toHaveAttribute("href", mobile ? "/workspace/mobile/results?tab=school-report" : "/workspace/students/surveys/collection");
+    await action.click();
+    await expect(page.getByRole("button", { name: /^재알림/ })).toBeVisible();
+    expect(state.reminders).toHaveLength(0);
+    expect(state.alimtalkConfirms).toHaveLength(0);
+  });
+}
+
 test("미제출 대상만 선택하고 확인한 경우에만 앱 알림을 요청한다", async ({ page }) => {
   const state = await mockSchoolReports(page, "teacher");
   await gotoAndSettle(page, `${base}/workspace/mobile/results`);

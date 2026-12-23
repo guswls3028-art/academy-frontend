@@ -66,12 +66,12 @@ fixture 화면입니다. 교직원 안내의 이미지는 공개 가능 예시�
 영상·자막 재생, 전체·단원 PDF 다운로드는 `first-login-guide.mock.spec.ts`에서 확인합니다. Chromium과 한글 글꼴이 필요합니다. 기존 핵심 기능 설명서와
 PDF는 ‘알림톡·영상·엑셀·정오표 상세 설명서’에서 열며 기존 쪽 링크도 지원합니다.
 
-- 관리자: `/workspace/guide`, 18개 업무. 학생 등록 → 강의·차시 → 출결 →
-  시험·과제·채점·성적 → 클리닉·영상 → 소통·자료·수납·직원·설정.
-- 선생님 모바일: `/workspace/mobile/guide`, 11개 업무. 오늘 수업 → 학생 →
-  출결·평가·제출 → 클리닉·소통 → 기능 찾기·도구·업무 마감.
-- 학생·학부모: `/student/guide`, 13개 업무. 로그인·자녀 → 수업·영상 →
-  시험·파일 제출 → 성적·클리닉·패스카드 → 질문·성적표·자료·납부·계정.
+- 관리자: `/workspace/guide`, 최대 20개 업무. 학생 등록 → 강의·차시 → 출결 →
+  시험·과제·채점·성적 → 설문·성적표 취합 → 클리닉·영상 → 소통·자료·수납·직원·설정.
+- 선생님 모바일: `/workspace/mobile/guide`, 12개 업무. 오늘 수업 → 학생 →
+  출결·평가·제출 → 클리닉·소통 → 기능 찾기·도구·업무 마감 → 성적표 취합.
+- 학생·학부모: `/student/guide`, 최대 14개 업무. 로그인·자녀 → 수업·영상 →
+  시험·파일 제출 → 성적·클리닉·패스카드 → 질문·성적표·설문 응답·자료·납부·계정.
 - 상단 가이드북에서 선생님의 ‘첫 쪽 열기’와 ‘학생앱 가이드’는 각 그림책으로,
   개별 업무 안내는 `?topic=`으로 연결됩니다. 관리자 빠른 안내에서 첫 수업 준비, 수업 영상 업로드·재생, AI 시험지 타이핑·검수, 알림톡 발송 결과를 바로 열 수 있습니다.
   전체 가이드는 검색과 주요 기능 목차를 엽니다. 첫 로그인 계정 안내는 별도이며
@@ -90,7 +90,10 @@ Escape로 닫습니다. 데스크톱과 390px에서 대시보드의 안내 내�
 사용자는 기능 화면에서 작업하고 뒤로가기로 읽던 안내에 돌아옵니다.
 
 검색은 제목·본문·준비·완료·문제 해결·키워드를 포함하며 여러 단어는 모두 일치해야
-합니다. 분류와 검색은 주소의 `category`·`q`, 읽는 안내는 `topic`에 보존합니다.
+합니다. 각 항목 안에서 한글 조합 방식, 띄어쓰기와 가운뎃점 차이를 허용합니다.
+‘성적취합’과 ‘성적 취합’ 모두 검색할 수 있습니다. 서로 다른 항목의 끝과 시작을
+붙여 한 단어로 찾지는 않습니다. 분류와 원래 검색어는 주소의 `category`·`q`,
+읽는 안내는 `topic`에 보존합니다.
 새로고침·뒤로가기에서 복구하며 계정·학생 ID나 업무 데이터를 저장하지 않습니다.
 현재 필터 밖의 다음 안내를 열면 필터를 해제해 목차와 상세를 일치시킵니다.
 검색 직후 빠르게 안내를 선택해도 현재 주소의 검색어·분류를 이어받아 유실하지 않습니다.
@@ -110,6 +113,20 @@ Escape로 닫습니다. 데스크톱과 390px에서 대시보드의 안내 내�
 완료를 가장하지 않도록 한 변경입니다. 기존 업무·가이드 라우트는 유지하며,
 가이드 자체는 서버 데이터나 저장된 체크리스트를 갖지 않아 데이터 마이그레이션이
 없습니다. 공통 투어 API는 다른 소비자를 위해 그대로 유지합니다.
+
+### 설문과 성적표 취합
+
+관리자의 `?topic=surveys`는 작성과 응답 시작, 미응답 확인, 조건별 CSV와
+현재 페이지 첨부 ZIP을 설명합니다. 같은 주소 매개변수로 학생·학부모는
+선택한 학생의 설문 응답 안내를 봅니다. 성적표 등록 후에도 ‘응답 제출’과
+저장된 학생 이름을 확인합니다. 초안 복구, 다른 기기의 응답으로 교체하기 전
+확인, 마감 후 조회를 함께 안내합니다. 기존 `submit-score` 안내에서도 연결됩니다.
+
+교직원의 `?topic=school-report`는 PC에서 학생 관리의 성적표 취합, 모바일에서
+성적의 성적표 취합 탭으로 연결됩니다. 안내를 읽거나 명단을 여는 것만으로는
+알림을 보내지 않습니다. 첫 요청·재알림, 남은 대상 재시도와 점수 조회는
+[설문·성적 취합](SURVEYS.md)을 따릅니다. 선생님용 합본과 별책에는 2장 끝에 설문,
+11장 끝에 성적표 취합을 추가해 기존 장 안의 쪽 주소를 유지합니다.
 
 ## 권한과 실패 경계
 
@@ -139,6 +156,9 @@ Escape로 닫습니다. 데스크톱과 390px에서 대시보드의 안내 내�
 | 파일별 제출·부분 실패 | `app_student/domains/submit/pages/SubmitAssignmentPage.tsx` |
 | 시험 답안·마감·재응시 | `app_student/domains/exams/pages/{ExamDetailPage,ExamSubmitPage}.tsx` |
 | 외부 성적표 | `app_student/domains/submit/pages/SubmitScorePage.tsx` |
+| 설문 작성·응답 | `app_admin/domains/surveys/SurveysPage.tsx`, `app_student/domains/surveys/StudentSurveysPage.tsx` |
+| 성적표 취합·재알림 | `shared/product/schoolReports/{SchoolReportSummary,SchoolReportRoster,SchoolReportRosterTable}.tsx` |
+| 모바일 제출함·알림톡 최종 전달 | `app_teacher/domains/results/pages/SubmissionsInboxPage.tsx`, `app_teacher/domains/comms/pages/MessageLogPage.tsx` |
 | 학부모 범위 | `app_student/layout/{StudentLayout,ParentChildSwitcher}.tsx` |
 | 모바일 출결·점수·PC 연결 | 교사 `SwipeAttendancePage.tsx`, `MobileScoreEntryPage.tsx`, `SessionDetailPage.tsx`, `DesktopOnlyPage.tsx` |
 | 수납·자료·도구·설정 | 해당 도메인의 현재 Layout·탭·등록/저장 컴포넌트 |
@@ -255,6 +275,12 @@ re-export로 유지합니다. [홍보 페이지 전체 가이드](PROMO-GUIDE-AN
 실제 렌더링된 실행 링크의 대비 4.5:1, 단계 번호, 준비 목록 기호와 각 단계·완료·
 복구 영역까지의 스크롤을 검사하고 실행 링크·첫 단계·완료·복구를 나누어 캡처합니다.
 캡처 대상은 화면 중앙으로 스크롤해 고정 하단 메뉴에 가리지 않도록 확인합니다.
+
+`e2e/promo-guide.mock.spec.ts`는 역할 안의 중복 ID, 잘못된 다음 업무 연결과
+다른 역할의 실행 경로를 검사합니다. 공개 화면의 분류 밖 이동, 뒤로가기,
+다른 역할로 전환한 뒤 검색과 업무 링크 비노출도 확인합니다.
+`e2e/flows/survey-collection.mock.spec.ts`와 `e2e/teacher/school-report-collection.mock.spec.ts`는
+가이드에서 해당 역할의 실제 업무 화면을 열고 요청·응답이 생성되거나 발송되지 않는지 검사합니다.
 
 `e2e/auth/first-login-guide.mock.spec.ts`는 기존 계정 안내 완료·재로그인 동작과
 가이드 검색→본문·복구→새로고침→다음 안내→뒤로가기, 없는 안내·빈 검색 복구,
