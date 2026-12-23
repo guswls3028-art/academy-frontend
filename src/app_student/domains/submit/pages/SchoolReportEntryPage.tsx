@@ -58,6 +58,7 @@ function SchoolReportEntry({ period, onPeriodChange }: {
   const report = useQuery({
     queryKey: schoolReportKeys.own(period),
     queryFn: ({ signal }) => fetchOwnSchoolReport(period, signal),
+    staleTime: 0, refetchOnWindowFocus: true,
   });
   const save = useMutation({
     mutationFn: (subjects: SchoolReportSubject[]) => saveOwnSchoolReport(period, subjects),
@@ -139,7 +140,8 @@ function SchoolReportEntry({ period, onPeriodChange }: {
                 {report.data.status === "submitted" ? "제출 완료" : "미제출"}
               </span>
             </header>
-            {saved && <p className={styles.success} role="status">성적표를 제출했습니다.</p>}
+            {saved && <p className={styles.success} role="status">{report.data.require_evidence && !report.data.has_evidence
+              ? "점수를 저장했습니다. 성적표 원본을 올려야 제출이 완료됩니다." : "성적표를 제출했습니다."}</p>}
             {rows ? (
               <form className={styles.form} onSubmit={submit} noValidate>
                 <fieldset className={styles.fieldset} disabled={save.isPending}>
@@ -214,12 +216,21 @@ function SchoolReportEntry({ period, onPeriodChange }: {
               </form>
             ) : (
               <>
+                {!period.source && !readOnly && <div className={styles.photo}>
+                  <strong>{report.data.require_evidence && !report.data.has_evidence ? "선생님이 성적표 원본을 요청했어요" : "사진이나 PDF로 제출"}</strong>
+                  <span>{report.data.require_evidence && !report.data.has_evidence
+                    ? "점수만 저장하면 미제출로 남아요. 원본과 점수를 함께 보내세요."
+                    : "성적표에서 점수와 석차를 읽고 직접 수정할 수 있어요."}</span>
+                  <Link className="stu-btn stu-btn--primary" to={`/student/submit/score?${periodKey(period)}`}>
+                    {report.data.has_evidence ? "새 성적표 원본 제출" : "성적표 사진·PDF 제출"}
+                  </Link>
+                </div>}
                 {report.data.scores.length > 0
                   ? <SchoolReportScoreList report={report.data} />
-                  : <p className={styles.muted}>{period.source ? "성적표 원본과 영역별 점수를 함께 제출해 주세요." : "학교 시험 점수를 입력해 선생님께 제출할 수 있어요."}</p>}
+                  : period.source && <p className={styles.muted}>성적표 원본과 영역별 점수를 함께 제출해 주세요.</p>}
                 {!readOnly && (period.source ?
                   <Link className="stu-btn stu-btn--primary" to={`/student/submit/score?${periodKey(period)}`}>모의고사 성적표 제출</Link> :
-                  <button type="button" className="stu-btn stu-btn--primary" onClick={startEditing}>
+                  !report.data.require_evidence && <button type="button" className="stu-btn stu-btn--secondary" onClick={startEditing}>
                     {report.data.direct_scores.length > 0 ? "입력한 점수 수정" : "점수 직접 입력"}
                   </button>
                 )}

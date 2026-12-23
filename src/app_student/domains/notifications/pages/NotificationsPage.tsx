@@ -68,12 +68,12 @@ function SchoolReportRequests() {
   return (
     <div className={styles.schoolReportRequests}>
       <NotificationSection icon={<IconNotice className={styles.sectionIcon} />} title="성적표 제출 요청" count={requests.data.length}>
-        {requests.data.map(({ id, period, read }) => (
+        {requests.data.map(({ id, period, read, requireEvidence }) => (
           <NotificationLink
             key={id}
             to={studentSchoolReportLink(period)}
             title={`${period.academic_year}학년도 ${schoolReportPeriodLabel(period)} 성적표 제출`}
-            meta={read ? "성적표 열기" : "새 요청 · 성적표 열기"}
+            meta={(read ? "" : "새 요청 · ") + (requireEvidence ? "사진·PDF 원본 필수" : "성적표 열기")}
             onOpen={read ? undefined : () => {
               void markSchoolReportNotificationRead(id).then(() => {
                 void qc.invalidateQueries({ queryKey: schoolReportNotificationsKey });

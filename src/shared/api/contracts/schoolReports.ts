@@ -8,11 +8,26 @@ export type SchoolReportPeriod = { academic_year: number } & (
 );
 export type SchoolReportStatus = SchoolReportSchemas["SchoolReportSubmissionStatus"];
 export type SchoolReportSubject = Pick<SchoolReportSchemas["SchoolReportSubjectRequest"], "subject" | "score" | "max_score">;
-export type SchoolReportScore = SchoolReportSchemas["SchoolReportScoreResponse"];
-export type SchoolReportDetail = SchoolReportSchemas["SchoolReportDetailResponse"];
-export type SchoolReportRoster = SchoolReportSchemas["SchoolReportRosterResponse"];
+type Ranks = { subject_rank?: number | null; school_rank?: number | null };
+export type ReportEvidence = {
+  id: number; r2_key: string; original_name: string; size_bytes: number; content_type: string;
+  status: "pending" | "verified";
+};
+type EvidenceState = {
+  require_evidence?: boolean; has_evidence?: boolean; evidence_files?: ReportEvidence[];
+};
+export type SchoolReportScore = SchoolReportSchemas["SchoolReportScoreResponse"] & Ranks;
+export type SchoolReportDetail = Omit<SchoolReportSchemas["SchoolReportDetailResponse"], "scores" | "newer_scores"> & EvidenceState & {
+  scores: SchoolReportScore[];
+  newer_scores: (SchoolReportSchemas["SchoolReportNewerScore"] & Ranks)[];
+};
+export type SchoolReportRoster = Omit<SchoolReportSchemas["SchoolReportRosterResponse"], "results"> & {
+  evidence_count?: number; score_only_count?: number; evidence_missing_count?: number;
+  results: (SchoolReportSchemas["SchoolReportRosterStudent"] & EvidenceState)[];
+};
 type SchoolReportRequestResult = SchoolReportSchemas["SchoolReportRequestResponse"];
 export type SchoolReportRosterFilters = {
+  require_evidence?: boolean;
   status?: SchoolReportStatus;
   search: string;
   page: number;
@@ -36,7 +51,7 @@ export const schoolReportKeys = {
 };
 
 export async function fetchOutstandingReports(signal?: AbortSignal) {
-  const { data } = await api.get<{ results: SchoolReportPeriod[] }>(endpoint + "me/outstanding/", { signal });
+  const { data } = await api.get<{ results: (SchoolReportPeriod & { require_evidence?: boolean })[] }>(endpoint + "me/outstanding/", { signal });
   if (!Array.isArray(data.results)) throw new Error("요청 목록을 불러오지 못했습니다.");
   return data.results;
 }
@@ -59,6 +74,9 @@ export async function fetchSchoolReport(studentId: number, period: SchoolReportP
 
 export async function fetchSchoolReportRoster(period: SchoolReportPeriod, filters: SchoolReportRosterFilters, signal?: AbortSignal) {
   const { data } = await api.get<SchoolReportRoster>(endpoint, { params: { ...period, ...filters }, paramsSerializer: { indexes: null }, signal });
+  if (filters.require_evidence && (data.evidence_count !== data.submitted_count || data.evidence_missing_count !== data.missing_count)) {
+    throw new Error("원본 제출 현황을 확인하지 못했습니다. 다시 시도해 주세요.");
+  }
   return data;
 }
 
@@ -74,9 +92,10 @@ export async function fetchSchoolReportSummary(period: SchoolReportPeriod, signa
   return { total, submitted, missing, first: data.eligible_ids.length, reminders: data.remindable_ids.length, unavailable };
 }
 
-export async function requestSchoolReports(period: SchoolReportPeriod, studentIds: number[], reminderKey?: string) {
+export async function requestSchoolReports(period: SchoolReportPeriod, studentIds: number[], reminderKey?: string, requireEvidence = false) {
   const { data } = await api.post<SchoolReportRequestResult>(
-    endpoint + "requests/", { ...period, student_ids: studentIds, ...(reminderKey ? { reminder_key: reminderKey } : {}) },
+    endpoint + "requests/", { ...period, student_ids: studentIds, ...(reminderKey ? { reminder_key: reminderKey } : {}),
+      ...(requireEvidence ? { require_evidence: true } : {}) },
   );
   return data;
 }

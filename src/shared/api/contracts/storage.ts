@@ -58,6 +58,8 @@ export type StudentReportedScoreSubmission = {
   standard_score: number | null;
   percentile: number | null;
   grade_rank: number | null;
+  subject_rank?: number | null;
+  school_rank?: number | null;
   grade_scale: "five" | "nine" | null;
   achievement_level: "A" | "B" | "C" | "D" | "E" | null;
   subject_average: number | null;
@@ -85,6 +87,8 @@ export type StudentScoreSubmissionPayload = {
   standardScore?: number;
   percentile?: number;
   gradeRank?: number;
+  subjectRank?: number;
+  schoolRank?: number;
   gradeScale?: "five" | "nine";
   achievementLevel?: "A" | "B" | "C" | "D" | "E";
   subjectAverage?: number;
@@ -207,6 +211,8 @@ export async function uploadFile(payload: UploadFilePayload): Promise<UploadFile
     if (score.standardScore != null) form.append("standard_score", String(score.standardScore));
     if (score.percentile != null) form.append("percentile", String(score.percentile));
     if (score.gradeRank != null) form.append("grade_rank", String(score.gradeRank));
+    if (score.schoolRank != null) form.append("school_rank", String(score.schoolRank));
+    if (scoreSubmissions.length === 1 && score.subjectRank != null) form.append("subject_rank", String(score.subjectRank));
     if (score.gradeScale) form.append("grade_scale", score.gradeScale);
     if (score.achievementLevel) form.append("achievement_level", score.achievementLevel);
     if (score.subjectAverage != null) form.append("subject_average", String(score.subjectAverage));
@@ -220,6 +226,7 @@ export async function uploadFile(payload: UploadFilePayload): Promise<UploadFile
         standard_score: item.standardScore,
         percentile: item.percentile,
         grade_rank: item.gradeRank,
+        subject_rank: item.subjectRank,
         grade_scale: item.gradeScale,
         achievement_level: item.achievementLevel,
         subject_average: item.subjectAverage,
@@ -311,9 +318,11 @@ export async function getPresignedUrl(
   expiresIn?: number,
   selectedStudentId?: number,
   download = false,
+  fileId?: number,
 ): Promise<{ url: string }> {
   const { data } = await api.post<{ url: string }>("/storage/inventory/presign/", {
     r2_key: r2Key,
+    ...(fileId ? { file_id: fileId } : {}),
     expires_in: expiresIn ?? 3600,
     ...(download ? { download: true } : {}),
   }, {

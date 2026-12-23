@@ -7,6 +7,7 @@ import {
 import { DomainTable } from "@/shared/ui/domain";
 import { Badge, Button, ICON } from "@/shared/ui/ds";
 import { ScoreStatus } from "./SchoolReportScoreList";
+import ReportOriginal from "./ReportOriginal";
 import styles from "./Roster.module.css";
 
 type Student = SchoolReportRoster["results"][number];
@@ -29,6 +30,7 @@ function Scores({ student, period }: { student: Student; period: SchoolReportPer
   if (!report.data.scores.length) return <span>이 시험에 제출한 점수가 없습니다.</span>;
   const pending = new Map(report.data.newer_scores?.map(score => [score.verified_score_id, score]));
   return (
+    <>
     <ul className={styles.scores} aria-label={student.name + " 과목별 점수"}>
       {report.data.scores.map(score => {
         const next = pending.get(score.id);
@@ -37,15 +39,21 @@ function Scores({ student, period }: { student: Student; period: SchoolReportPer
             <strong>{score.subject}</strong>
             <span><b>{score.score}</b> / {score.max_score}점</span>
             {score.grade_rank != null && <span>{score.grade_rank}등급</span>}
+            {score.subject_rank != null && <span>과목 {score.subject_rank}등</span>}
+            {score.school_rank != null && <span>전교 {score.school_rank}등</span>}
             <ScoreStatus score={score} />
             {next && <span className={styles.newScore}>
               {next.direct_entry ? "새 입력" : "새 제출"} {next.score} / {next.max_score}점
               {next.grade_rank != null && ` · ${next.grade_rank}등급`}
+              {next.subject_rank != null && ` · 과목 ${next.subject_rank}등`}
+              {next.school_rank != null && ` · 전교 ${next.school_rank}등`}
             </span>}
           </li>
         );
       })}
     </ul>
+    {report.data.evidence_files?.map(file => <ReportOriginal key={file.id} file={file} />)}
+    </>
   );
 }
 
@@ -66,6 +74,7 @@ function StudentRow({ row, period, canSelect, checked, showSelection, frozen, lo
 } & Pick<Props, "period" | "showSelection" | "frozen" | "locked" | "onOpen">) {
   const [expanded, setExpanded] = useState(false);
   const submitted = row.status === "submitted";
+  const hasScores = row.score_count > 0;
   const requested = !!row.requested_at;
   const needsAccount = !submitted && !row.can_request && !(row.can_remind ?? requested);
   const time = row.submitted_at ?? row.requested_at;
@@ -73,7 +82,7 @@ function StudentRow({ row, period, canSelect, checked, showSelection, frozen, lo
     row.school_class ? row.school_class.replace(/반$/, "") + "반" : ""].filter(Boolean);
   return (
     <>
-      <tr className={styles.row} data-checked={checked} data-expanded={submitted && expanded}>
+      <tr className={styles.row} data-checked={checked} data-expanded={hasScores && expanded}>
         {showSelection && <td className={styles.check}>
           {canSelect && <input type="checkbox" checked={checked} aria-label={row.name + " 선택"}
             disabled={frozen} onChange={onToggle} />}
@@ -90,11 +99,14 @@ function StudentRow({ row, period, canSelect, checked, showSelection, frozen, lo
           <Badge size="md" tone={submitted ? "success" : needsAccount ? "warning" : requested ? "info" : "muted"}>
             {submitted ? `제출 · ${row.score_count}과목` : needsAccount ? "학생 계정 필요" : requested ? "요청함" : "미제출"}
           </Badge>
-          {submitted && (
+          {row.has_evidence != null && hasScores && <span className={styles.kind}>
+            {row.has_evidence ? "원본" : row.require_evidence ? "원본 필요" : "점수만"}
+          </span>}
+          {hasScores && (
             <button type="button" className={styles.expand} disabled={locked}
               aria-expanded={expanded} aria-label={row.name + (expanded ? " 점수 접기" : " 점수 보기")}
               onClick={() => setExpanded(!expanded)}>
-              {expanded ? "접기" : "점수 보기"}<ChevronDown size={ICON.xs} aria-hidden />
+              {expanded ? "접기" : row.has_evidence ? "점수·원본" : "점수 보기"}<ChevronDown size={ICON.xs} aria-hidden />
             </button>
           )}
         </td>
@@ -102,7 +114,7 @@ function StudentRow({ row, period, canSelect, checked, showSelection, frozen, lo
           ? <time dateTime={time}>{row.submitted_at ? "제출" : "요청"} {date.format(new Date(time))}</time>
           : <span className={styles.unknown}>—</span>}</td>
       </tr>
-      {submitted && expanded && (
+      {hasScores && expanded && (
         <tr className={styles.preview}>
           <td colSpan={showSelection ? 6 : 5}>
             <Scores student={row} period={period} />

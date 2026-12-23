@@ -39,6 +39,8 @@ export type StudentReportedScore = {
   standard_score: number | null;
   percentile: number | null;
   grade_rank: number | null;
+  subject_rank?: number | null;
+  school_rank?: number | null;
   grade_scale: "five" | "nine" | null;
   achievement_level: "A" | "B" | "C" | "D" | "E" | null;
   subject_average: number | null;

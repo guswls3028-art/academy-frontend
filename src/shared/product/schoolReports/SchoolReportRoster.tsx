@@ -13,6 +13,7 @@ import RosterFilters, { type Criteria } from "./RosterFilters";
 import SchoolReportPeriodPicker from "./SchoolReportPeriodPicker";
 import { periodKey, schoolReportPeriodLabel } from "./period";
 import SchoolReportRosterTable from "./SchoolReportRosterTable";
+import AttachmentDownloads from "@/shared/ui/surveys/AttachmentDownloads";
 import styles from "./Roster.module.css";
 
 const NotificationPreviewModal = lazy(() => import("@/shared/ui/notifications/NotificationPreviewModal"));
@@ -34,11 +35,13 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number[]>([]);
   const [resend, setResend] = useState(false);
+  const [originals, setOriginals] = useState(false);
+  const requireEvidence = originals && !period.source;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
   const [retry, setRetry] = useState<Dispatch | null>(null);
   const [alimtalk, setAlimtalk] = useState<number[]>([]);
-  const filters = { ...criteria, search: settled, status, page };
+  const filters = { ...criteria, search: settled, status, page, ...(requireEvidence ? { require_evidence: true } : {}) };
   const roster = useQuery({
     queryKey: schoolReportKeys.roster(period, filters),
     queryFn: ({ signal }) => fetchSchoolReportRoster(period, filters, signal),
@@ -49,6 +52,9 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const locked = busy || alimtalk.length > 0;
   const frozen = locked || loading || roster.isError;
   const rows = data?.results ?? [];
+  const files = rows.flatMap(row => (row.evidence_files ?? []).map(file => ({
+    ...file, name: file.original_name, fileId: file.id, studentName: row.name, studentId: row.student_id,
+  })));
   const firstIds = data?.eligible_ids ?? rows.filter(row => row.can_request).map(row => row.student_id);
   const reminderIds = data?.remindable_ids ?? [];
   const eligible = resend ? reminderIds : firstIds;
@@ -69,6 +75,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   }
   function choosePeriod(next: SchoolReportPeriod) {
     reset();
+    setOriginals(false);
     changePeriod(next);
   }
 
@@ -81,7 +88,9 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
     try {
       if (!previous && !await confirm({
         title: resend ? "미제출 학생 재알림" : "성적표 제출 요청",
-        message: `${period.academic_year}학년도 ${schoolReportPeriodLabel(period)} 성적표가 미제출된 학생 ${ids.length}명에게 학생 앱 알림을 ${resend ? "다시 " : ""}보낼까요? 이미 제출한 학생은 제외됩니다.`,
+        message: requireEvidence
+          ? `${period.academic_year}학년도 ${schoolReportPeriodLabel(period)} 성적표 원본이 없는 학생 ${ids.length}명에게 학생 앱 알림을 ${resend ? "다시 " : ""}보낼까요? 점수만 입력한 학생도 사진이나 PDF를 제출해야 완료됩니다.`
+          : `${period.academic_year}학년도 ${schoolReportPeriodLabel(period)} 성적표가 미제출된 학생 ${ids.length}명에게 학생 앱 알림을 ${resend ? "다시 " : ""}보낼까요? 이미 제출한 학생은 제외됩니다.`,
         confirmText: resend ? "다시 알림 보내기" : "앱 알림 보내기",
       })) return;
       if (resend && !command.key) command.key = crypto.randomUUID();
@@ -89,7 +98,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
       while (command.ids.length) {
         const batch = command.ids.slice(0, 100);
         setResult(`앱 알림 전송 중 · ${command.sent + command.skipped}명 처리`);
-        const response = await requestSchoolReports(period, batch, command.key);
+        const response = await requestSchoolReports(period, batch, command.key, requireEvidence);
         command.sent += response.requested;
         command.skipped += response.skipped;
         command.ids = command.ids.slice(batch.length);
@@ -116,7 +125,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   return (
     <div className={styles.page}>
       <SchoolReportPeriodPicker period={period} onChange={choosePeriod} disabled={locked}
-        action={<StudentPushSchedule target={{ kind: "school-report", period }} disabled={locked} />} />
+        action={!requireEvidence && <StudentPushSchedule target={{ kind: "school-report", period }} disabled={locked} />} />
       <RosterFilters options={options} value={criteria} change={next => { reset(); setCriteria(next); }}
         search={search} onSearch={next => { reset(); setSearch(next); }} disabled={locked} />
       <div className={styles.tabs} role="group" aria-label="제출 상태">
@@ -134,6 +143,24 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
               제출률 {Math.round(data.submitted_count / data.total_count * 1000) / 10}%
             </span>
           ))}
+      </div>
+      <div className={styles.originals}>
+        {!period.source && <label>
+          <input type="checkbox" checked={requireEvidence} disabled={locked} onChange={event => {
+            reset(); setResend(false); setOriginals(event.target.checked);
+          }} />
+          원본 필수
+        </label>}
+        {!loading && data?.evidence_count != null && <>
+          <span>원본 제출 <b>{data.evidence_count}명</b></span>
+          {!period.source && <span>점수만 입력 <b>{data.score_only_count}명</b></span>}
+          {requireEvidence && <span>원본 미제출 <b>{data.evidence_missing_count}명</b></span>}
+        </>}
+        {!loading && files.length > 0 && <AttachmentDownloads
+          key={periodKey(period) + files.map(file => file.id).join(",")}
+          files={files} title="원본 묶음 받기"
+          filename={`성적표-${period.academic_year}-${schoolReportPeriodLabel(period)}-${page}페이지`} />}
+        {requireEvidence && <p>사진·PDF 기준으로 표시합니다. 앱으로 요청을 보내면 해당 학생에게 원본 제출이 필수가 됩니다.</p>}
       </div>
       {roster.isError ? <EmptyState scope="panel" tone="error" title="제출 현황을 불러오지 못했습니다"
         actions={<Button intent="secondary" onClick={() => void roster.refetch()}>다시 시도</Button>} /> :
@@ -156,7 +183,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
                     {busy ? "처리 중…" : resend ? "앱으로 다시 알림" : "앱으로 제출 요청"}
                   </Button>
                 </div>}
-                {mobile && !period.source && (
+                {mobile && !period.source && !requireEvidence && (
                   data.alimtalk_available ? <Button intent="secondary" size="sm" disabled={frozen || !alimtalkIds.length}
                     onClick={() => setAlimtalk(alimtalkIds)}>알림톡 미리보기{selectedSet.size > alimtalkIds.length ? ` (이 페이지 ${alimtalkIds.length}명)` : ""}</Button>
                   : <small>알림톡은 제출 요청 템플릿 승인 및 연결 후 사용할 수 있습니다.</small>

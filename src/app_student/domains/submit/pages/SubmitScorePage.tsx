@@ -26,6 +26,9 @@ import { formatCompactFileSize as formatBytes } from "@/shared/utils/fileSize";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 import styles from "./SubmitScorePage.module.css";
 import type { SurveyScoreDefaults } from "@/shared/api/surveys";
+import { Camera, ImagePlus } from "lucide-react";
+import EvidenceReader from "../ocr/EvidenceReader";
+import type { ScoreProposal } from "../ocr/scoreProposals";
 
 const ACCEPT = "image/png,image/jpeg,.pdf";
 const MAX_SIZE_MB = 20;
@@ -57,6 +60,7 @@ type ScoreItemDraft = {
   standardScore: string;
   percentile: string;
   gradeRank: string;
+  subjectRank: string;
   gradeScale: "" | "five" | "nine";
   achievementLevel: string;
   subjectAverage: string;
@@ -73,6 +77,7 @@ function newScoreItem(id: number, subject = ""): ScoreItemDraft {
     standardScore: "",
     percentile: "",
     gradeRank: "",
+    subjectRank: "",
     gradeScale: "",
     achievementLevel: "",
     subjectAverage: "",
@@ -93,6 +98,10 @@ function formatDate(iso: string): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function validRank(value: string) {
+  return /^[1-9]\d{0,5}$/.test(value) && Number(value) <= 100000;
+}
+
 function optionalNumber(value: string): number | undefined {
   return value.trim() === "" ? undefined : Number(value);
 }
@@ -101,14 +110,32 @@ function ScoreSubmissionFrame({ embedded, children }: { embedded: boolean; child
   return embedded ? <div>{children}</div> : <StudentPageShell title="성적표 제출" description="시험 정보와 성적표 원본을 보내면, 선생님 확인 후 내 성적 추이에 반영됩니다." descriptionMode="help" onBack={() => window.history.back()}>{children}</StudentPageShell>;
 }
 
-export default function SubmitScorePage({ embedded = false, defaults = {}, onSubmitted, onBusyChange }: { embedded?: boolean; defaults?: SurveyScoreDefaults; onSubmitted?: (file: InventoryFile) => void; onBusyChange?: (busy: boolean) => void } = {}) {
+type Props = { embedded?: boolean; defaults?: SurveyScoreDefaults; onSubmitted?: (file: InventoryFile) => void; onBusyChange?: (busy: boolean) => void };
+
+export default function SubmitScorePage(props: Props = {}) {
+  const { data: profile, isLoading: profileLoading, isError, refetch } = useQuery({
+    queryKey: studentQueryKeys.me, queryFn: fetchMyProfile,
+  });
   const [search] = useSearchParams();
-  const requested = !embedded && parseSchoolReportPeriod(Object.fromEntries(search));
-  if (requested) defaults = { ...requested, source: requested.source ?? "school_exam" };
+  const requested = !props.embedded && parseSchoolReportPeriod(Object.fromEntries(search));
+  const defaults = requested ? { ...requested, source: requested.source ?? "school_exam" as const } : props.defaults;
+  if (isError) return <div role="alert">학생 정보를 확인하지 못했어요.
+    <button type="button" className="stu-btn stu-btn--secondary" onClick={() => void refetch()}>다시 시도</button>
+  </div>;
+  return <ScoreForm key={`${profile?.id}:${JSON.stringify(defaults)}`} {...props} defaults={defaults}
+    profile={profile} profileLoading={profileLoading} />;
+}
+
+function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange, profile, profileLoading }: Props & {
+  profile?: Awaited<ReturnType<typeof fetchMyProfile>>; profileLoading: boolean;
+}) {
   const qc = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nextItemId = useRef(2);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileRevision, setFileRevision] = useState(0);
+  const [schoolRank, setSchoolRank] = useState("");
+  const userFields = useRef(new Set<string>());
   const [source, setSource] = useState<StudentScoreSource>(defaults.source ?? "school_exam");
   const [academicYear, setAcademicYear] = useState(defaults.academic_year ?? CURRENT_YEAR);
   const [semester, setSemester] = useState<1 | 2>(defaults.semester ?? 1);
@@ -118,11 +145,6 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
   const [examDate, setExamDate] = useState("");
   const [scoreItems, setScoreItems] = useState<ScoreItemDraft[]>([newScoreItem(1, defaults.subject ?? "수학")]);
   const [error, setError] = useState<string | null>(null);
-
-  const { data: profile, isLoading: profileLoading } = useQuery({
-    queryKey: studentQueryKeys.me,
-    queryFn: fetchMyProfile,
-  });
 
   const ps = profile?.ps_number || "";
   const selectedStudentId = profile?.isParentReadOnly ? profile.id : undefined;
@@ -154,6 +176,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
   };
 
   const updateScoreItem = <K extends keyof ScoreItemDraft>(id: number, key: K, value: ScoreItemDraft[K]) => {
+    userFields.current.add(id + ":" + key);
     setScoreItems((items) => items.map((item) => item.id === id ? { ...item, [key]: value } : item));
   };
 
@@ -166,12 +189,41 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
     setScoreItems((items) => items.length === 1 ? items : items.filter((item) => item.id !== id));
   };
 
+  function applyProposal(values: ScoreProposal, scale: ScoreItemDraft["gradeScale"]) {
+    const next = [...scoreItems];
+    const untouched = next.length === 1 && !defaults.subject && !next[0].score &&
+      ![...userFields.current].some(key => key.startsWith(next[0].id + ":"));
+    let used = 0;
+    for (const row of values.subjects) {
+      if (defaults.subject && defaults.subject !== row.subject) continue;
+      let index = next.findIndex(item => item.subject.trim() === row.subject);
+      if (index < 0 && untouched && used === 0) index = 0;
+      if (index < 0 && next.length === 20) break;
+      if (index < 0) index = next.length;
+      const item = next[index] ?? newScoreItem(nextItemId.current++);
+      const canAddGrade = row.gradeRank && scale && !item.gradeRank && (!item.gradeScale || item.gradeScale === scale);
+      next[index] = {
+        ...item, subject: row.subject, score: item.score || row.score,
+        maxScore: userFields.current.has(item.id + ":maxScore") || item.score ? item.maxScore : row.maxScore || item.maxScore,
+        subjectRank: item.subjectRank || row.subjectRank,
+        ...(canAddGrade ? { gradeScale: scale, gradeRank: row.gradeRank } : {}),
+      };
+      used++;
+    }
+    if (values.schoolRank && !schoolRank) setSchoolRank(values.schoolRank);
+    setScoreItems(next);
+    return used < values.subjects.length
+      ? "요청한 과목과 입력 가능한 항목만 연결했어요. 빠진 값은 직접 입력해 주세요."
+      : "기존 값은 유지했어요. 아래에서 원본과 점수·만점·석차를 확인한 뒤 보내세요.";
+  }
+
   const uploadMut = useMutation({
     onMutate: () => onBusyChange?.(true),
     onSettled: () => onBusyChange?.(false),
     mutationFn: async () => {
       if (!ps) throw new Error("프로필을 불러오는 중입니다.");
       if (!selectedFile) throw new Error("성적표 원본을 선택해 주세요.");
+      if (schoolRank && !validRank(schoolRank)) throw new Error("전교 석차는 1~100000 사이 정수로 입력해 주세요.");
       const selectedExam = { source, academic_year: academicYear, semester, exam_round: examRound, exam_name: examName, exam_month: examMonth };
       if (embedded && Object.entries(defaults).some(([key, value]) => key === "subject" ? !scoreItems.some((item) => item.subject.trim() === value) : selectedExam[key as keyof typeof selectedExam] !== value)) {
         throw new Error("설문에서 요청한 시험 정보와 과목을 유지해 주세요. 다른 시험은 일반 성적표 제출에서 보낼 수 있습니다.");
@@ -188,6 +240,9 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
         const maxScoreNumber = Number(item.maxScore);
         const prefix = scoreItems.length > 1 ? `${index + 1}번째 과목: ` : "";
         if (!item.score.trim() || !Number.isFinite(scoreNumber) || scoreNumber < 0) throw new Error(`${prefix}받은 점수를 확인해 주세요.`);
+        if (item.subjectRank && (!validRank(item.subjectRank) || (item.cohortSize && Number(item.subjectRank) > Number(item.cohortSize)))) {
+          throw new Error(prefix + "과목 석차는 수강자 수 이하의 양의 정수로 입력해 주세요.");
+        }
         if (!Number.isFinite(maxScoreNumber) || maxScoreNumber <= 0) throw new Error(`${prefix}만점을 확인해 주세요.`);
         if (scoreNumber > maxScoreNumber) throw new Error(`${prefix}받은 점수는 만점보다 클 수 없습니다.`);
         if (item.gradeRank && !item.gradeScale) throw new Error(`${prefix}성적표에 적힌 등급 체계를 선택해 주세요.`);
@@ -205,6 +260,8 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
           standardScore: source !== "school_exam" ? optionalNumber(item.standardScore) : undefined,
           percentile: source !== "school_exam" ? optionalNumber(item.percentile) : undefined,
           gradeRank: optionalNumber(item.gradeRank),
+          subjectRank: optionalNumber(item.subjectRank),
+          schoolRank: optionalNumber(schoolRank),
           gradeScale: item.gradeScale || undefined,
           achievementLevel: source === "school_exam" && item.achievementLevel
             ? item.achievementLevel as "A" | "B" | "C" | "D" | "E"
@@ -228,7 +285,9 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
     },
     onSuccess: (file) => {
       clearSelectedFile();
-      setScoreItems([newScoreItem(nextItemId.current++)]);
+      setScoreItems([newScoreItem(nextItemId.current++, defaults.subject ?? "수학")]);
+      setSchoolRank("");
+      userFields.current.clear();
       void qc.invalidateQueries({ queryKey: inventoryQueryKey });
       void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
       onSubmitted?.(file);
@@ -248,15 +307,29 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
 
   const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     setError(null);
-    if (!file) { setSelectedFile(null); return; }
-    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
-      setError(`파일 크기는 ${MAX_SIZE_MB}MB 이하여야 합니다.`);
-      setSelectedFile(null);
+    if (!file) return;
+    if (!file.size || !["image/jpeg", "image/png", "application/pdf"].includes(file.type)) {
+      setError("내용이 있는 JPG·PNG 사진이나 PDF를 선택해 주세요.");
       return;
     }
+    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+      setError(`파일 크기는 ${MAX_SIZE_MB}MB 이하여야 합니다.`);
+      return;
+    }
+    setFileRevision(rev => rev + 1);
     setSelectedFile(file);
   };
+
+  function chooseFile(camera: boolean) {
+    const input = fileInputRef.current;
+    if (!input) return;
+    if (camera) input.setAttribute("capture", "environment");
+    else input.removeAttribute("capture");
+    input.accept = camera ? "image/jpeg,image/png" : ACCEPT;
+    input.click();
+  }
 
   const requiresDate = source === "school_exam" && (examRound === "performance" || examRound === "other");
   const canSubmit = !profileLoading
@@ -270,7 +343,7 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
     <ScoreSubmissionFrame embedded={embedded}>
       <div className={`stu-section stu-section--nested ${styles.sectionStack} ${embedded ? styles.survey : ""}`}>
         {!embedded && <div className={styles.processStrip} aria-label="성적 반영 절차">
-          <strong>정보 입력</strong><span aria-hidden>→</span><strong>성적표 제출</strong><span aria-hidden>→</span><strong>선생님 확인</strong><span aria-hidden>→</span><strong>통계 반영</strong>
+          <strong>원본 선택</strong><span aria-hidden>→</span><strong>점수 확인</strong><span aria-hidden>→</span><strong>제출</strong><span aria-hidden>→</span><strong>선생님 확인</strong>
         </div>}
 
         {profileLoading && <div className="stu-muted">프로필 불러오는 중…</div>}
@@ -292,9 +365,35 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
         )}
 
         <>
-            <section className={styles.formSection} aria-labelledby="score-source-title">
+            <section className={styles.formSection} aria-labelledby="score-file-title">
               <header className={styles.formHeader}>
                 <span>01</span>
+                <div><h2 id="score-file-title">성적표 원본을 올려주세요</h2>
+                  <p>이름·시험·점수가 선명하게 보이도록 찍어 주세요. JPG, PNG, PDF 한 개 · 최대 20MB</p>
+                </div>
+              </header>
+              <input ref={fileInputRef} type="file" accept={ACCEPT} aria-label="성적표 원본" disabled={uploadMut.isPending}
+                onChange={onFileChange} className={styles.hiddenInput} />
+              <div className={styles.fileActions}>
+                <button type="button" className="stu-btn stu-btn--secondary" disabled={profileLoading || uploadMut.isPending} onClick={() => chooseFile(true)}>
+                  <Camera size={18} aria-hidden />사진 촬영
+                </button>
+                <button type="button" className="stu-btn stu-btn--secondary" disabled={profileLoading || uploadMut.isPending} onClick={() => chooseFile(false)}>
+                  <ImagePlus size={18} aria-hidden />{selectedFile ? "다른 파일 선택" : "성적표 선택"}
+                </button>
+              </div>
+              {selectedFile && <>
+                <div className={styles.selectedFile}>
+                  <span className={styles.selectedFileName}>{selectedFile.name}<small>{formatBytes(selectedFile.size)}</small></span>
+                  <button type="button" disabled={uploadMut.isPending} className="stu-btn stu-btn--ghost stu-btn--sm" onClick={clearSelectedFile}>파일 빼기</button>
+                </div>
+                <EvidenceReader key={fileRevision} file={selectedFile} disabled={uploadMut.isPending} onApply={applyProposal} />
+              </>}
+            </section>
+
+            <section className={styles.formSection} aria-labelledby="score-source-title">
+              <header className={styles.formHeader}>
+                <span>02</span>
                 <div><h2 id="score-source-title">{embedded && defaults.source
                   ? SOURCE_OPTIONS.find(option => option.value === source)?.title
                   : "어떤 시험인가요?"}</h2>
@@ -343,9 +442,15 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
 
             <section className={styles.formSection} aria-labelledby="score-value-title">
               <header className={styles.formHeader}>
-                <span>02</span>
+                <span>03</span>
                 <div><h2 id="score-value-title">성적을 알려주세요</h2><p>원본과 비교할 수 있도록 성적표에 적힌 값을 입력합니다.</p></div>
               </header>
+              <div className={styles.fieldGrid}>
+                <label><span>전교 석차 <em>선택</em></span>
+                  <input className="stu-input" inputMode="numeric" maxLength={6} value={schoolRank}
+                    onChange={event => setSchoolRank(event.target.value)} placeholder="표시된 경우만" />
+                </label>
+              </div>
               <datalist id="score-subjects">{SUBJECTS.map((item) => <option key={item} value={item} />)}</datalist>
               <div className={styles.scoreItems}>
                 {scoreItems.map((item, index) => (
@@ -360,6 +465,10 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
                       <label><span>만점</span><input className="stu-input" type="number" min="0.01" step="0.01" value={item.maxScore} onChange={(event) => updateScoreItem(item.id, "maxScore", event.target.value)} inputMode="decimal" /></label>
                       <label><span>등급 체계 <em>성적표 기재값</em></span><select data-testid="score-grade-scale" className="stu-input" value={item.gradeScale} onChange={(event) => { updateScoreItem(item.id, "gradeScale", event.target.value as "" | "five" | "nine"); updateScoreItem(item.id, "gradeRank", ""); }}><option value="">등급 없음</option><option value="five">5등급제</option><option value="nine">9등급제</option></select></label>
                       <label><span>등급 <em>선택</em></span><select data-testid="score-grade-rank" className="stu-input" value={item.gradeRank} disabled={!item.gradeScale} onChange={(event) => updateScoreItem(item.id, "gradeRank", event.target.value)}><option value="">{!item.gradeScale ? "등급 체계를 먼저 선택" : "입력 안 함"}</option>{Array.from({ length: item.gradeScale === "five" ? 5 : 9 }, (_, rankIndex) => rankIndex + 1).map((rank) => <option key={rank} value={rank}>{rank}등급</option>)}</select></label>
+                      <label><span>과목 석차 <em>선택</em></span>
+                        <input className="stu-input" inputMode="numeric" maxLength={6} value={item.subjectRank}
+                          onChange={event => updateScoreItem(item.id, "subjectRank", event.target.value)} placeholder="표시된 경우만" />
+                      </label>
                     </div>
                     <details className={styles.optionalMetrics}>
                       <summary>성적표의 상세 지표 입력 <span>선택</span></summary>
@@ -379,22 +488,6 @@ export default function SubmitScorePage({ embedded = false, defaults = {}, onSub
               <button type="button" className={`stu-btn stu-btn--secondary ${styles.addSubjectButton}`} onClick={addScoreItem} disabled={scoreItems.length >= 20}>+ 같은 성적표의 과목 추가</button>
             </section>
 
-            <section className={styles.formSection} aria-labelledby="score-file-title">
-              <header className={styles.formHeader}>
-                <span>03</span>
-                <div><h2 id="score-file-title">성적표 원본을 올려주세요</h2><p>이름과 점수가 보이는 이미지 또는 PDF를 첨부합니다.</p></div>
-              </header>
-              <input ref={fileInputRef} type="file" accept={ACCEPT} onChange={onFileChange} className={styles.hiddenInput} />
-              <button type="button" disabled={profileLoading} onClick={() => fileInputRef.current?.click()} className={`stu-btn stu-btn--secondary ${styles.chooseButton}`}>
-                {selectedFile ? "다른 파일 선택" : `성적표 선택 (최대 ${MAX_SIZE_MB}MB)`}
-              </button>
-              {selectedFile && (
-                <div className={styles.selectedFile}>
-                  <span className={styles.selectedFileName}>{selectedFile.name}<small>{formatBytes(selectedFile.size)}</small></span>
-                  <button type="button" className="stu-btn stu-btn--ghost stu-btn--sm" onClick={clearSelectedFile}>파일 빼기</button>
-                </div>
-              )}
-            </section>
 
             <button type="button" disabled={!canSubmit || uploadMut.isPending} onClick={() => uploadMut.mutate()} className={`stu-btn stu-btn--primary ${styles.submitButton}`}>
               {uploadMut.isPending ? "성적표 보내는 중…" : "성적표 보내기"}

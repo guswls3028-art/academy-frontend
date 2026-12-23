@@ -60,6 +60,37 @@ function publicVideoRequestKind(boundary: ReleaseBoundary, rawUrl: string, metho
 }
 
 type InventoryOriginal = { r2Key: string; name: string; contentType: string; sizeBytes: number };
+type SchoolReportFixture = { studentId: number; fileId: number; r2Key: string; bytes: Buffer };
+type SchoolReportOriginal = InventoryOriginal & {
+  studentId: number; fileId: number; sha256: string; staffHash?: string; downloadUrl?: string;
+};
+
+function schoolReportFromUpload(boundary: ReleaseBoundary, input: SchoolReportFixture): SchoolReportOriginal {
+  const { studentId, fileId, r2Key, bytes } = input;
+  const prefix = "tenants/" + boundary.omrR2TenantId + "/students/";
+  if (boundary.mode !== "development" || !/^qa-ymath-realuse-[a-z0-9-]+$/.test(boundary.tenantCode)
+    || !Number.isSafeInteger(boundary.omrR2TenantId) || Number(boundary.omrR2TenantId) < 1
+    || !Number.isSafeInteger(studentId) || studentId < 1 || !Number.isSafeInteger(fileId) || fileId < 1
+    || typeof r2Key !== "string" || !r2Key.startsWith(prefix)
+    || !/^qa-sp-storage-[0-9]{4}-1\/inventory\/qa-school-report_[0-9]{6}_[a-f0-9]{32}\.png$/.test(r2Key.slice(prefix.length))
+    || !Buffer.isBuffer(bytes) || bytes.length < 33 || bytes.length > 512 * 1024
+    || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    || bytes.toString("ascii", 12, 16) !== "IHDR") {
+    throw new Error("Invalid isolated school report fixture");
+  }
+  return { studentId, fileId, r2Key, name: "qa-school-report.png", contentType: "image/png",
+    sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+function hasSchoolReportOriginal(payload: unknown, original: SchoolReportOriginal): boolean {
+  if (!isRecord(payload) || !Array.isArray(payload.results) || payload.results.length > 100) return false;
+  return payload.results.some((row: unknown) => isRecord(row) && row.student_id === original.studentId
+    && row.require_evidence === true && row.has_evidence === true && row.status === "submitted"
+    && Array.isArray(row.evidence_files) && row.evidence_files.some((file: unknown) =>
+      isRecord(file) && file.id === original.fileId && file.r2_key === original.r2Key
+      && file.original_name === original.name && file.content_type === original.contentType
+      && file.size_bytes === original.sizeBytes && file.status === "pending"));
+}
 
 function encodeRfc3986(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase());
@@ -862,6 +893,7 @@ function safeTransportMethod(method: string): RequestTransportDiagnostic["method
 }
 
 export type ReleaseContextGuard = {
+  registerSchoolReportOriginal: (input: SchoolReportFixture) => void;
   registerOmrOriginalPng: (submissionId: number, key: string, bytes: Buffer) => void;
   omrPreviewReads: (submissionId: number) => Array<{ sizeBytes: number; sha256: string }>;
   observations: ObservationCounts;
@@ -1296,6 +1328,7 @@ export async function installReleaseContextGuard(
   const inventoryOriginals = new Map<string, InventoryOriginal>();
   const surveyOriginalKeys = new Set<string>();
   const surveyDownloadUrls = new Map<string, string>();
+  let schoolReportOriginal: SchoolReportOriginal | undefined;
   const communityAttachments = new Map<string, { contentType: string; originalName: string; sizeBytes?: number }>();
   const registerCommunityPost = (post: unknown, expectedType?: "qna" | "notice") => {
     if (!isRecord(post) || !["qna", "notice", "board", "materials", "counsel"].includes(String(post.post_type)) || typeof post.post_type !== "string"
@@ -1677,15 +1710,18 @@ export async function installReleaseContextGuard(
       }
       const surveyDownload = request.method() === "GET" && [...surveyDownloadUrls.values()].includes(upstream)
         && request.resourceType() === "xhr";
-      if (surveyDownload) {
+      const schoolPhoto = schoolReportOriginal?.downloadUrl === upstream && request.method() === "GET"
+        && request.resourceType() === "xhr" ? schoolReportOriginal : undefined;
+      if (surveyDownload || schoolPhoto) {
+        if (schoolPhoto) schoolPhoto.downloadUrl = undefined;
         const headers = await request.allHeaders();
         if (bodyBytes > 0 || headers.origin !== boundary.webOrigin
-          || ["authorization", "proxy-authorization", "cookie", "x-tenant-code", "x-student-id", "x-api-key", "range"]
+          || ["authorization", "proxy-authorization", "cookie", "x-tenant-code", "x-student-id", "x-api-key", "x-csrftoken", "range"]
             .some((key) => headers[key])) {
           await reject("credentials");
           return;
         }
-        const { contentType, sizeBytes, name, sha256 } = SURVEY_QA_ATTACHMENT;
+        const { contentType, sizeBytes, name, sha256 } = schoolPhoto ?? SURVEY_QA_ATTACHMENT;
         const response = await route.fetch({ url: upstream, method: "GET",
           headers: { accept: contentType, origin: boundary.webOrigin }, maxRedirects: 0 });
         const responseHeaders = response.headers();
@@ -1911,6 +1947,24 @@ export async function installReleaseContextGuard(
           }
         }
         const pptTarget = new URL(upstream);
+        // Bind the one registered student's original to the authenticated staff roster.
+        // Each preview/download must get its own exact presign from that same account.
+        if (schoolReportOriginal && boundary.mode === "development") {
+          const original = schoolReportOriginal;
+          if (request.method() === "GET" && pptTarget.pathname === "/api/v1/results/school-reports/"
+            && pptTarget.searchParams.get("semester") === "2" && pptTarget.searchParams.get("exam_round") === "first"
+            && pptTarget.searchParams.get("search") === "QA storage 자녀 1") {
+            original.downloadUrl = undefined;
+            original.staffHash = response.status() === 200 && !("x-student-id" in headers)
+              && headers["x-tenant-code"] === boundary.tenantCode && /^Bearer \S+$/.test(headers.authorization ?? "")
+              && response.headers()["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json"
+              && hasSchoolReportOriginal(await response.json(), original)
+              ? createHash("sha256").update(headers.authorization).digest("hex") : undefined;
+          }
+          if (request.method() === "POST" && pptTarget.pathname === "/api/v1/storage/inventory/presign/") {
+            original.downloadUrl = undefined;
+          }
+        }
         const surveyResponses = /^\/api\/v1\/surveys\/([1-9][0-9]*)\/responses\/$/.exec(pptTarget.pathname);
         if (boundary.mode === "development" && surveyResponses && request.method() === "GET"
           && response.status() === 200 && response.headers()["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json"
@@ -1953,6 +2007,12 @@ export async function installReleaseContextGuard(
           }
           if (pptTarget.pathname.endsWith("/presign/") && isRecord(data) && data.download === true
             && typeof data.r2_key === "string" && isRecord(payload) && typeof payload.url === "string") {
+            const report = schoolReportOriginal;
+            if (report?.staffHash && response.status() === 200 && !("x-student-id" in headers)
+              && createHash("sha256").update(headers.authorization).digest("hex") === report.staffHash
+              && Object.keys(data).length === 4 && data.file_id === report.fileId && data.r2_key === report.r2Key
+              && data.expires_in === 300 && Object.keys(payload).length === 1
+              && isExactInventoryOriginalDownload(boundary, payload.url, report, 300)) report.downloadUrl = payload.url;
             if (response.status() === 200 && !headers["x-student-id"] && data.expires_in === 300
               && Object.keys(data).length === 3 && Object.keys(payload).length === 1 && surveyOriginalKeys.has(data.r2_key)) {
               surveyDownloadUrls.delete(data.r2_key);
@@ -2272,6 +2332,10 @@ export async function installReleaseContextGuard(
     await route.continue();
   };
   const guard: ReleaseContextGuard = {
+    registerSchoolReportOriginal(input) {
+      if (schoolReportOriginal) throw new Error("Duplicate isolated school report fixture");
+      schoolReportOriginal = schoolReportFromUpload(boundary, input);
+    },
     registerOmrOriginalPng(submissionId, key, bytes) {
       const prefix = `tenants/${boundary.omrR2TenantId}/ai/submissions/${submissionId}/`;
       if (omrOriginalPng || boundary.mode !== "development" || !boundary.tenantCode.startsWith("qa-")
