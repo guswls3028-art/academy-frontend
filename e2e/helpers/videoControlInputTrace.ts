@@ -23,7 +23,7 @@ export async function withVideoControlInputTrace(page: Page, info: TestInfo, nam
         controlsHidden: !!range?.closest(".svpPlayerWrap--controlsHidden"),
         currentTime: video?.currentTime, seeking: video?.seeking, paused: video?.paused, readyState: video?.readyState });
     };
-    const types = ["pointerdown", "pointerup", "pointercancel", "click", "input", "change", "seeking", "seeked", "emptied", "loadedmetadata"];
+    const types = ["pointerover", "pointerout", "pointerdown", "pointerup", "pointercancel", "focusin", "focusout", "click", "input", "change", "seeking", "seeked", "emptied", "loadedmetadata"];
     for (const type of types) document.addEventListener(type, record, true);
     audit.__qaVideoControlTrace = { events, stop: () => {
       for (const type of types) document.removeEventListener(type, record, true);

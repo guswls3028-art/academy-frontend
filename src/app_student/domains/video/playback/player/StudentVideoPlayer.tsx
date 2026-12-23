@@ -252,24 +252,26 @@ export default function StudentVideoPlayer({
     }
   }, [bootstrap.play_url, bootstrap.policy, bootstrap.token, bootstrap.expires_at, video.hls_url, speedLocked]);
 
+  // Stop the previous deadline in the input event, before React commits hover or focus.
+  const cancelControlHide = useCallback(() => {
+    if (hideControlsTimerRef.current === null) return;
+    clearTimeout(hideControlsTimerRef.current);
+    hideControlsTimerRef.current = null;
+  }, []);
+
   useEffect(() => {
-    if (hideControlsTimerRef.current) {
-      clearTimeout(hideControlsTimerRef.current);
-      hideControlsTimerRef.current = null;
-    }
     if (playing && !buffering && showControls && !controlsHovered && !controlKeyboardFocused && !settingsOpen) {
       hideControlsTimerRef.current = window.setTimeout(() => {
         hideControlsTimerRef.current = null;
         setShowControls(false);
       }, 3000);
     }
-    return () => {
-      if (hideControlsTimerRef.current) clearTimeout(hideControlsTimerRef.current);
-    };
-  }, [playing, buffering, showControls, controlsHovered, controlKeyboardFocused, settingsOpen, isFullscreen]);
+    return cancelControlHide;
+  }, [playing, buffering, showControls, controlsHovered, controlKeyboardFocused, settingsOpen, isFullscreen, cancelControlHide]);
 
   const exposeKeyboardControl = (target: EventTarget) => {
     if (!(target instanceof HTMLElement) || !target.matches('input[type="range"], .svpPlaybackRateBtn')) return;
+    cancelControlHide();
     setControlKeyboardFocused(true);
     setShowControls(true);
   };
@@ -679,7 +681,10 @@ export default function StudentVideoPlayer({
               <div
                 className="svpControls"
                 onPointerEnter={(event) => {
-                  if (event.pointerType === "mouse") setControlsHovered(true);
+                  if (event.pointerType === "mouse") {
+                    cancelControlHide();
+                    setControlsHovered(true);
+                  }
                 }}
                 onPointerLeave={(event) => {
                   if (event.pointerType === "mouse") setControlsHovered(false);
