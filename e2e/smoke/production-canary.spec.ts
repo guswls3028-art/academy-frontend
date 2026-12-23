@@ -363,6 +363,7 @@ test.describe("Production canary", () => {
         await expect(page).toHaveURL(`${BASE}/workspace/settings/organization#initial-password`);
         await expect(page.getByLabel("학생 초기 비밀번호 방식", { exact: true })).toBeEnabled();
         await expect(page.getByLabel("학부모 초기 비밀번호 방식", { exact: true })).toBeEnabled();
+        await expect(page.locator("summary").filter({ hasText: title })).toBeInViewport();
       }
     }
     guard.assertClean();

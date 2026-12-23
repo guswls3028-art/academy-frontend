@@ -312,6 +312,10 @@ for (const width of [390, 1100, 1366]) {
     await expect(summary).toBeVisible({ timeout: 45_000 });
     await expect(summary).toBeInViewport();
     await expect(section).toHaveJSProperty("open", true);
+    await expect(parentMode).toBeInViewport();
+    await testInfo.attach(`student-password-settings-${width}`, {
+      body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+    });
     await section.getByLabel("학생 초기 비밀번호 방식", { exact: true }).selectOption("fixed");
     await password.fill("first value");
     await parentMode.selectOption("random");
@@ -339,7 +343,8 @@ for (const width of [390, 1100, 1366]) {
     await expect(password).toHaveValue(" student common ");
     await expect(parentMode).toHaveValue("random");
     await page.screenshot({ path: testInfo.outputPath(`password-policy-${width}.png`), fullPage: true });
-    await page.goBack();
+    if (width === 1100) await page.goBack();
+    else await page.getByRole("link", { name: "학생 관리로 돌아가기", exact: true }).click();
     await expect(page).toHaveURL(/\/workspace\/students\/home$/);
     await addStudent.click();
     await page.getByRole("button", { name: "1명만 등록", exact: true }).click();

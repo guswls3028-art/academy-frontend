@@ -8,8 +8,7 @@ export default function AccountPasswordSettings({ openFromGuide = false }: { ope
   const summary = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!openFromGuide) return;
-    summary.current?.focus({ preventScroll: true });
-    summary.current?.scrollIntoView({ block: "start" });
+    summary.current?.focus();
   }, [openFromGuide]);
   const [policy, setPolicy] = useState<AccountPasswordPolicy | null>(null);
   const [error, setError] = useState("");
@@ -50,7 +49,7 @@ export default function AccountPasswordSettings({ openFromGuide = false }: { ope
   }
   return (
     <details open={openFromGuide} className="mb-3 min-w-0 rounded-lg border border-[var(--color-border)] p-3">
-      <summary ref={summary} className="min-h-11 scroll-mt-4 cursor-pointer text-sm font-semibold">학생 · 학부모 초기 비밀번호 설정</summary>
+      <summary ref={summary} className="min-h-11 cursor-pointer text-sm font-semibold">학생 · 학부모 초기 비밀번호 설정</summary>
       <div className="mt-2 space-y-3">
         <p className="text-sm">학원 기본값을 직접 선택해 저장합니다. 미설정 값은 자동으로 채우지 않습니다. 등록 마지막 확인창에서 방식을 다시 선택하며 기존 계정은 유지합니다.</p>
         {!policy && !error && <p role="status">설정을 확인하고 있습니다.</p>}
