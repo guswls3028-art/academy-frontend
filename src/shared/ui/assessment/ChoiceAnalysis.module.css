@@ -44,11 +44,19 @@
   text-align: center;
 }
 .options > div { display: grid; gap: 3px; }
-.options i {
+.options progress {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  appearance: none;
+  overflow: hidden;
+  accent-color: var(--analysis-accent);
   display: block;
   height: 5px;
   border-radius: 4px;
   background: var(--analysis-border);
 }
-.options i i { background: var(--analysis-accent); }
+.options progress::-webkit-progress-bar { background: var(--analysis-border); }
+.options progress::-webkit-progress-value { background: var(--analysis-accent); }
+.options progress::-moz-progress-bar { background: var(--analysis-accent); }
 .options small { font-size: 12px; }

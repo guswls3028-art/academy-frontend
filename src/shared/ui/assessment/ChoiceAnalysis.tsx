@@ -34,7 +34,7 @@ export default function ChoiceAnalysis({ data, score, student = false }: {
                   const rate = item.respondents ? Math.round(count * 1000 / item.respondents) / 10 : null;
                   return <div key={index}>
                     <span>{index + 1}번</span>
-                    <i aria-hidden="true"><i style={{ width: `${rate ?? 0}%` }} /></i>
+                    <progress aria-hidden="true" value={rate ?? 0} max={100} />
                     <b>{rate == null ? "–" : `${rate}%`}</b>
                     <small>{count}명</small>
                   </div>;
