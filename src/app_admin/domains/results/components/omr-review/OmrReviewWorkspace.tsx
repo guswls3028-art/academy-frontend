@@ -1840,6 +1840,11 @@ function AnswerRow({
         <div className="orw-q-row__chips">
           {isChoice && selectedChoices.length === 0 && <span className="orw-chip orw-chip--ok">미응답</span>}
           {selectedChoices.length > 1 && <span className="orw-chip orw-chip--ok">복수 선택</span>}
+          {Object.entries(answer.omr?.stroke_marks ?? {}).map(([choice, signal]) => (
+            <span className={`orw-chip orw-chip--${signal === "cross" ? "low" : "ok"}`} key={choice}>
+              {choice}번 {signal === "cross" ? "X 취소 추정" : "V 표시 추정"}
+            </span>
+          ))}
           {flagged && (
             <span className="orw-chip orw-chip--low">
               {typeof conf === "number" && conf < 0.5 ? `신뢰도 ${Math.round(conf * 100)}%` : "확인 필요"}

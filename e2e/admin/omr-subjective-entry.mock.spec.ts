@@ -713,7 +713,8 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
             answer: [firstAnswer, "", "3,5", "3,5"][index] ?? "1",
             omr: index === 1 ? { marking: "blank", confidence: 0, status: "blank" }
               : index === 2 || index === 3
-                ? { marking: "multi", confidence: 0.9, status: "ambiguous", expected_multi_answer: index === 3 }
+                ? { marking: "multi", confidence: 0.9, status: "ambiguous", expected_multi_answer: index === 3,
+                    stroke_marks: index === 2 ? { "3": "cross", "5": "check" } : undefined }
                 : { marking: "single", confidence: 1, status: "ok" },
           })),
         } });
@@ -758,6 +759,8 @@ test.describe("OMR와 서술형 점수 입력 진입", () => {
     await expect(answerRows.nth(2).getByRole("button", { name: "5", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(answerRows.nth(1)).toContainText("미응답");
 
+    await expect(answerRows.nth(2)).toContainText("3번 X 취소 추정");
+    await expect(answerRows.nth(2)).toContainText("5번 V 표시 추정");
     const firstAnswerRow = answerRows.first();
     await firstAnswerRow.getByRole("button", { name: "2", exact: true }).click();
     const saveEdit = dialog.getByRole("button", { name: "저장 + 재채점", exact: true });

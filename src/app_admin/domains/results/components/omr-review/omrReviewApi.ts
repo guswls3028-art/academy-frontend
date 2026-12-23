@@ -56,6 +56,7 @@ export type OmrAnswerMeta = {
   detected?: (string | number)[];
   marking?: "single" | "blank" | "multi" | string;
   expected_multi_answer?: boolean;
+  stroke_marks?: Record<string, "check" | "cross">;
   confidence?: number;
   status?: "ok" | string;
   /** 문항 전체 영역 bbox (모든 버블의 bounding box) */
