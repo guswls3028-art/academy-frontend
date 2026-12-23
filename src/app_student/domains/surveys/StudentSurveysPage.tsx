@@ -43,7 +43,7 @@ export default function StudentSurveysPage() {
           <div>
             <span>{SURVEY_KIND_LABEL[survey.kind]}</span>
             <strong>{survey.title}</strong>
-            <small>{surveyDate(survey.closes_at)}</small>
+            <small>{survey.status === "closed" ? "응답 마감" : surveyDate(survey.closes_at)}</small>
           </div>
           <Badge size="md" tone={survey.answered ? "success" : survey.can_respond ? "primary" : "muted"}>
             {survey.answered ? "응답 확인" : survey.can_respond ? "답하기" : survey.status === "closed" ? "마감" : "확인"}
@@ -192,7 +192,8 @@ function ResponseForm({ actorId, survey, existing, studentId, studentPs, student
   </>;
   return <form onSubmit={submit} className={`${styles.form} ${ui.response}`}>
     <div className={ui.lead}>
-      <strong>{studentName} 학생의 응답</strong><span>{surveyDate(survey.closes_at)}</span>
+      <strong>{studentName} 학생의 응답</strong>
+      {survey.status !== "closed" && <span>{surveyDate(survey.closes_at)}</span>}
     </div>
     {unavailableReason && <div className={styles.notice} role="status">{unavailableReason}
       <button type="button" className={styles.button} disabled={uploading || save.isPending}

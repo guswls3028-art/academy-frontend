@@ -323,7 +323,8 @@ export function SurveyDetailPage() {
         <h1>{survey.title}</h1>
         <div className={styles.rowMeta}>
           <Badge tone={survey.status === "open" ? "success" : "muted"}>{SURVEY_STATUS_LABEL[survey.status]}</Badge>
-          <span>{SURVEY_KIND_LABEL[survey.kind]}</span><span>{surveyDate(survey.closes_at)}</span>
+          <span>{SURVEY_KIND_LABEL[survey.kind]}</span>
+          {survey.status !== "closed" && <span>{surveyDate(survey.closes_at)}</span>}
           {survey.status === "draft" && survey.response_limit != null && <span>정원 {survey.response_limit}명</span>}
         </div>
       </div>
