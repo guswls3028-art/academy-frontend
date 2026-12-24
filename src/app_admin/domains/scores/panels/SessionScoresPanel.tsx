@@ -410,6 +410,9 @@ export default forwardRef<SessionScoresPanelHandle, Props>(function SessionScore
   }, [rows.length, focusAt]);
 
   const focusFirstAvailable = useCallback(() => {
+    // A blank sheet can finish acquiring its edit lease after the teacher
+    // has already started typing in a dialog above the table.
+    if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"], dialog[open]')) return false;
     const columnCount = editableCols.length;
     for (let r = 0; r < rows.length; r += 1) {
       for (let c = 0; c < columnCount; c += 1) {
