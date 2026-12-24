@@ -344,6 +344,13 @@ for (const autoApprove of [false, true]) {
         await expect(dialog.getByText("신청이 완료되었습니다. 승인 후 로그인해 주세요.", { exact: true })).toHaveCount(0);
       } else {
         registrationId = (await response.json() as { id: number }).id;
+        // Repeat only the synthetic request from this isolated tenant. An
+        // unanswered POST must not silently become an approval or a second row.
+        const retry = await expectApi<{ code: string; detail: string }>(
+          request, "POST", "/students/registration_requests/", "", payload, [409],
+        );
+        expect(Object.keys(retry).sort()).toEqual(["code", "detail"]);
+        expect(retry.code).toBe("registration_pending");
         await gotoAndSettle(page, `${QA_BASE}/workspace/mobile/comms?tab=requests`);
         await page.getByText(row.name, { exact: true }).click();
         const teacherDetail = page.getByRole("dialog", { name: "등록요청 상세" });
