@@ -33,6 +33,7 @@ import { fetchVideos, type TeacherVideo } from "@teacher/domains/videos/api";
 import { fetchHomeworks } from "@teacher/domains/exams/api";
 import { fetchSessionClinicLinks, type ClinicLinkRow } from "@teacher/domains/clinic/api";
 import { formatSessionLabel } from "@/shared/product/sessions/sessionOrdering";
+import { teacherSessionTabs, type TeacherSessionTab } from "@/shared/product/sessions/teacherSessionTab";
 import { teacherLectureQueryKeys } from "../queryKeys";
 import { fetchSessionScores } from "@/shared/api/contracts/sessionScores";
 import { scoresQueryKeys } from "@/shared/api/queryKeys/scores";
@@ -40,8 +41,6 @@ import SessionAssessmentOverview from "../components/SessionAssessmentOverview";
 import assessmentStyles from "../components/SessionAssessmentOverview.module.css";
 import VideoStatusBadge from "@/shared/media/video/VideoStatusBadge";
 import type { VideoStatus } from "@/shared/api/contracts/videos";
-
-type Tab = "students" | "attendance" | "scores" | "exams" | "homeworks" | "videos" | "clinic";
 
 import { ATTENDANCE_STATUS_CONFIG as STATUS_LABELS } from "@/shared/ui/badges/attendanceStatus";
 
@@ -56,10 +55,8 @@ export default function SessionDetailPage() {
   const schedule = searchParams.get('schedule') ?? undefined;
   const scopedRoster = useSessionScheduleRoster(sid, schedule);
   const scheduleSuffix = schedule === undefined ? '' : `?schedule=${encodeURIComponent(schedule)}`;
-  const requestedTab = searchParams.get("tab");
-  const tab: Tab = ["students", "attendance", "scores", "exams", "homeworks", "videos", ...(sectionMode ? ["clinic"] : [])].includes(requestedTab ?? "")
-    ? requestedTab as Tab : "students";
-  const setTab = (nextTab: Tab) => setSearchParams((previous) => {
+  const { tabs, active: tab } = teacherSessionTabs(searchParams.get("tab"), sectionMode);
+  const setTab = (nextTab: TeacherSessionTab) => setSearchParams((previous) => {
     const next = new URLSearchParams(previous);
     next.set("tab", nextTab);
     return next;
@@ -143,6 +140,11 @@ export default function SessionDetailPage() {
   if (schedule !== undefined && scopedRoster.isPending) return <EmptyState scope="panel" tone="loading" title="수업일 명단 확인 중…" />;
   if (schedule !== undefined && scopedRoster.isError) return <QueryFailure title="선택한 수업일을 확인하지 못했습니다" onRetry={() => void scopedRoster.refetch()} />;
   const enrollments = schedule === undefined ? enrollmentsQ.data : enrollmentsQ.data?.filter(e => scopedRoster.data?.ids.includes(e.enrollment));
+  const tabLabels: Record<TeacherSessionTab, string> = {
+    // 학생 수는 출석 처리 여부와 관계없이 차시 수강생 전체를 센다.
+    students: `학생${enrollments?.length != null ? ` ${enrollments.length}` : ""}`,
+    attendance: "출석", scores: "성적", exams: "시험", homeworks: "과제", videos: "영상", clinic: "클리닉",
+  };
   const sessionLectureInfo: LectureInfo | undefined = session
     ? {
         lectureName: session.lecture_title,
@@ -216,33 +218,24 @@ export default function SessionDetailPage() {
         className="flex overflow-x-auto"
         style={{ borderBottom: "1px solid var(--tc-border)", WebkitOverflowScrolling: "touch" }}
       >
-        {([
-          // 학생 카운트는 SessionEnrollment(차시 수강생 전체) 기준. attendance는 출석 상태가 매겨진 row만이라 학생 수와 다름.
-          { key: "students" as Tab, label: `학생${enrollments?.length != null ? ` ${enrollments.length}` : ""}` },
-          { key: "attendance" as Tab, label: "출석" },
-          { key: "scores" as Tab, label: "성적" },
-          { key: "exams" as Tab, label: "시험" },
-          { key: "homeworks" as Tab, label: "과제" },
-          { key: "videos" as Tab, label: "영상" },
-          ...(sectionMode ? [{ key: "clinic" as Tab, label: "클리닉" }] : []),
-        ]).map((t) => (
+        {tabs.map((key) => (
           <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            aria-pressed={tab === t.key}
+            key={key}
+            onClick={() => setTab(key)}
+            aria-pressed={tab === key}
             className="shrink-0 text-[13px] cursor-pointer"
             style={{
               padding: "12px 14px",
               minHeight: "var(--tc-touch-min)",
               background: "none",
               border: "none",
-              borderBottom: tab === t.key ? "2px solid var(--tc-primary)" : "2px solid transparent",
-              color: tab === t.key ? "var(--tc-primary)" : "var(--tc-text-secondary)",
-              fontWeight: tab === t.key ? 700 : 500,
+              borderBottom: tab === key ? "2px solid var(--tc-primary)" : "2px solid transparent",
+              color: tab === key ? "var(--tc-primary)" : "var(--tc-text-secondary)",
+              fontWeight: tab === key ? 700 : 500,
               whiteSpace: "nowrap",
             }}
           >
-            {t.label}
+            {tabLabels[key]}
           </button>
         ))}
       </div>

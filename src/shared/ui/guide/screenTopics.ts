@@ -1,3 +1,4 @@
+import { teacherSessionTabs, type TeacherSessionTab } from "../../product/sessions/teacherSessionTab";
 import type { GuideBookScope } from "./GuideBookPresets";
 
 // The destination in a guide is often the starting point of several different tasks.
@@ -20,9 +21,9 @@ const mobile = {
   comms: ["comms"], "message-log": ["messages"], "desktop-only": ["full-workspace"],
   tools: ["tools"], profile: ["profile"], "my-records": ["profile"], settings: ["profile"],
 };
-const classTabs = {
+const classTabs: Record<TeacherSessionTab, string[]> = {
   students: ["today"], attendance: ["attendance"], scores: ["scores"],
-  exams: ["submissions"], homeworks: ["submissions"], clinic: ["clinic"],
+  exams: ["submissions"], homeworks: ["submissions"], videos: ["today"], clinic: ["clinic"],
 };
 const student = {
   dashboard: ["daily-routine"], sessions: ["class-schedule"], attendance: ["class-schedule"],
@@ -42,7 +43,7 @@ function lookup(table: Record<string, string[]>, key: string): string[] {
   return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : [];
 }
 
-export function screenTopics(scope: GuideBookScope, pathname: string, search = ""): string[] {
+export function screenTopics(scope: GuideBookScope, pathname: string, search = "", sectionMode = false): string[] {
   const [, root, area = "", child = "", detail, action, leaf] = pathname.split("/");
   const query = new URLSearchParams(search);
   if (scope === "student") {
@@ -62,7 +63,7 @@ export function screenTopics(scope: GuideBookScope, pathname: string, search = "
     }
     if (child === "classes") {
       if (action === "attendance-matrix") return ["attendance"];
-      if (action === "sessions" && leaf && tab) return lookup(classTabs, tab);
+      if (action === "sessions" && leaf) return classTabs[teacherSessionTabs(tab, sectionMode).active];
       return ["today", "attendance", "scores"];
     }
     return lookup(mobile, child);

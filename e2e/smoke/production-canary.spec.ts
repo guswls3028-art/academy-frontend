@@ -72,6 +72,19 @@ async function verifyStudentAnalysisAndVideo(page: Page) {
   expect(await page.locator("html").evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 }
 
+async function capturePopup(popup: Locator, testInfo: TestInfo, scope: string, width: number) {
+  await expect(popup).toBeInViewport({ ratio: 0.99 });
+  expect(await popup.evaluate(el => {
+    const article = el.querySelector("article");
+    return article && [el, article].every(node => node.scrollWidth <= node.clientWidth + 1);
+  })).toBe(true);
+  // Only the static help surface, excluding the underlying account and roster.
+  await popup.screenshot({
+    path: testInfo.outputPath(`live-guide-${scope}-${width}-popup.png`),
+    animations: "disabled", style: "dialog, .guidebook-popup { border-radius: 0 !important; }",
+  });
+}
+
 async function verifyGuideJourney(
   page: Page,
   testInfo: TestInfo,
@@ -139,7 +152,7 @@ async function verifyGuideJourney(
         await page.getByRole("button", { name: "과제 제출 도움말", exact: true }).click();
         const help = page.getByRole("dialog", { name: "과제 제출 안내", exact: true });
         await expect(help.getByRole("article")).toContainText("24시간");
-        await expect(help).toBeInViewport({ ratio: 0.99 });
+        await capturePopup(help, testInfo, "student", width);
         await help.getByRole("button", { name: "도움말 닫기" }).click();
         await expect(help).toHaveCount(0);
       } else if (guide.scope === "teacher") {
@@ -147,6 +160,7 @@ async function verifyGuideJourney(
         const book = page.getByRole("dialog", { name: /가이드북/ });
         await book.getByRole("button", { name: "출결", exact: true }).click();
         await expect(book.getByRole("heading", { name: "모바일 출결 입력" })).toBeVisible();
+        await capturePopup(book, testInfo, "teacher", width);
         await page.keyboard.press("Escape");
         await expect(book).toBeHidden();
       }
@@ -370,8 +384,8 @@ test.describe("Production canary", () => {
         await expect(page.getByText(title, { exact: true })).toHaveCount(0);
         await page.getByRole("button", { name: "학생 관리 도움말", exact: true }).click();
         const guide = page.getByRole("dialog", { name: "학생 관리 안내" });
-        await expect(guide).toBeInViewport({ ratio: 0.99 });
         await expect(guide.getByRole("article")).toContainText("학생 등록과 계정 안내");
+        await capturePopup(guide, testInfo, "admin", width);
         await guide.getByRole("button", { name: "엑셀 등록", exact: true }).click();
         await expect(guide.getByRole("article")).toContainText("엑셀 등록과 학생 명부 정리");
         const link = guide.getByRole("link", { name: title });

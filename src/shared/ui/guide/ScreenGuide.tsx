@@ -1,13 +1,7 @@
-import { useEffect, useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import type { GuideBookScope } from "./GuideBookPresets";
-import type { GuideArticle } from "./types";
+import { GuideArticlesContext } from "./useScreenTopics";
 import styles from "./ScreenGuide.module.css";
-
-const loadArticles = {
-  admin: async () => (await import("./content/adminWorkflows")).ADMIN_WORKFLOWS,
-  student: async () => (await import("./content/studentWorkflows")).STUDENT_WORKFLOWS,
-  teacher: async () => (await import("./content/teacherWorkflows")).TEACHER_WORKFLOWS,
-};
 
 const labels: Record<string, string> = {
   today: "수업", attendance: "출결", scores: "성적",
@@ -16,29 +10,13 @@ const labels: Record<string, string> = {
   "submit-score": "성적표", "wrong-notes": "틀린 번호", surveys: "설문",
 };
 
-// Only mounted inside an open help surface. Keep the rest of the screen usable if a chunk fails.
 export function ScreenGuide({ scope, topics }: { scope: GuideBookScope; topics: string[] }) {
-  const [articles, setArticles] = useState<GuideArticle[] | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState(topics[0]);
+  const articles = useContext(GuideArticlesContext);
+  const [choice, setSelected] = useState(topics[0]);
+  const selected = topics.includes(choice) ? choice : topics[0];
   const titleId = useId();
-  useEffect(() => {
-    let active = true;
-    loadArticles[scope]().then(
-      items => { if (active) setArticles(items); },
-      () => { if (active) setArticles([]); },
-    );
-    return () => { active = false; };
-  }, [scope, attempt]);
-
-  if (!articles) return <p role="status">안내를 불러오는 중…</p>;
   const article = articles.find(item => item.id === selected);
-  if (!article) return (
-    <div role="alert" className={styles.content}>
-      <p>안내를 열 수 없습니다. 연결을 확인하고 다시 시도해 주세요.</p>
-      <button type="button" onClick={() => { setArticles(null); setAttempt(value => value + 1); }}>다시 시도</button>
-    </div>
-  );
+  if (!article) return null;
 
   return (
     <div className={styles.content} data-scope={scope}>

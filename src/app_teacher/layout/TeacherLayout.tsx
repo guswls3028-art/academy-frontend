@@ -14,6 +14,8 @@ import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { useTeacherSW } from "../shared/hooks/useTeacherSW";
 import { AsyncStatusBar } from "@/shared/ui/asyncStatus";
+import { GuideArticlesContext } from "@/shared/ui/guide/useScreenTopics";
+import { TEACHER_WORKFLOWS } from "@/shared/ui/guide/content/teacherWorkflows";
 import TeacherTopBar from "./TeacherTopBar";
 import TeacherTabBar from "./TeacherTabBar";
 import TeacherDrawer from "./TeacherDrawer";
@@ -93,6 +95,7 @@ export default function TeacherLayout() {
   return (
     <AntdApp component={false}>
       <FeedbackBridge />
+    <GuideArticlesContext.Provider value={TEACHER_WORKFLOWS}>
     <div
       data-app="teacher"
       data-teacher-tenant={tenantCode || undefined}
@@ -148,6 +151,7 @@ export default function TeacherLayout() {
         <AsyncStatusBar hideWhenEmpty />
       </div>
     </div>
+    </GuideArticlesContext.Provider>
     </AntdApp>
   );
 }

@@ -327,6 +327,12 @@ test("역할별 모든 업무 안내가 관련 화면에 연결되고 다른 앱
     expect([...new Set(mapped)].sort(), role).toEqual(articles.map(item => item.id).sort());
   }
   const session = "/workspace/mobile/classes/14/sessions/28";
+  expect(screenTopics("teacher", session)).toEqual(["today"]);
+  expect(screenTopics("teacher", session, "?tab=students")).toEqual(["today"]);
+  expect(screenTopics("teacher", session, "?tab=constructor", true)).toEqual(["today"]);
+  expect(screenTopics("teacher", session, "?tab=clinic")).toEqual(["today"]);
+  expect(screenTopics("teacher", session, "?tab=clinic", true)).toEqual(["clinic"]);
+  expect(screenTopics("teacher", session, "?tab=videos")).toEqual(["today"]);
   expect(screenTopics("teacher", session, "?tab=attendance")).toEqual(["attendance"]);
   expect(screenTopics("teacher", session, "?tab=scores")).toEqual(["scores"]);
   expect(screenTopics("teacher", "/workspace/mobile/results", "?tab=school-report")).toEqual(["school-report"]);

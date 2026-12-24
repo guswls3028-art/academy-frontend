@@ -1,20 +1,17 @@
 import { createContext, useContext } from "react";
 import { useLocation } from "react-router";
-import { useFeesEnabled } from "@/shared/hooks/useFeesEnabled";
+import { useSectionMode } from "@/shared/hooks/useSectionMode";
+import type { GuideArticle } from "./types";
 import type { GuideBookScope } from "./GuideBookPresets";
 import { screenTopics } from "./screenTopics";
 
-// Reuse the menu already resolved by the workspace. A help button never fetches permissions.
-export const GuideMenuContext = createContext<readonly string[]>([]);
+// Layouts load their own text before editing begins. No import or permission request on first open.
+export const GuideArticlesContext = createContext<readonly GuideArticle[]>([]);
 
 export function useScreenTopics(scope: GuideBookScope, explicitTopic?: string) {
   const { pathname, search } = useLocation();
-  const menu = useContext(GuideMenuContext);
-  const feesEnabled = useFeesEnabled();
-  const topics = explicitTopic ? [explicitTopic] : screenTopics(scope, pathname, search);
-  if (scope === "student" && !feesEnabled) return topics.filter(id => id !== "fees");
-  if (scope === "admin") {
-    return topics.filter(id => (id !== "fees" && id !== "staff") || menu.includes("/workspace/" + id));
-  }
-  return topics;
+  const articles = useContext(GuideArticlesContext);
+  const { sectionMode } = useSectionMode();
+  const topics = explicitTopic ? [explicitTopic] : screenTopics(scope, pathname, search, sectionMode);
+  return topics.filter(id => articles.some(article => article.id === id));
 }

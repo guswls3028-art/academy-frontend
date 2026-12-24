@@ -19,6 +19,7 @@ async function installWorkspaceMocks(page: Page, options: {
   videoFailed?: number;
   registrationStatus?: 200 | 503;
   tenantRole?: "teacher" | "owner";
+  sectionMode?: boolean;
 } = {}) {
   const tenantRole = options.tenantRole ?? "teacher";
   let registrationStatus = options.registrationStatus ?? 200;
@@ -36,7 +37,7 @@ async function installWorkspaceMocks(page: Page, options: {
     }
     if (path === "/core/program/") return json({
       tenantCode: "hakwonplus", display_name: "테스트 학원", ui_config: {},
-      feature_flags: {}, is_active: true,
+      feature_flags: { section_mode: options.sectionMode ?? false }, is_active: true,
     });
     if (path === "/core/me/") return json({
       id: 101, username: "teacher", name: "선생님", phone: null,
@@ -53,6 +54,9 @@ async function installWorkspaceMocks(page: Page, options: {
     if (path === "/students/registration_requests/") return registrationStatus === 503
       ? json({ detail: "temporary failure" }, 503) : json({ count: 0, results: [] });
     if (path === "/clinic/participants/") return json({ count: 0, results: [] });
+    if (path === "/lectures/sessions/28/") return json({
+      id: 28, lecture: 14, order: 2, title: "2차시", date: "2026-12-23", lecture_title: "가상 수업",
+    });
     if (path === "/submissions/submissions/pending/") return json([]);
     if (path === "/results/admin/teacher-dashboard-counts/") return json({ video_failed: options.videoFailed ?? 0, qna_pending: options.qnaPending ?? 0, counsel_pending: 0, submission_pending: 0, homework_review_pending: 0, homework_review_by_homework: {} });
     if (path === "/community/admin/reports/pending-count/") return json({ count: 0 });
@@ -84,8 +88,38 @@ function guidePopup(page: Page) {
   return page.getByRole("dialog", { name: /가이드북/ });
 }
 
-test.describe("가이드 안의 패치노트", () => {
+test.describe("업무 가이드와 패치노트", () => {
   test.use({ serviceWorkers: "block" });
+
+  for (const scenario of [
+    { width: 390, sectionMode: false, requested: "clinic", active: "students" },
+    { width: 390, sectionMode: true, requested: "clinic", active: "clinic" },
+    { width: 1366, sectionMode: true, requested: "unsupported", active: "students" },
+  ]) {
+    const { width, sectionMode, requested, active } = scenario;
+    test(`${width}px 분반 ${sectionMode ? "사용" : "미사용"} 시 ${requested} 주소에서 차시와 상단 도움말이 표시된 탭을 따른다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const { mutations } = await installWorkspaceMocks(page, { sectionMode });
+      const url = `${BASE}/workspace/mobile/classes/14/sessions/28?tab=${requested}`;
+      await page.goto(url);
+      const clinic = active === "clinic";
+      const title = clinic ? "모바일 클리닉 운영" : "오늘 수업과 처리할 일";
+      await expect(page.getByRole("button", { name: clinic ? /^클리닉$/ : /^학생( \d+)?$/, pressed: true })).toBeVisible();
+      await expect(page.getByText(clinic ? "이 차시에서 클리닉 대상 학생이 없습니다" : "수강생이 없습니다", { exact: true })).toBeVisible();
+      for (const [trigger, dialog] of [
+        [page.getByRole("button", { name: "차시 업무 도움말" }), page.getByRole("dialog", { name: "차시 업무 안내" })],
+        [guideButton(page), guidePopup(page)],
+      ]) {
+        await trigger.click();
+        await expect(dialog.getByRole("heading", { name: title, exact: true })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(trigger).toBeFocused();
+      }
+      await expect(page).toHaveURL(url);
+      expect(mutations).toEqual([]);
+    });
+  }
 
   test("390px 선생님 화면에서 패치노트를 열고 읽음 상태가 유지된다", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });

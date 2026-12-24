@@ -12,7 +12,8 @@ import { SendMessageModalProvider } from "@admin/domains/messages/context/SendMe
 import { ClinicHighlightProvider } from "@/shared/contexts/ClinicHighlightContext";
 import { useFavicon } from "@/shared/hooks/useFavicon";
 import { GuideTourProvider, GuideTourOverlay } from "@/shared/ui/guide";
-import { GuideMenuContext } from "@/shared/ui/guide/useScreenTopics";
+import { GuideArticlesContext } from "@/shared/ui/guide/useScreenTopics";
+import { ADMIN_WORKFLOWS } from "@/shared/ui/guide/content/adminWorkflows";
 import QuickNavigationDialog, {
   type QuickNavigationItem,
 } from "@/shared/ui/navigation/QuickNavigationDialog";
@@ -34,7 +35,12 @@ function AppLayoutContent({ overlay }: { overlay?: ReactNode }) {
   const location = useLocation();
   const { user } = useAuth();
   const navigationGroups = useAvailableAdminNavigation();
-  const menuPaths = useMemo(() => navigationGroups.flatMap(group => group.items.map(item => item.to)), [navigationGroups]);
+  const articles = useMemo(() => {
+    const menu = navigationGroups.flatMap(group => group.items);
+    return ADMIN_WORKFLOWS.filter(article =>
+      menu.some(({ to }) => article.path === to || article.path.startsWith(`${to}/`)),
+    );
+  }, [navigationGroups]);
   const featureDiscovery = useWorkspaceFeatures();
   const [quickNavigationOpen, setQuickNavigationOpen] = useState(false);
   const openQuickNavigation = useCallback(() => setQuickNavigationOpen(true), []);
@@ -70,11 +76,11 @@ function AppLayoutContent({ overlay }: { overlay?: ReactNode }) {
       <PptSessionProvider pathname={location.pathname} tenant={tenantCode} userId={user?.id == null ? null : String(user.id)}>
       <AdminLayoutProvider>
         <WorkboxProvider>
-          <GuideMenuContext.Provider value={menuPaths}>
+          <GuideArticlesContext.Provider value={articles}>
             <Suspense fallback={null}>
               <ResponsiveAdminLayout onOpenQuickNavigation={openQuickNavigation} />
             </Suspense>
-          </GuideMenuContext.Provider>
+          </GuideArticlesContext.Provider>
         </WorkboxProvider>
       </AdminLayoutProvider>
       </PptSessionProvider>
