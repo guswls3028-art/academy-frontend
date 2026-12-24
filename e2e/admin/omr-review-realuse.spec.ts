@@ -2429,7 +2429,11 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     await expect(uploadDialog.getByRole("button", { name: "미접수 파일 다시 접수", exact: true })).toBeVisible();
     await uploadDialog.getByRole("button", { name: "닫기", exact: true }).click();
     const scan = await waitForOmrAnswers(request, adminAccess, replacementId, 30);
-    expect(scan.answers.sort((a: any, b: any) => Number(a.question_no) - Number(b.question_no))[0].answer).toBe("2");
+    // The worker preserves the crossed option until the teacher explicitly removes it.
+    expect(scan.answers.find((row: { question_no: number | null }) => row.question_no === 1)).toMatchObject({
+      answer: "2,4",
+      omr: { status: "ambiguous", stroke_marks: { "4": "cross" } },
+    });
     await expect.poll(async () => {
       const detail = await expectApi<{
         submission_id: number; enrollment_id: number | null; submission_status: string;
@@ -2552,6 +2556,10 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     ), { timeout: 60_000 });
     await duplicateDialog.getByRole("button", { name: "덮어쓰기", exact: true }).click();
     expect((await replacementSaved).status()).toBe(200);
+    const savedScan = await expectApi<{
+      answers: { question_no: number | null; answer: string }[];
+    }>(request, "GET", `/submissions/submissions/${replacementId}/manual-edit/`, adminAccess);
+    expect(savedScan.answers.find((row) => row.question_no === 1)?.answer).toBe("2");
     await expect.poll(async () => (await waitForStudentResult(request, studentAccess, created.examId!)).total_score,
       { timeout: 60_000 }).toBe(EXPECTED_SCORE - 1);
     const parent = await expectParentApi<{ exams?: any[] }>(request, "/student/grades/", parentAccess, created.studentId!);
