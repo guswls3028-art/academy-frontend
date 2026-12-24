@@ -121,6 +121,39 @@ test.describe("업무 가이드와 패치노트", () => {
     });
   }
 
+  for (const [width, height] of [[390, 900], [560, 640], [561, 640], [844, 390], [1023, 680], [1024, 680]]) {
+    test(`${width}×${height} 교직원 가이드북에서 하단 메뉴에 가리지 않고 전체 가이드를 연다`, async ({ page }, testInfo) => {
+      const rotate = width === 844;
+      await page.setViewportSize(rotate ? { width: 390, height: 844 } : { width, height });
+      await installWorkspaceMocks(page);
+      await page.goto(`${BASE}/workspace/mobile/classes`);
+      await expect(page.getByRole("heading", { name: "강의 관리", exact: true })).toBeVisible();
+      if (width === 560) await page.addStyleTag({ content: ":root { --tc-safe-top: 24px; --tc-safe-bottom: 34px; }" });
+      await guideButton(page).click();
+      const book = guidePopup(page);
+      await book.getByRole("button", { name: "출결", exact: true }).click();
+      await expect(book.getByRole("heading", { name: "모바일 출결 입력", exact: true })).toBeVisible();
+      if (rotate) await page.setViewportSize({ width, height });
+      const full = book.getByRole("button", { name: "선생님 전체 가이드", exact: true });
+      await full.scrollIntoViewIfNeeded();
+      await expect(full).toBeInViewport({ ratio: 0.99 });
+      const menu = page.getByRole("navigation", { name: "하단 메뉴", exact: true });
+      if (width < 1024) {
+        await expect(menu).toBeVisible();
+        const menuTop = await menu.evaluate(node => node.getBoundingClientRect().top);
+        await expect.poll(() => book.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(menuTop);
+      } else {
+        await expect(menu).toBeHidden();
+      }
+      await testInfo.attach(`teacher-footer-${width}`, {
+        body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+      });
+      await full.click();
+      await expect(page).toHaveURL(`${BASE}/workspace/mobile/guide`);
+      await expect(page.getByRole("heading", { name: "현장 업무를 한 흐름으로", exact: true })).toBeVisible();
+    });
+  }
+
   test("390px 선생님 화면에서 패치노트를 열고 읽음 상태가 유지된다", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const { mutations } = await installWorkspaceMocks(page);
