@@ -1,5 +1,6 @@
 import studentApi from "@student/shared/api/student.api";
 import type { HomeworkDraftFile } from "@/shared/storage/homeworkDraftStorage";
+import type { HomeworkMediaFile } from "./homeworkMedia.api";
 
 /** Slow uploads may continue while bytes advance; stalled requests are bounded. */
 export async function uploadHomeworkFile(
@@ -7,7 +8,7 @@ export async function uploadHomeworkFile(
   item: HomeworkDraftFile,
   signal: AbortSignal,
   onProgress: (progress: number) => void,
-): Promise<void> {
+): Promise<HomeworkMediaFile> {
   const controller = new AbortController();
   let stalled = false;
   let loaded = 0;
@@ -27,7 +28,7 @@ export async function uploadHomeworkFile(
   body.append("position", String(item.position));
   body.append("file", item.file);
   try {
-    await studentApi.post(`/submissions/submissions/homework/${target.id}/media/`, body, {
+    const response = await studentApi.post<HomeworkMediaFile>(`/submissions/submissions/homework/${target.id}/media/`, body, {
       timeout: 30 * 60_000,
       signal: controller.signal,
       headers: { "Content-Type": "multipart/form-data" },
@@ -36,6 +37,7 @@ export async function uploadHomeworkFile(
         if (event.total) onProgress(Math.min(100, Math.round(event.loaded / event.total * 100)));
       },
     });
+    return response.data;
   } catch (error) {
     if (stalled) throw new Error("전송이 오래 멈춰 잠시 중단했습니다. 연결을 확인한 뒤 이어서 제출해 주세요.");
     throw error;

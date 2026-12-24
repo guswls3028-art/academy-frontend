@@ -110,7 +110,23 @@ export default function SubmitAssignmentPage() {
   const jsw = isJeongseongwon(program);
   const showWeeklyOmr = jsw;
   const weeklyOmr = useMyWeeklyOmrDays(user?.id, showWeeklyOmr, user?.tenantRole === "parent");
-  const weeklyOmrIds = useMemo(() => new Set(showWeeklyOmr ? weeklyOmr.data?.map((d) => d.homework_id) : []), [showWeeklyOmr, weeklyOmr.data]);
+  const gradesQ = useMyGradeRows();
+  const grades = gradesQ.data;
+  // The grade and Day requests can finish in either order. An older server has no
+  // per-row flag, so wait for a successful Day read before offering file uploads.
+  const { weeklyOmrIds, unclassified } = useMemo(() => {
+    const weeklyOmrIds = new Set<number>();
+    const unclassified = new Set<number>();
+    if (showWeeklyOmr) {
+      for (const day of weeklyOmr.data ?? []) weeklyOmrIds.add(day.homework_id);
+      for (const row of grades?.homeworks ?? []) {
+        if (row.is_weekly_omr === true) weeklyOmrIds.add(row.homework_id);
+        else if (!gradesQ.isFetchedAfterMount || (row.is_weekly_omr !== false &&
+          !(weeklyOmr.isFetchedAfterMount && weeklyOmr.isSuccess))) unclassified.add(row.homework_id);
+      }
+    }
+    return { weeklyOmrIds, unclassified };
+  }, [grades?.homeworks, gradesQ.isFetchedAfterMount, showWeeklyOmr, weeklyOmr.data, weeklyOmr.isFetchedAfterMount, weeklyOmr.isSuccess]);
   const recordsStudentActivity = user?.tenantRole === "student";
   const learningStudent = hasLearningFeatures(program) && recordsStudentActivity;
   const jswStudent = learningStudent && jsw;
@@ -135,7 +151,8 @@ export default function SubmitAssignmentPage() {
     (requestedSessionId != null && selection.sessionId !== requestedSessionId)
     || (requestedHomeworkId != null && selection.id !== requestedHomeworkId && selectionState.locationKey !== locationKey)
   );
-  const selected = selectionOutsideRoute ? null : selection;
+  const selected = selectionOutsideRoute || (selection && (weeklyOmrIds.has(selection.id) || unclassified.has(selection.id)))
+    ? null : selection;
   if (selectionState.locationKey !== locationKey && !selectionOutsideRoute) {
     // Keep the upload target reference while carrying it into this entry.
     setSelectionState({ locationKey, target: selection });
@@ -149,16 +166,15 @@ export default function SubmitAssignmentPage() {
   const [error, setError] = useState<string | null>(null);
   const [reviewLocked, setReviewLocked] = useState(false);
   const [previewFile, setPreviewFile] = useState<HomeworkMediaFile | null>(null);
-  const gradesQ = useMyGradeRows();
-  const grades = gradesQ.data;
 
   const unfinishedHomeworks = useMemo(
     () => (grades?.homeworks ?? []).filter((homework) => (
       (requestedSessionId == null || Number(homework.session_id) === requestedSessionId)
       && !weeklyOmrIds.has(homework.homework_id)
+      && !unclassified.has(homework.homework_id)
       && acceptsHomeworkFiles(homework)
     )),
-    [grades?.homeworks, requestedSessionId, weeklyOmrIds],
+    [grades?.homeworks, requestedSessionId, weeklyOmrIds, unclassified],
   );
   const examSession = useSessionDetail(requestedSessionId ?? undefined);
   const selectedSession = requestedSessionId != null && examSession.data?.id === requestedSessionId
@@ -685,12 +701,12 @@ export default function SubmitAssignmentPage() {
           ) : <div className={styles.stepLabel}>1. 제출 대상 선택</div>}
           {gradesQ.isLoading && <div className={`stu-muted ${styles.loadingText}`}>불러오는 중…</div>}
           {gradesQ.isError && <EmptyState title="제출 대상을 불러오지 못했습니다." description="제출 상태를 확인할 수 없습니다." onRetry={() => void gradesQ.refetch()} />}
-          {requestedHomeworkId != null && !weeklyOmrIds.has(requestedHomeworkId) && gradesQ.isSuccess && !unfinishedHomeworks.some((homework) => homework.homework_id === requestedHomeworkId) && (
+          {requestedHomeworkId != null && !unclassified.has(requestedHomeworkId) && !weeklyOmrIds.has(requestedHomeworkId) && gradesQ.isSuccess && !unfinishedHomeworks.some((homework) => homework.homework_id === requestedHomeworkId) && (
             <div className={styles.scopeNotice} role="status">이 과제는 현재 파일을 제출할 수 없습니다. 과제 확인 결과에서 상태를 확인해 주세요.</div>
           )}
           {requestedSessionId != null && examSession.isLoading && <p role="status">이 차시에 배정된 시험 확인 중…</p>}
           {requestedSessionId != null && examSession.isError && <EmptyState title="이 차시의 시험을 확인하지 못했습니다." onRetry={() => void examSession.refetch()} />}
-          {!gradesQ.isLoading && !gradesQ.isError && (requestedSessionId == null || selectedSession) && unfinishedHomeworks.length === 0 && unfinishedExams.length === 0 && <div className={styles.emptyTarget}>{jswStudent
+          {!gradesQ.isLoading && !gradesQ.isError && unclassified.size === 0 && (requestedSessionId == null || selectedSession) && unfinishedHomeworks.length === 0 && unfinishedExams.length === 0 && <div className={styles.emptyTarget}>{jswStudent
             ? "지금 제출할 일반 과제나 시험이 없어요."
             : requestedSessionId == null ? "제출할 미완료 과제·시험이 없습니다." : "이 차시에 제출할 미완료 과제·시험이 없습니다."}</div>}
           {!gradesQ.isError && <div className={styles.targetList} data-collapsed={canSwitchTarget && !showAlternatives ? true : undefined}>

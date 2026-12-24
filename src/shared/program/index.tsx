@@ -2,7 +2,7 @@
 // PATH: src/shared/program/index.tsx
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
-import { getTenantBranding, getTenantIdFromCode, resolveTenantCode } from "@/shared/tenant";
+import { getTenantBranding, getTenantDefByHostname, getTenantIdFromCode, resolveTenantCode } from "@/shared/tenant";
 import { hasLearningFeatures } from "@/shared/tenant/learningFeatures";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import "@/shared/tenant/jeongseongwon.css";
@@ -85,6 +85,7 @@ type ProgramState = {
   program: Program | null;
   isLoading: boolean;
   error: boolean;
+  tenantMismatch: boolean;
   refetch: () => Promise<void>;
 };
 
@@ -152,13 +153,20 @@ export function ProgramProvider({ children }: { children: React.ReactNode }) {
   const [program, setProgram] = useState<Program | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [tenantMismatch, setTenantMismatch] = useState(false);
 
   const load = useCallback(async () => {
-    setError(false);
     try {
       const p = await fetchProgramBootstrap();
-      setProgram(p);
+      // A registered school must never consume another school's title, permissions or routes.
+      // Local and preview hosts explicitly select a program for development.
+      const host = getTenantDefByHostname(window.location.hostname);
+      const mismatch = !!host && host.code !== "9999" && !!p && host.code !== p.tenantCode;
+      setTenantMismatch(mismatch);
+      setError(mismatch);
+      setProgram(mismatch ? null : p);
     } catch {
+      setTenantMismatch(false);
       setProgram(null);
       setError(true);
     }
@@ -182,8 +190,8 @@ export function ProgramProvider({ children }: { children: React.ReactNode }) {
   }, [program]);
 
   const value = useMemo<ProgramState>(
-    () => ({ program, isLoading, error, refetch: load }),
-    [program, isLoading, error, load],
+    () => ({ program, isLoading, error, tenantMismatch, refetch: load }),
+    [program, isLoading, error, tenantMismatch, load],
   );
 
   return (
