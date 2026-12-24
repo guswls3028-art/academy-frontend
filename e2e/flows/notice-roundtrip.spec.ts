@@ -23,6 +23,7 @@ test.describe.serial("공지 왕복: 선생→학생", () => {
   let adminPage: Page;
   let studentPage: Page;
   let postId: number | null = null;
+  let attachmentId: number | null = null;
 
   test.beforeAll(async ({ browser: b }) => { browser = b; });
 
@@ -62,7 +63,11 @@ test.describe.serial("공지 왕복: 선생→학생", () => {
     const persisted = await apiCall(adminPage, "GET", `/community/posts/${postId}/`);
     expect(persisted.status).toBe(200);
     expect(persisted.body.attachments).toHaveLength(1);
-    expect(persisted.body.attachments[0].original_name).toBe(IMAGE_NAME);
+    expect(persisted.body.attachments[0]).toMatchObject({
+      original_name: IMAGE_NAME, resource_open: true, can_preview: true,
+    });
+    attachmentId = persisted.body.attachments[0].id;
+    expect(attachmentId).toBeGreaterThan(0);
   });
 
   test("2. 학생 공지 목록에 반영된다", async () => {
@@ -88,12 +93,27 @@ test.describe.serial("공지 왕복: 선생→학생", () => {
     await expect(studentPage.locator("text=Not Found")).not.toBeVisible();
     const content = studentPage.locator(`text=${CONTENT}`).first();
     await expect(content).toBeVisible({ timeout: 8000 });
-    await studentPage.setViewportSize({ width: 390, height: 844 });
-    await studentPage.reload();
     const image = studentPage.getByAltText(IMAGE_NAME, { exact: true });
-    await expect(image).toBeVisible();
-    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
-    expect(await studentPage.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    for (const width of [1366, 390]) {
+      await studentPage.setViewportSize({ width, height: 844 });
+      if (width === 390) await studentPage.reload();
+      await expect(content).toBeVisible();
+      await expect(studentPage.getByText(IMAGE_NAME, { exact: true })).toBeVisible();
+      // Opening the notice alone must not count as viewing each attachment.
+      const preview = studentPage.getByRole("button", { name: "미리보기", exact: true });
+      await expect(preview).toBeVisible();
+      await expect(image).toHaveCount(0);
+      const opened = studentPage.waitForResponse(response => response.request().method() === "POST"
+        && new URL(response.url()).pathname === `/api/v1/community/posts/${postId}/attachments/${attachmentId}/open/`);
+      await preview.click();
+      const response = await opened;
+      expect(response.request().postDataJSON()).toEqual({ action: "preview" });
+      expect(response.status()).toBe(200);
+      expect(response.headers()["content-type"]).toBe("image/png");
+      await expect(image).toBeVisible();
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+      expect(await studentPage.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    }
   });
 
   test.afterAll(async () => {

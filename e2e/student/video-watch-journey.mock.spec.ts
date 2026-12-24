@@ -780,18 +780,29 @@ test("comment failure is not presented as zero and retry preserves the draft", a
   await page.getByRole("button", { name: "댓글 보기" }).click();
   await expect(page.getByText("댓글을 불러오지 못했습니다.", { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("아직 댓글이 없습니다. 첫 댓글을 남겨보세요.")).toHaveCount(0);
-  await page.getByPlaceholder("댓글을 입력하세요...").fill("새로 읽으며 작성한 댓글");
+  const draft = page.getByPlaceholder("댓글을 입력하세요...");
+  const text = "새로 읽으며 작성한 댓글";
+  await draft.fill(text);
   state.commentsFail = false;
   await page.getByRole("button", { name: "댓글 다시 불러오기" }).click();
   await expect(page.getByText(state.comments[0].content, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "댓글 닫기" }).click();
   await page.getByRole("button", { name: "댓글 보기" }).click();
-  await expect(page.getByPlaceholder("댓글을 입력하세요...")).toHaveValue("새로 읽으며 작성한 댓글");
+  await expect(draft).toHaveValue(text);
+  // Text alone also matches the textarea until the save completes.
+  const posted = page.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname === "/api/v1/student/video/videos/562/comments/");
   await page.getByRole("button", { name: "등록", exact: true }).click();
-  await expect(page.getByText("새로 읽으며 작성한 댓글", { exact: true })).toBeVisible();
+  const saved = await posted;
+  expect(saved.status()).toBe(201);
+  expect(await saved.json()).toMatchObject({ content: text });
+  await expect(draft).toHaveValue("");
+  const comment = page.getByRole("dialog", { name: "댓글", exact: true }).getByText(text, { exact: true });
+  await expect(comment).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "댓글 보기" }).click();
-  await expect(page.getByText("새로 읽으며 작성한 댓글", { exact: true })).toBeVisible();
+  await expect(comment).toBeVisible();
+  expect(state.comments.filter(item => item.content === text)).toHaveLength(1);
 });
 
 test("like failure rolls back visibly and a retry persists through reload", async ({ page }) => {

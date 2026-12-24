@@ -31,7 +31,7 @@ const PASSWORD_PARAMETER = "/academy/api/development/ymath-realuse-password";
 // 85-minute parent deadline interrupted the final 17-minute video case.
 // Allow the full video budget and variation in the preceding cases. The
 // backend-owned tunnel lifetime and CI credential duration are checked separately.
-const REAL_USE_SUITE_TIMEOUT_MS = 95 * 60_000;
+const REAL_USE_SUITE_TIMEOUT_MS = 105 * 60_000;
 const TUNNEL_TIMEOUT_MS = REAL_USE_SUITE_TIMEOUT_MS + 5 * 60_000;
 const WEB_ORIGIN = "http://localhost:4173";
 const API_ORIGIN = "http://127.0.0.1:18000";
