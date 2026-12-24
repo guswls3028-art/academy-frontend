@@ -299,6 +299,10 @@ for (const width of [390, 1100, 1366]) {
     await expect(guide).toBeInViewport({ ratio: 0.99 });
     await expect(link).toBeInViewport({ ratio: 0.99 });
     await expect(link).toHaveAttribute("href", "/workspace/settings/organization#initial-password");
+    await expect(guide.getByRole("article")).toContainText("학생 등록과 계정 안내");
+    await guide.getByRole("button", { name: "엑셀 등록", exact: true }).click();
+    await expect(guide.getByRole("article")).toContainText("엑셀 등록과 학생 명부 정리");
+    await expect(link).toBeInViewport({ ratio: 0.99 });
     await testInfo.attach(`student-password-guide-${width}`, {
       body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
     });

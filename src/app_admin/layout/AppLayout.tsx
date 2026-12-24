@@ -12,6 +12,7 @@ import { SendMessageModalProvider } from "@admin/domains/messages/context/SendMe
 import { ClinicHighlightProvider } from "@/shared/contexts/ClinicHighlightContext";
 import { useFavicon } from "@/shared/hooks/useFavicon";
 import { GuideTourProvider, GuideTourOverlay } from "@/shared/ui/guide";
+import { GuideMenuContext } from "@/shared/ui/guide/useScreenTopics";
 import QuickNavigationDialog, {
   type QuickNavigationItem,
 } from "@/shared/ui/navigation/QuickNavigationDialog";
@@ -33,6 +34,7 @@ function AppLayoutContent({ overlay }: { overlay?: ReactNode }) {
   const location = useLocation();
   const { user } = useAuth();
   const navigationGroups = useAvailableAdminNavigation();
+  const menuPaths = useMemo(() => navigationGroups.flatMap(group => group.items.map(item => item.to)), [navigationGroups]);
   const featureDiscovery = useWorkspaceFeatures();
   const [quickNavigationOpen, setQuickNavigationOpen] = useState(false);
   const openQuickNavigation = useCallback(() => setQuickNavigationOpen(true), []);
@@ -68,9 +70,11 @@ function AppLayoutContent({ overlay }: { overlay?: ReactNode }) {
       <PptSessionProvider pathname={location.pathname} tenant={tenantCode} userId={user?.id == null ? null : String(user.id)}>
       <AdminLayoutProvider>
         <WorkboxProvider>
-          <Suspense fallback={null}>
-            <ResponsiveAdminLayout onOpenQuickNavigation={openQuickNavigation} />
-          </Suspense>
+          <GuideMenuContext.Provider value={menuPaths}>
+            <Suspense fallback={null}>
+              <ResponsiveAdminLayout onOpenQuickNavigation={openQuickNavigation} />
+            </Suspense>
+          </GuideMenuContext.Provider>
         </WorkboxProvider>
       </AdminLayoutProvider>
       </PptSessionProvider>

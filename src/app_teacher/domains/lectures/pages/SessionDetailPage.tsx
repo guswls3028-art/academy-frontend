@@ -6,6 +6,7 @@ import { sessionScheduleDateLabel } from '@/shared/product/sessions/sessionSched
 import { useSessionScheduleRoster } from '@/shared/hooks/useSessionScheduleRoster';
 import { useSessionScheduleScope } from '@/shared/hooks/useSessionScheduleScope';
 import { useParams, useNavigate, useSearchParams } from "react-router";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { useQuery } from "@tanstack/react-query";
 import { setPreferFullWorkspace } from "@/core/router/MobileWorkspaceRedirect";
 import { EmptyState , ICON } from "@/shared/ui/ds";
@@ -164,6 +165,7 @@ export default function SessionDetailPage() {
         <h1 className="text-[17px] font-bold flex-1 truncate" style={{ color: "var(--tc-text)" }}>
           {title}
         </h1>
+        <FeatureHelp tone="teacher" title="차시 업무 안내" ariaLabel="차시 업무 도움말" />
       </div>
 
       {/* Session info */}

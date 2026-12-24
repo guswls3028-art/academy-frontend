@@ -86,7 +86,17 @@ async function createThroughUi(page: Page, kind: "memo" | "school_score", testIn
     await modal.getByRole("button", { name: "성적표 수집", exact: true }).click();
     await expect(modal.getByRole("radio", { name: "성적 취합", exact: true })).toBeChecked();
   }
-  await modal.getByLabel("설문 제목", { exact: true }).fill(`QA 설문 ${kind} ${stamp}`);
+  const title = modal.getByLabel("설문 제목", { exact: true });
+  const draftTitle = `QA 설문 ${kind} ${stamp}`;
+  await title.fill(draftTitle);
+  if (kind === "memo") {
+    await modal.getByRole("button", { name: "설문 만들기 도움말", exact: true }).click();
+    const guide = page.getByRole("dialog", { name: "설문 만들기 안내", exact: true });
+    await expect(guide.getByRole("heading", { name: "설문 만들기와 응답 내려받기", exact: true })).toBeVisible();
+    await guide.getByRole("button", { name: "도움말 닫기", exact: true }).click();
+    await expect(guide).toBeHidden();
+    await expect(title).toHaveValue(draftTitle);
+  }
   await page.getByLabel("학생에게 안내할 내용").fill("선택한 자녀의 자료와 응답을 제출해 주세요.");
   await page.getByLabel("대상 선택").selectOption("selected");
   for (const student of owned.family!.students) {

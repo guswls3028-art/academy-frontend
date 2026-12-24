@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
 import { FiCheckCircle, FiInfo, FiMessageSquare, FiSmartphone, FiUsers } from "react-icons/fi";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_WIDTH } from "@/shared/ui/modal";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { Button } from "@/shared/ui/ds";
 import { SessionBlockView } from "@/shared/ui/session-block";
 import { PhoneInput010Blocks } from "@/shared/ui/PhoneInput010Blocks";
@@ -545,6 +546,8 @@ export default function StudentCreateModal({
       <ModalHeader
         type="action"
         title="학생 등록"
+        titleAction={<FeatureHelp tone="admin" title="학생 등록 안내" ariaLabel="학생 등록 도움말"
+          topic={mode === "excel" ? "bulk-students" : "register-student"} />}
         description={mode === "choice" ? undefined : mode === "single" ? "학생 한 명을 수동으로 등록합니다" : "엑셀 파일로 학생을 일괄 등록합니다"}
       />
 

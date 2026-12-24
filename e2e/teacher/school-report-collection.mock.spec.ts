@@ -177,6 +177,11 @@ test("교사 홈에서 고른 시험으로 명단을 열고 다시 선택하지 
   await page.clock.setFixedTime(new Date("2026-11-01T00:05:00+09:00"));
   await gotoAndSettle(page, base + "/workspace/mobile");
   const summary = page.getByRole("region", { name: "성적 취합", exact: true });
+  await summary.getByRole("button", { name: "성적 취합 도움말", exact: true }).click();
+  const popup = page.getByRole("dialog", { name: "성적 취합 안내", exact: true });
+  await expect(popup.getByRole("heading", { name: "학교 성적표 취합과 미제출자 재알림" })).toBeVisible();
+  await popup.getByRole("button", { name: "도움말 닫기" }).click();
+  await expect(popup).toHaveCount(0);
   await summary.getByText("시험 변경", { exact: true }).click();
   await summary.getByRole("button", { name: "2학기 중간", exact: true }).click();
   await expect(summary.getByRole("progressbar", { name: "성적표 제출" })).toBeVisible();
@@ -193,7 +198,7 @@ test("교사 홈에서 고른 시험으로 명단을 열고 다시 선택하지 
 });
 
 for (const role of ["admin", "teacher"] as const) {
-  test(`${role} 성적 취합 안내에서 해당 명단을 열어도 알림은 전송되지 않는다`, async ({ page }) => {
+  test(`${role} 성적 취합 안내에서 해당 명단을 열어도 알림은 전송되지 않는다`, async ({ page }, testInfo) => {
     const state = await mockSchoolReports(page, role);
     const mobile = role === "teacher";
     await page.setViewportSize({ width: mobile ? 390 : 1366, height: 900 });
@@ -207,6 +212,26 @@ for (const role of ["admin", "teacher"] as const) {
     await expect(action).toHaveAttribute("href", mobile ? "/workspace/mobile/results?tab=school-report" : "/workspace/students/surveys/collection");
     await action.click();
     await expect(page.getByRole("button", { name: /^재알림/ })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "원본 필수" })).not.toBeChecked();
+    const url = page.url();
+    await page.getByRole("button", { name: "가이드북", exact: true }).click();
+    const book = page.getByRole("dialog", { name: /가이드북/ });
+    await expect(book.getByRole("heading", { name: "학교 성적표 취합과 미제출자 재알림" })).toBeVisible();
+    await book.getByRole("button", { name: "전체 목차", exact: true }).click();
+    await expect(book.getByRole("article")).toHaveCount(0);
+    await book.getByRole("button", { name: "현재 화면", exact: true }).click();
+    await expect(book.getByRole("article")).toContainText("점수·원본");
+    await page.keyboard.press("Escape");
+    await expect(book).toBeHidden();
+    const help = page.getByRole("button", { name: "원본 필수 도움말", exact: true });
+    await help.press("Enter");
+    const popup = page.getByRole("dialog", { name: "원본 필수 안내", exact: true });
+    await expect(popup.getByRole("article")).toContainText("점수만 입력한 학생");
+    await expect(popup.getByRole("link")).toHaveCount(0);
+    await testInfo.attach(`roster-help-${role}`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    await page.keyboard.press("Escape");
+    await expect(help).toBeFocused();
+    await expect(page).toHaveURL(url);
     await expect(page.getByRole("checkbox", { name: "원본 필수" })).not.toBeChecked();
     expect(state.reminders).toHaveLength(0);
     expect(state.alimtalkConfirms).toHaveLength(0);
@@ -223,6 +248,10 @@ test("원본 필수로 바꾸면 선택을 초기화하고 점수만 입력한 �
   await expect(page.getByRole("checkbox", { name: "원본 학생 선택" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /알림톡 미리보기/ })).toHaveCount(0);
   await page.getByRole("checkbox", { name: "점수 학생 선택" }).check();
+  await page.getByRole("button", { name: "원본 필수 도움말" }).click();
+  await page.getByRole("dialog", { name: "원본 필수 안내" }).getByRole("button", { name: "도움말 닫기" }).click();
+  await expect(page.getByRole("checkbox", { name: "점수 학생 선택" })).toBeChecked();
+  expect(state.reminders).toHaveLength(0);
   await page.getByRole("button", { name: "앱으로 제출 요청" }).click();
   const dialog = page.getByRole("alertdialog", { name: "성적표 제출 요청" });
   await expect(dialog).toContainText("점수만 입력한 학생");

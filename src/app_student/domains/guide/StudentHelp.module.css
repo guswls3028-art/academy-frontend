@@ -3,6 +3,8 @@
 .dialog { width: min(100%, 480px); max-height: 85vh; max-height: 85dvh; display: flex; flex-direction: column; background: var(--stu-surface-1); color: var(--stu-text); border-radius: 16px; overflow: hidden; box-shadow: var(--stu-shadow-3); }
 .bar { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 16px; border-bottom: 1px solid var(--stu-border); }
 .bar strong { flex: 1; }
+.bar button.index { width: auto; padding: 0 6px; color: var(--stu-primary); font-size: 13px; font-weight: 650; }
+.body h2.divider { margin-top: 20px; border-top: 1px solid var(--stu-border); padding-top: 16px; }
 .bar button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: inherit; cursor: pointer; }
 .body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px; }
 .body h2 { margin: 0; font-size: 20px; }

@@ -47,7 +47,7 @@ import { formatSessionBlockLabel } from "@/shared/ui/session-block";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { useProgram } from "@/shared/program";
 import { isWeeklyGuideSession, useWeeklyGuideEnabled } from "@/shared/weeklyGuide/api";
-import { InlineHelp } from "@/shared/ui/guide";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import type { SessionOmrUploadTarget } from "./SessionOmrUploadAction";
 import { sessionAssessmentQueryKeys } from "@admin/domains/sessions/api/sessionAssessmentQueries";
 import { adminResultsQueryKeys } from "@admin/domains/results/queryKeys";
@@ -1261,11 +1261,10 @@ export default function SessionScoresEntryPage({
         </>
       )}
       <div className="scores-selection-bar__help">
-        <InlineHelp
+        <FeatureHelp
           title={isEditMode ? "빠른 성적 입력 안내" : "성적표 보기 안내"}
           ariaLabel={isEditMode ? "성적 입력 도움말" : "성적표 도움말"}
           tone="admin"
-          align="left"
         >
           {isEditMode ? (
             <ul>
@@ -1288,7 +1287,7 @@ export default function SessionScoresEntryPage({
               <li>회색 <strong>-</strong>는 해당 시험·과제에 아직 배정되지 않은 상태입니다.</li>
             </ul>
           )}
-        </InlineHelp>
+        </FeatureHelp>
       </div>
     </div>
   );

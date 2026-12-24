@@ -136,7 +136,21 @@ async function verifyGuideJourney(
         await expect(page.locator("main .lecture-overview")).toHaveCount(0);
       } else if (guide.scope === "student") {
         await expect(page.locator('[data-guide="submit-target"]').getByText("1. 제출 대상 선택", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "과제 제출 도움말", exact: true }).click();
+        const help = page.getByRole("dialog", { name: "과제 제출 안내", exact: true });
+        await expect(help.getByRole("article")).toContainText("24시간");
+        await expect(help).toBeInViewport({ ratio: 0.99 });
+        await help.getByRole("button", { name: "도움말 닫기" }).click();
+        await expect(help).toHaveCount(0);
+      } else if (guide.scope === "teacher") {
+        await page.getByRole("button", { name: "가이드북", exact: true }).click();
+        const book = page.getByRole("dialog", { name: /가이드북/ });
+        await book.getByRole("button", { name: "출결", exact: true }).click();
+        await expect(book.getByRole("heading", { name: "모바일 출결 입력" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(book).toBeHidden();
       }
+      await expect(page).toHaveURL(`${BASE}${guide.target}`);
       await expect(page.locator("html[data-jsw-workspace], [data-jsw-student]")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     }
@@ -357,6 +371,9 @@ test.describe("Production canary", () => {
         await page.getByRole("button", { name: "학생 관리 도움말", exact: true }).click();
         const guide = page.getByRole("dialog", { name: "학생 관리 안내" });
         await expect(guide).toBeInViewport({ ratio: 0.99 });
+        await expect(guide.getByRole("article")).toContainText("학생 등록과 계정 안내");
+        await guide.getByRole("button", { name: "엑셀 등록", exact: true }).click();
+        await expect(guide.getByRole("article")).toContainText("엑셀 등록과 학생 명부 정리");
         const link = guide.getByRole("link", { name: title });
         await expect(link).toBeInViewport({ ratio: 0.99 });
         await link.click();

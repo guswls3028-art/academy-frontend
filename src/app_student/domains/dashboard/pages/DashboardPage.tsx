@@ -1,4 +1,5 @@
 import actions from "./QuickActions.module.css";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { CalendarDays, Camera, MessageSquareText, UserRoundPlus } from "lucide-react";
 /* eslint-disable no-restricted-syntax */
 /** 학생 홈은 오늘의 행동, 학부모 홈은 선택한 자녀의 현황을 보여 준다. */
@@ -510,7 +511,11 @@ export default function DashboardPage() {
         선생님이 예약 확인을 요청했어요 · {prompt.date} {prompt.start} {prompt.title} <span aria-hidden="true">›</span>
       </Link>}
       <div className={todayStyles.todayHeading}>
-        <div><h1>{jswHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1>
+        <div>
+          <div className="flex items-center gap-2">
+            <h1>{jswHome && user?.name ? `반가워요, ${user.name}님!` : "오늘"}</h1>
+            <FeatureHelp tone="student" title="오늘 할 일 안내" ariaLabel="오늘 할 일 도움말" />
+          </div>
           {learningHome && !gradesQ.isError && !gradesQ.isPending && failedHomeworks.length > 0 ? (
             <Link to={failedHomeworks.length === 1 && firstHref ? firstHref : "/student/grades?view=homework"} className={todayStyles.homeworkHint}>
               숙제 {failedHomeworks.length}개가 남았어요 <span aria-hidden="true">›</span>

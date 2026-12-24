@@ -331,6 +331,36 @@ async function stubAuthenticatedApp(
 test.use({ serviceWorkers: "block" });
 test.skip(!isLocalBase(BASE), "Local route-mock spec. Set E2E_BASE_URL to localhost to run.");
 
+for (const role of ["student", "parent"] as const) {
+  test(`${role} 제출 카드의 도움말은 제출하거나 다른 화면으로 이동하지 않는다`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: role === "student" ? 390 : 1366, height: 850 });
+    await stubAuthenticatedApp(page, { role, required: false });
+    await gotoAndSettle(page, BASE + "/student/submit");
+    const direct = page.getByRole("button", { name: "학교 성적표 직접 입력 도움말", exact: true });
+    await expect(direct).toHaveCount(role === "student" ? 1 : 0);
+    const url = page.url();
+    const help = page.getByRole("button", { name: "틀린 번호 제출 도움말", exact: true });
+    await help.click();
+    const popup = page.getByRole("dialog", { name: "틀린 번호 제출 안내", exact: true });
+    await expect(popup.getByRole("heading", { name: "틀린 번호 제출과 수정" })).toBeVisible();
+    await expect(popup).toContainText("학부모는 자녀를 선택하고 제출한 내용만 확인");
+    await expect(popup.getByRole("link")).toHaveCount(0);
+    await expect(popup).toBeInViewport({ ratio: 0.99 });
+    await testInfo.attach(`student-submit-help-${role}`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    const recovery = popup.locator("details").first();
+    await recovery.locator("summary").press("Enter");
+    await expect(recovery.locator("p")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(help).toBeFocused();
+    await page.getByRole("button", { name: "과제 제출 도움말", exact: true }).click();
+    const homework = page.getByRole("dialog", { name: "과제 제출 안내", exact: true });
+    await expect(homework).toContainText("24시간");
+    await homework.getByRole("button", { name: "도움말 닫기" }).click();
+    await expect(page).toHaveURL(url);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
+}
+
 test.describe("초기 계정 안내 대기", () => {
   test("학생 화면이 열린 상태에서 비밀번호 변경을 미루고 뒤이어 계정 안내를 확인한다", async ({ page }) => {
     const state = await stubAuthenticatedApp(page, { role: "student", mustChangePassword: true });

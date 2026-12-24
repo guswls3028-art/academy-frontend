@@ -7,7 +7,7 @@ import { useNavigate, useLocation } from "react-router";
 
 import DomainTabs, { type DomainTab } from "./DomainTabs";
 import DomainPanel from "./DomainPanel";
-import { InlineHelp } from "@/shared/ui/guide";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import PageTrail from "@/shared/ui/navigation/PageTrail";
 import { workspaceSectionForPath } from "@/core/navigation/workspaceSections";
 import "./DomainLayout.css";
@@ -85,21 +85,10 @@ export default function DomainLayout({
             <div className="domain-layout__title-stack">
               <div className="domain-layout__heading-line">
                 <h1 className="domain-layout__title">{title}</h1>
-                {helpContent != null && (
-                  <InlineHelp
-                    title={resolvedHelpTitle}
-                    tone="admin"
-                    align="left"
-                    ariaLabel={`${title} 도움말`}
-                    className="domain-layout__help"
-                  >
-                    {typeof helpContent === "string" ? (
-                      <p>{helpContent}</p>
-                    ) : (
-                      helpContent
-                    )}
-                  </InlineHelp>
-                )}
+                <FeatureHelp title={resolvedHelpTitle} tone="admin"
+                  ariaLabel={`${title} 도움말`} className="domain-layout__help">
+                  {typeof helpContent === "string" ? <p>{helpContent}</p> : helpContent}
+                </FeatureHelp>
               </div>
               {showVisibleDescription && (
                 <div className="domain-layout__description">

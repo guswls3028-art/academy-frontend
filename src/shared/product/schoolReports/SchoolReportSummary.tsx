@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { ChevronDown } from "lucide-react";
 import { fetchSchoolReportSummary, schoolReportKeys } from "@/shared/api/contracts/schoolReports";
 import { Button, ICON } from "@/shared/ui/ds";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { collectionPath, periodKey, schoolReportPeriodLabel } from "./period";
 import SchoolReportPeriodPicker from "./SchoolReportPeriodPicker";
 import { useReportPeriod } from "./useReportPeriod";
@@ -24,7 +25,11 @@ export default function SchoolReportSummary({ mobile = false }: { mobile?: boole
   return (
     <section className={styles.panel} aria-labelledby="school-report-summary">
       <div className={styles.heading}>
-        <h2 id="school-report-summary">성적 취합</h2>
+        <div className={styles.caption}>
+          <h2 id="school-report-summary">성적 취합</h2>
+          <FeatureHelp tone={mobile ? "teacher" : "admin"} topic="school-report"
+            title="성적 취합 안내" ariaLabel="성적 취합 도움말" />
+        </div>
         <Button size="sm" intent="primary" onClick={() => navigate(path + periodKey(period))}>성적 취합 요청</Button>
       </div>
       <details className={styles.picker}>

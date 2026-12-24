@@ -6,6 +6,7 @@ import { expect, test } from "./fixtures/strictTest";
 import { ADMIN_WORKFLOWS } from "../src/shared/ui/guide/content/adminWorkflows";
 import { TEACHER_WORKFLOWS } from "../src/shared/ui/guide/content/teacherWorkflows";
 import { STUDENT_WORKFLOWS } from "../src/shared/ui/guide/content/studentWorkflows";
+import { screenTopics } from "../src/shared/ui/guide/screenTopics";
 import type { GuideMediaSource } from "../src/shared/ui/guide/guideMediaData";
 import { verifyFeatureGuideImages } from "./helpers/featureGuideEvidence";
 const featureBooks = JSON.parse(readFileSync(new URL("../src/shared/ui/guide/content/feature-guide-books.json", import.meta.url), "utf8")) as typeof import("../src/shared/ui/guide/content/feature-guide-books.json").default;
@@ -310,6 +311,34 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/core/program/**", (route) => route.fulfill({
     json: { tenantCode: "hakwonplus", display_name: "학원플러스", ui_config: {}, feature_flags: {}, is_active: true },
   }));
+});
+
+test("역할별 모든 업무 안내가 관련 화면에 연결되고 다른 앱의 경로는 제외된다", () => {
+  for (const { role, articles } of GUIDES) {
+    if (role !== "student" && role !== "teacher" && role !== "admin") throw new Error(role);
+    const routes = articles.map(item => item.path);
+    if (role === "admin") routes.push(...["attendance", "assignments", "exams", "scores"].map(
+      tab => "/workspace/lectures/14/sessions/28/" + tab,
+    ));
+    const mapped = routes.flatMap(path => {
+      const url = new URL(path, BASE);
+      return screenTopics(role, url.pathname, url.search);
+    });
+    expect([...new Set(mapped)].sort(), role).toEqual(articles.map(item => item.id).sort());
+  }
+  const session = "/workspace/mobile/classes/14/sessions/28";
+  expect(screenTopics("teacher", session, "?tab=attendance")).toEqual(["attendance"]);
+  expect(screenTopics("teacher", session, "?tab=scores")).toEqual(["scores"]);
+  expect(screenTopics("teacher", "/workspace/mobile/results", "?tab=school-report")).toEqual(["school-report"]);
+  expect(screenTopics("teacher", "/workspace/mobile/students/8", "?tab=school-report")).toEqual(["students"]);
+  expect(screenTopics("admin", "/workspace/students/surveys/new")).toEqual(["surveys"]);
+  expect(screenTopics("admin", "/workspace/students/surveys/collection")).toEqual(["school-report"]);
+  expect(screenTopics("student", "/student/exams/1/result")).toEqual(["check-grades"]);
+  expect(screenTopics("student", "/student/exams/1/submit")).toEqual(["take-exam"]);
+  expect(screenTopics("student", "/workspace/students")).toEqual([]);
+  expect(screenTopics("admin", "/workspace/mobile/students")).toEqual([]);
+  expect(screenTopics("teacher", "/workspace/mobile/guide", "?topic=students")).toEqual([]);
+  expect(screenTopics("student", "/student/submit/constructor")).toEqual([]);
 });
 
 test("each role has unique guide topics and all next steps resolve within that role", () => {
