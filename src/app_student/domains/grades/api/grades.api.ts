@@ -72,6 +72,7 @@ export type MyHomeworkGradeSummary = {
   teacher_accepted?: boolean;
   /** 최신 재응시 통과/교사 완료로 제출 파일 변경이 잠긴 상태. */
   submission_media_locked?: boolean;
+  is_weekly_omr?: boolean;
   /** Required submission, accepted evidence awaiting review, or reviewed. */
   submission_state?: "needs_submission" | "awaiting_review" | "reviewed";
   practice_inspection?: { solved: number | null; total: number | null; feedback: string };

@@ -1539,7 +1539,7 @@ for (const viewer of ["student", "parent"] as const) {
   test(`정성원영어 외부 학원 학생·정성원 학부모의 원래 제출 화면 유지 (${viewer})`, async ({ page }) => {
     const tenantCode = viewer === "student" ? "hakwonplus" : "jeongseongwon-lab";
     const academy = { tenantCode, token: fakeJwt(tenantCode), legacyMedia: true };
-    const origin = await installPreviewOrigin(page, BASE, undefined, { token: academy.token, role: "student" });
+    const origin = await installPreviewOrigin(page, BASE, viewer === "student" ? "hakwonplus.com" : undefined, { token: academy.token, role: "student" });
     await installApi(page, 0, viewer, {}, false, 0, [], academy);
     await page.goto(`${origin}/student/submit/assignment`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("1. 제출 대상 선택")).toBeVisible();

@@ -868,8 +868,28 @@ test.describe("정성원영어 검토본 학생 홈", () => {
     });
   }
 
+  for (const [hostname, wrongCode, rightCode] of [
+    ["www.xn--oj4bo6fugp3an0c.com", "hakwonplus", tenant],
+    ["hakwonplus.com", tenant, "hakwonplus"],
+  ]) {
+    test(`다른 학원의 프로그램 응답을 거부하고 같은 주소에서 복구한다 · ${hostname}`, async ({ page }) => {
+      const origin = await installPreviewOrigin(page, BASE, hostname);
+      await installStudentApi(page, { programTenantCode: wrongCode });
+      await page.goto(`${origin}/student/dashboard`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByText(/접속한 주소와 학원 정보가 일치하지 않습니다/)).toBeVisible();
+      await expect(page.getByTestId("stu-topbar-brand-home")).toHaveCount(0);
+      await expect(page.locator("html[data-jsw-workspace], [data-jsw-student]")).toHaveCount(0);
+      await page.route("**/api/v1/core/program/", route => route.fulfill({ json: {
+        tenantCode: rightCode, display_name: "QA", is_active: true, ui_config: {}, feature_flags: {},
+      } }));
+      await page.getByRole("button", { name: "다시 시도" }).click();
+      await expect(page.getByTestId("stu-topbar-brand-home")).toBeVisible();
+      await expect(page.locator("[data-jsw-student]")).toHaveCount(rightCode === tenant ? 1 : 0);
+      await expect(page).toHaveURL(`${origin}/student/dashboard`);
+    });
+  }
+
   for (const scenario of [
-    { label: "서버가 다른 학원을 반환할 때", programTenantCode: "hakwonplus", hostname: undefined, parent: false },
     { label: "종료된 검수 호스트일 때", programTenantCode: tenant, hostname: new URL(BASE).host, parent: false },
     { label: "학부모일 때", programTenantCode: tenant, hostname: undefined, parent: true },
   ]) {

@@ -408,7 +408,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
     { wrong: "host" }, { wrong: "tenant" },
     { wrong: "host", learningFeatures: true }, { wrong: "tenant", learningFeatures: true },
   ]) {
-    test(`다른 ${wrong}에서 기본 강의 화면을 유지한다 · 기능 ${learningFeatures ? "활성" : "미지정"} @jsw-current-session`, async ({ page }) => {
+    test(`다른 ${wrong}에서 전용 강의를 열지 않는다 · 기능 ${learningFeatures ? "활성" : "미지정"} @jsw-current-session`, async ({ page }) => {
       const origin = await installPreviewOrigin(page, BASE, wrong === "host" ? new URL(BASE).host : undefined);
       const tenantCode = wrong === "tenant" ? "hakwonplus" : "jeongseongwon-lab";
       await seedLectureAdmin(page, { preview: { origin, tenantCode, learningFeatures } });
@@ -418,6 +418,18 @@ test.describe("정성원영어 개발 강의 현황", () => {
         if (url.pathname.endsWith("/lectures/sessions/") && url.searchParams.has("date")) dayQueries.push(url.href);
       });
       await page.goto(`${origin}/workspace/lectures`, { waitUntil: "domcontentloaded" });
+      if (wrong === "tenant") {
+        await expect(page.getByText(/접속한 주소와 학원 정보가 일치하지 않습니다/)).toBeVisible();
+        await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toHaveCount(0);
+        expect(dayQueries).toEqual([]);
+        await page.route("**/api/v1/core/program/", route => route.fulfill({ json: {
+          tenantCode: "jeongseongwon-lab", display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {},
+        } }));
+        await page.getByRole("button", { name: "다시 시도" }).click();
+        await expect(page.locator("html[data-jsw-workspace]")).toHaveCount(1);
+        await expect(page.getByRole("region", { name: "강의 현황" })).toBeVisible();
+        return;
+      }
       await expect(page.getByRole("link", { name: "Alpha 강의 열기" })).toBeVisible();
       await expect(page.getByRole("region", { name: "강의 현황" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "현재 수업" })).toHaveCount(0);

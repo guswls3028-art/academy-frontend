@@ -612,8 +612,11 @@ release readonly strict browser는 이 exact host/path/SHA-512 mismatch 한 줄�
 `screen_id`와 `device_class` 두 필드이며 기기는 `desktop` 또는 `mobile`이다.
 이 프로필 관측은 운영 API에 전송하지 않으므로 학생 활동 기록에도 추가되지 않는다.
 
-영상 목록에서는 인증된 `GET /api/v1/student/video/me/` 응답이 해당 브라우저에 제공한
-`cdn.hakwonplus.com`의 서명된 HLS `thumbnail.jpg` URL만 이미지 GET으로 실제 조회한다.
+영상 목록에서는 인증된 `GET /api/v1/student/video/me/` 응답에서 썸네일 주소를 등록한다.
+쿼리가 없거나 학생 영상 홈이 시청 요청을 함께 받는 `?include_watch_requests=1`인 경우에만
+등록하며 다른 값, 중복 또는 추가 파라미터가 있으면 등록하지 않는다.
+이 응답이 해당 브라우저에 제공한 `cdn.hakwonplus.com`의 서명된 HLS `thumbnail.jpg`
+URL만 이미지 GET으로 실제 조회한다.
 `/student/video`에서 시작한 요청이어야 하고 인증·쿠키·테넌트·CSRF 헤더가 있거나 CDN이
 리디렉션, 오류, JPEG 이외 응답을 반환하면 실패한다. 서명 검증은 CDN이 수행하며 URL의
 서명 값은 검증 로그에 출력하지 않는다.

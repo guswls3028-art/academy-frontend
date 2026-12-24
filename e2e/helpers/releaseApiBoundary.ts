@@ -1933,7 +1933,8 @@ export async function installReleaseContextGuard(
           && response.headers()["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json") {
           videoMultipart.observe(target.pathname, response.status(), data, await response.json());
         }
-        if (boundary.mode === "readonly" && request.method() === "GET" && !target.search
+        if (boundary.mode === "readonly" && request.method() === "GET"
+          && (target.search === "" || target.search === "?include_watch_requests=1")
           && target.pathname === "/api/v1/student/video/me/" && response.status() === 200
           && /^Bearer \S+$/.test(headers.authorization ?? "")) {
           const catalog: unknown = await response.json();

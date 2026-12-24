@@ -2,7 +2,9 @@ import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
-import type { MyWeeklyOmrDay, WeeklyOmrReport } from "@/shared/api/contracts/weeklyOmr";
+import type { MyWeeklyOmrDay, WeeklyOmrReport, WeeklyOmrResult } from "@/shared/api/contracts/weeklyOmr";
+import { useAuthContext } from "@/auth/context/AuthContext";
+import { studentQueryKeys } from "@student/shared/api/queryKeys";
 import WeeklyOmrReportDetails from "@/shared/ui/assessment/WeeklyOmrReportDetails";
 import WeeklyOmrPhoto from "@/shared/ui/assessment/WeeklyOmrPhoto";
 import { manualChoices, weeklyChoiceLabel } from "@/shared/ui/assessment/weeklyOmrChoices";
@@ -15,8 +17,9 @@ import studentApi from "@student/shared/api/student.api";
 import { fetchHomeworkMedia, fetchHomeworkMediaPreview } from "../api/homeworkMedia.api";
 import { uploadHomeworkFile } from "../api/uploadHomeworkFile";
 
-function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: boolean; refresh: () => Promise<unknown> }) {
+function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; readOnly: boolean; open: boolean; refresh: () => Promise<unknown> }) {
   const qc = useQueryClient();
+  const { user } = useAuthContext();
   const [mode, setMode] = useState<"photo" | "manual">("photo");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ day: day.revision, response: day.response?.revision });
@@ -28,7 +31,7 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
   const media = useQuery({
     queryKey: assessmentKeys.media(day.homework_id, day.enrollment_id),
     queryFn: () => fetchHomeworkMedia(day.homework_id, day.enrollment_id),
-    enabled: !readOnly && (!day.response || editing) && day.online && !day.teacher_locked && mode === "photo",
+    enabled: open && !readOnly && (!day.response || editing) && day.online && !day.teacher_locked && mode === "photo",
   });
   const submit = useMutation({
     mutationFn: async () => {
@@ -44,21 +47,35 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
           const occupied = new Set(collection.files.filter((item) => item.status !== "removed").map((item) => item.position));
           let position = saved?.position ?? 0;
           if (!saved) while (occupied.has(position)) position += 1;
-          await uploadHomeworkFile({ id: day.homework_id, enrollmentId: day.enrollment_id }, {
+          const receipt = await uploadHomeworkFile({ id: day.homework_id, enrollmentId: day.enrollment_id, submissionKind: "weekly_omr" }, {
             file: file.file, clientFileId: file.id, uploadBatchId: file.id, position,
           }, new AbortController().signal, setProgress);
           const updated = await fetchHomeworkMedia(day.homework_id, day.enrollment_id);
-          photoId = updated.files.find((item) => item.client_file_id === file.id && item.status === "uploaded")?.id ?? null;
+          // A retry by content can retain an earlier client ID even after a failed upload.
+          photoId = updated.files.find((item) => item.status === "uploaded" && item.media_kind === "image"
+            && item.mime_type?.startsWith("image/") && !item.legacy && (item.client_file_id === file.id
+              || (receipt?.id && item.id === receipt.id)))?.id ?? null;
         }
         if (!photoId) throw new Error("사진 저장을 확인하지 못했습니다. 다시 제출해 주세요.");
         payload.photo_id = Number(photoId);
       } else {
         payload.photo_id = Number(existingId);
       }
-      await studentApi.post(`/homeworks/${day.homework_id}/weekly-omr/submit/`, payload);
+      return (await studentApi.post<WeeklyOmrResult>(`/homeworks/${day.homework_id}/weekly-omr/submit/`, payload)).data;
     },
-    onSuccess: async () => { setEditing(false); await Promise.all([refresh(), qc.invalidateQueries({ queryKey: assessmentKeys.weekly("student") })]); },
-    onError: () => { void media.refetch(); void refresh(); },
+    onSuccess: async (saved) => {
+      if (saved?.revision && user) {
+        qc.setQueryData<MyWeeklyOmrDay[]>(assessmentKeys.mine(user.id, null), (days) => days?.map((item) =>
+          item.homework_id === day.homework_id && item.enrollment_id === day.enrollment_id
+            && item.revision === draft.day && item.response?.revision === draft.response
+            ? { ...item, response: saved } : item));
+      }
+      setFile(null);
+      setEditing(false);
+      await Promise.all([refresh(), qc.invalidateQueries({ queryKey: assessmentKeys.weekly("student") }),
+        qc.invalidateQueries({ queryKey: studentQueryKeys.gradesSummary })]);
+    },
+    onError: () => { if (mode === "photo") void media.refetch(); void refresh(); },
   });
   if (day.response && !editing) {
     const r = day.response;
@@ -98,12 +115,17 @@ function DayAnswer({ day, readOnly, refresh }: { day: MyWeeklyOmrDay; readOnly: 
         <span>{file?.file.name || "답안지 전체 사진 선택"}</span>
         <input aria-label="답안지 전체 사진" type="file" accept="image/*" disabled={submit.isPending} onChange={(event) => {
           const selected = event.currentTarget.files?.[0];
-          setFile(selected ? { file: selected, id: createRandomUuid() } : null);
+          event.currentTarget.value = "";
+          if (!selected) return;
+          setFile({ file: selected, id: createRandomUuid() });
           setExistingId(""); setProgress(0);
         }} />
       </label>
       {media.data?.files.some((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy) && <label>이미 올린 사진 선택{" "}
-        <select disabled={submit.isPending || !!file} value={existingId} onChange={(e) => setExistingId(e.currentTarget.value)}>
+        <select disabled={submit.isPending} value={existingId} onChange={(e) => {
+          setExistingId(e.currentTarget.value);
+          if (e.currentTarget.value) { setFile(null); setProgress(0); }
+        }}>
           <option value="">사진 선택</option>{media.data.files.filter((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy)
             .map((item) => <option key={item.id} value={item.id}>{item.original_filename}</option>)}</select></label>}
       {media.isError && <button type="button" className="stu-btn stu-btn--secondary" onClick={() => void media.refetch()}>기존 사진 다시 확인</button>}
@@ -142,6 +164,7 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
   query: UseQueryResult<MyWeeklyOmrDay[]>; readOnly: boolean; sessionId: number | null; homeworkId: number | null; studentName?: string;
 }) {
   const [openDay, setOpenDay] = useState<string | null>();
+  const [visited, setVisited] = useState<Set<string>>(() => new Set());
   const days = query.data?.filter((d) => (!sessionId || sessionId === d.session_id) && (!homeworkId || homeworkId === d.homework_id)) ?? [];
   if (query.isSuccess && !days.length) return null;
   // A direct link only shows part of a week. Never count a filtered subset as a full week.
@@ -151,7 +174,10 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
     const open = openDay === undefined ? homeworkId === day.homework_id && days.length === 1 : openDay === key;
     return <details key={key} className={readOnly ? styles.disclosure : `${styles.disclosure} ${sheet.dayItem}`}
       open={open} onToggle={(event) => {
-        if (event.currentTarget.open) setOpenDay(key);
+        if (event.currentTarget.open) {
+          setVisited((current) => current.has(key) ? current : new Set(current).add(key));
+          setOpenDay(key);
+        }
         else setOpenDay((current) => current === key ? null : current);
       }}>
       <summary>
@@ -160,7 +186,7 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
       </summary>
       <p>{day.lecture} · {day.count}문항 · 달성 기준 {day.threshold}%{day.due_date ? ` · 마감 ${day.due_date}` : ""}</p>
       <p>우리 반 제출 {day.class_submitted} / {day.class_assigned}명 · 지각 {day.class_late}명 · 미제출 {day.class_assigned - day.class_submitted}명</p>
-      {open && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} readOnly={readOnly} refresh={query.refetch} />}
+      {(open || visited.has(key)) && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} open={open} readOnly={readOnly} refresh={query.refetch} />}
       {open && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student" name={studentName}
         load={async () => (await studentApi.get<WeeklyOmrReport>(`/homeworks/${day.homework_id}/weekly-omr/report/`, { params: { enrollment_id: day.enrollment_id } })).data} />}
     </details>;
@@ -168,7 +194,7 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
   return <section className={readOnly ? styles.panel : `${styles.panel} ${sheet.panel}`} aria-label="주간지 숙제 OMR">
     <div className={styles.header}><h2>주간지 숙제 OMR</h2><button type="button" className="stu-btn stu-btn--secondary" onClick={() => void query.refetch()}>새로고침</button></div>
     {query.isPending && <p role="status">배정된 Day 불러오는 중…</p>}
-    {query.isError && <p role="alert">주간지 과제를 불러오지 못했습니다. 새로고침해 주세요.</p>}
+    {query.isError && <p role="alert">주간지 과제를 불러오지 못했습니다. 위의 새로고침을 눌러 다시 확인해 주세요.</p>}
     {weeks ? weeks.map(week => (
       <details key={week.key} className={sheet.week} open={weeks.length === 1}>
         <summary>
