@@ -361,6 +361,41 @@ for (const role of ["student", "parent"] as const) {
   });
 }
 
+for (const [width, height, safeBottom] of [
+  [390, 844, 0],
+  [561, 620, 24],
+  [844, 390, 0],
+  [1023, 620, 0],
+] as const) {
+  test(`학부모는 제출 도움말을 끝까지 읽고 하단 메뉴 위의 전체 가이드를 연다 ${width}×${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await stubAuthenticatedApp(page, { role: "parent", required: false });
+    await gotoAndSettle(page, BASE + "/student/submit");
+    if (safeBottom) {
+      await page.addStyleTag({ content: `[data-app="student"] { --stu-safe-bottom: ${safeBottom}px !important; }` });
+    }
+    const tabs = page.getByRole("navigation", { name: "하단 메뉴", exact: true });
+    await expect(tabs).toBeVisible();
+    await page.getByRole("button", { name: "가이드북", exact: true }).click();
+    const popup = page.getByRole("dialog", { name: "학생·학부모 가이드북" });
+    const article = popup.getByRole("article", { name: "과제 사진·동영상 제출" });
+    const recovery = article.locator("details").last();
+    await recovery.locator("summary").click();
+    await expect(recovery.locator("p")).toBeVisible();
+
+    const fullGuide = popup.getByRole("button", { name: "학생·학부모 전체 가이드" });
+    await fullGuide.scrollIntoViewIfNeeded();
+    await expect(fullGuide).toBeInViewport({ ratio: 0.99 });
+    const tabsTop = await tabs.evaluate(element => element.getBoundingClientRect().top);
+    expect(await fullGuide.evaluate(element => element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(tabsTop);
+    await testInfo.attach(`parent-submit-guide-${width}`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    await fullGuide.click();
+    await expect(popup).toBeHidden();
+    await expect(page).toHaveURL(/\/student\/guide$/);
+    await expect(page.getByRole("searchbox", { name: "어떤 작업이 필요한가요?" })).toBeVisible();
+  });
+}
+
 test.describe("초기 계정 안내 대기", () => {
   test("학생 화면이 열린 상태에서 비밀번호 변경을 미루고 뒤이어 계정 안내를 확인한다", async ({ page }) => {
     const state = await stubAuthenticatedApp(page, { role: "student", mustChangePassword: true });

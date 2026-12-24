@@ -13,6 +13,7 @@
 }
 
 .guidebook-launcher[data-tone="teacher"] {
+  --guidebook-insets: calc(var(--tc-tabbar-h, 56px) + var(--tc-safe-top, 0px) + var(--tc-safe-bottom, 0px));
   --guidebook-accent: var(--tc-primary, #2563eb);
   --guidebook-panel: var(--tc-surface, #fff);
   --guidebook-panel-soft: var(--tc-surface-soft, #f8fafc);
@@ -22,6 +23,7 @@
 }
 
 .guidebook-launcher[data-tone="student"] {
+  --guidebook-insets: calc(var(--stu-tabbar-h, 60px) + var(--stu-safe-top, 0px) + var(--stu-safe-bottom, 0px));
   --guidebook-accent: var(--stu-primary, #2563eb);
   --guidebook-panel: var(--stu-surface-1, #fff);
   --guidebook-panel-soft: var(--stu-surface-soft, #f8fafc);
@@ -92,7 +94,9 @@
   top: calc(100% + 10px);
   z-index: 1200;
   width: min(370px, calc(100vw - 24px));
-  max-height: min(620px, calc(100vh - 84px));
+  /* The sticky header and its popup sit below the fixed tab bar in stacking order. */
+  max-height: min(620px, calc(100vh - 84px - var(--guidebook-insets, 0px)));
+  max-height: min(620px, calc(100dvh - 84px - var(--guidebook-insets, 0px)));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -378,7 +382,8 @@
     right: 12px;
     left: 12px;
     width: auto;
-    max-height: calc(100vh - 74px);
+    max-height: calc(100vh - 74px - var(--guidebook-insets, 0px));
+    max-height: calc(100dvh - 74px - var(--guidebook-insets, 0px));
   }
 
   .guidebook-launcher[data-align="left"] .guidebook-popup,
@@ -386,4 +391,22 @@
     right: 12px;
     left: 12px;
   }
+}
+
+/* On short displays let the entire book scroll so its fixed sections cannot squeeze out the article. */
+@media (max-height: 540px) {
+  .guidebook-popup {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 56px;
+  }
+  .guidebook-popup__header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: 6px;
+    background-color: var(--guidebook-panel);
+  }
+  .guidebook-popup__body { overflow: visible; }
 }

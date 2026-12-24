@@ -160,9 +160,18 @@ async function verifyGuideJourney(
         const book = page.getByRole("dialog", { name: /가이드북/ });
         await book.getByRole("button", { name: "출결", exact: true }).click();
         await expect(book.getByRole("heading", { name: "모바일 출결 입력" })).toBeVisible();
+        const fullGuide = book.getByRole("button", { name: "선생님 전체 가이드", exact: true });
+        await expect(fullGuide).toBeInViewport({ ratio: 0.99 });
+        await fullGuide.click({ trial: true });
         await capturePopup(book, testInfo, "teacher", width);
         await page.keyboard.press("Escape");
         await expect(book).toBeHidden();
+        await page.getByRole("button", { name: "가이드북", exact: true }).click();
+        await fullGuide.click();
+        await expect(page).toHaveURL(`${BASE}/workspace/mobile/guide`);
+        await expect(page.getByRole("heading", { name: "현장 업무를 한 흐름으로", exact: true })).toBeVisible();
+        await page.goBack();
+        await expect(guide.targetReady).toBeVisible();
       }
       await expect(page).toHaveURL(`${BASE}${guide.target}`);
       await expect(page.locator("html[data-jsw-workspace], [data-jsw-student]")).toHaveCount(0);
