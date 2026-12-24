@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchPhotoQuestions, type StudentExamQuestion } from "../api/exams.api";
 import type { Reading } from "./readSheet";
 import styles from "./StudentPhotoInput.module.css";
+import { useJeongseongwonProgram } from "@/shared/program";
 
 async function photoPixels(file: File) {
   const url = URL.createObjectURL(file);
@@ -39,6 +40,7 @@ type Props = {
 };
 
 export default function StudentPhotoInput({ examId, questions, answers, onApply, disabled }: Props) {
+  const jsw = useJeongseongwonProgram();
   const [readings, setReadings] = useState<Reading[]>([]);
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -89,7 +91,8 @@ export default function StudentPhotoInput({ examId, questions, answers, onApply,
     <details className={styles.panel}>
       <summary>OMR 사진으로 답 입력 <span>Beta</span></summary>
       <div className={styles.body}>
-        <p>학원플러스 A4 가로 한 장의 객관식만 읽습니다. 네 모서리의 검은 표시를 모두 담고 종이를 평평하게 놓아 주세요.</p>
+        <p>{jsw ? "기본 A4 가로 답안지" : "학원플러스 A4 가로"} 한 장의 객관식만 읽습니다. 네 모서리의 검은 표시를 모두 담고 종이를 평평하게 놓아 주세요.</p>
+        {jsw && <p>정성원 모의고사 전용 30문항 답안지는 여기서 읽을 수 없어요. 아래에서 답을 직접 선택해 주세요.</p>}
         <p className="stu-muted">사진은 이 기기에서만 처리합니다. 식별번호와 교사 채점란은 읽지 않습니다. 취소선과 연한 표시는 잘못 읽힐 수 있어요.</p>
         <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp"
           aria-label="OMR 답안지 사진" disabled={disabled || busy}

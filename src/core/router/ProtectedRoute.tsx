@@ -47,7 +47,7 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
     refreshMe,
     markFirstLoginGuideCompleted,
   } = useAuth();
-  const { program, isLoading: programLoading, error: programError, refetch: refetchProgram } = useProgram();
+  const { program, isLoading: programLoading, error: programError, tenantMismatch, refetch: refetchProgram } = useProgram();
   const [retrying, setRetrying] = useState(false);
   const [passwordRecommendationDismissedOwner, setPasswordRecommendationDismissedOwner] = useState<string | null>(null);
 
@@ -73,7 +73,7 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
             잠깐, 학원 정보를 다시 확인 중입니다
           </p>
           <p style={{ fontSize: 13, color: "var(--color-text-secondary, #6B7280)", margin: "0 0 16px", lineHeight: 1.55 }}>
-            {programError
+            {tenantMismatch ? "접속한 주소와 학원 정보가 일치하지 않습니다. 주소를 확인한 뒤 다시 시도해 주세요." : programError
               ? "일시적인 연결 문제일 수 있어요. 다시 시도해 주세요."
               : "잠시 후 자동으로 복구됩니다."}
           </p>

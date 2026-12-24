@@ -5,7 +5,7 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useProgram } from "@/shared/program";
 
 export default function TenantRequiredPage({ retryCurrentPage = false }: { retryCurrentPage?: boolean }) {
-  const { error, refetch } = useProgram();
+  const { error, tenantMismatch, refetch } = useProgram();
   const [retrying, setRetrying] = useState(false);
 
   const handleRetry = async () => {
@@ -32,9 +32,10 @@ export default function TenantRequiredPage({ retryCurrentPage = false }: { retry
       <div className="flex min-h-screen items-center justify-center bg-[#0b0d12]">
         <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-xl text-center">
           <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-amber-500" aria-hidden />
-          <h1 className="text-xl font-black mb-3">서버에 연결할 수 없습니다</h1>
+          <h1 className="text-xl font-black mb-3">{tenantMismatch ? "학원 주소를 확인해 주세요" : "서버에 연결할 수 없습니다"}</h1>
           <p className="text-sm text-gray-600 mb-6 leading-relaxed">
-            일시적인 문제일 수 있습니다. 잠시 후 다시 시도해 주세요.
+            {tenantMismatch ? "접속한 주소와 학원 정보가 일치하지 않습니다. 주소를 확인한 뒤 다시 시도해 주세요."
+              : "일시적인 문제일 수 있습니다. 잠시 후 다시 시도해 주세요."}
           </p>
 
           <button
