@@ -923,6 +923,13 @@ test(`기존 전체 보기를 기본으로 유지하고 분리 보기에서 보�
   const renamedSupplementCard = page.getByRole("button", { name: /일요일 취약 단원 클리닉/ });
   await expect(renamedSupplementCard).toBeVisible();
   await expect(renamedSupplementCard.locator(".session-block__title")).toHaveCSS("word-break", "keep-all");
+  const help = page.getByRole("button", { name: "차시 출결 도움말", exact: true });
+  await help.click();
+  const guide = page.getByRole("dialog", { name: "차시 출결 안내", exact: true });
+  await expect(guide.getByRole("heading", { name: "출결 입력과 수업 마감", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+  await expect(help).toBeFocused();
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByRole("button", { name: "전체 보기", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /일요일 취약 단원 클리닉/ })).toBeVisible();

@@ -35,9 +35,17 @@ function FeatureDialog({ title, tone, ariaLabel, children, className = "", topic
     const button = trigger.current;
     if (!open || !sheet) return;
     const unlock = lockBodyScroll();
-    sheet.showModal();
+    const native = typeof sheet.showModal === "function";
+    if (native) sheet.showModal();
+    else {
+      sheet.setAttribute("role", "dialog");
+      sheet.setAttribute("open", "");
+      sheet.classList.add(styles.fallback);
+      sheet.querySelector("button")?.focus();
+    }
     return () => {
-      sheet.close();
+      if (native) sheet.close();
+      else sheet.removeAttribute("open");
       unlock();
       if (button?.isConnected) button.focus({ preventScroll: true });
     };
@@ -58,6 +66,11 @@ function FeatureDialog({ title, tone, ariaLabel, children, className = "", topic
           onCancel={event => { event.preventDefault(); setOpen(false); }}
           onKeyDown={event => {
             event.stopPropagation();
+            if (event.key === "Escape" && typeof event.currentTarget.showModal !== "function") {
+              event.preventDefault();
+              setOpen(false);
+              return;
+            }
             if (event.key !== "Tab") return;
             const items = event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, a[href], summary");
             const first = items[0];

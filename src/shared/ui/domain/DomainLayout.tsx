@@ -23,6 +23,7 @@ type DomainLayoutProps = {
   descriptionMode?: "help" | "visible";
   /** description 외에 별도 도움말 본문이 필요할 때 사용 */
   help?: ReactNode;
+  helpSubject?: string;
   helpTitle?: ReactNode;
   /** 도메인 헤더 상단 브레드크럼 (예: 강의 › 박철의 생명과학) */
   breadcrumbs?: DomainCrumb[];
@@ -41,6 +42,7 @@ export default function DomainLayout({
   description,
   descriptionMode,
   help,
+  helpSubject = title,
   helpTitle,
   breadcrumbs,
   tabs,
@@ -60,7 +62,7 @@ export default function DomainLayout({
     descriptionMode ?? (breadcrumbs != null && breadcrumbs.length > 0 ? "visible" : "help");
   const helpContent = help ?? (description != null && resolvedDescriptionMode === "help" ? description : null);
   const showVisibleDescription = description != null && resolvedDescriptionMode === "visible";
-  const resolvedHelpTitle = helpTitle ?? `${title} 안내`;
+  const resolvedHelpTitle = helpTitle ?? `${helpSubject} 안내`;
 
   return (
     <div
@@ -86,7 +88,7 @@ export default function DomainLayout({
               <div className="domain-layout__heading-line">
                 <h1 className="domain-layout__title">{title}</h1>
                 <FeatureHelp title={resolvedHelpTitle} tone="admin"
-                  ariaLabel={`${title} 도움말`} className="domain-layout__help">
+                  ariaLabel={`${helpSubject} 도움말`} className="domain-layout__help">
                   {typeof helpContent === "string" ? <p>{helpContent}</p> : helpContent}
                 </FeatureHelp>
               </div>

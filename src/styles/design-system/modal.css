@@ -175,6 +175,15 @@
   overscroll-behavior: contain;
 }
 
+/* 작성 중 연결이 끊겨도 상단 알림과 제목 옆 도움말·최소화·닫기가 겹치지 않게 한다. */
+.ant-modal-wrap.admin-modal-wrap:has(.modal-header__title-row) {
+  top: var(--offline-notice-space, 0px);
+}
+.admin-modal__inner:has(.modal-header__title-row) {
+  max-height: calc(100vh - 48px - var(--offline-notice-space, 0px));
+  max-height: calc(100dvh - 48px - var(--offline-notice-space, 0px));
+}
+
 /* 표준 Header/Body/Footer 모달은 본문만 스크롤해 제목과 주요 동작을 고정한다. */
 .admin-modal__inner:has(> .modal-body) {
   overflow: hidden;

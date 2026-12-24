@@ -110,6 +110,9 @@ export default function SessionLayout() {
     : "";
   const sessionTitle = formatSessionBlockLabel(session);
   const sessionHeading = sessionTitle + sectionSuffix;
+  const activeTab = tabs.find(item => item.activePaths.some(path =>
+    location.pathname === path || location.pathname.startsWith(`${path}/`),
+  ));
   const selectedSchedule = scheduleQuery.data?.schedules.find(schedule => String(schedule.id) === scheduleScope);
   const scheduleDescription = scheduleScope === null
     ? scheduleQuery.data?.schedules.length ? `수업일 ${scheduleQuery.data.schedules.length}개` : session.date
@@ -127,6 +130,7 @@ export default function SessionLayout() {
   return (
     <DomainLayout
       title={sessionHeading}
+      helpSubject={activeTab ? `차시 ${activeTab.label}` : "차시"}
       description={[scheduleDescription, sectionLabel].filter(Boolean).join(" · ") || undefined}
       breadcrumbs={breadcrumbs}
       tabs={tabs}

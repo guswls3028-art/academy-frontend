@@ -54,7 +54,7 @@ export default function ModalHeader({
         )}
 
         <div className="modal-header__copy">
-          {titleAction ? <div className="flex items-center gap-2">{heading}{titleAction}</div> : heading}
+          {titleAction ? <div className="modal-header__title-row flex items-center gap-2">{heading}{titleAction}</div> : heading}
 
           {resolvedDescription && (
             <div className="modal-header__description">

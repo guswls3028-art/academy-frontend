@@ -61,6 +61,24 @@ async function registerRootWorker() {
 export function PwaStatus({ path }: { path: string }) {
   const [guide, setGuide] = useState<boolean | null>(null);
   const [offline, setOffline] = useState(!navigator.onLine);
+  const notice = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const banner = notice.current;
+    if (!offline || !banner) return;
+    // Use the actual wrapped height, including the device's safe area, without the entrance animation.
+    const root = document.documentElement;
+    const reserveSpace = () => root.style.setProperty("--offline-notice-space", `${banner.offsetTop + banner.offsetHeight + 8}px`);
+    reserveSpace();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(reserveSpace) : null;
+    observer?.observe(banner);
+    window.addEventListener("resize", reserveSpace);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", reserveSpace);
+      root.style.removeProperty("--offline-notice-space");
+    };
+  }, [offline]);
 
   useLayoutEffect(() => {
     selectManifest(path);
@@ -91,7 +109,7 @@ export function PwaStatus({ path }: { path: string }) {
     <>
       {guide !== null && <InstallGuide failed={guide} close={() => setGuide(null)} />}
       {offline && (
-        <aside role="status" className={styles.offline}>
+        <aside role="status" className={styles.offline} ref={notice}>
           <WifiOff size={ICON.md} aria-hidden />
           <span>연결이 끊겼어요. 다시 연결된 후 저장해 주세요.</span>
           <button type="button" aria-label="연결 안내 닫기" className={styles.close} onClick={() => setOffline(false)}>
