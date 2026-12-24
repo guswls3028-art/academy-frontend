@@ -262,7 +262,8 @@ export default function SubmitAssignmentPage() {
       };
       const uploadOne = async (item: PendingMedia, position: number) => {
         updatePending(item.clientFileId, { position, status: "uploading", progress: 0, error: null });
-        await runTrackedTask("assignments.student.submit", () => uploadHomeworkFile(target, { ...item, position }, controller.signal, (progress) => {
+        const destination = showWeeklyOmr ? { ...target, submissionKind: "ordinary" as const } : target;
+        await runTrackedTask("assignments.student.submit", () => uploadHomeworkFile(destination, { ...item, position }, controller.signal, (progress) => {
           updatePending(item.clientFileId, { progress, status: progress === 100 ? "saving" : "uploading" });
         }));
       };
@@ -320,6 +321,7 @@ export default function SubmitAssignmentPage() {
             succeeded.push(item.clientFileId);
           } catch (uploadError) {
             if (controller.signal.aborted || !navigator.onLine) { paused = true; break; }
+            if (apiErrorCode(uploadError) === "HOMEWORK_MEDIA_KIND_CHANGED") throw uploadError;
             if (apiErrorCode(uploadError) === "HOMEWORK_MEDIA_REVIEWED") { reviewLocked = true; break; }
             try {
               collection = await readSaved();
@@ -375,7 +377,14 @@ export default function SubmitAssignmentPage() {
       }
     },
     onError: (uploadError, target) => {
-      if (selectedRef.current === target) setError(apiErrorMessage(uploadError));
+      if (selectedRef.current !== target) return;
+      if (showWeeklyOmr && apiErrorCode(uploadError) === "HOMEWORK_MEDIA_KIND_CHANGED") {
+        setError("주간지 과제로 변경되어 일반 파일 제출을 멈췄습니다. Day에서 사진을 다시 선택하거나 답안을 직접 입력해 주세요.");
+        void gradesQ.refetch();
+        void weeklyOmr.refetch();
+        return;
+      }
+      setError(apiErrorMessage(uploadError));
     },
   });
   useEffect(() => {
@@ -615,6 +624,9 @@ export default function SubmitAssignmentPage() {
   const feedback = (
     <>
       {!selectionOutsideRoute && (uploadMut.isError || error) && <div ref={resultRef} role="alert" className={styles.errorMessage}>{error || apiErrorMessage(uploadMut.error)}
+        {showWeeklyOmr && apiErrorCode(uploadMut.error) === "HOMEWORK_MEDIA_KIND_CHANGED" && selection &&
+          <Link className={styles.scopeLink} to={`/student/submit/assignment?homeworkId=${selection.id}`}
+            onClick={() => { setError(null); uploadMut.reset(); void weeklyOmr.refetch(); }}>주간지 답안 열기</Link>}
         {learningStudent && uploadMut.data?.succeeded.length && uploadMut.data.failed.length && visibleServerFiles.length ? (
           <button className={styles.showSaved} type="button" onClick={() => {
             savedRef.current?.focus({ preventScroll: true });

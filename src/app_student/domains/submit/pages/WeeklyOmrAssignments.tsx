@@ -47,14 +47,14 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
           const occupied = new Set(collection.files.filter((item) => item.status !== "removed").map((item) => item.position));
           let position = saved?.position ?? 0;
           if (!saved) while (occupied.has(position)) position += 1;
-          const receipt = await uploadHomeworkFile({ id: day.homework_id, enrollmentId: day.enrollment_id }, {
+          const receipt = await uploadHomeworkFile({ id: day.homework_id, enrollmentId: day.enrollment_id, submissionKind: "weekly_omr" }, {
             file: file.file, clientFileId: file.id, uploadBatchId: file.id, position,
           }, new AbortController().signal, setProgress);
           const updated = await fetchHomeworkMedia(day.homework_id, day.enrollment_id);
-          // A duplicate returns the original client ID. Require a saved photo on this enrollment.
+          // A retry by content can retain an earlier client ID even after a failed upload.
           photoId = updated.files.find((item) => item.status === "uploaded" && item.media_kind === "image"
             && item.mime_type?.startsWith("image/") && !item.legacy && (item.client_file_id === file.id
-              || (receipt?.deduplicated === true && item.id === receipt.id)))?.id ?? null;
+              || (receipt?.id && item.id === receipt.id)))?.id ?? null;
         }
         if (!photoId) throw new Error("사진 저장을 확인하지 못했습니다. 다시 제출해 주세요.");
         payload.photo_id = Number(photoId);

@@ -200,9 +200,12 @@ for (const width of [390, 1100, 1366]) {
         return route.fulfill({ json: [{ ...day, response: posts ? saved : null, class_submitted: posts }] });
       }
       if (path === "/submissions/submissions/homework/33/media/") {
-        if (request.method() === "GET") return route.fulfill({ json: { files: [photo] } });
+        if (request.method() === "GET") return route.fulfill({ json: {
+          files: [width === 390 && !uploads ? { ...photo, status: "failed" } : photo],
+        } });
         uploads++;
-        return route.fulfill({ json: { ...photo, deduplicated: true } });
+        expect(request.postDataBuffer()?.toString()).toContain('name="submission_kind"\r\n\r\nweekly_omr');
+        return route.fulfill({ json: { ...photo, deduplicated: width !== 390 } });
       }
       if (path === "/homeworks/33/weekly-omr/submit/") {
         expect(request.postDataJSON()).toEqual({ enrollment_id: 71, revision: "q1", photo_id: 91 });
@@ -238,6 +241,51 @@ for (const width of [390, 1100, 1366]) {
     expect([uploads, posts]).toEqual([1, 1]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await testInfo.attach(`weekly-recovery-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+  });
+}
+
+for (const width of [390, 1366]) {
+  test(`과제 선택 후 Day가 설정되면 일반 제출을 멈추고 해당 답안으로 이동한다 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const origin = await installStudent(page, tenant);
+    let uploads = 0;
+    const day = {
+      homework_id: 33, enrollment_id: 71, session_id: 51, lecture: "QA 영어", title: "변경된 과제",
+      week: 1, day: 2, first_number: 1, count: 3, threshold: 60, online: true, revision: "q2", response: null,
+      class_assigned: 2, class_submitted: 0, class_late: 0, past_due: false, teacher_locked: false,
+    };
+    await page.route("**/api/v1/**", async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.replace("/api/v1", "");
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/core/program/") return route.fulfill({ json: { tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} } });
+      if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
+      if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
+      if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [{ ...day, is_weekly_omr: uploads > 0 }] } });
+      if (path === "/homeworks/weekly-omr/mine/") return route.fulfill({ json: uploads ? [day] : [] });
+      if (path === "/submissions/submissions/homework/33/media/") {
+        if (request.method() === "GET") return route.fulfill({ json: { files: [] } });
+        expect(request.postDataBuffer()?.toString()).toContain('name="submission_kind"\r\n\r\nordinary');
+        uploads++;
+        return route.fulfill({ status: 409, json: { code: "HOMEWORK_MEDIA_KIND_CHANGED" } });
+      }
+      return route.fulfill({ json: [] });
+    });
+    await page.goto(origin + "/student/submit/assignment?homeworkId=33");
+    const workspace = page.locator('[data-guide="submit-file"]');
+    const input = workspace.locator('input[type="file"]');
+    await expect(input).toBeEnabled();
+    await input.setInputFiles(["first.png", "second.png"].map(name => ({
+      name, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII=", "base64"),
+    })));
+    await page.getByRole("button", { name: "파일 2개 제출하기" }).click();
+    await expect(page.getByText(/주간지 과제로 변경되어/)).toBeVisible();
+    await expect(workspace).toHaveCount(0);
+    await expect(page.getByText("선택한 파일을 모두 제출했습니다.")).toHaveCount(0);
+    await page.getByRole("link", { name: "주간지 답안 열기" }).click();
+    await expect(page.getByLabel("답안지 전체 사진")).toBeAttached();
+    await expect(page.getByRole("button", { name: "Day 답안 제출하기" })).toBeDisabled();
+    expect(uploads).toBe(1);
   });
 }
 

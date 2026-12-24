@@ -4,7 +4,7 @@ import type { HomeworkMediaFile } from "./homeworkMedia.api";
 
 /** Slow uploads may continue while bytes advance; stalled requests are bounded. */
 export async function uploadHomeworkFile(
-  target: { id: number; enrollmentId: number },
+  target: { id: number; enrollmentId: number; submissionKind?: "ordinary" | "weekly_omr" },
   item: HomeworkDraftFile,
   signal: AbortSignal,
   onProgress: (progress: number) => void,
@@ -23,6 +23,7 @@ export async function uploadHomeworkFile(
   resetIdle();
   const body = new FormData();
   body.append("enrollment_id", String(target.enrollmentId));
+  if (target.submissionKind) body.append("submission_kind", target.submissionKind);
   body.append("client_file_id", item.clientFileId);
   body.append("upload_batch_id", item.uploadBatchId);
   body.append("position", String(item.position));
