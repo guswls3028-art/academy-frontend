@@ -20,6 +20,7 @@
   gap: 4px 10px;
 }
 .heading h2 { margin: 0; font-size: 17px; font-weight: 760; }
+.caption { display: flex; align-items: center; gap: 6px; }
 .picker { margin: 4px 0 8px; }
 .picker summary {
   min-height: 36px;

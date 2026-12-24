@@ -3,7 +3,7 @@
 import { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { IconChevronRight } from "../icons/Icons";
-import { InlineHelp } from "@/shared/ui/guide";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import PageTrail, { type PageCrumb } from "@/shared/ui/navigation/PageTrail";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 import { cx } from "@/shared/utils/cx";
@@ -68,17 +68,10 @@ export default function StudentPageShell({
             {title && (
               <div className="student-page-shell__title-line">
                 <h1 className="student-page-shell__title">{displayTitle}</h1>
-                {helpContent && (
-                  <InlineHelp
-                    title={helpTitle ?? `${displayTitle} 안내`}
-                    tone="student"
-                    align="left"
-                    ariaLabel={`${displayTitle} 도움말`}
-                    className="student-page-shell__help"
-                  >
-                    {typeof helpContent === "string" ? <p>{helpContent}</p> : helpContent}
-                  </InlineHelp>
-                )}
+                <FeatureHelp title={helpTitle ?? `${displayTitle} 안내`} tone="student"
+                  ariaLabel={`${displayTitle} 도움말`} className="student-page-shell__help">
+                  {typeof helpContent === "string" ? <p>{helpContent}</p> : helpContent}
+                </FeatureHelp>
               </div>
             )}
             {showVisibleDescription && (

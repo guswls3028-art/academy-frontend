@@ -14,7 +14,7 @@ import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSumm
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
 import { Badge, Button, ICON } from "@/shared/ui/ds";
-import { InlineHelp } from "@/shared/ui/guide";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { DomainLayout } from "@/shared/ui/layout";
 import { ArrivalOperationsBoard } from "../components/ArrivalOperationsBoard";
 import TodayClassesPanel from "../components/TodayClassesPanel";
@@ -132,9 +132,9 @@ function PendingWork() {
     <section className={styles.tasks} aria-labelledby="dashboard-task-title">
       <div className={styles.heading}>
         <h2 id="dashboard-task-title">오늘 처리할 일</h2>
-        <InlineHelp title="오늘 처리할 일 안내" ariaLabel="오늘 처리할 일 도움말" tone="admin" align="left">
+        <FeatureHelp title="오늘 처리할 일 안내" ariaLabel="오늘 처리할 일 도움말" tone="admin">
           <p>아래 항목은 학생/학부모가 기다리고 있습니다. 이전에 접수된 미처리 건도 포함합니다.</p>
-        </InlineHelp>
+        </FeatureHelp>
       </div>
       {tasks.map(({ label, count, pending, error, action, route }) => (
         <button className={styles.row} key={label} type="button" onClick={() => navigate(route)}>
@@ -179,10 +179,10 @@ function MessagingActions() {
         <h2>{state === "ready" ? "카카오 알림톡" : title}</h2>
         {state === "ready" && <>
           <Badge tone="success" size="sm" variant="soft">정상</Badge>
-          <InlineHelp title={title} ariaLabel="알림톡 발송 안내" tone="admin" align="left">
+          <FeatureHelp title={title} ariaLabel="알림톡 발송 안내" tone="admin" topic="send-message">
             <p>{info?.custom_channel_status === "active" ? "우리 학원 전용 채널" : "공용 안내 채널"}로 발송합니다.
               보낼 내용을 미리 확인하고, 결과는 발송 내역에서 확인하세요.</p>
-          </InlineHelp>
+          </FeatureHelp>
         </>}
       </div>
       {state === "disconnected" && suspended && <p>승인 양식 상태가 달라 전용 채널 발송이 중단됐습니다.</p>}

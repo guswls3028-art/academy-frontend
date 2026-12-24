@@ -11,11 +11,11 @@ async function openHelpAndAssert(
   dialogName: string,
   expectedText: string,
 ): Promise<void> {
-  const button = page.getByRole("button", { name: buttonName }).first();
+  const button = page.getByRole("button", { name: buttonName, exact: true });
   await expect(button).toBeVisible({ timeout: 10_000 });
   await button.click();
 
-  const dialog = page.getByRole("dialog", { name: dialogName });
+  const dialog = page.getByRole("dialog", { name: dialogName, exact: true });
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   await expect(dialog).toContainText(expectedText);
   const bounds = await dialog.boundingBox();
@@ -65,13 +65,13 @@ test.describe("컨텍스트 도움말 UI", () => {
     await gotoAndSettle(page, `${BASE}/student/submit`, { settleMs: 500 });
 
     await expect(page.locator(".student-page-shell__description").filter({
-      hasText: "성적표 또는 과제",
+      hasText: "성적표나 과제 파일을 제출하고",
     })).toHaveCount(0);
     await openHelpAndAssert(
       page,
       "제출 도움말",
       "제출 안내",
-      "성적표 또는 과제",
+      "성적표나 과제 파일을 제출하고",
     );
   });
 });

@@ -175,9 +175,36 @@
   color: var(--guidebook-text);
 }
 
+.guidebook-popup__mode {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 4px;
+  margin: 10px 12px 0;
+  border-radius: 10px;
+  background: var(--guidebook-panel-soft);
+}
+.guidebook-popup__mode button {
+  flex: 1;
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--guidebook-muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.guidebook-popup__mode button[aria-pressed="true"] {
+  background: var(--guidebook-panel);
+  color: var(--guidebook-text);
+  border-color: var(--guidebook-border);
+}
+.guidebook-popup__mode button:focus-visible { outline: 2px solid var(--guidebook-accent); }
 .guidebook-popup__body {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px;
 }
 

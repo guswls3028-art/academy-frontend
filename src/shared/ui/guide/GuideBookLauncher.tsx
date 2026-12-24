@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { ArrowRight, BookOpen, HelpCircle, X } from "lucide-react";
 import { ProductUpdateDialog } from "@/shared/product/ProductUpdateDialog";
 import type { GuideBookPreset, GuideBookScope } from "./GuideBookPresets";
+import { ScreenGuide } from "./ScreenGuide";
+import { useScreenTopics } from "./useScreenTopics";
 import "./GuideBookLauncher.css";
 
 type Props = {
@@ -33,6 +35,9 @@ export function GuideBookLauncher({
   supportAction,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const topics = useScreenTopics(tone);
+  const [showIndex, setShowIndex] = useState(false);
+  const showGuide = topics.length > 0 && !showIndex;
   const [showPatchNotes, setShowPatchNotes] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -81,7 +86,7 @@ export function GuideBookLauncher({
         aria-expanded={open}
         aria-haspopup="dialog"
         title={ariaLabel}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => { setShowIndex(false); setOpen((value) => !value); }}
       >
         <HelpCircle size={iconSize} strokeWidth={2.2} aria-hidden />
       </button>
@@ -99,7 +104,7 @@ export function GuideBookLauncher({
             </span>
             <span className="guidebook-popup__heading">
               <strong id={titleId}>{preset.title}</strong>
-              <span>{preset.subtitle}</span>
+              <span>{showGuide ? "현재 화면에서 하는 일을 안내합니다." : preset.subtitle}</span>
             </span>
             <button
               type="button"
@@ -114,7 +119,13 @@ export function GuideBookLauncher({
             </button>
           </header>
 
-          <div className="guidebook-popup__body">
+          {topics.length > 0 && (
+            <div role="group" aria-label="가이드 범위" className="guidebook-popup__mode">
+              <button type="button" aria-pressed={showGuide} onClick={() => setShowIndex(false)}>현재 화면</button>
+              <button type="button" aria-pressed={showIndex} onClick={() => setShowIndex(true)}>전체 목차</button>
+            </div>
+          )}
+          <div className="guidebook-popup__body" key={showGuide ? topics.join("/") : "index"}>
             {productUpdate && (
               <button
                 type="button"
@@ -135,7 +146,7 @@ export function GuideBookLauncher({
                 </em>
               </button>
             )}
-            {preset.sections.map((section) => (
+            {showGuide ? <ScreenGuide scope={tone} topics={topics} /> : preset.sections.map((section) => (
               <section key={section.title} className="guidebook-popup__section">
                 <h3>{section.title}</h3>
                 <div className="guidebook-popup__items">

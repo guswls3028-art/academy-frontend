@@ -5,6 +5,7 @@ import { Popover } from "antd";
 import { Trash2, FolderOpen, Save, ChevronDown } from "lucide-react";
 
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { Badge, Button, EmptyState } from "@/shared/ui/ds";
 import { DatePicker } from "@/shared/ui/date";
 import { TimeRangeInput } from "@/shared/ui/time";
@@ -474,7 +475,8 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
 
   return (
     <AdminModal open={true} onClose={onClose} closeDisabled={isPending} type="action" size="wide" className="lecture-create-modal" onEnterConfirm={!isPending && formReady ? submit : undefined}>
-      <ModalHeader type="action" title={modalTitle} />
+      <ModalHeader type="action" title={modalTitle}
+        titleAction={<FeatureHelp tone="admin" topic="create-lecture" title="강의 준비 안내" ariaLabel="강의 준비 도움말" />} />
 
       <ModalBody>
         {apiError && (

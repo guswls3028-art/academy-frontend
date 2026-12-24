@@ -4,6 +4,7 @@ import React from "react";
 
 export type ModalHeaderProps = {
   title: React.ReactNode;
+  titleAction?: React.ReactNode;
   description?: React.ReactNode;
   /** description alias — 일부 caller 가 subtitle 명칭을 더 자연스럽게 사용 (예: ExamHeaderQuickEdit) */
   subtitle?: React.ReactNode;
@@ -26,6 +27,7 @@ function Icon({ type }: { type: "action" | "confirm" | "inspect" }) {
 
 export default function ModalHeader({
   title,
+  titleAction,
   description,
   subtitle,
   type = "action",
@@ -33,6 +35,7 @@ export default function ModalHeader({
 }: ModalHeaderProps) {
   const isConfirm = type === "confirm";
   const resolvedDescription = description ?? subtitle;
+  const heading = <h2 className="modal-header__title">{title}</h2>;
 
   return (
     <div
@@ -51,9 +54,7 @@ export default function ModalHeader({
         )}
 
         <div className="modal-header__copy">
-          <h2 className="modal-header__title">
-            {title}
-          </h2>
+          {titleAction ? <div className="modal-header__title-row flex items-center gap-2">{heading}{titleAction}</div> : heading}
 
           {resolvedDescription && (
             <div className="modal-header__description">

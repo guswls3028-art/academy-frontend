@@ -5,9 +5,14 @@ import { ArrowLeft, ChevronRight, HelpCircle, X } from "lucide-react";
 import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 import { ICON } from "@/shared/ui/ds";
 import { studentQuickGuide } from "./data/studentQuickGuide";
+import { ScreenGuide } from "@/shared/ui/guide/ScreenGuide";
+import { useScreenTopics } from "@/shared/ui/guide/useScreenTopics";
 import styles from "./StudentHelp.module.css";
 
 export function StudentHelp() {
+  const topics = useScreenTopics("student");
+  const contextual = topics.length > 0 && topics[0] !== "daily-routine";
+  const index = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(false);
   const [topic, setTopic] = useState<number | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -43,6 +48,8 @@ export function StudentHelp() {
         <header className={styles.bar}>
           {article && <button type="button" onClick={back} aria-label="목차로 돌아가기"><ArrowLeft size={ICON.md} /></button>}
           <strong>학생 사용 가이드</strong>
+          {contextual && !article && <button className={styles.index} type="button"
+            onClick={() => { index.current?.scrollIntoView({ block: "start" }); index.current?.focus({ preventScroll: true }); }}>그림 목차</button>}
           <button type="button" aria-label="가이드 닫기" onClick={close}><X size={ICON.md} /></button>
         </header>
         <div ref={body} className={styles.body}>
@@ -54,7 +61,8 @@ export function StudentHelp() {
             <section><h3>완료 확인</h3><p>{article.done}</p></section>
             <section><h3>막혔을 때</h3><p>{article.recovery}</p></section>
           </article> : <>
-            <h2>무엇을 하려 하나요?</h2>
+            {contextual && <ScreenGuide key={topics.join("/")} scope="student" topics={topics} />}
+            <h2 ref={index} tabIndex={-1} className={contextual ? styles.divider : undefined}>무엇을 하려 하나요?</h2>
             <div className={styles.list}>{studentQuickGuide.map((item, index) => (
               <Fragment key={item.title}>
                 {studentQuickGuide[index - 1]?.group !== item.group && <h3 className={styles.category}>{item.group}</h3>}

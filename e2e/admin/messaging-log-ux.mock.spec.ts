@@ -341,8 +341,12 @@ test.describe("알림톡 발송 기록 UX", () => {
     await expect(card.getByText("정상", { exact: true })).toBeVisible();
     const help = card.getByRole("button", { name: "알림톡 발송 안내" });
     await help.click();
-    await expect(card.getByText(/보낼 내용을 미리 확인하고, 결과는 발송 내역에서 확인/)).toBeVisible();
-    await help.press("Escape");
+    const guide = page.getByRole("dialog", { name: "알림톡 발송 가능", exact: true });
+    await expect(guide.getByText(/보낼 내용을 미리 확인하고, 결과는 발송 내역에서 확인/)).toBeVisible();
+    await expect(guide.getByRole("heading", { name: "알림톡 준비·발송·결과 확인", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(guide).toBeHidden();
+    await expect(help).toBeFocused();
     await expect(card.getByRole("button", { name: "발송 내역" })).toBeVisible();
     await expect(card.getByRole("button", { name: "알림톡 보내기" })).toBeVisible();
     await card.getByRole("button", { name: "알림톡 보내기" }).click();

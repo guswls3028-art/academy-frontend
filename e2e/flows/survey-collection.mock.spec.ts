@@ -1,6 +1,7 @@
 import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
 import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
+import type { TestInfo } from "@playwright/test";
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { gotoAndSettle } from "../helpers/wait";
 import type { Survey, SurveyResponse, SurveyResponseInput } from "../../src/shared/api/surveys";
@@ -97,6 +98,35 @@ function savedAnswer(survey: Survey, answer: string, version: number): SurveyRes
   };
 }
 
+async function checkSurveyDraftHelp(page: Page, testInfo: TestInfo, expectedTitle: string) {
+  const url = page.url();
+  const editor = page.getByRole("dialog", { name: "설문 만들기", exact: true });
+  const trigger = editor.getByRole("button", { name: "설문 만들기 도움말", exact: true });
+  await expect(trigger).toHaveAttribute("type", "button");
+  await trigger.click();
+  const guide = page.getByRole("dialog", { name: "설문 만들기 안내", exact: true });
+  const article = guide.getByRole("article");
+  await expect(guide).toHaveJSProperty("open", true);
+  await expect(article.getByRole("heading", { name: "설문 만들기와 응답 내려받기", exact: true })).toBeVisible();
+  await expect(article.getByText("막혔을 때", { exact: true })).toBeVisible();
+  await expect(article.locator("details > summary").first()).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await expect.poll(() => guide.evaluate(el => {
+    const bounds = el.getBoundingClientRect();
+    return bounds.left >= -1 && bounds.right <= window.innerWidth + 1
+      && el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1;
+  })).toBe(true);
+  await testInfo.attach(`survey-create-help-${page.viewportSize()?.width}`, {
+    body: await page.screenshot(), contentType: "image/png",
+  });
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole("alertdialog", { name: "설문 작성을 그만둘까요?" })).toHaveCount(0);
+  await expect(editor.getByLabel("설문 제목", { exact: true })).toHaveValue(expectedTitle);
+  await expect(page).toHaveURL(url);
+}
+
 test.describe("설문 작성·응답·취합", () => {
   test.skip(!/^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(BASE), "Local route-mock contract only");
   test.use({ serviceWorkers: "block" });
@@ -121,7 +151,7 @@ test.describe("설문 작성·응답·취합", () => {
       await expect(article).toContainText(admin ? "응답 시작" : "응답 제출");
       await action.click();
       await expect(page).toHaveURL(BASE + target);
-      if (admin) await expect(page.getByRole("button", { name: "설문 만들기" })).toBeVisible();
+      if (admin) await expect(page.getByRole("button", { name: "설문 만들기", exact: true })).toBeVisible();
       else await expect(page.getByRole("link", { name: /보강 시간 조사.*답하기/ })).toBeVisible();
       await page.goBack();
       await expect(action).toBeVisible();
@@ -229,7 +259,7 @@ test.describe("설문 작성·응답·취합", () => {
     await expect(page.getByRole("button", { name: "수정한 응답 저장" })).toBeDisabled();
     expect(state.studentHeaders).toHaveLength(0);
   });
-  for (const width of [1100, 390]) test(`설문 작성 취소 시 목록 조건과 입력 중인 내용을 보호한다 (${width}px)`, async ({ page }) => {
+  for (const width of [1100, 390]) test(`설문 작성 취소 시 목록 조건과 입력 중인 내용을 보호한다 (${width}px)`, async ({ page }, testInfo) => {
     const state = await installApi(page);
     await page.setViewportSize({ width, height: 800 });
     const listUrl = `${BASE}/workspace/students/surveys`;
@@ -256,6 +286,7 @@ test.describe("설문 작성·응답·취합", () => {
     await expect(modal.getByLabel("응답 방식").first()).toHaveValue("textarea");
     await expect(modal.getByLabel("응답 방식").last()).toHaveValue("date");
     await title.fill("기말고사 대비 보강 시간 조사");
+    await checkSurveyDraftHelp(page, testInfo, "기말고사 대비 보강 시간 조사");
     await expect(modal.getByRole("group", { name: "예시로 시작" })).toHaveCount(0);
     await modal.getByRole("radio", { name: "성적 취합" }).check();
     await expect(modal.getByLabel("질문 제목").first()).toHaveValue("시험 범위를 알려주세요.");
@@ -353,6 +384,8 @@ test.describe("설문 작성·응답·취합", () => {
     await expect(modal.getByLabel("응답 방식")).toHaveValue("multiple_choice");
     await expect(modal.getByRole("textbox", { name: /^선택지/ })).toHaveValue(/수요일 오후 5시/);
     await title.fill("보강 시간 조사");
+    await checkSurveyDraftHelp(page, testInfo, "보강 시간 조사");
+    expect(state.createdKeys).toHaveLength(0);
     await modal.getByLabel("질문 제목").fill("가능한 시간");
     await modal.getByLabel("응답 방식").selectOption("single_choice");
     const choices = modal.getByRole("textbox", { name: /^선택지/ });

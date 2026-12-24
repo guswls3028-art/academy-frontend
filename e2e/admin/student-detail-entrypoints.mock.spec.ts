@@ -59,6 +59,58 @@ for (const width of [1366, 390]) {
 
 test.use({ serviceWorkers: "block" });
 
+for (const width of [390, 1366]) {
+  test(`학생 등록 중 연결이 끊겨도 첫 도움말을 읽고 입력을 계속한다 (${width}px)`, async ({ page }, testInfo) => {
+    if (width === 1366) {
+      await page.addInitScript(() => Object.defineProperty(HTMLDialogElement.prototype, "showModal", { value: undefined }));
+    }
+    await prepareDetail(page);
+    await page.setViewportSize({ width, height: 900 });
+    await gotoAndSettle(page, `${BASE}/workspace/students/home`, { timeout: 45_000 });
+    await page.getByRole("button", { name: "학생 추가", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "학생 등록", exact: true });
+    await editor.getByRole("button", { name: "1명만 등록", exact: true }).click();
+    const name = editor.getByPlaceholder("이름", { exact: true });
+    await name.fill("등록 테스트");
+    const trigger = editor.getByRole("button", { name: "학생 등록 도움말", exact: true });
+    const url = page.url();
+    const requests: string[] = [];
+    // The preview asset policy can satisfy intercepted requests even while offline.
+    await page.route("**/*", route => {
+      if (["script", "document"].includes(route.request().resourceType())) {
+        requests.push(route.request().resourceType());
+        return route.abort("internetdisconnected");
+      }
+      return route.fallback();
+    });
+    await page.context().setOffline(true);
+    try {
+      const notice = page.getByText("연결이 끊겼어요. 다시 연결된 후 저장해 주세요.", { exact: true });
+      await expect(notice).toBeVisible();
+      await expect(editor.getByRole("button", { name: "등록", exact: true })).toBeInViewport({ ratio: 0.99 });
+      await testInfo.attach(`register-offline-${width}`, {
+        body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+      });
+      await trigger.click();
+      const guide = page.getByRole("dialog", { name: "학생 등록 안내", exact: true });
+      await expect(guide.getByRole("heading", { name: "학생 등록과 계정 안내", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(guide).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(name).toHaveValue("등록 테스트");
+      await expect(notice).toBeVisible();
+      await expect(page).toHaveURL(url);
+      expect(requests).toEqual([]);
+    } finally {
+      await page.context().setOffline(false);
+    }
+    await expect(page.getByRole("button", { name: "연결 안내 닫기" })).toHaveCount(0);
+    await name.press("End");
+    await name.press("1");
+    await expect(name).toHaveValue("등록 테스트1");
+  });
+}
+
 test("늦게 도착한 학원 설정이 학생 등록에서 지운 비밀번호를 복원하지 않는다", async ({ page }) => {
   await installTenantOneInitScript(page);
   await page.addInitScript((jwt) => {

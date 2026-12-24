@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Button, ICON } from "@/shared/ui/ds";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import type { fetchTodayClasses } from "../todayClasses";
 import styles from "./TodayClassesPanel.module.css";
 
@@ -14,6 +15,7 @@ export default function TodayClassesPanel({ classes, time }: {
     <section className={styles.panel} aria-labelledby="today-classes">
       <header>
         <h2 id="today-classes">오늘 수업</h2>
+        <FeatureHelp tone="admin" topic="attendance" title="오늘 수업 출결 안내" ariaLabel="오늘 수업 출결 도움말" />
         <Link to="/workspace/lectures">강의 목록<ChevronRight size={ICON.sm} aria-hidden /></Link>
       </header>
       {isPending ? <p role="status">수업을 불러오는 중…</p>

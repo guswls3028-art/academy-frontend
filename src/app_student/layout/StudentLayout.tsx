@@ -33,6 +33,9 @@ import ParentChildSwitcher from "./ParentChildSwitcher";
 import { useFavicon } from "@/shared/hooks/useFavicon";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { GuideTourProvider, GuideTourOverlay } from "@/shared/ui/guide";
+import { GuideArticlesContext } from "@/shared/ui/guide/useScreenTopics";
+import { STUDENT_WORKFLOWS } from "@/shared/ui/guide/content/studentWorkflows";
+import { useFeesEnabled } from "@/shared/hooks/useFeesEnabled";
 import { useStudentPwa } from "@student/shared/hooks/useStudentPwa";
 import {
   closeStudentSupportWindow,
@@ -103,10 +106,14 @@ const LOGO_GRADIENTS = [
 // 새 배포 안내는 AppInner의 전역 VersionUpdateNotice가 맡는다.
 
 export default function StudentLayout() {
+  const feesEnabled = useFeesEnabled();
+  const articles = feesEnabled ? STUDENT_WORKFLOWS : STUDENT_WORKFLOWS.filter(article => article.id !== "fees");
   return (
     <StudentThemeProvider>
       <GuideTourProvider>
-        <StudentLayoutInner />
+        <GuideArticlesContext.Provider value={articles}>
+          <StudentLayoutInner />
+        </GuideArticlesContext.Provider>
         <GuideTourOverlay />
       </GuideTourProvider>
     </StudentThemeProvider>

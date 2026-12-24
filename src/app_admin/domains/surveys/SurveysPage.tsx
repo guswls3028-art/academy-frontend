@@ -1,4 +1,5 @@
 import StudentPushSchedule from "@/shared/ui/submissions/StudentPushSchedule";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { BookOpen, ChartColumn, ChevronDown, Download, Link2, ListChecks, Plus, RefreshCw, Search } from "lucide-react";
 import { ChoiceStatistics, ResponseSummary, SurveyList } from "./SurveyOverview";
 import ui from "./SurveyWorkspace.module.css";
@@ -251,7 +252,8 @@ function SurveyEditor({ initial, onClose }: SurveyEditorProps) {
   const error = localError || (save.isError ? surveyError(save.error) : "");
   if (!initial) return (
     <AdminModal open size="xwide" noMinimize trapFocus closeDisabled={save.isPending} onClose={() => { void close(); }}>
-      <ModalHeader title="설문 만들기" description="저장 후 대상과 질문을 확인하고 응답을 시작할 수 있습니다." />
+      <ModalHeader title="설문 만들기" description="저장 후 대상과 질문을 확인하고 응답을 시작할 수 있습니다."
+        titleAction={<FeatureHelp tone="admin" topic="surveys" title="설문 만들기 안내" ariaLabel="설문 만들기 도움말" />} />
       <ModalBody>
         <form id={formId} onSubmit={submit} className={styles.createForm} aria-busy={save.isPending}>
           <fieldset disabled={save.isPending}>{fields}</fieldset>

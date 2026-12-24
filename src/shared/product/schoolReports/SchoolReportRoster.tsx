@@ -1,4 +1,5 @@
 import StudentPushSchedule from "@/shared/ui/submissions/StudentPushSchedule";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { lazy, Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReportPeriod } from "./useReportPeriod";
@@ -151,6 +152,8 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
           }} />
           원본 필수
         </label>}
+        {!period.source && <FeatureHelp tone={mobile ? "teacher" : "admin"} topic="school-report"
+          title="원본 필수 안내" ariaLabel="원본 필수 도움말" />}
         {!loading && data?.evidence_count != null && <>
           <span>원본 제출 <b>{data.evidence_count}명</b></span>
           {!period.source && <span>점수만 입력 <b>{data.score_only_count}명</b></span>}

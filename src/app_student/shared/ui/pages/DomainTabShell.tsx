@@ -5,7 +5,7 @@
  */
 import { type ReactNode, useEffect } from "react";
 import { useSearchParams } from "react-router";
-import { InlineHelp } from "@/shared/ui/guide";
+import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 
 export type DomainTab = {
   key: string;
@@ -96,17 +96,10 @@ export default function DomainTabShell({
           {eyebrow && <div className="domain-tab-shell__eyebrow">{eyebrow}</div>}
           <div className="domain-tab-shell__title-line">
             <h1 className="domain-tab-shell__title">{title}</h1>
-            {helpContent && (
-              <InlineHelp
-                title={helpTitle ?? `${title} 안내`}
-                tone="student"
-                align="left"
-                ariaLabel={`${title} 도움말`}
-                className="domain-tab-shell__help"
-              >
-                {typeof helpContent === "string" ? <p>{helpContent}</p> : helpContent}
-              </InlineHelp>
-            )}
+            <FeatureHelp title={helpTitle ?? `${title} 안내`} tone="student"
+              ariaLabel={`${title} 도움말`} className="domain-tab-shell__help">
+              {typeof helpContent === "string" ? <p>{helpContent}</p> : helpContent}
+            </FeatureHelp>
           </div>
           {showVisibleDescription && <p className="domain-tab-shell__description">{description}</p>}
         </div>
