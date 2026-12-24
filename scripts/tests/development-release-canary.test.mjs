@@ -3928,7 +3928,7 @@ test("production browser guard relays only signed JPEGs found in the authenticat
     E2E_BASE_URL: "https://hakwonplus.com", E2E_API_URL: "https://api.hakwonplus.com", E2E_TENANT_CODE: "hakwonplus" });
   const catalogUrl = `${production.apiOrigin}/api/v1/student/video/me/`;
   const thumbnail = `https://cdn.hakwonplus.com/tenants/1/video/hls/20/thumbnail.jpg?v=10&exp=2000000000&sig=${"a".repeat(43)}&kid=v1`;
-  const fixture = async ({ catalogThumbnail = thumbnail, register = true } = {}) => {
+  const fixture = async ({ catalogThumbnail = thumbnail, register = true, search = "" } = {}) => {
     let handler;
     const guard = await installReleaseContextGuard({
       request: Object.fromEntries(["fetch", "get", "head", "post", "put", "patch", "delete"].map((verb) => [verb, async () => {}])),
@@ -3949,7 +3949,7 @@ test("production browser guard relays only signed JPEGs found in the authenticat
       } };
     };
     if (register) {
-      const listing = makeRequest({ url: catalogUrl, resourceType: "xhr", contentType: "application/json",
+      const listing = makeRequest({ url: catalogUrl + search, resourceType: "xhr", contentType: "application/json",
         headers: { origin: production.webOrigin, "x-tenant-code": production.tenantCode, authorization: "Bearer fixture" },
         catalog: { public: null, lectures: [{ thumbnail_url: catalogThumbnail }] } });
       await handler(listing.value);
@@ -3958,15 +3958,25 @@ test("production browser guard relays only signed JPEGs found in the authenticat
     return { handler, guard, makeRequest };
   };
 
-  const { handler, guard, makeRequest } = await fixture();
-  const image = makeRequest({ url: thumbnail });
-  await handler(image.value);
-  assert.deepEqual(image.fetched, [{ maxRedirects: 0, timeout: 15_000, headers: { accept: "image/jpeg" } }]);
-  assert.equal(image.fulfilled.length, 1);
-  assert.doesNotThrow(() => guard.assertClean());
+  for (const search of ["", "?include_watch_requests=1"]) {
+    const { handler, guard, makeRequest } = await fixture({ search });
+    const image = makeRequest({ url: thumbnail });
+    await handler(image.value);
+    assert.deepEqual(image.fetched, [{ maxRedirects: 0, timeout: 15_000, headers: { accept: "image/jpeg" } }]);
+    assert.equal(image.fulfilled.length, 1);
+    assert.doesNotThrow(() => guard.assertClean());
+  }
 
   for (const { options, change, code, reachedCdn = false } of [
     { options: { register: false }, change: {}, code: "origin" },
+    ...[
+      "?include_watch_requests=0",
+      "?include_watch_requests=1&include_watch_requests=1",
+      "?include_watch_requests=1&extra=1",
+      "?extra=1",
+      "?include_watch_requests=%31",
+    ].map((search) => ({ options: { search }, change: {}, code: "origin" })),
+    { options: { search: "?include_watch_requests=1" }, change: { url: thumbnail.replace("/20/", "/21/") }, code: "origin" },
     { change: { url: thumbnail.replace("/20/", "/21/") }, code: "origin" },
     { options: { catalogThumbnail: `${thumbnail}&v=20` }, change: { url: `${thumbnail}&v=20` }, code: "origin" },
     { options: { catalogThumbnail: thumbnail.replace("cdn.hakwonplus.com", "example.org") },
