@@ -199,20 +199,20 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
     }
   }, [onClose, pending, form, success, duplicateInfo, confirm]);
 
-  function resetPhoneCheck() {
+  const resetPhoneCheck = useCallback(() => {
     phoneRequest.current += 1;
     setCheckingPhone(false);
     setPhoneCheck(null);
     setPhoneCheckError(false);
-  }
+  }, []);
 
-  function resetDuplicateChecks() {
+  const resetDuplicateChecks = useCallback(() => {
     usernameRequest.current += 1;
     setCheckingUsername(false);
     setUsernameCheck(null);
     setUsernameCheckError(false);
     resetPhoneCheck();
-  }
+  }, [resetPhoneCheck]);
 
   // 모달 열릴 때 폼 초기화 (defaultSchoolType 반영)
   useEffect(() => {
@@ -226,7 +226,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
       resetDuplicateChecks();
       submissionRef.current = false;
     }
-  }, [open, slm.defaultSchoolType]);
+  }, [open, slm.defaultSchoolType, resetDuplicateChecks]);
 
   async function handleCheckUsername() {
     const request = ++usernameRequest.current;
