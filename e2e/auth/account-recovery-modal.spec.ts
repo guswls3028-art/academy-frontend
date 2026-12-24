@@ -444,8 +444,8 @@ test.describe("계정 복구 모달 UI 검증", () => {
     await dialog.getByRole("button", { name: "가입 신청" }).click();
     await confirmParentPassword(page, "가입 신청 최종 확인", "가입 신청");
 
-    await expect(dialog.getByText("이미 가입된 아이디입니다.")).toBeVisible();
-    await expect(dialog).not.toContainText(/다른가입학생|01000001111/);
+    await expect(dialog.getByText("이미 등록된 정보가 있습니다.")).toBeVisible();
+    await expect(dialog).not.toContainText(/이미 가입된 아이디|다른가입학생|01000001111/);
     await expect(dialog.getByText(/카카오톡을 사용할 수 없으면.*학생 상세.*비밀번호 초기화/)).toBeVisible();
     const sendButton = dialog.getByRole("button", {
       name: "카카오 알림톡으로 계정 안내 요청",

@@ -222,6 +222,64 @@ async function submitSignupWithParentPhone(page: Page) {
 }
 
 for (const width of [390, 1366]) {
+  test(`학부모와 같은 번호는 중복 조회에서 제외하고 이전 조회 결과를 무시한다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    const dialog = await openFilledSignup(page);
+    const phone = dialog.getByLabel("휴대전화 뒤 4자리");
+    const parent = dialog.getByLabel("학부모 연락처 뒤 4자리");
+    const shared = "같은 번호는 학부모 연락처로만 사용합니다.";
+    const available = "사용 가능한 전화번호입니다.";
+    await expect(phone).toHaveAccessibleDescription(available);
+
+    const checked: string[] = [];
+    let release!: () => void;
+    const oldResponse = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/students/registration_requests/check_duplicate/", async (route) => {
+      const number = route.request().postDataJSON()?.phone;
+      if (!number) return route.fallback();
+      checked.push(number);
+      if (checked.length === 1) {
+        await oldResponse;
+        return route.fulfill({ json: { phone: { available: false, reason: "이전 전화번호 중복" } } });
+      }
+      return route.fulfill({ json: { phone: { available: true } } });
+    });
+    try {
+      await parent.fill("0913");
+      await expect(phone).toHaveAccessibleDescription(shared);
+      await expect(parent).toHaveAccessibleDescription(shared);
+      await expect(dialog.getByText(available)).toHaveCount(0);
+      await phone.focus();
+      await phone.blur();
+      await parent.fill("0915");
+      await expect(dialog.getByText(shared)).toHaveCount(0);
+      await expect(dialog.getByText(available)).toHaveCount(0);
+      expect(checked).toEqual([]);
+      await parent.blur();
+      await expect.poll(() => checked).toEqual(["01000000913"]);
+      await parent.fill("0913");
+      await expect(phone).toHaveAccessibleDescription(shared);
+      await phone.fill("0916");
+      await phone.blur();
+      await expect(phone).toHaveAccessibleDescription(available);
+      const finished = page.waitForResponse((response) =>
+        response.url().includes("check_duplicate") && response.request().postDataJSON()?.phone === "01000000913",
+      );
+      release();
+      await finished;
+    } finally {
+      release();
+    }
+    await expect(dialog.getByText("이전 전화번호 중복")).toHaveCount(0);
+    await expect(phone).toHaveAccessibleDescription(available);
+    await phone.fill("0913");
+    await phone.blur();
+    await expect(phone).toHaveAccessibleDescription(shared);
+    await expect(phone).not.toHaveAttribute("aria-invalid", "true");
+    expect(checked).toEqual(["01000000913", "01000000916"]);
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
+
   test(`기존 승인 대기와 계정 안내 요청을 구분하고 직접 재시도한다 (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 768 });
     let submissions = 0;
@@ -355,7 +413,7 @@ for (const width of [390, 1366]) {
     await expect(dialog.getByRole("alert")).toHaveCount(0);
 
     await submitSignupWithParentPhone(page);
-    await expect(dialog.getByText("이미 가입된 아이디입니다.")).toBeFocused();
+    await expect(dialog.getByText("이미 등록된 정보가 있습니다.")).toBeFocused();
     await dialog.getByRole("button", { name: "돌아가기" }).click();
     await expect(username).toBeFocused();
     await expect(username).toHaveValue("edited-signup-id");
