@@ -367,6 +367,10 @@ for (const width of [390, 1366]) {
     await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_ID}/scores\\?reviewExam=${EXAM_ID}&reviewEnrollment=${ENROLLMENT_ID}$`));
     const studentDrawer = page.locator(".student-scores-drawer");
     const answerDialog = page.getByRole("dialog").filter({ hasText: "7월 진단평가 답안 상세" });
+    // Both routes render the scan. The old read-only dialog can still receive
+    // clicks while the destination score sheet is loading after the URL changes.
+    const editScore = answerDialog.getByRole("button", { name: "성적 수정", exact: true });
+    await expect(editScore).toBeVisible();
     const scan = answerDialog.getByRole("region", { name: "채점 원본" });
     await scan.getByRole("button", { name: /비공개 · 2쪽 보기/ }).click();
     await expect(scan.getByRole("button", { name: "1쪽 확인" })).toBeVisible();
@@ -375,7 +379,7 @@ for (const width of [390, 1366]) {
     await scan.getByRole("checkbox").check();
     await scan.getByRole("button", { name: "본인에게 원본 공개" }).click();
     await expect(scan.getByRole("button", { name: /본인 공개 설정됨/ })).toBeVisible();
-    await answerDialog.getByRole("button", { name: "성적 수정", exact: true }).click();
+    await editScore.click();
     const input = answerDialog.getByRole("spinbutton", { name: "2번 서술형 점수", exact: true });
     await input.fill("60");
     await input.press("Tab");
