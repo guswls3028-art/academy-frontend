@@ -1998,7 +1998,7 @@ test("expanded development real-use suite keeps time to report and clean up", ()
   const tunnelMargin = Number(runner.match(/const TUNNEL_TIMEOUT_MS = REAL_USE_SUITE_TIMEOUT_MS \+ (\d+) \* 60_000;/)?.[1]);
   const jobMinutes = Number(job("development-canary").match(/timeout-minutes: (\d+)/)?.[1]);
   const credentialSeconds = Number(job("development-canary").match(/role-duration-seconds: (\d+)/)?.[1]);
-  assert.equal(suiteMinutes, 95);
+  assert.equal(suiteMinutes, 105);
   assert.equal(tunnelMargin, 5);
   assert.equal(jobMinutes - suiteMinutes - tunnelMargin, 20);
   assert.equal(credentialSeconds, jobMinutes * 60);
