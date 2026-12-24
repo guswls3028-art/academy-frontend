@@ -381,7 +381,7 @@ test.describe("계정 복구 모달 UI 검증", () => {
     await expect(dialog.getByText("신청이 완료되었습니다. 승인 후 로그인해 주세요.")).toBeVisible();
   });
 
-  test("회원가입 중복 계정 안내는 카카오 알림톡 임시 비밀번호 경로를 사용한다", async ({ page }) => {
+  test("회원가입 중복 응답의 타인 정보를 무시하고 직접 입력한 연락처로만 안내를 요청한다", async ({ page }) => {
     let recoveryPayload: Record<string, unknown> | undefined;
     await page.route("**/api/v1/students/registration_requests/check_duplicate/**", async (route) => {
       await route.fulfill({
@@ -404,8 +404,8 @@ test.describe("계정 복구 모달 UI 검증", () => {
         body: JSON.stringify({
           code: "already_registered",
           detail: "이미 가입된 아이디입니다.",
-          student_name: "황연재",
-          student_phone: "01012345678",
+          student_name: "다른가입학생",
+          student_phone: "01000001111",
         }),
       });
     });
@@ -445,15 +445,24 @@ test.describe("계정 복구 모달 UI 검증", () => {
     await confirmParentPassword(page, "가입 신청 최종 확인", "가입 신청");
 
     await expect(dialog.getByText("이미 가입된 아이디입니다.")).toBeVisible();
+    await expect(dialog).not.toContainText(/다른가입학생|01000001111/);
     await expect(dialog.getByText(/카카오톡을 사용할 수 없으면.*학생 상세.*비밀번호 초기화/)).toBeVisible();
     const sendButton = dialog.getByRole("button", {
-      name: "카카오 알림톡으로 아이디/임시 비밀번호 발송",
+      name: "카카오 알림톡으로 계정 안내 요청",
     });
     await expect(sendButton).toBeVisible();
+    expect(recoveryPayload).toBeUndefined();
     await sendButton.click();
 
-    await expect(dialog.getByText("알림톡이 발송되었습니다. 확인 후 로그인해 주세요.")).toBeVisible();
+    await expect(dialog.getByText("계정 안내를 요청했습니다.")).toBeFocused();
+    await expect(dialog.getByText(/입력한 이름과 휴대전화 번호가 등록 정보와 일치하면/)).toBeVisible();
+    await expect(dialog.getByRole("status")).toContainText("다시 요청해 주세요.");
+    await expect(dialog).not.toContainText(/발송되었습니다|발송했습니다/);
     expect(recoveryPayload).toEqual({ phone: "01012345678", name: "황연재" });
+    await dialog.getByRole("button", { name: "돌아가기" }).click();
+    await expect(dialog.locator("#signup-username")).toBeFocused();
+    await expect(dialog.locator("#signup-name")).toHaveValue("황연재");
+    await expect(dialog.getByLabel("휴대전화 뒤 4자리")).toHaveValue("5678");
   });
 
   test("모달 포커스가 배경으로 빠지지 않고 닫히면 진입 버튼으로 복원된다", async ({ page }) => {

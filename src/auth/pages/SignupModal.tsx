@@ -40,6 +40,9 @@ const INITIAL_FORM = {
 
 type SignupField = keyof typeof INITIAL_FORM;
 type SignupErrors = Partial<Record<SignupField, string>>;
+type SignupConflict =
+  | { code: "already_registered"; phone: string; name: string }
+  | { code: "registration_pending" | "recovery_requested" };
 
 const signupFields = new Map<string, SignupField>([
   ["name", "name"], ["gender", "gender"], ["username", "username"], ["ps_number", "username"],
@@ -62,8 +65,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
   const focusError = useRef(false);
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState<"approved" | "pending" | null>(null);
-  const [duplicateInfo, setDuplicateInfo] = useState<{ phone: string; name: string } | null>(null);
-  const [credentialsSent, setCredentialsSent] = useState(false);
+  const [duplicateInfo, setDuplicateInfo] = useState<SignupConflict | null>(null);
   const [usernameCheck, setUsernameCheck] = useState<{ available: boolean; reason?: string } | null>(null);
   const [phoneCheck, setPhoneCheck] = useState<{ available: boolean; reason?: string } | null>(null);
   const [checkingUsername, setCheckingUsername] = useState(false);
@@ -204,7 +206,6 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
       setSuccess(null);
       setDuplicateInfo(null);
       setFieldErrors({});
-      setCredentialsSent(false);
       setShowGuide(false);
       resetDuplicateChecks();
       submissionRef.current = false;
@@ -317,15 +318,12 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
       const data = res?.data as Record<string, unknown> | undefined;
       const status = res?.status;
 
-      // 409: 이미 등록된 학생
-      if (status === 409 && data?.code === "already_registered") {
-        // Final registration takes precedence over earlier availability checks.
+      if (status === 409 && (data?.code === "already_registered" || data?.code === "registration_pending")) {
         resetDuplicateChecks();
-        setDuplicateInfo({
-          phone: String(data.student_phone ?? form.phone ?? ""),
-          name: String(data.student_name ?? form.name ?? ""),
-        });
-        setPending(false);
+        // Older servers may include another student's details. Use only the submitted values.
+        setDuplicateInfo(data.code === "already_registered"
+          ? { code: "already_registered", phone, name: form.name.trim() }
+          : { code: "registration_pending" });
         return;
       }
 
@@ -353,6 +351,22 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
           : status === 400 ? "입력값을 확인해 주세요." : "제출에 실패했습니다.");
       }
       showErrors(fields, messages.join(" "));
+    } finally {
+      submissionRef.current = false;
+      setPending(false);
+    }
+  }
+
+  async function requestCredentials() {
+    if (duplicateInfo?.code !== "already_registered" || pending || submissionRef.current) return;
+    submissionRef.current = true;
+    setPending(true);
+    setError("");
+    try {
+      await sendExistingCredentials({ phone: duplicateInfo.phone, name: duplicateInfo.name });
+      setDuplicateInfo({ code: "recovery_requested" });
+    } catch {
+      showErrors({}, "요청 결과를 확인하지 못했습니다. 잠시 후 다시 요청해 주세요.");
     } finally {
       submissionRef.current = false;
       setPending(false);
@@ -388,7 +402,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
           </button>
         </div>
         <p className={styles.overlaySubtitle}>
-          {success ? "가입 신청 결과를 확인해 주세요." : "필수 정보를 입력해 가입을 신청해 주세요."}
+          {success || duplicateInfo ? "가입 신청 결과를 확인해 주세요." : "필수 정보를 입력해 가입을 신청해 주세요."}
         </p>
         {showGuide && (
           <div id="signup-guide-panel" className={styles.signupGuidePanel}>
@@ -403,65 +417,49 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
         {duplicateInfo ? (
           <div className={styles.signupDuplicatePanel}>
             <p ref={duplicateTitleRef} tabIndex={-1} className={styles.signupDuplicateTitle}>
-              이미 가입된 아이디입니다.
+              {duplicateInfo.code === "registration_pending" ? "승인 대기 중인 신청이 있습니다."
+                : duplicateInfo.code === "recovery_requested" ? "계정 안내를 요청했습니다."
+                : "이미 가입된 아이디입니다."}
             </p>
-            <p className={styles.signupDuplicateDescription}>
-              아이디와 임시 비밀번호를 알림톡으로 받으시겠습니까?
-            </p>
-            <p className={styles.signupDuplicateDescription}>
-              카카오톡을 사용할 수 없으면 선생님에게 ‘학생 상세 → 비밀번호 초기화’를 요청해 주세요.
-            </p>
-            {credentialsSent ? (
-              <p className={styles.signupStatusSuccessSpaced}>
-                알림톡이 발송되었습니다. 확인 후 로그인해 주세요.
+            {duplicateInfo.code === "registration_pending" ? (
+              <p className={styles.signupDuplicateDescription}>
+                선생님의 승인을 기다려 주세요. 입력한 정보가 다르면 돌아가서 수정해 주세요.
               </p>
             ) : (
               <>
+                <p className={styles.signupDuplicateDescription}>
+                  입력한 이름과 휴대전화 번호가 등록 정보와 일치하면 해당 번호로 아이디와 임시 비밀번호를 보내드립니다.
+                </p>
+                {duplicateInfo.code === "recovery_requested" && (
+                  <p role="status" className={styles.signupStatusSuccessSpaced}>
+                    알림톡이 오지 않으면 돌아가서 이름과 휴대전화 번호를 확인한 뒤 다시 요청해 주세요.
+                  </p>
+                )}
+                <p className={styles.signupDuplicateDescription}>
+                  카카오톡을 사용할 수 없으면 선생님에게 ‘학생 상세 → 비밀번호 초기화’를 요청해 주세요.
+                </p>
                 {error && <div role="alert" data-signup-error tabIndex={-1} className={`${styles.error} ${styles.signupDuplicateError}`}>{error}</div>}
-                <button
-                  type="button"
-                  className={`${styles.signupBtnSubmit} ${styles.signupFullWidthAction} ${styles.signupDuplicateSendButton}`}
-                  disabled={pending}
-                  onClick={async () => {
-                    setPending(true);
-                    setError("");
-                    try {
-                      await sendExistingCredentials({
-                        phone: duplicateInfo.phone,
-                        name: duplicateInfo.name,
-                      });
-                      setCredentialsSent(true);
-                    } catch (e: unknown) {
-                      const errObj = e as { response?: { data?: { detail?: string } }; message?: string };
-                      showErrors({}, errObj?.response?.data?.detail || errObj?.message || "발송에 실패했습니다.");
-                    } finally {
-                      setPending(false);
-                    }
-                  }}
-                >
-                  {pending ? "발송 중..." : "카카오 알림톡으로 아이디/임시 비밀번호 발송"}
-                </button>
               </>
             )}
             <button
               type="button"
-              className={cx(
-                styles.signupBtnCancel,
-                styles.signupFullWidthAction,
-                credentialsSent && styles.signupDuplicateReturnButtonSpaced,
-              )}
+              className={cx(styles.signupBtnSubmit, styles.signupFullWidthAction, styles.signupDuplicateSendButton)}
+              disabled={pending}
+              onClick={duplicateInfo.code === "already_registered" ? requestCredentials : handleClose}
+            >
+              {duplicateInfo.code === "already_registered" ? (pending ? "요청 중..." : "카카오 알림톡으로 계정 안내 요청") : "확인"}
+            </button>
+            <button
+              type="button"
+              className={cx(styles.signupBtnCancel, styles.signupFullWidthAction)}
               disabled={pending}
               onClick={() => {
-                if (credentialsSent) {
-                  handleClose();
-                } else {
-                  setDuplicateInfo(null);
-                  setError("");
-                  requestAnimationFrame(() => usernameRef.current?.focus());
-                }
+                setDuplicateInfo(null);
+                setError("");
+                requestAnimationFrame(() => usernameRef.current?.focus());
               }}
             >
-              {credentialsSent ? "확인" : "돌아가기"}
+              돌아가기
             </button>
           </div>
         ) : success ? (

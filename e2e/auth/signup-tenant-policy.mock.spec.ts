@@ -213,7 +213,90 @@ async function openFilledSignup(page: Page) {
   return dialog;
 }
 
+async function submitSignupWithParentPhone(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "학생 회원가입" });
+  await dialog.getByRole("button", { name: "가입 신청", exact: true }).click();
+  const confirmation = page.getByRole("alertdialog", { name: "가입 신청 최종 확인" });
+  await confirmation.getByRole("radio", { name: "전화번호 뒤 4자리", exact: true }).check();
+  await confirmation.getByRole("button", { name: "가입 신청", exact: true }).click();
+}
+
 for (const width of [390, 1366]) {
+  test(`기존 승인 대기와 계정 안내 요청을 구분하고 직접 재시도한다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    let submissions = 0;
+    let requests = 0;
+    let release!: () => void;
+    const requestGate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/students/registration_requests/", (route) => {
+      submissions += 1;
+      return route.fulfill({
+        status: 409,
+        json: submissions === 1
+          ? { code: "registration_pending", detail: "승인 대기 중인 신청이 있습니다. 선생님의 승인을 기다려 주세요." }
+          : { code: "already_registered", student_name: "다른가입학생", student_phone: "01000001111" },
+      });
+    });
+    await page.route("**/api/v1/students/send_existing_credentials/", async (route) => {
+      requests += 1;
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().headers()["x-tenant-code"]).toBe("hakwonplus");
+      expect(route.request().headers()["authorization"]).toBeUndefined();
+      expect(route.request().postDataJSON()).toEqual({ name: "가입검증학생", phone: "01000000913" });
+      if (requests === 1) {
+        await requestGate;
+        return route.fulfill({ status: 400, json: { detail: "요청을 처리하지 못했습니다." } });
+      }
+      return route.fulfill({ json: { message: "알림톡이 발송되었습니다." } });
+    });
+    const dialog = await openFilledSignup(page);
+    const back = dialog.getByRole("button", { name: "돌아가기", exact: true });
+    const request = dialog.getByRole("button", { name: "카카오 알림톡으로 계정 안내 요청", exact: true });
+    await expect(dialog.getByText("사용 가능한 아이디입니다.")).toBeVisible();
+    await submitSignupWithParentPhone(page);
+    const pending = dialog.getByText("승인 대기 중인 신청이 있습니다.");
+    await expect(pending).toBeFocused();
+    await expect(pending).toBeInViewport({ ratio: 1 });
+    await expect(dialog).toContainText("선생님의 승인을 기다려 주세요.");
+    await expect(dialog).not.toContainText(/로그인할 수 있습니다|완료되었습니다|알림톡/);
+    await expect(request).toHaveCount(0);
+    await back.click();
+    const username = dialog.locator("#signup-username");
+    await expect(username).toBeFocused();
+    await expect(username).toHaveValue("signup-feedback-mock");
+    await expect(dialog.getByText(/사용 가능한 (아이디|전화번호)입니다/)).toHaveCount(0);
+    await expect(dialog.locator("#signup-address")).toHaveValue("로컬 모의 검증 주소");
+    await username.fill("signup-edited");
+    await submitSignupWithParentPhone(page);
+    await expect(request).toBeVisible();
+    await expect(dialog).not.toContainText(/다른가입학생|01000001111/);
+    expect(requests).toBe(0);
+    try {
+      await request.click();
+      await expect(dialog.getByRole("button", { name: "요청 중..." })).toBeDisabled();
+      await expect(back).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(dialog.getByRole("alert")).toBeFocused();
+    await expect(dialog.getByRole("alert")).toContainText("다시 요청해 주세요.");
+    expect(requests).toBe(1);
+    await request.click();
+    await expect(dialog.getByText("계정 안내를 요청했습니다.")).toBeFocused();
+    await expect(dialog).toContainText("등록 정보와 일치하면");
+    await expect(dialog.getByRole("status")).toContainText("알림톡이 오지 않으면");
+    await expect(dialog).not.toContainText(/발송되었습니다|발송했습니다|다른가입학생|01000001111/);
+    await expect(request).toHaveCount(0);
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await back.click();
+    await expect(username).toBeFocused();
+    await expect(username).toHaveValue("signup-edited");
+    expect(submissions).toBe(2);
+    expect(requests).toBe(2);
+  });
+
   test(`가입 오류를 해당 입력 옆에서 고치고 중복 계정 안내에서 돌아올 수 있다 (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 768 });
     let submissions = 0;
@@ -230,12 +313,6 @@ for (const width of [390, 1366]) {
     const username = dialog.locator("#signup-username");
     const phone = dialog.getByLabel("휴대전화 앞 4자리");
     const parent = dialog.getByLabel("학부모 연락처 앞 4자리");
-    const send = async () => {
-      await submit.click();
-      const confirmation = page.getByRole("alertdialog", { name: "가입 신청 최종 확인" });
-      await confirmation.getByRole("radio", { name: "전화번호 뒤 4자리", exact: true }).check();
-      await confirmation.getByRole("button", { name: "가입 신청", exact: true }).click();
-    };
 
     await page.route("**/api/v1/students/registration_requests/check_duplicate/", (route) => {
       if (route.request().postDataJSON()?.username !== "reserved-signup") return route.fallback();
@@ -265,7 +342,7 @@ for (const width of [390, 1366]) {
     await expect(dialog.getByRole("alert")).toHaveCount(0);
     expect(submissions).toBe(0);
 
-    await send();
+    await submitSignupWithParentPhone(page);
     await expect(username).toBeFocused();
     await expect(username).toHaveAccessibleDescription("이미 사용 중인 아이디입니다.");
     await expect(dialog.getByText("이미 사용 중인 아이디입니다.")).toBeInViewport({ ratio: 1 });
@@ -277,14 +354,14 @@ for (const width of [390, 1366]) {
     await dialog.getByLabel("휴대전화 뒤 4자리").fill("0915");
     await expect(dialog.getByRole("alert")).toHaveCount(0);
 
-    await send();
+    await submitSignupWithParentPhone(page);
     await expect(dialog.getByText("이미 가입된 아이디입니다.")).toBeFocused();
     await dialog.getByRole("button", { name: "돌아가기" }).click();
     await expect(username).toBeFocused();
     await expect(username).toHaveValue("edited-signup-id");
     await expect(dialog.locator("#signup-address")).toHaveValue("로컬 모의 검증 주소");
     await username.fill("new-signup-id");
-    await send();
+    await submitSignupWithParentPhone(page);
     await expect(dialog.getByText("신청이 완료되었습니다. 승인 후 로그인해 주세요.")).toBeVisible();
     expect(submissions).toBe(3);
     expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
