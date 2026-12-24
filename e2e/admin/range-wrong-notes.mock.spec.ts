@@ -21,7 +21,11 @@ const sources = [
 ];
 type Requested = { enrollment_id: number; sources: { type: string; id: number; numbers: number[] }[] };
 
-async function setup(page: Page, collection?: {version: string; reports: {enrollment_id: number; numbers: number[]; version: string}[]}) {
+async function setup(
+  page: Page,
+  collection?: {version: string; reports: {enrollment_id: number; numbers: number[]; version: string}[]},
+  editLease?: Promise<void>,
+) {
   const url = getBaseUrl("admin");
   test.skip(!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url), "로컬 프론트엔드 전용 경로 모의 시험");
   await installLocalAuthApiStubs(page);
@@ -78,6 +82,10 @@ async function setup(page: Page, collection?: {version: string; reports: {enroll
       } });
     }
     if (path.endsWith("/batches/82/")) return route.fulfill({ json: batch() });
+    if (editLease && path.endsWith("/7111/score-draft/") && req.method() === "PUT") {
+      await editLease;
+      return route.fulfill({ json: { changes: [], active_editors: [], stale: false } });
+    }
     if (!["GET", "OPTIONS"].includes(req.method())) {
       otherWrites.push(path);
       return route.fulfill({ status: 409, json: { detail: "예상하지 않은 변경" } });
@@ -92,7 +100,11 @@ async function setup(page: Page, collection?: {version: string; reports: {enroll
         exams: [{ exam_id: 51, title: sources[0].title, max_score: 100, pass_score: 60, display_order: 1 }],
         homeworks: [],
       },
-      rows: [],
+      rows: editLease ? students.map(student => ({
+        ...student, student_name: student.name, homeworks: [],
+        exams: [{ exam_id: 51, title: sources[0].title, max_score: 100, grading_mode: "choice",
+          block: { score: null, max_score: 100, objective_score: null, subjective_score: null } }],
+      })) : [],
     } });
     if (path.endsWith("/7111/score-draft/")) return route.fulfill({ json: { changes: [], active_editors: [], stale: false } });
     if (path.endsWith("/lectures/attendance/") || path.endsWith("/enrollments/session-enrollments/")) return route.fulfill({ json: { count: 0, results: [] } });
@@ -139,6 +151,36 @@ test("학생 제출은 교사 입력을 보존하며 이전 버전으로 출력�
     { enrollment_id: 22, sources: [{ type: "exam", id: 51, numbers: [1, 7], report_version: "e".repeat(64) }] },
   ]);
 });
+
+for (const width of [1366, 390] as const) {
+  test(`빈 성적표 편집 준비가 늦게 끝나도 오답 번호 입력을 유지한다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    let release!: () => void;
+    const lease = new Promise<void>(resolve => { release = resolve; });
+    const requested = page.waitForRequest(request => request.method() === "PUT"
+      && new URL(request.url()).pathname.endsWith("/7111/score-draft/"));
+    try {
+      const api = await setup(page, undefined, lease);
+      await requested;
+      const dialog = await openRangeWrongNotes(page, width);
+      const first = dialog.getByLabel("가온 오답 번호");
+      const second = dialog.getByLabel("나래 오답 번호");
+      await first.fill("1");
+      await first.press("Enter");
+      await expect(second).toBeFocused();
+      release();
+      await expect(page.locator(".ds-scores-cell-editable").first()).toBeAttached();
+      await page.keyboard.type("7");
+      await expect(second).toHaveValue("7");
+      await expect(second).toBeFocused();
+      await page.keyboard.press("Shift+Enter");
+      await expect(first).toBeFocused();
+      await expect(first).toHaveValue("1");
+      expect(api.payloads).toHaveLength(0);
+      expect(api.otherWrites).toHaveLength(0);
+    } finally { release(); }
+  });
+}
 
 for (const width of [390, 1100, 1366] as const) {
   test(`차시 범위의 학생별 시험·과제 오답 입력과 문서 복구 (${width}px)`, async ({ page }, info) => {
