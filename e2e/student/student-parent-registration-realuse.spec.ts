@@ -57,7 +57,7 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
   await dialog.getByPlaceholder("이름", { exact: true }).fill(row.name);
   await dialog.getByLabel("학부모 전화 앞 4자리").fill(row.parentPhone.slice(3));
   if (withPhone) await dialog.getByLabel("학생 전화 앞 4자리").fill(row.phone.slice(3));
-  if (loginId) await dialog.getByPlaceholder("로그인 아이디 (선택·비우면 학생 전화번호 사용)").fill(loginId);
+  if (loginId) await dialog.getByRole("textbox", { name: "로그인 아이디 (선택)" }).fill(loginId);
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirmation).toBeVisible();

@@ -9,13 +9,13 @@
   overflow-wrap: anywhere;
 }
 
-.trigger,
-.action {
+.control .trigger,
+.control .action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0;
   border: 0;
   font: inherit;
@@ -40,12 +40,11 @@
 
 .panel > div { flex: 1 1 190px; }
 .panel p { margin: 3px 0 0; color: var(--stu-text-muted); }
-.action {
+.control .action {
   padding-inline: 12px;
   background: var(--stu-surface-1);
   border: 1px solid var(--stu-border);
   border-radius: 10px;
-  min-height: 42px;
 }
 .action:disabled { cursor: wait; }
 .control button:focus-visible { outline: 2px solid var(--stu-primary); outline-offset: 2px; }

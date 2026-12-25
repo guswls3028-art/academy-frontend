@@ -9,6 +9,10 @@
   border-radius: 20px;
   box-shadow: var(--home-shadow, 0 4px 14px #14171a08);
 }
+:global([data-jsw-student]) .session > span:last-child > span {
+  display: block;
+  text-wrap: balance;
+}
 .reviewAttendance header, .reviewAttendance li {
   display: flex;
   align-items: center;

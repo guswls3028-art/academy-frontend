@@ -357,6 +357,9 @@ async function installApi(
   };
 }
 
+const toHex = (color: string) => "#" + (color.match(/[\d.]+/g) ?? []).slice(0, 3)
+  .map((value) => Math.round(Number(value) * (color.startsWith("color(srgb") ? 255 : 1)).toString(16).padStart(2, "0")).join("");
+
 for (const width of [390, 1366]) {
   for (const dark of [false, true]) {
     test(`학생 제출 버튼은 모든 브랜드에서 읽히고 비활성을 유지한다 (${width}px ${dark ? "dark" : "light"})`, async ({ page }, info) => {
@@ -395,8 +398,6 @@ for (const width of [390, 1366]) {
         buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII=", "base64"),
       });
       await expect(submit).toBeEnabled();
-      const toHex = (color: string) => "#" + (color.match(/[\d.]+/g) ?? []).slice(0, 3)
-        .map((value) => Math.round(Number(value) * (color.startsWith("color(srgb") ? 255 : 1)).toString(16).padStart(2, "0")).join("");
       for (const theme of themes) {
         await app.evaluate((element, value) => element.setAttribute("data-student-theme", value), theme);
         for (const hovered of [false, true]) {
@@ -1422,6 +1423,15 @@ for (const width of [1366, 390]) {
     await expect(pick).toBeEnabled();
     await expect(target).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: "새 파일을 선택해 주세요" })).toHaveCount(0);
+    const camera = page.getByRole("button", { name: "사진 찍기", exact: true });
+    await camera.hover();
+    await expect.poll(async () => {
+      const [ink, paper] = await camera.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.color, style.backgroundColor];
+      });
+      return contrast(toHex(ink), toHex(paper));
+    }).toBeGreaterThanOrEqual(4.5);
     await capture("ready");
     const sheet = await page.evaluate(() => {
       const canvas = document.createElement("canvas");

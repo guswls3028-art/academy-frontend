@@ -23,7 +23,7 @@ for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 850 });
     const origin = await installStudent(page, tenant);
     const day = {
-      homework_id: 33, enrollment_id: 71, session_id: 51, lecture: "QA 영어", title: "QA 주간지",
+      homework_id: 33, enrollment_id: 71, session_id: 51, lecture: "QA 영어 독해 심화반 목요일 정규수업", title: "QA 주간지 독해 분석 및 유형별 기출 어휘 풀이",
       week: 1, day: 2, first_number: 4, count: 3, threshold: 60, online: true, revision: "q1", due_date: "2026-12-05",
       class_assigned: 2, class_submitted: 0, class_late: 0, past_due: width === 390,
     };
@@ -79,6 +79,10 @@ for (const width of [1366, 390]) {
     const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
     await expect(panel).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByLabel(/답안지 전체 사진/)).toBeVisible();
+    await expect(panel.getByText("답안지 사진을 선택하면 제출할 수 있어요.")).toBeVisible();
+    const due = panel.getByText("마감 2026-12-05", { exact: true });
+    await expect(due).toBeVisible();
+    expect(await due.evaluate(el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
     await expect(page.locator('[data-guide="submit-file"]')).toHaveCount(0);
     await expect(panel.locator("summary").filter({ hasText: "WEEK 1 주간지" })).toHaveCount(0);
     await expect(panel.getByText("첫 과제")).toHaveCount(0);
@@ -99,6 +103,7 @@ for (const width of [1366, 390]) {
     await expect(submit).toBeHidden();
     await summary.click();
     await expect(panel).toContainText("3 / 3문항 선택");
+    await expect(panel.getByText("모든 문항의 답을 선택하면 제출할 수 있어요.")).toBeHidden();
     await expect(submit).toBeEnabled();
     await submit.click();
     await expect(panel.getByRole("alert")).toContainText("다시 제출");

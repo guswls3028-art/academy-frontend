@@ -838,6 +838,7 @@
 .academyTargets [data-selected="true"] .targetIconSvg { color: #a9d5ff; }
 .academyTargets :is(.targetBadge,.targetTitle,.targetLecture) {
   grid-column: 2;
+  word-break: keep-all;
   white-space: normal;
   overflow: visible;
   overflow-wrap: anywhere;
@@ -896,6 +897,11 @@
   word-break: keep-all;
 }
 .academyContent .fileActions button:last-child { background: var(--accent-paper); border-color: transparent; }
+.academyContent .fileActions button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--accent-paper);
+  border-color: var(--accent-ink);
+  color: var(--stu-text);
+}
 .academyContent .fileActions svg { color: var(--accent-ink); }
 .academyContent .pickerHelp { text-align: center; font-size: 13px; }
 .academyContent :is(.persistedSection,.pendingSection) {
@@ -963,7 +969,7 @@
 }
 .academyContent .persistedFile + .persistedFile { border-top: 1px solid var(--stu-border); }
 .academyContent .persistedIcon { background: var(--stu-surface-soft); color: var(--stu-text-muted); }
-.academyContent .persistedActions { display: flex; gap: 6px; }
+.academyContent .persistedActions { display: flex; gap: 8px; }
 .academyContent .persistedActions button {
   padding: 6px 9px;
   min-width: 44px;
@@ -973,7 +979,11 @@
   color: var(--stu-text);
   background: var(--stu-surface-soft);
 }
-.academyContent .persistedActions button:last-child { background: transparent; color: var(--stu-danger-text); }
+.academyContent .persistedActions button:last-child {
+  background: transparent;
+  color: var(--stu-danger-text);
+  border: 1px solid color-mix(in srgb, currentColor 38%, transparent);
+}
 .academyContent .submitRow {
   position: sticky;
   /* The main scroll area already reserves space for the bottom tabs. */
@@ -1038,6 +1048,5 @@
   :is(.learningContent, .academyContent) .mediaWorkspace { animation: homework-file-enter 180ms ease-out; }
   :is(.learningContent, .academyContent) .fileActions button { transition: transform 140ms ease, border-color 140ms ease; }
   :is(.learningContent, .academyContent) .fileActions button:active:not(:disabled) { transform: scale(.98); }
-  .academyTargets .targetItem:hover:not(:disabled),
-  .academyContent .fileActions button:hover:not(:disabled) { border-color: var(--accent-ink); }
+  .academyTargets .targetItem:hover:not(:disabled) { border-color: var(--accent-ink); }
 }
