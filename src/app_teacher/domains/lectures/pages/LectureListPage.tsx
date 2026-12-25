@@ -123,7 +123,7 @@ export default function LectureListPage() {
                 <LectureChip lectureName={l.title} color={l.color ?? undefined} chipLabel={chipLabel} size={40} />
                 <div className={styles.content}>
                   <div className={styles.titleRow}>
-                    <span className={`ds-text-name font-semibold truncate ${styles.title}`}>{l.title}</span>
+                    <span className={`ds-text-name font-semibold min-w-0 [overflow-wrap:anywhere] ${styles.title}`}>{l.title}</span>
                     {!isActive && <Badge tone="neutral" size="xs">종료</Badge>}
                   </div>
                   {l.subject && <div className={styles.subject}>{l.subject}</div>}

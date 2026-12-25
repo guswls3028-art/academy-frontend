@@ -9,6 +9,12 @@
   text-decoration: none;
 }
 
+:global([data-student-theme="jeongseongwon-lab"]) .cardLink {
+  display: block;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .row {
   display: flex;
   align-items: center;

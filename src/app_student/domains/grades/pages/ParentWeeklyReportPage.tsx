@@ -26,14 +26,14 @@ export default function ParentWeeklyReportPage() {
     enabled: parent && matches && valid,
     retry: false,
   });
-  return <main className={styles.guide}><h1>주간 학습 리포트</h1>
+  return <main className={`${styles.guide} student-weekly-report`}><h1>주간 학습 리포트</h1>
     {!parent ? <p>이 안내는 학부모 계정에서 열 수 있습니다.</p>
       : !valid ? <p>알림톡에 있는 리포트 링크를 다시 열어 주세요.</p>
       : !matches ? <p>상단 자녀 선택에서 이 알림을 받은 자녀를 선택해 주세요.</p>
       : query.isPending ? <p role="status">학습 기록을 불러오고 있습니다.</p>
       : query.isError ? <div role="alert"><p>{extractApiError(query.error, "공개된 리포트를 불러오지 못했습니다.")}</p><Button onClick={() => void query.refetch()}>다시 조회</Button></div>
       : query.data.student_id === child && <article className={styles.section}><h2>{query.data.student_name} · {query.data.lecture_title}</h2>
-        <p>{query.data.session_title} · {new Date(query.data.published_at).toLocaleDateString("ko-KR")} 공개</p>
+        <p>{query.data.session_title} · <time dateTime={query.data.published_at}>{new Date(query.data.published_at).toLocaleDateString("ko-KR")} 공개</time></p>
         <pre className={styles.message}>{query.data.body}</pre></article>}
     <Link to="/student/grades">성적 보드 열기</Link>
   </main>;

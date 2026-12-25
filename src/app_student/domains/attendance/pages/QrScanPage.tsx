@@ -4,6 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Camera, CheckCircle2, ScanLine } from "lucide-react";
 import type QrScanner from "qr-scanner";
 import { useAuthContext } from "@/auth/context/AuthContext";
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { ICON } from "@/shared/ui/ds";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import {
@@ -21,6 +23,7 @@ function timeLabel(value: string | null) {
 
 export default function QrScanPage() {
   const { user } = useAuthContext();
+  const { program } = useProgram();
   const location = useLocation();
   const queryClient = useQueryClient();
   const video = useRef<HTMLVideoElement>(null);
@@ -199,7 +202,18 @@ export default function QrScanPage() {
           </article>)}
         </section>}
         <details className={styles.help}><summary>카메라 사용이 어려운가요?</summary><p>카메라 권한을 허용하거나 QR 사진 촬영·선택을 이용해 주세요. 휴대폰 기본 카메라로 인식한 출결 링크를 붙여 넣어도 됩니다.</p>
-          <form onSubmit={(event) => { event.preventDefault(); void decode(paste); }}><label>출결 QR 링크<input type="url" value={paste} onChange={(event) => setPaste(event.target.value)} required placeholder="https://…/student/attendance/scan#qr=…" /></label><button className={styles.secondary} disabled={Boolean(pending)}>링크 확인</button></form>
+          <form onSubmit={(event) => { event.preventDefault(); void decode(paste); }}>
+            <label>출결 QR 링크
+              <input
+                type="url"
+                value={paste}
+                onChange={(event) => setPaste(event.target.value)}
+                required
+                placeholder={isJeongseongwon(program) ? "QR 링크를 붙여 넣으세요" : "https://…/student/attendance/scan#qr=…"}
+              />
+            </label>
+            <button className={styles.secondary} disabled={Boolean(pending)}>링크 확인</button>
+          </form>
         </details>
       </>}
       {error && <div role="alert" className={styles.error}><p>{error}</p>{scanLink && <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => { void decode(scanLink); }}>같은 QR 다시 확인</button>}</div>}

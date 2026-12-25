@@ -63,11 +63,11 @@ export default function LandingPublicInboxPage() {
       <header style={{ marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: "-0.025em" }}>외부 공개 모더레이션</h1>
         <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--color-text-secondary, #475569)" }}>
-          학원 홈페이지 공개 커뮤니티(자유게시판 / 수강후기 / 댓글) 통합 검토. family-only 커뮤니티(공지·QnA·자료실)와 별개 트랙입니다.
+          홈페이지의 자유게시판, 수강 후기와 댓글을 검토합니다. 공지·질문·자료실은 학원 커뮤니티에서 관리하세요.
         </p>
       </header>
 
-      <nav style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--color-border, rgba(0,0,0,0.08))", marginBottom: 20 }}>
+      <nav style={{ display: "flex", flexWrap: "wrap", gap: 4, borderBottom: "1px solid var(--color-border, rgba(0,0,0,0.08))", marginBottom: 20 }}>
         <TabButton on={tab === "reviews"} onClick={() => setTab("reviews")} label="승인대기 후기" badge={summary?.pending_reviews ?? 0} testid="moder-tab-reviews" />
         <TabButton on={tab === "reports"} onClick={() => setTab("reports")} label="신고 처리" badge={summary?.pending_reports ?? 0} testid="moder-tab-reports" />
         <TabButton on={tab === "blocks"} onClick={() => setTab("blocks")} label="차단 사용자" testid="moder-tab-blocks" />
@@ -84,9 +84,9 @@ function TabButton({ on, onClick, label, badge, testid }: { on: boolean; onClick
   return (
     <button type="button" onClick={onClick} data-testid={testid}
       style={{
-        padding: "12px 18px", background: "transparent", border: "none",
+        padding: "12px clamp(6px, 2vw, 18px)", whiteSpace: "nowrap", background: "transparent", border: "none",
         borderBottom: `2px solid ${on ? "#2563EB" : "transparent"}`,
-        color: on ? "#0F172A" : "#64748B",
+        color: on ? "var(--color-text-primary)" : "var(--color-text-secondary)",
         fontSize: 14, fontWeight: on ? 700 : 600, cursor: "pointer",
         letterSpacing: "-0.01em", display: "inline-flex", alignItems: "center", gap: 6,
       }}

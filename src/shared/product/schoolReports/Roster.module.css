@@ -173,3 +173,7 @@
   .table .row,.name,.name svg,.expand,.expand svg,.modes button,.tabs button {transition:none;}
   .scores {animation:none;}
 }
+
+@container (max-width: 310px) {
+  :global(html[data-jsw-workspace]) .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

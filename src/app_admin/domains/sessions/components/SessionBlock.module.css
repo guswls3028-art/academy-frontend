@@ -502,13 +502,29 @@
 .legacyBar:has(> .activeCard) { align-items: start; }
 
 .activeCard[data-inline='true'] {
-  grid-template-columns: max-content minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
 }
 
 .activeCard[data-inline='true'] > .compactCardTitle {
   align-self: stretch;
   align-items: center;
-  border-radius: var(--radius-md, 8px) 0 0 var(--radius-md, 8px);
+  border-radius: calc(var(--radius-md, 8px) - 1px);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
   padding-block: 4px;
+}
+
+:global(html[data-jsw-workspace]) .legacyBar .namedCard {
+  width: 184px;
+  max-width: 100%;
+  height: auto;
+}
+
+:global(html[data-jsw-workspace]) .legacyBar .namedCard :global(.session-block__title) {
+  -webkit-line-clamp: 3;
+  text-wrap: balance;
 }

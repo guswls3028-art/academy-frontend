@@ -29,7 +29,7 @@ export default function TenantRequiredPage({ retryCurrentPage = false }: { retry
   // 서버 에러로 인한 진입인 경우
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0b0d12]">
+      <div className="flex min-h-screen items-center justify-center bg-[#0b0d12] px-4 break-keep [overflow-wrap:anywhere]">
         <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-xl text-center">
           <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-amber-500" aria-hidden />
           <h1 className="text-xl font-black mb-3">{tenantMismatch ? "학원 주소를 확인해 주세요" : "서버에 연결할 수 없습니다"}</h1>
@@ -49,7 +49,7 @@ export default function TenantRequiredPage({ retryCurrentPage = false }: { retry
             {retrying ? "연결 중…" : "다시 시도"}
           </button>
 
-          <p className="text-xs text-gray-400 mt-4">
+          <p className="text-xs text-gray-600 mt-4 text-pretty">
             문제가 계속되면 잠시 후 다시 시도해 주세요.
           </p>
         </div>
@@ -59,7 +59,7 @@ export default function TenantRequiredPage({ retryCurrentPage = false }: { retry
 
   // 기존: 업데이트/테넌트 미식별 시
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0b0d12]">
+    <div className="flex min-h-screen items-center justify-center bg-[#0b0d12] px-4 break-keep [overflow-wrap:anywhere]">
       <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-xl text-center">
         <RefreshCw className="mx-auto mb-3 h-10 w-10 text-blue-600" aria-hidden />
         <h1 className="text-xl font-black mb-3">업데이트가 적용되었습니다</h1>
@@ -77,7 +77,7 @@ export default function TenantRequiredPage({ retryCurrentPage = false }: { retry
           다시 로그인하기
         </Link>
 
-        <p className="text-xs text-gray-400 mt-4">
+        <p className="text-xs text-gray-600 mt-4 text-pretty">
           문제가 계속되면 페이지를 새로고침하거나 잠시 후 다시 시도해 주세요.
         </p>
       </div>

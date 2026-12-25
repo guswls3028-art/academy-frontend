@@ -6,3 +6,8 @@
 .actionCell {
   text-align: right;
 }
+
+.sheetName {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

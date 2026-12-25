@@ -363,8 +363,6 @@ export default function StudentTopBar({ tenantCode, onMenuClick, academyStudent 
                   color: "var(--stu-text-muted)",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  maxWidth: 100,
                   letterSpacing: 0,
                 }}
               >

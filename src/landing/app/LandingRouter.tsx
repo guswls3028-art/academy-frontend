@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { lazyWithRetry as lazy } from "@/shared/utils/lazyWithRetry";
-import { ResourcePublisherRoute, SignedInLandingRoute, VideoPublisherRoute } from "./LandingAccessRoutes";
+import { PublishedLandingRoute, ResourcePublisherRoute, SignedInLandingRoute, VideoPublisherRoute } from "./LandingAccessRoutes";
 import { resolveTenantCode } from "@/shared/tenant";
 
 const PublicResourcesPage = lazy(() => import("@/landing/pages/PublicResourcesPage"));
@@ -69,29 +69,31 @@ export default function LandingRouter() {
       </Route>
       <Route path="resources/:id" element={<PublicResourceDetailPage />} />
       <Route index element={isGodmin ? <GodminLandingPage /> : <PublicLandingPage />} />
-      <Route path="reports" element={<LandingReportsListPage />} />
-      <Route path="reports/:reportId" element={<LandingReportDetailPage />} />
       <Route path="share/:token" element={<LandingShareReportPage />} />
       <Route path="community/:boardType" element={<LandingCommunityListPage />} />
-      <Route path="community/:boardType/posts/:postId" element={<LandingCommunityPostPage />} />
-      <Route element={<SignedInLandingRoute />}>
-        <Route path="community/:boardType/write" element={<LandingCommunityWritePage />} />
-        <Route path="board/write" element={<LandingBoardWritePage />} />
-        <Route path="board/:postId/edit" element={<LandingBoardEditPage />} />
-        <Route path="reviews/write" element={<LandingReviewWritePage />} />
+      <Route element={<PublishedLandingRoute />}>
+        <Route path="reports" element={<LandingReportsListPage />} />
+        <Route path="reports/:reportId" element={<LandingReportDetailPage />} />
+        <Route path="community/:boardType/posts/:postId" element={<LandingCommunityPostPage />} />
+        <Route element={<SignedInLandingRoute />}>
+          <Route path="community/:boardType/write" element={<LandingCommunityWritePage />} />
+          <Route path="board/write" element={<LandingBoardWritePage />} />
+          <Route path="board/:postId/edit" element={<LandingBoardEditPage />} />
+          <Route path="reviews/write" element={<LandingReviewWritePage />} />
+        </Route>
+        <Route path="board" element={<LandingBoardPage />} />
+        <Route path="board/:postId" element={<LandingBoardDetailPage />} />
+        <Route path="reviews" element={<LandingReviewsPage />} />
+        <Route path="reviews/:reviewId" element={<LandingReviewDetailPage />} />
+        <Route path="scores" element={<LandingScoresListPage />} />
+        <Route path="scores/:id" element={<LandingScoresDetailPage />} />
+        <Route path="about" element={<LandingAboutPage />} />
+        <Route path="guide" element={<LandingGuidePage />} />
+        <Route path="matchup-board" element={<LandingMatchupBoardPage />} />
+        <Route path="matchup-board/:id" element={<LandingMatchupBoardDetailPage />} />
+        <Route path="analysis" element={<LandingProblemAnalysisPage />} />
+        <Route path="analysis/:id" element={<LandingProblemAnalysisDetailPage />} />
       </Route>
-      <Route path="board" element={<LandingBoardPage />} />
-      <Route path="board/:postId" element={<LandingBoardDetailPage />} />
-      <Route path="reviews" element={<LandingReviewsPage />} />
-      <Route path="reviews/:reviewId" element={<LandingReviewDetailPage />} />
-      <Route path="scores" element={<LandingScoresListPage />} />
-      <Route path="scores/:id" element={<LandingScoresDetailPage />} />
-      <Route path="about" element={<LandingAboutPage />} />
-      <Route path="guide" element={<LandingGuidePage />} />
-      <Route path="matchup-board" element={<LandingMatchupBoardPage />} />
-      <Route path="matchup-board/:id" element={<LandingMatchupBoardDetailPage />} />
-      <Route path="analysis" element={<LandingProblemAnalysisPage />} />
-      <Route path="analysis/:id" element={<LandingProblemAnalysisDetailPage />} />
       <Route element={<SignedInLandingRoute ownerOnly />}>
         <Route path="admin/matchup-board" element={<LandingMatchupBoardAdminPage />} />
       </Route>

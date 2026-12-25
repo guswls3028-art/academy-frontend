@@ -186,3 +186,10 @@
   color: var(--color-text-muted);
   line-height: 1.4;
 }
+
+:global(html[data-jsw-workspace]) .listItemTitle {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}

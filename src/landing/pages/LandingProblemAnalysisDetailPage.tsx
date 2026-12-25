@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
+import { resolveTenantCodeString } from "@/shared/tenant";
 import { fetchLandingPublic } from "../api";
 import {
   fetchProblemReviewShowcaseDetail,
@@ -71,6 +72,7 @@ export default function LandingProblemAnalysisDetailPage() {
   const pdfUrl = report.pdf_url ? resolvePublicReportUrl(report.pdf_url) : null;
   const analysis = buildAnalysis(snapshot);
 
+  const author = resolveTenantCodeString() === "tchul" ? "박철T" : config.config.brand_name?.trim() || "학원";
   return (
     <MatchupLandingShell cfg={config.config}>
       <header className={styles.detailHero}>
@@ -83,7 +85,7 @@ export default function LandingProblemAnalysisDetailPage() {
                   .filter(Boolean)
                   .map((tag) => <span key={tag}>{tag}</span>)}
               </div>
-              <span className={styles.heroEyebrow}>EXAM EVIDENCE REPORT · 박철T</span>
+              <span className={styles.heroEyebrow}>EXAM EVIDENCE REPORT · {author}</span>
               <h1>{report.title}</h1>
               <p>{snapshot.summary.one_line || report.description}</p>
             </div>
@@ -249,7 +251,7 @@ export default function LandingProblemAnalysisDetailPage() {
           </section>
 
           <section className={styles.conclusionSection}>
-            <span>FINAL LEARNING PRESCRIPTION · 박철T의 다음 수업</span>
+            <span>FINAL LEARNING PRESCRIPTION · {author}의 다음 수업</span>
             <h2>{snapshot.conclusion.headline}</h2>
             <div className={styles.actionGrid}>{snapshot.conclusion.actions.map((action, index) => <div key={action}><b>{String(index + 1).padStart(2, "0")}</b><p>{action}</p></div>)}</div>
             {pdfUrl ? <a className={styles.pdfLink} href={pdfUrl} target="_blank" rel="noreferrer">분석 PDF 전체본 열기 ↗</a> : null}

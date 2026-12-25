@@ -28,6 +28,8 @@
 .strip > button { justify-self: start; }
 
 :global([data-inline='true']) > .strip[data-empty='true'] {
+  flex: 1 0 auto;
+  max-width: 100%;
   padding: 0 4px;
   border-top: 0;
 }

@@ -294,7 +294,7 @@ export function BugReportPage() {
         <input
           type="text"
           className={styles.titleInput}
-          placeholder="버그 제목 (어떤 문제인지 간략히)"
+          placeholder="버그 제목 (간단히)"
           value={title}
           onChange={(e) => {
             setTitle(e.target.value);

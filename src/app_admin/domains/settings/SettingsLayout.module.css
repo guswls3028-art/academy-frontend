@@ -163,3 +163,26 @@
     width: 100%;
   }
 }
+
+@media (max-width: 640px) {
+  :global(html[data-jsw-workspace]) .sidebar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 6px;
+  }
+
+  :global(html[data-jsw-workspace]) .navItem {
+    justify-content: center;
+    padding-inline: 2px;
+    gap: 4px;
+    min-height: 44px;
+    font-size: 13px;
+    white-space: normal;
+  }
+
+  :global(html[data-jsw-workspace]) .sidebarLegal {
+    grid-column: 1 / -1;
+    justify-content: center;
+    border-left: 0;
+  }
+}

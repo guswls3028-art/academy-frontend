@@ -116,12 +116,13 @@ export default function TeacherTopBar({
               ? "linear-gradient(90deg, var(--tenant-header-surface) 0, var(--tenant-header-surface) 42px, var(--tenant-header-surface-soft) 70%, var(--tenant-header-edge, transparent) 100%)"
               : "none",
             border: "none",
-            padding: headerBrandStyle ? "5px 20px 5px 5px" : "8px 4px",
+            padding: headerBrandStyle ? "5px var(--tc-brand-end, 20px) 5px 5px" : "8px 4px",
             cursor: "pointer",
             minHeight: "var(--tc-touch-min)",
             display: "inline-flex",
             alignItems: "center",
             gap: 8,
+            justifyContent: "var(--tc-brand-align, flex-start)",
             flex: "1 1 auto",
             minWidth: 0,
             maxWidth: "min(44vw, 260px)",
@@ -145,7 +146,7 @@ export default function TeacherTopBar({
           {tenantName ? (
             <span
               style={{
-                fontSize: 17,
+                fontSize: "var(--tc-brand-size, 17px)",
                 fontWeight: 700,
                 color: headerBrandStyle ? "var(--tenant-header-foreground)" : "var(--tc-text)",
                 letterSpacing: 0,
@@ -178,6 +179,7 @@ export default function TeacherTopBar({
         <CompactStaffClockButton />
         <button
           type="button"
+          className="teacher-topbar__find"
           onClick={onQuickNavigationClick}
           aria-label="기능 검색"
           aria-keyshortcuts="Control+K Meta+K"

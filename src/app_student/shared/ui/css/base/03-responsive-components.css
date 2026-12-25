@@ -379,6 +379,11 @@
   color: var(--stu-danger-text);
 }
 
+[data-student-theme="jeongseongwon-lab"][data-student-dark="true"] :is(.stu-badge--success, .stu-badge--warn, .stu-badge--danger) {
+  background: color-mix(in srgb, currentColor 12%, var(--stu-surface));
+  border-color: color-mix(in srgb, currentColor 32%, var(--stu-surface));
+}
+
 /* Badge size variants */
 .stu-badge--sm {
   padding: var(--ds-badge-pad-sm);

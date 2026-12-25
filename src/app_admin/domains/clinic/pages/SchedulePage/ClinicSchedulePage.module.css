@@ -888,6 +888,31 @@
 }
 
 @media (max-width: 560px) {
+  :global(html[data-jsw-workspace]) .header {
+    padding: 14px;
+  }
+
+  :global(html[data-jsw-workspace]) .weekControls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  :global(html[data-jsw-workspace]) .range {
+    flex: 1 0 100%;
+    margin: 0;
+    text-align: center;
+  }
+
+  :global(html[data-jsw-workspace]) .headerActions > button {
+    padding-inline: 6px;
+  }
+
+  :global(html[data-jsw-workspace]) .headerActions :global(.ds-button__label) {
+    white-space: normal;
+    word-break: keep-all;
+    text-wrap: balance;
+  }
+
   .headerActions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

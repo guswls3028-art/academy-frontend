@@ -203,6 +203,15 @@
   color: var(--stu-text-muted);
 }
 
+[data-student-theme="jeongseongwon-lab"] .community-hub-entry__description {
+  white-space: normal;
+  word-break: keep-all;
+}
+
+[data-student-theme="jeongseongwon-lab"] .community-hub-back {
+  margin-bottom: 8px;
+}
+
 [data-app="student"] .community-hub-back {
   display: inline-flex;
   width: fit-content;

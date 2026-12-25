@@ -236,3 +236,48 @@ test("퇴원생 인원 집계 실패에도 재원생 명단을 유지하고 인�
   await expect(page.getByRole("tab", { name: "퇴원생 2" })).toBeVisible();
   await expect(retry).toHaveCount(0);
 });
+
+for (const width of [320, 390]) {
+  test(`정성원영어 작은 화면에서 계정 값과 자료·시험 작업이 잘리지 않는다 (${width}px)`, async ({ page }) => {
+    const { origin } = await setup(page, width);
+    const open = (path: string) => page.goto(origin + "/workspace/" + path, { waitUntil: "domcontentloaded" });
+    const checkButton = async (name: string) => {
+      const button = page.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 0.99 });
+      await expect.poll(() => button.evaluate(el => {
+        const label = el.querySelector(".ds-button__label") ?? el;
+        return label.scrollWidth - label.clientWidth;
+      })).toBeLessThanOrEqual(1);
+      return button;
+    };
+
+    await open("settings/profile");
+    const account = page.getByText("계정 ID", { exact: true }).locator("..").getByText("qa-teacher", { exact: true });
+    await expect(account).toBeVisible();
+    expect(await account.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.getByRole("button", { name: "수정", exact: true }).last().click();
+    await expect(page.getByRole("textbox", { name: "새 아이디" })).toHaveValue("qa-teacher");
+    await page.getByRole("button", { name: "취소", exact: true }).click();
+    await expect(account).toBeVisible();
+
+    await open("materials/sheets");
+    await (await checkButton("시험지 생성")).click();
+    const dialog = page.getByRole("dialog", { name: "시험지 생성" });
+    await expect(dialog.getByRole("button", { name: "생성", exact: true })).toBeDisabled();
+    await dialog.getByLabel("과목 (필수)").fill("영어");
+    await dialog.getByRole("button", { name: "30", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "30", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.getByRole("button", { name: "생성", exact: true })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await open("materials/reports");
+    await checkButton("강의에서 성적표 열기");
+    await open("exams/bundles");
+    await (await checkButton("묶음 만들기")).click();
+    await expect(page.getByPlaceholder("예) 수학 기본 세트")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
+}

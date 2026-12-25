@@ -11,13 +11,12 @@
 
 import DOMPurify from "dompurify";
 import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { CornerDownRight, Flag, Heart, LockKeyhole, MessageCircle, Share2 } from "lucide-react";
 import api, { type ApiRequestConfig, saveReturnPath } from "@/shared/api/axios";
 import useAuth from "@/auth/hooks/useAuth";
 import { feedback } from "@/shared/ui/feedback/feedback";
-import { fetchLandingPublic } from "../api";
-import type { LandingPublicResponse } from "../types";
+import type { LandingConfig } from "../types";
 import { LandingNavBar, type NavBarTokens } from "../templates/shared";
 import LandingFooter, { FOOTER_TOKENS_DARK } from "../components/LandingFooter";
 import LandingRoleFab from "../components/LandingRoleFab";
@@ -117,7 +116,7 @@ export default function LandingCommunityPostPage() {
   const isParent = role === "parent";
   const canWriteCurrentBoard = isAuthenticated && canWriteLandingCommunityBoard(board, role, !!u?.is_superuser);
 
-  const [landing, setLanding] = useState<LandingPublicResponse | null>(null);
+  const cfg = useOutletContext<LandingConfig>();
   const [post, setPost] = useState<PostDetail | null>(null);
   const [replies, setReplies] = useState<Reply[] | null>(null);
   const [error, setError] = useState<"none" | "not-found" | "fetch">("none");
@@ -152,8 +151,6 @@ export default function LandingCommunityPostPage() {
   const [reportPending, setReportPending] = useState(false);
   const [reportErr, setReportErr] = useState<string | null>(null);
 
-  useEffect(() => { fetchLandingPublic().then(setLanding).catch(() => setLanding(null)); }, []);
-
   // ?reply=N — 댓글 anchor 스크롤 + 일시 highlight(공유 링크).
   useEffect(() => {
     const raw = searchParams.get("reply");
@@ -175,8 +172,8 @@ export default function LandingCommunityPostPage() {
 
   // SEO + 소셜 공유 meta — title/description/og:image. post 변경 시 본문 첫 이미지 추출.
   useEffect(() => {
-    if (!post || !landing?.config) return;
-    const brand = landing.config.brand_name || "학원";
+    if (!post) return;
+    const brand = cfg.brand_name || "학원";
     const title = `${post.title || "게시글"} — ${brand}`;
     const desc = (post.content || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
     document.title = title;
@@ -188,11 +185,11 @@ export default function LandingCommunityPostPage() {
     setMeta("og:site_name", brand);
     // og:image — 본문 첫 IMG src 또는 logo fallback
     const m = (post.content || "").match(/<img[^>]+src=["']([^"']+)["']/i);
-    const img = m?.[1] || landing.config.logo_url || landing.config.hero_image_url || "";
+    const img = m?.[1] || cfg.logo_url || cfg.hero_image_url || "";
     if (img) setMeta("og:image", img);
     setMeta("twitter:card", img ? "summary_large_image" : "summary");
     return () => { document.title = brand; };
-  }, [post, landing]);
+  }, [post, cfg]);
 
   useEffect(() => {
     if (!isAuthenticated || !postId) return;
@@ -215,16 +212,6 @@ export default function LandingCommunityPostPage() {
 
   if (boardType && !isValidBoard) return <Navigate to="/landing/community/board" replace />;
 
-  if (!landing) {
-    return (
-      <div style={{ minHeight: "100vh", background: "#0A0E1A", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ width: 36, height: 36, border: "3px solid rgba(255,255,255,0.15)", borderTopColor: "#D4A04C", borderRadius: "50%", animation: "spin 0.6s linear infinite" }} />
-        <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
-      </div>
-    );
-  }
-
-  const cfg = landing.config!;
   const bg = "#0A0E1A";
   const bgAlt = "#0F1525";
   const border = "rgba(255,255,255,0.08)";

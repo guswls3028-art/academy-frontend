@@ -127,7 +127,7 @@ function Review({ selectedDate, onApplied, onClose }: Props & { onClose: () => v
           <label className={styles.input}>
             일정 문장
             <input className="ds-input" value={command} onChange={(e) => clear(e.target.value)}
-              disabled={busy || retry} maxLength={400} placeholder="다음 주 화요일 전체를 1시간 뒤로"
+              disabled={busy || retry} maxLength={400} placeholder="예시를 선택하거나 직접 입력"
               onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void preview(); }} />
           </label>
           <p className={styles.help}>

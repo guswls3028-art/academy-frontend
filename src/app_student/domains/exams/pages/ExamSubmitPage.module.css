@@ -158,6 +158,17 @@
   flex-wrap: wrap;
 }
 
+@media (max-width: 360px) {
+  :global([data-student-theme="jeongseongwon-lab"]) .answerRow {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  :global([data-student-theme="jeongseongwon-lab"]) .answerInput {
+    flex-basis: 100%;
+  }
+}
+
 .essayInput {
   flex: 1 1 100%;
   min-width: 0;

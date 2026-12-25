@@ -9,7 +9,7 @@ const ROLES = [
   { role: "parent", label: "학부모 페이지", destination: "/student" },
 ] as const;
 
-async function installScenario(page: Page, role: string, qnaTotal?: () => unknown) {
+async function installScenario(page: Page, role: string, qnaTotal?: () => unknown, landing?: () => "error" | "absent" | "published") {
   const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, tenant_code: "tchul", user_id: 12 })).toString("base64url");
   const token = `e30.${payload}.sig`;
   await page.addInitScript(({ token, role }) => {
@@ -32,6 +32,10 @@ async function installScenario(page: Page, role: string, qnaTotal?: () => unknow
     if (path === "/token/refresh/") return json({ access: token, refresh: `${token}-refresh` });
     if (path === "/core/program/") return json({ tenantCode: "tchul", display_name: BRAND, ui_config: {}, feature_flags: {}, is_active: true });
     if (path === "/core/me/") return json({ id: 12, username: "qa-layout", name: "검증 계정", is_staff: role === "admin", is_superuser: false, tenantRole: role, linkedStudents: null, must_change_password: false });
+    if (path === "/core/landing/public/" && landing?.() === "error") {
+      return route.fulfill({ status: 400, headers, json: { detail: "조회 실패" } });
+    }
+    if (path === "/core/landing/public/" && landing?.() === "absent") return json({ has_landing: false });
     if (path === "/core/landing/public/") return json({
       has_landing: true, template_key: "premium_dark", qna_total: qnaTotal?.(),
       config: { brand_name: BRAND, template_key: "premium_dark", tagline: "검증 학원", cta_text: "수강 문의", cta_link: "/login", contact: { inquiries: [] }, sections: [] },
@@ -160,4 +164,31 @@ test("누적 학생 질문은 비로그인 방문자에게 글 조회 없이 표
   await expect(page.getByTestId("landing-community-list-login-cta")).toBeVisible();
   await expect(page.getByTestId("qna-total")).toHaveCount(0);
   expect(privateRequests).toHaveLength(0);
+});
+
+test("게시판 상세는 조회 실패 후 복구되고 홈페이지 미게시 상태에서 상세 데이터를 요청하지 않는다", async ({ page }) => {
+  test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(BASE), "합성 route-mock 로컬 검증 전용");
+  await page.setViewportSize({ width: 390, height: 844 });
+  let phase: "error" | "absent" | "published" = "error";
+  let postReads = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/community/posts/4401/")) postReads += 1;
+  });
+  await installScenario(page, "admin", undefined, () => phase);
+  await page.goto(`${BASE}/landing/community/board/posts/4401`);
+  await expect(page.getByRole("alert").filter({ hasText: "홈페이지를 불러오지 못했습니다" })).toBeVisible();
+  expect(postReads).toBe(0);
+  phase = "published";
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByRole("heading", { name: "사진 저장 확인" })).toBeVisible();
+  expect(postReads).toBeGreaterThan(0);
+  phase = "absent";
+  const previous = postReads;
+  await page.reload();
+  await expect(page).toHaveURL(/\/(login|workspace)(\/|$)/);
+  expect(postReads).toBe(previous);
+  for (const path of ["board", "reviews/1", "reports/1", "scores"]) {
+    await page.goto(BASE + "/landing/" + path);
+    await expect(page).toHaveURL(/\/(login|workspace)(\/|$)/);
+  }
 });

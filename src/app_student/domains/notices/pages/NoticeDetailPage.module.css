@@ -82,6 +82,19 @@
   display: inline-block;
 }
 
+:global([data-student-theme="jeongseongwon-lab"]) .backLink {
+  display: inline-flex;
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) .title {
+  line-height: 1.4;
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) :is(.title, .lectureBadge, .content) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .imageFrame {
   overflow: hidden;
   border: 1px solid var(--stu-border-subtle);

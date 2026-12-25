@@ -21,3 +21,23 @@
   min-height: 44px;
   color: var(--stu-primary);
 }
+
+:global([data-student-theme="jeongseongwon-lab"]) .choices a {
+  padding-inline: 10px;
+  border: 1px solid var(--stu-border);
+  border-radius: var(--stu-radius-md);
+  background: var(--stu-surface-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) .choices a:is(:hover, :active) {
+  background: var(--stu-tint-hover);
+  border-color: var(--stu-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-student-theme="jeongseongwon-lab"]) .choices a {
+    transition: background-color var(--stu-motion-fast), border-color var(--stu-motion-fast);
+  }
+}

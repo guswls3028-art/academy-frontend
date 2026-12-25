@@ -1,6 +1,9 @@
 /* Legal pages — Terms / Privacy */
 
 .root {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
   min-height: 100vh;
   min-height: 100dvh;
   background: #fafbfc;
