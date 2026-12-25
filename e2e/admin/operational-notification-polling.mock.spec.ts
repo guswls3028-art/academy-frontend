@@ -17,6 +17,7 @@ function localJwt(): string {
 
 async function installApi(page: Page) {
   let registrationRequests = 0;
+  let clinicTargetRequests = 0;
   let videoFailedRequests = 0;
 
   await page.route("**/api/v1/**", async (route: Route) => {
@@ -71,6 +72,10 @@ async function installApi(page: Page) {
         items: [],
       });
     }
+    if (path === "/results/admin/clinic-targets/") {
+      clinicTargetRequests += 1;
+      return json([]);
+    }
     if (path === "/staffs/currently-working/") return json([]);
     if (path.includes("pending-count") || path.includes("unread-count")) return json({ count: 0 });
     return json({ count: 0, results: [] });
@@ -78,6 +83,7 @@ async function installApi(page: Page) {
 
   return {
     registrationRequests: () => registrationRequests,
+    clinicTargetRequests: () => clinicTargetRequests,
     videoFailedRequests: () => videoFailedRequests,
   };
 }
@@ -117,4 +123,5 @@ test("자가가입 비활성 응답은 한 번만 확인하고 나머지 운영 
   );
 
   expect(api.registrationRequests()).toBe(1);
+  expect(api.clinicTargetRequests()).toBe(0);
 });

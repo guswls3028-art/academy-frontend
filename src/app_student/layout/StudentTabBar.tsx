@@ -43,11 +43,27 @@ const learningTabs: StudentTabItem[] = [
 ];
 
 export default function StudentTabBar({ jswStudent }: { jswStudent: boolean }) {
-  const { program } = useProgram();
+  const { program, isLoading: programLoading } = useProgram();
   const { user } = useAuthContext();
-  const location = useLocation();
+  if (programLoading) return <TabLinks items={tabs} isLoading />;
   const learning = (user?.tenantRole === "student" || user?.tenantRole === "parent") && hasLearningFeatures(program);
+  return learning ? <TabLinks items={learningTabs} jswStudent={jswStudent} /> : <DefaultTabs />;
+}
+
+// Only the default menu displays an activity badge. Home and notifications own their own queries.
+function DefaultTabs() {
   const { data: counts, isLoading, isError } = useNotificationCounts();
+  return <TabLinks items={tabs} counts={counts} isLoading={isLoading} isError={isError} />;
+}
+
+function TabLinks({ items, jswStudent, counts, isLoading, isError }: {
+  items: StudentTabItem[];
+  jswStudent?: boolean;
+  counts?: NotificationCounts;
+  isLoading?: boolean;
+  isError?: boolean;
+}) {
+  const location = useLocation();
 
   return (
     <nav
@@ -56,7 +72,7 @@ export default function StudentTabBar({ jswStudent }: { jswStudent: boolean }) {
       data-analytics-placement="student.bottom-tab"
     >
       <div className={styles.inner}>
-        {(learning ? learningTabs : tabs).map(({ to, label, Icon, JswIcon, badgeKey }) => {
+        {items.map(({ to, label, Icon, JswIcon, badgeKey }) => {
           const TabIcon = jswStudent && JswIcon ? JswIcon : Icon;
           const badgeCount = !isLoading && !isError && badgeKey && counts ? counts[badgeKey] : 0;
           const [path, search] = to.split("?");

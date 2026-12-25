@@ -641,6 +641,31 @@ test.describe("학원플러스 공통 학습 홈", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`학습형 메뉴는 보이지 않는 알림을 조회하지 않고 홈에서 집계를 시작한다 ${width}px`, async ({ page }) => {
+      await page.clock.install();
+      await page.setViewportSize({ width, height: 844 });
+      const origin = await installPreviewOrigin(page, BASE, "hakwonplus.com");
+      await installStudentApi(page, { learningFeatures: true, parentDashboard: width === 1366 });
+      const reads: string[] = [];
+      page.on("request", request => {
+        if (request.method() !== "GET") return;
+        const url = new URL(request.url());
+        if (url.pathname === "/api/v1/clinic/participants/") reads.push("clinic");
+        if (matchesGradesApi(url)) reads.push("grades");
+        const kind = url.searchParams.get("post_type");
+        if (url.pathname === "/api/v1/community/posts/" && (kind === "qna" || kind === "counsel")) reads.push(kind);
+      });
+      await page.goto(`${origin}/student/sessions`, { waitUntil: "domcontentloaded" });
+      const tabs = page.getByRole("navigation", { name: "하단 메뉴" });
+      await expect(tabs.getByRole("link", { name: "메시지" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "이전 달" })).toBeVisible();
+      await page.clock.fastForward(65_000);
+      expect(reads).toEqual([]);
+      await tabs.getByRole("link", { name: "홈", exact: true }).click();
+      await expect.poll(() => [...reads].sort()).toEqual(["clinic", "counsel", "grades", "qna"]);
+      await expect(page).toHaveURL(/\/student\/dashboard$/);
+    });
+
     test(`기존 카드·아이콘을 유지하고 일정·출석·숙제와 하단 메뉴를 제공한다 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
       const origin = await installPreviewOrigin(page, BASE, "hakwonplus.com");
@@ -1061,6 +1086,36 @@ test.describe("알림·공지 이어보기", () => {
       await expect(page.getByRole("button", { name: /강의공지/ })).toHaveAttribute("aria-pressed", "true");
       await assertNoRenderedHtmlLeak(page);
       await page.screenshot({ path: testInfo.outputPath(`notice-return-${width}.png`), animations: "disabled" });
+    });
+
+    test(`알림 목록과 배지는 잘못된 날짜를 제외하고 갱신 시 7일이 지난 성적을 지운다 ${width}px`, async ({ page }) => {
+      const now = Date.now();
+      await page.clock.install({ time: now });
+      await installStudentApi(page);
+      await page.setViewportSize({ width, height: 900 });
+      const grades = emptyGrades(701);
+      grades.exams[0].submitted_at = new Date(now - 7 * 86_400_000 + 45_000).toISOString();
+      grades.exams.push({ ...grades.exams[0], exam_id: 702, title: "날짜 오류", submitted_at: "invalid" });
+      await page.route(matchesGradesApi, route => route.fulfill({ json: grades }));
+      let outstanding = 0;
+      await page.route("**/api/v1/results/school-reports/me/outstanding/", route => {
+        if (route.request().method() !== "GET") return route.fallback();
+        outstanding += 1;
+        return route.fulfill({ json: { results: [{ academic_year: 2026, semester: 1, exam_round: "first" }] } });
+      });
+      await page.goto(`${BASE}/student/notifications`, { waitUntil: "domcontentloaded" });
+      const tabs = page.getByRole("navigation", { name: "하단 메뉴" });
+      await expect(page.getByText("1개 알림", { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: /공통 진단평가/ })).toBeVisible();
+      await expect(tabs.getByRole("link", { name: "알림", exact: true })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("stu:seen-notifications:hakwonplus:11"))).toContain("grade:701");
+      expect(await page.evaluate(() => localStorage.getItem("stu:seen-notifications:hakwonplus:11"))).not.toContain("grade:702");
+      await page.clock.fastForward(95_000);
+      await expect(page.getByText("최근 학습 알림이 없습니다")).toBeVisible();
+      expect(outstanding).toBe(0);
+      await tabs.getByRole("link", { name: "홈", exact: true }).click();
+      await expect(page.getByLabel("미제출 성적 안내")).toBeVisible();
+      expect(outstanding).toBe(1);
     });
 
     test(`알림 상담 실패를 재시도하고 표시된 항목만 읽음 처리한다 ${width}px`, async ({ page }, testInfo) => {

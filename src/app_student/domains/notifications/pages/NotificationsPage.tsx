@@ -5,10 +5,11 @@
  * - 알림 카운트와 실제 데이터를 동일한 쿼리 키로 공유하여 중복 호출 방지
  * - 로딩 상태 및 에러 처리 개선
  */
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
 import { useNotificationCounts } from "../hooks/useNotificationCounts";
+import { recentActivity } from "../api/notifications.api";
 import { useMarkNotificationsSeen } from "../hooks/useSeenNotifications";
 import { fetchMyClinicBookingRequests } from "@student/domains/clinic/api/clinicBooking.api";
 import { fetchMyQuestions, fetchMyCounselRequests } from "@student/domains/community/api/community.api";
@@ -25,14 +26,6 @@ import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
 import { schoolReportPeriodLabel, studentSchoolReportLink } from "@/shared/product/schoolReports/period";
 import { fetchSchoolReportNotifications, markSchoolReportNotificationRead, schoolReportNotificationsKey } from "../api/schoolReportNotifications";
 import styles from "./NotificationsPage.module.css";
-
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
-function isRecent(timestamp: string | null | undefined, cutoffTime: number): boolean {
-  if (!timestamp) return false;
-  const time = new Date(timestamp).getTime();
-  return Number.isFinite(time) && time > cutoffTime;
-}
 
 export default function NotificationsPage() {
   return (
@@ -91,7 +84,8 @@ function SchoolReportRequests() {
 
 function ActivityNotifications() {
   const qc = useQueryClient();
-  const { isLoading: countsLoading, isError: countsError } = useNotificationCounts();
+  const { isLoading: countsLoading, isError: countsError, dataUpdatedAt } = useNotificationCounts();
+  const [openedAt] = useState(Date.now);
 
   const { data: clinicBookings, isLoading: clinicLoading, isError: clinicError } = useQuery({
     queryKey: studentQueryKeys.clinicBookings,
@@ -103,14 +97,14 @@ function ActivityNotifications() {
     queryKey: studentQueryKeys.me, queryFn: fetchMyProfile, staleTime: 30_000,
   });
 
-  const { data: myQnaQuestions = [], isLoading: qnaLoading, isError: qnaError } = useQuery({
+  const { data: myQnaQuestions, isLoading: qnaLoading, isError: qnaError } = useQuery({
     queryKey: studentQueryKeys.notificationQuestions,
     queryFn: () => fetchMyQuestions(profile!.id, 50),
     enabled: profile?.id != null,
     staleTime: 30000,
   });
 
-  const { data: myCounselRequests = [], isLoading: counselLoading, isError: counselError } = useQuery({
+  const { data: myCounselRequests, isLoading: counselLoading, isError: counselError } = useQuery({
     queryKey: studentQueryKeys.notificationCounsel,
     queryFn: () => fetchMyCounselRequests(profile!.id, 50),
     enabled: profile?.id != null,
@@ -125,38 +119,10 @@ function ActivityNotifications() {
 
   const isLoading = profileLoading || countsLoading || clinicLoading || qnaLoading || counselLoading || gradesLoading;
   const isError = profileError || countsError || clinicError || qnaError || counselError || gradesError;
-  const recentCutoffTime = useMemo(() => Date.now() - SEVEN_DAYS_MS, []);
-
-  const approvedClinicBookings = useMemo(
-    () => (clinicBookings || []).filter((booking) => {
-      if (booking.status !== "booked") return false;
-      return isRecent(booking.status_changed_at ?? booking.updated_at ?? booking.created_at, recentCutoffTime);
-    }),
-    [clinicBookings, recentCutoffTime],
-  );
-
-  const answeredQnaPosts = useMemo(
-    () => myQnaQuestions.filter((post) => {
-      if ((post.replies_count || 0) === 0) return false;
-      return isRecent(post.updated_at ?? post.created_at, recentCutoffTime);
-    }),
-    [myQnaQuestions, recentCutoffTime],
-  );
-
-  const answeredCounselPosts = useMemo(
-    () => myCounselRequests.filter((post) => {
-      if ((post.replies_count || 0) === 0) return false;
-      return isRecent(post.updated_at ?? post.created_at, recentCutoffTime);
-    }),
-    [myCounselRequests, recentCutoffTime],
-  );
-
-  const newGrades = useMemo(
-    () => (gradesSummary?.exams || []).filter((exam) => {
-      if (exam.meta_status === "NOT_SUBMITTED") return false;
-      return isRecent(exam.submitted_at, recentCutoffTime);
-    }),
-    [gradesSummary?.exams, recentCutoffTime],
+  // Use the existing count refresh to age out rows even if source data is unchanged.
+  const { approvedClinicBookings, answeredQnaPosts, answeredCounselPosts, newGrades } = useMemo(
+    () => recentActivity(Math.max(openedAt, dataUpdatedAt), clinicBookings, myQnaQuestions, myCounselRequests, gradesSummary?.exams),
+    [openedAt, dataUpdatedAt, clinicBookings, myQnaQuestions, myCounselRequests, gradesSummary?.exams],
   );
 
   const hasNotifications =

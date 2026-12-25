@@ -42,7 +42,7 @@ export default function TeacherTopBar({
   const { program } = useProgram();
   const { user } = useAuth();
   const productUpdate = useProductUpdateAwareness(user?.id);
-  const { counts, failures, isLoading, isError } = useTeacherPendingCounts();
+  const { counts, failures, isLoading, isError } = useTeacherPendingCounts({ poll: true });
   const tenantName = program?.display_name?.trim() || "";
   const tenantResult = resolveTenantCode();
   const tenantId = tenantResult.ok ? getTenantIdFromCode(tenantResult.code) : null;

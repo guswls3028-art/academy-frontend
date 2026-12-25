@@ -19,6 +19,11 @@ for (const width of [390, 1366]) {
       test.skip(!isLocalBase(BASE), "Local route-mock spec.");
       await page.setViewportSize({ width, height: 900 });
       await installApi(page, { manualGradingMethod: "score" });
+      let targetReads = 0;
+      await page.route("**/api/v1/results/admin/clinic-targets/", async route => {
+        targetReads += 1;
+        await route.fulfill({ json: [{ enrollment_id: ENROLLMENT_ID, name_highlight_clinic_target: true }] });
+      });
       let version = 1;
       let reads = 0;
       let scores = [10, 20];
@@ -73,6 +78,8 @@ for (const width of [390, 1366]) {
       });
       await gotoAndSettle(page, `${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}&examTab=results`);
       const grid = page.locator("[data-manual-grading-workspace]");
+      await expect(grid.locator(".ds-student-name--clinic-highlight").filter({ hasText: "김학생" }).first()).toBeVisible();
+      expect(targetReads).toBe(1);
       const score = grid.getByRole("spinbutton", { name: /김학생 2번 .*점 만점 점수/ });
       const firstWeight = grid.getByRole("spinbutton", { name: "1번 배점", exact: true });
       const secondWeight = grid.getByRole("spinbutton", { name: "2번 배점", exact: true });

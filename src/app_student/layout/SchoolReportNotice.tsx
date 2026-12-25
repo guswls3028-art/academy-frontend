@@ -8,16 +8,18 @@ import styles from "./SchoolReportNotice.module.css";
 
 export default function SchoolReportNotice({ userId }: { userId: number }) {
   const { pathname, search } = useLocation();
+  const inNotifications = pathname === "/student/notifications";
   const query = useQuery({
     queryKey: schoolReportKeys.outstanding(userId),
     queryFn: ({ signal }) => fetchOutstandingReports(signal),
+    enabled: !inNotifications,
     staleTime: 30_000,
     refetchInterval: 90_000,
     refetchOnWindowFocus: true,
     retry: 1,
   });
   // Keep drafts intact and let the notification list handle its own request links.
-  if (pathname === "/student/notifications") return null;
+  if (inNotifications) return null;
   const pending = query.data ?? [];
   const current = pending.find(item => "?" + periodKey(item) === search);
   const [first, ...others] = current ? [current, ...pending.filter(item => item !== current)] : pending;
