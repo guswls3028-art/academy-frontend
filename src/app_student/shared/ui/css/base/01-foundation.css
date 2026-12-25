@@ -68,14 +68,18 @@ html[data-student-app="true"] {
 
 /* Forms — scoped to student app */
 [data-app="student"] input,
-[data-app="student"] button,
 [data-app="student"] textarea,
 [data-app="student"] select {
   font: inherit;
   color: inherit;
 }
 
-[data-app="student"] button {
+/* 정성원영어 본문에서는 버튼별 글꼴·여백·테두리가 기본값보다 우선한다.
+   상단바와 다른 테마에서는 기존 [data-app] button의 우선순위를 유지한다. */
+:where([data-app="student"]) button,
+[data-app="student"] button:not(:where([data-student-theme="jeongseongwon-lab"] .student-layout__content button)) {
+  font: inherit;
+  color: inherit;
   border: 0;
   background: transparent;
   padding: 0;
@@ -263,6 +267,52 @@ html[data-student-app="true"] {
 
 .student-page-shell__actions {
   flex-shrink: 0;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-weekly-report h1 {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-weekly-report {
+  color: var(--stu-text);
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-weekly-report article {
+  background: var(--stu-surface);
+  border-color: var(--stu-border);
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-weekly-report pre {
+  background: var(--stu-surface-soft);
+}
+
+[data-student-theme="jeongseongwon-lab"] :is(.student-weekly-report, .student-layout__parent-gate, [data-scope="student"]) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-weekly-report time {
+  display: inline-block;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-weekly-report h2 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-weekly-report > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--stu-radius-md);
+  color: var(--stu-primary-contrast);
+  background: var(--stu-primary);
+  font-weight: 700;
 }
 
 .student-page-shell__section {
@@ -584,6 +634,16 @@ html[data-student-app="true"] {
     0 4px 12px rgba(15, 23, 42, 0.08);
 }
 
+@media (max-width: 390px) {
+  [data-student-theme="jeongseongwon-lab"] .student-notice-tab {
+    flex-wrap: wrap;
+    padding-inline: 2px;
+    gap: 3px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
 .student-notice-tab__count {
   display: inline-flex;
   align-items: center;
@@ -726,4 +786,31 @@ html[data-student-app="true"] {
 .student-notice-card__date {
   flex-shrink: 0;
   font-size: 12px;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-notice-card__meta {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-notice-card__scope {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-notice-card__title {
+  display: -webkit-box;
+  white-space: normal;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-notice-card__date {
+  margin-inline-start: auto;
 }

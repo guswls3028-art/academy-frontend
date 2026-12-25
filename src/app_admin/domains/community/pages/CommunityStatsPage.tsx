@@ -46,27 +46,28 @@ export default function CommunityStatsPage() {
   }, [days]);
 
   return (
-    <div style={{ padding: "24px 28px 80px", fontFamily: "'Pretendard Variable', 'Pretendard', system-ui, sans-serif", letterSpacing: "-0.011em" }}>
+    <div style={{ padding: "24px clamp(12px, 3vw, 28px) 80px", wordBreak: "keep-all", overflowWrap: "anywhere", fontFamily: "'Pretendard Variable', 'Pretendard', system-ui, sans-serif", letterSpacing: "-0.011em" }}>
       <header style={{ marginBottom: 22, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 6 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-secondary)", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 6 }}>
             Community · 활동 통계
           </div>
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: "-0.02em" }}>커뮤니티 활동 통계</h1>
-          <p style={{ fontSize: 13, color: "#64748B", marginTop: 4 }}>최근 {days}일 게시판 활동 카운트 + 인기 게시글.</p>
+          <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 4 }}>최근 {days}일간의 게시판 활동과 인기 게시글을 확인하세요.</p>
         </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           {DAYS_OPTIONS.map((d) => {
             const on = d === days;
             return (
               <button
                 key={d}
                 type="button"
+                aria-pressed={on}
                 onClick={() => setDays(d)}
                 style={{
-                  padding: "8px 14px", borderRadius: 999, border: "none",
-                  background: on ? "rgba(37,99,235,0.10)" : "transparent",
-                  color: on ? "#1E40AF" : "#475569",
+                  padding: "8px clamp(8px, 2.5vw, 14px)", minHeight: 40, whiteSpace: "nowrap", borderRadius: 999, border: "none",
+                  background: on ? "var(--color-primary-soft)" : "transparent",
+                  color: on ? "var(--color-primary)" : "var(--color-text-secondary)",
                   fontSize: 13, fontWeight: on ? 700 : 600, cursor: "pointer",
                 }}
               >최근 {d}일</button>
@@ -76,20 +77,20 @@ export default function CommunityStatsPage() {
       </header>
 
       {error ? (
-        <div style={{ padding: 40, textAlign: "center", color: "#94A3B8", background: "#F8FAFC", borderRadius: 12 }}>잠시 후 다시 시도해 주세요.</div>
+        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-secondary)", background: "var(--color-bg-surface-soft)", borderRadius: 12 }}>잠시 후 다시 시도해 주세요.</div>
       ) : data === null ? (
-        <div style={{ padding: 40, textAlign: "center", color: "#94A3B8" }}>불러오는 중…</div>
+        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-secondary)" }}>불러오는 중…</div>
       ) : (
         <>
           {/* KPI summary */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, marginBottom: 22 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(135px, 100%), 1fr))", gap: 14, marginBottom: 22 }}>
             <Kpi label="신규 글" value={data.posts.total} accent="#2563EB" />
             <Kpi label="새 댓글" value={data.replies_total} accent="#7C3AED" />
-            <Kpi label="좋아요" value={data.likes.total} accent="#D4A04C" subtitle={`글 ${data.likes.post} · 댓글 ${data.likes.reply}`} />
+            <Kpi label="좋아요" value={data.likes.total} accent="#925900" subtitle={`글 ${data.likes.post} · 댓글 ${data.likes.reply}`} />
             <Kpi
               label="신고"
               value={data.reports.total}
-              accent={data.reports.by_status?.pending ? "#DC2626" : "#94A3B8"}
+              accent={data.reports.by_status?.pending ? "#DC2626" : "#536579"}
               subtitle={data.reports.by_status?.pending ? `대기 ${data.reports.by_status.pending}건` : "대기 0건"}
             />
           </div>
@@ -122,14 +123,14 @@ export default function CommunityStatsPage() {
           {/* top 활동 학생 */}
           <section style={{ marginBottom: 22, padding: 20, borderRadius: 14, background: "#fff", border: "1px solid #E2E8F0" }}>
             <h2 style={{ fontSize: 14, fontWeight: 700, color: "#0F172A", margin: "0 0 4px" }}>이번 기간 활동 학생 Top 5</h2>
-            <p style={{ fontSize: 12, color: "#94A3B8", margin: "0 0 14px" }}>글 + 댓글 합산 점수</p>
+            <p style={{ fontSize: 12, color: "#536579", margin: "0 0 14px" }}>글 + 댓글 합산 점수</p>
             {data.top_students.length === 0 ? (
-              <p style={{ fontSize: 13, color: "#94A3B8", margin: 0 }}>이번 기간 학생 활동이 없습니다.</p>
+              <p style={{ fontSize: 13, color: "#536579", margin: 0 }}>이번 기간 학생 활동이 없습니다.</p>
             ) : (
               <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
                 {data.top_students.map((s, i) => (
                   <li key={s.id} style={{ padding: "10px 14px", borderRadius: 10, background: i < 3 ? "linear-gradient(90deg, rgba(212,160,76,0.10), rgba(212,160,76,0.02))" : "#F8FAFC", display: "flex", alignItems: "center", gap: 12 }}>
-                    <span style={{ fontSize: 18, fontWeight: 800, color: i === 0 ? "#D4A04C" : i < 3 ? "#A16207" : "#94A3B8", minWidth: 28 }}>
+                    <span style={{ fontSize: 18, fontWeight: 800, color: i === 0 ? "#925900" : i < 3 ? "#A16207" : "#536579", minWidth: 28 }}>
                       {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`}
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -149,12 +150,12 @@ export default function CommunityStatsPage() {
           <section style={{ padding: 20, borderRadius: 14, background: "#fff", border: "1px solid #E2E8F0" }}>
             <h2 style={{ fontSize: 14, fontWeight: 700, color: "#0F172A", margin: "0 0 14px" }}>인기 게시글 (좋아요 + 댓글)</h2>
             {data.top_posts.length === 0 ? (
-              <p style={{ fontSize: 13, color: "#94A3B8", margin: 0 }}>이번 기간 활동이 없습니다.</p>
+              <p style={{ fontSize: 13, color: "#536579", margin: 0 }}>이번 기간 활동이 없습니다.</p>
             ) : (
               <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
                 {data.top_posts.map((p, i) => (
                   <li key={p.id} style={{ padding: "10px 14px", borderRadius: 10, background: "#F8FAFC", display: "flex", alignItems: "center", gap: 12 }}>
-                    <span style={{ fontSize: 18, fontWeight: 800, color: "#94A3B8", minWidth: 24 }}>{i + 1}</span>
+                    <span style={{ fontSize: 18, fontWeight: 800, color: "#536579", minWidth: 24 }}>{i + 1}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 600, color: "#0F172A", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {p.title || "(제목 없음)"}
@@ -185,7 +186,7 @@ export default function CommunityStatsPage() {
 function Kpi({ label, value, accent, subtitle }: { label: string; value: number; accent: string; subtitle?: string }) {
   return (
     <div style={{ padding: "18px 20px", borderRadius: 14, background: "#fff", border: `1px solid #E2E8F0`, display: "flex", flexDirection: "column", gap: 4 }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", letterSpacing: "0.06em", textTransform: "uppercase" }}>{label}</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: "#536579", letterSpacing: "0.06em", textTransform: "uppercase" }}>{label}</div>
       <div style={{ fontSize: 28, fontWeight: 800, color: accent, lineHeight: 1.1, letterSpacing: "-0.02em" }}>{value.toLocaleString()}</div>
       {subtitle && <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 2 }}>{subtitle}</div>}
     </div>
@@ -194,7 +195,7 @@ function Kpi({ label, value, accent, subtitle }: { label: string; value: number;
 
 function BarChart({ data, labelMap }: { data: Record<string, number>; labelMap: Record<string, string> }) {
   const entries = Object.entries(data);
-  if (entries.length === 0) return <p style={{ fontSize: 13, color: "#94A3B8", margin: 0 }}>데이터 없음.</p>;
+  if (entries.length === 0) return <p style={{ fontSize: 13, color: "#536579", margin: 0 }}>데이터 없음.</p>;
   const max = Math.max(...entries.map(([, v]) => v), 1);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

@@ -505,6 +505,7 @@
 
 .cms-form__field--inline {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2, 8px);
   margin-bottom: var(--space-4, 16px);

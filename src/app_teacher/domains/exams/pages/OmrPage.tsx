@@ -261,7 +261,7 @@ export default function OmrPage() {
         >
           <ChevronLeft size={ICON.lg} />
         </button>
-        <h1 className={`${styles.title} text-[17px] font-bold flex-1 truncate`}>
+        <h1 className={`${styles.title} text-[17px] font-bold min-w-0 flex-1 [overflow-wrap:anywhere]`}>
           OMR · {defaults?.exam_title ?? exam?.title ?? "시험"}
         </h1>
       </div>

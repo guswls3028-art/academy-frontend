@@ -108,3 +108,35 @@
   min-block-size: var(--ds-control-md);
   font-size: var(--ds-field-font);
 }
+
+:global(html[data-jsw-workspace]) .header :global(.teacher-topbar__brand[data-tenant-header-brand]) {
+  container-type: inline-size;
+}
+
+@container (max-width: 124px) {
+  :global(html[data-jsw-workspace]) .header :global(.teacher-topbar__brand span) {
+    --tc-brand-size: 14px;
+  }
+}
+
+@container (max-width: 109px) {
+  :global(html[data-jsw-workspace]) .header :global(.teacher-topbar__brand span) {
+    display: none;
+  }
+}
+
+@media (max-width: 375px) {
+  :global(html[data-jsw-workspace]) .header {
+    --tc-brand-end: 6px;
+    --tc-brand-align: center;
+  }
+
+  :global(html[data-jsw-workspace]) .header :global(.teacher-topbar__brand) {
+    --tenant-header-surface-soft: var(--tenant-header-surface);
+    --tenant-header-edge: var(--tenant-header-surface);
+  }
+
+  :global(html[data-jsw-workspace]) .header :global(.teacher-topbar__find span) {
+    display: none;
+  }
+}

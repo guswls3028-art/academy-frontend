@@ -18,7 +18,7 @@ export type DomainCrumb = { label: string; to?: string };
 
 type DomainLayoutProps = {
   title: string;
-  description?: string;
+  description?: ReactNode;
   /** 상시 사용 안내는 기본적으로 제목 옆 ? 팝업으로 접는다. 데이터 맥락/오류는 visible 사용. */
   descriptionMode?: "help" | "visible";
   /** description 외에 별도 도움말 본문이 필요할 때 사용 */

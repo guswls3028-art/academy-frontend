@@ -562,6 +562,25 @@
   height: 11px;
 }
 
+[data-student-theme="jeongseongwon-lab"][data-video-page="true"] .domain-tab-shell--plain .domain-tab-shell__header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+[data-student-theme="jeongseongwon-lab"] :is(.media-tile__fallback, .media-tile__count, .video-play-orb, .video-thumb-badge) {
+  --stu-icon-paint: currentColor;
+}
+
+[data-student-theme="jeongseongwon-lab"] :is(.vpp-title, .video-hero__title, .video-card__title) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+[data-student-theme="jeongseongwon-lab"][data-video-page="true"] .student-page-shell__header {
+  padding: 8px 12px 0;
+  margin: 0;
+}
+
 .video-thumb-source-badge {
   position: absolute;
   left: 6px;
@@ -1552,4 +1571,22 @@
     min-height: 230px;
     padding: 26px 20px;
   }
+}
+
+[data-student-theme="jeongseongwon-lab"][data-video-page="true"][data-student-dark="true"] .student-layout__main {
+  background: var(--stu-bg);
+}
+
+[data-student-theme="jeongseongwon-lab"][data-video-page="true"][data-student-dark="true"] :is(.domain-tab-shell__header, .video-hero) {
+  background: var(--video-surface);
+}
+
+[data-student-theme="jeongseongwon-lab"][data-video-page="true"][data-student-dark="true"] :is(.domain-tab-shell__header, .video-hero)::before {
+  background: none;
+}
+
+[data-student-theme="jeongseongwon-lab"][data-video-page="true"][data-student-dark="true"] :is(.domain-tab-shell__mark, .domain-tab-shell__tabs, .video-stat-pill) {
+  background: var(--video-surface-soft);
+  border-color: var(--video-line);
+  box-shadow: none;
 }

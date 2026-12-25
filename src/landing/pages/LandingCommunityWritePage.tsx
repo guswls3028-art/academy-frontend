@@ -34,6 +34,7 @@ import {
   LANDING_COMMUNITY_BOARD_LABEL,
   type LandingCommunityBoard,
 } from "../utils/communityBoardPolicy";
+import styles from "./LandingCommunity.module.css";
 
 const NAV_TOKENS: NavBarTokens = {
   bg: "rgba(10,14,26,0.85)",
@@ -362,10 +363,10 @@ export default function LandingCommunityWritePage() {
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           {block ? (
             <div style={{ padding: "48px 24px", borderRadius: 14, background: cardBg, border: `1px solid ${border}`, textAlign: "center" }}>
-              <LockKeyhole size={32} color={gold} strokeWidth={1.9} aria-hidden="true" style={{ marginBottom: 10 }} />
-              <p style={{ fontSize: 15.5, fontWeight: 700, margin: "0 0 18px", letterSpacing: "-0.01em" }}>{block.reason}</p>
-              <Link to={block.cta.to} style={{ padding: "10px 22px", borderRadius: 999, background: gold, color: "#0A0E1A", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>
-                {block.cta.label} →
+              <LockKeyhole size={32} color={gold} strokeWidth={1.9} aria-hidden="true" className={styles.lockIcon} />
+              <p className={styles.lockTitle} style={{ fontSize: 15.5, fontWeight: 700, margin: "0 0 18px", letterSpacing: "-0.01em" }}>{block.reason}</p>
+              <Link to={block.cta.to} className={styles.loginLink} style={{ background: gold }}>
+                {block.cta.label}&nbsp;→
               </Link>
             </div>
           ) : (
@@ -454,12 +455,14 @@ export default function LandingCommunityWritePage() {
 
               {/* 내용 */}
               <Field label="내용" textSecondary={textSecondary} required>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8 }}>
-                  <div style={{ fontSize: 11, color: textMuted, lineHeight: 1.5 }}>
-                    <strong style={{ color: textSecondary }}>**굵게**</strong> · <em>*기울임*</em> · ## 소제목 · - 목록 · [링크](url) · ![이미지](url)
+                <div className={styles.previewBar}>
+                  <div className={styles.formatGuide} style={{ color: textSecondary }}>
+                    <strong>**굵게**</strong> · <em>*기울임*</em> · <span>## 소제목</span> · <span>- 목록</span> · <span>[링크](url)</span> · <span>![이미지](url)</span>
                   </div>
                   <button type="button" onClick={() => setShowPreview((p) => !p)} disabled={submitting}
                     data-testid="landing-community-write-preview-toggle"
+                    className={styles.previewButton}
+                    aria-pressed={showPreview}
                     style={{ padding: "5px 12px", borderRadius: 999, background: showPreview ? gold : "transparent", color: showPreview ? "#0A0E1A" : textSecondary, border: `1px solid ${showPreview ? gold : border}`, fontSize: 11.5, fontWeight: 600, cursor: "pointer" }}
                   >{showPreview ? "✓ 미리보기" : "미리보기"}</button>
                 </div>

@@ -34,7 +34,7 @@ import AdminCommentSection from "@admin/domains/videos/components/features/video
 import type { TabKey } from "@admin/domains/videos/components/features/video-permission/permission.types";
 import VideoEditModal from "@admin/domains/videos/components/features/video-detail/modals/VideoEditModal";
 import VideoPlacementsModal from "@admin/domains/videos/components/features/video-detail/modals/VideoPlacementsModal";
-import { formatVideoBytes, formatVideoDuration } from "@/shared/media/video/videoFormat";
+import { formatVideoBytes, formatVideoDuration, formatVideoUploadedAt } from "@/shared/media/video/videoFormat";
 import { adminVideoQueryKeys } from "../queryKeys";
 import "./VideoDetailPage.css";
 
@@ -263,7 +263,7 @@ export default function VideoDetailPage() {
               )}
               <div className="video-detail-meta">
                 {video.created_at && (
-                  <span>{video.created_at}</span>
+                  <time dateTime={video.created_at}>{formatVideoUploadedAt(video.created_at)}</time>
                 )}
                 {durationLabel && (
                   <>

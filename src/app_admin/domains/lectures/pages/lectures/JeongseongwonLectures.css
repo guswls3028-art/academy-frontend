@@ -272,3 +272,9 @@
 @media (prefers-reduced-motion: reduce) {
   .lecture-overview__tools a, .lecture-overview .lecture-day li a { transition: none; }
 }
+
+@media (max-width: 374px) {
+  .lecture-overview .domain-layout__actions { flex-wrap: wrap; }
+  .lecture-overview__search { flex: 1 0 100%; }
+  .lecture-overview [data-guide="lectures-add-btn"] { width: 100%; }
+}

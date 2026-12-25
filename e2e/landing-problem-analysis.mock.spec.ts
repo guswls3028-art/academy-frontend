@@ -61,12 +61,12 @@ const card = {
   difficulty: snapshot.difficulty,
 };
 
-async function installRoutes(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("tenant_code", "tchul"));
+async function installRoutes(page: Page, tenantCode = "tchul", brand = "박철 과학") {
+  await page.addInitScript(code => localStorage.setItem("tenant_code", code), tenantCode);
   await page.route("**/api/v1/core/program/**", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify({ tenantCode: "tchul", display_name: "박철 과학", feature_flags: {}, is_active: true }),
+    body: JSON.stringify({ tenantCode, display_name: brand, feature_flags: {}, is_active: true }),
   }));
   await page.route("**/api/v1/core/landing/public/**", (route) => route.fulfill({
     status: 200,
@@ -75,7 +75,7 @@ async function installRoutes(page: Page) {
       has_landing: true,
       template_key: "premium_dark",
       config: {
-        brand_name: "박철 과학",
+        brand_name: brand,
         template_key: "premium_dark",
         tagline: "통합과학을 더 분명하게",
         subtitle: "학교별 시험 흐름을 읽고 다음 수업으로 연결합니다.",
@@ -123,6 +123,7 @@ test("홈 시험 분석 카드에서 네이티브 리포트로 이어지고 390p
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto(`${BASE}/landing/analysis/71`, { waitUntil: "load", timeout: 75_000 });
   await expect(page.getByRole("heading", { name: snapshot.metadata.title })).toBeVisible();
+  await expect(page.getByText("EXAM EVIDENCE REPORT · 박철T")).toBeVisible();
   await expect(page.getByRole("heading", { name: "전 문항 근거표" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "점수는 어디에서 갈렸나" })).toBeVisible();
   await expect(page.getByText(/실제 정답률과 학교 성적 분포가 없는 항목/)).toBeVisible();
@@ -143,4 +144,15 @@ test("홈 시험 분석 카드에서 네이티브 리포트로 이어지고 390p
   }).map((link) => link.textContent?.trim()));
   expect(clippedRailLinks).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("problem-analysis-detail-390.png"), fullPage: true });
+});
+
+test("분석 자료의 목록과 상세에 공개한 학원명이 표시된다", async ({ page }) => {
+  test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(BASE), "합성 route-mock 로컬 검증 전용");
+  await installRoutes(page, "jeongseongwon-lab", "정성원영어");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BASE + "/landing/analysis");
+  await expect(page.getByText("정성원영어 시험 분석 노트")).toBeVisible();
+  await page.goto(BASE + "/landing/analysis/71");
+  await expect(page.getByText("EXAM EVIDENCE REPORT · 정성원영어")).toBeVisible();
+  await expect(page.getByText(/박철T/)).toHaveCount(0);
 });

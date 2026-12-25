@@ -119,6 +119,41 @@
   border-color: var(--stu-primary);
 }
 
+:global([data-student-theme="jeongseongwon-lab"]) .toggleButton {
+  min-height: 44px;
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) .sortChip {
+  min-height: 36px;
+  padding-inline: 9px;
+  background: var(--stu-surface);
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) .sortChip[data-active="true"] {
+  background: var(--stu-tint-hover);
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) .sortBar {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) .sortBar .visibleCount {
+  width: auto;
+  margin-left: auto;
+}
+
+:global([data-student-theme="jeongseongwon-lab"]) .controlRow {
+  align-items: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global([data-student-theme="jeongseongwon-lab"]) :is(.sortChip, .toggleButton) {
+    transition: none;
+  }
+}
+
 @media (max-width: 390px) {
   .homeworkControls,
   .examControls {

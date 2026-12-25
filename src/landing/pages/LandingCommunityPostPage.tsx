@@ -11,13 +11,12 @@
 
 import DOMPurify from "dompurify";
 import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { CornerDownRight, Flag, Heart, LockKeyhole, MessageCircle, Share2 } from "lucide-react";
 import api, { type ApiRequestConfig, saveReturnPath } from "@/shared/api/axios";
 import useAuth from "@/auth/hooks/useAuth";
 import { feedback } from "@/shared/ui/feedback/feedback";
-import { fetchLandingPublic } from "../api";
-import type { LandingPublicResponse } from "../types";
+import type { LandingConfig } from "../types";
 import { LandingNavBar, type NavBarTokens } from "../templates/shared";
 import LandingFooter, { FOOTER_TOKENS_DARK } from "../components/LandingFooter";
 import LandingRoleFab from "../components/LandingRoleFab";
@@ -31,9 +30,11 @@ import {
   getCommunityAuthorRoleLabel,
   isLandingCommunityBoard,
   LANDING_COMMUNITY_BOARD_LABEL,
+  LANDING_COMMUNITY_TABS,
   type LandingCommunityBoard,
 } from "../utils/communityBoardPolicy";
 import { formatLandingDateTime as formatDateTime } from "../utils/dateFormat";
+import styles from "./LandingCommunity.module.css";
 
 const NAV_TOKENS: NavBarTokens = {
   bg: "rgba(10,14,26,0.85)",
@@ -117,7 +118,7 @@ export default function LandingCommunityPostPage() {
   const isParent = role === "parent";
   const canWriteCurrentBoard = isAuthenticated && canWriteLandingCommunityBoard(board, role, !!u?.is_superuser);
 
-  const [landing, setLanding] = useState<LandingPublicResponse | null>(null);
+  const cfg = useOutletContext<LandingConfig>();
   const [post, setPost] = useState<PostDetail | null>(null);
   const [replies, setReplies] = useState<Reply[] | null>(null);
   const [error, setError] = useState<"none" | "not-found" | "fetch">("none");
@@ -152,8 +153,6 @@ export default function LandingCommunityPostPage() {
   const [reportPending, setReportPending] = useState(false);
   const [reportErr, setReportErr] = useState<string | null>(null);
 
-  useEffect(() => { fetchLandingPublic().then(setLanding).catch(() => setLanding(null)); }, []);
-
   // ?reply=N — 댓글 anchor 스크롤 + 일시 highlight(공유 링크).
   useEffect(() => {
     const raw = searchParams.get("reply");
@@ -175,8 +174,8 @@ export default function LandingCommunityPostPage() {
 
   // SEO + 소셜 공유 meta — title/description/og:image. post 변경 시 본문 첫 이미지 추출.
   useEffect(() => {
-    if (!post || !landing?.config) return;
-    const brand = landing.config.brand_name || "학원";
+    if (!post) return;
+    const brand = cfg.brand_name || "학원";
     const title = `${post.title || "게시글"} — ${brand}`;
     const desc = (post.content || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
     document.title = title;
@@ -188,11 +187,11 @@ export default function LandingCommunityPostPage() {
     setMeta("og:site_name", brand);
     // og:image — 본문 첫 IMG src 또는 logo fallback
     const m = (post.content || "").match(/<img[^>]+src=["']([^"']+)["']/i);
-    const img = m?.[1] || landing.config.logo_url || landing.config.hero_image_url || "";
+    const img = m?.[1] || cfg.logo_url || cfg.hero_image_url || "";
     if (img) setMeta("og:image", img);
     setMeta("twitter:card", img ? "summary_large_image" : "summary");
     return () => { document.title = brand; };
-  }, [post, landing]);
+  }, [post, cfg]);
 
   useEffect(() => {
     if (!isAuthenticated || !postId) return;
@@ -215,16 +214,6 @@ export default function LandingCommunityPostPage() {
 
   if (boardType && !isValidBoard) return <Navigate to="/landing/community/board" replace />;
 
-  if (!landing) {
-    return (
-      <div style={{ minHeight: "100vh", background: "#0A0E1A", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ width: 36, height: 36, border: "3px solid rgba(255,255,255,0.15)", borderTopColor: "#D4A04C", borderRadius: "50%", animation: "spin 0.6s linear infinite" }} />
-        <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
-      </div>
-    );
-  }
-
-  const cfg = landing.config!;
   const bg = "#0A0E1A";
   const bgAlt = "#0F1525";
   const border = "rgba(255,255,255,0.08)";
@@ -364,13 +353,13 @@ export default function LandingCommunityPostPage() {
         <LandingNavBar config={cfg} sections={cfg.sections || []} tokens={NAV_TOKENS} brandMark={<BrandMark name={cfg.brand_name} />} />
         <section style={{ padding: "80px 24px", background: bgAlt, minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <div style={{ maxWidth: 460, textAlign: "center", padding: "48px 24px", background: cardBg, border: `1px solid ${border}`, borderRadius: 16 }}>
-            <LockKeyhole size={40} color={gold} strokeWidth={1.9} aria-hidden="true" style={{ marginBottom: 12 }} />
-            <p style={{ fontSize: 17, fontWeight: 700, margin: "0 0 8px", letterSpacing: "-0.01em" }}>학원 가족만 볼 수 있는 글이에요</p>
+            <LockKeyhole size={40} color={gold} strokeWidth={1.9} aria-hidden="true" className={styles.lockIcon} />
+            <p className={styles.lockTitle} style={{ fontSize: 17, fontWeight: 700, margin: "0 0 8px", letterSpacing: "-0.01em" }}>학원 가족만 볼 수 있는 글이에요</p>
             <p style={{ fontSize: 14, color: textSecondary, margin: "0 0 18px", lineHeight: 1.6 }}>
               학생·학부모·강사 계정으로 로그인하시면 본문과 댓글까지 모두 확인하실 수 있습니다.
             </p>
-            <Link to="/login" onClick={() => saveReturnPath()} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "12px 24px", borderRadius: 999, background: gold, color: "#0A0E1A", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>
-              로그인하고 보기 →
+            <Link to="/login" onClick={() => saveReturnPath()} className={styles.loginLink} style={{ background: gold }}>
+              로그인하고 보기&nbsp;→
             </Link>
             <div style={{ marginTop: 18 }}>
               <Link to={`/landing/community/${board}`} style={{ fontSize: 13, color: textSecondary, textDecoration: "none" }}>← 게시판 목록으로</Link>
@@ -405,14 +394,9 @@ export default function LandingCommunityPostPage() {
       <LandingNavBar config={cfg} sections={cfg.sections || []} tokens={NAV_TOKENS} brandMark={<BrandMark name={cfg.brand_name} />} />
 
       {/* 게시판 탭 — sticky. 카페 스타일(2026-05-12 nexon dnfm 차용): 게시판 사이를 탭으로 자유 이동. */}
-      <section style={{ padding: "0 24px", background: bg, borderBottom: `1px solid ${border}`, position: "sticky", top: 64, zIndex: 30, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", gap: 0, overflowX: "auto" }}>
-          {[
-            { key: "board", label: "자유게시판" },
-            { key: "qna", label: "질문게시판" },
-            { key: "notice", label: "공지사항" },
-            { key: "materials", label: "자료실" },
-          ].map((t) => {
+      <nav aria-label="커뮤니티 게시판" className={styles.tabBar} style={{ background: bg, borderBottom: `1px solid ${border}` }}>
+        <div className={styles.tabs}>
+          {LANDING_COMMUNITY_TABS.map((t) => {
             const on = t.key === board;
             return (
               <button
@@ -420,19 +404,14 @@ export default function LandingCommunityPostPage() {
                 type="button"
                 onClick={() => navigate(`/landing/community/${t.key}`)}
                 data-testid={`landing-community-post-tab-${t.key}`}
-                style={{
-                  padding: "14px 18px", border: "none", background: "transparent",
-                  color: on ? textPrimary : textSecondary,
-                  fontSize: 14.5, fontWeight: on ? 700 : 600, cursor: "pointer",
-                  letterSpacing: "-0.01em", whiteSpace: "nowrap",
-                  borderBottom: `2px solid ${on ? gold : "transparent"}`,
-                  marginBottom: -1,
-                }}
+                className={styles.tab}
+                aria-current={on ? "page" : undefined}
+                style={{ color: on ? textPrimary : textSecondary, borderBottomColor: on ? gold : "transparent" }}
               >{t.label}</button>
             );
           })}
         </div>
-      </section>
+      </nav>
 
       {/* 헤더 — 카테고리/제목/메타 */}
       <section style={{ padding: "40px 24px 24px", borderBottom: `1px solid ${border}` }}>
@@ -485,7 +464,7 @@ export default function LandingCommunityPostPage() {
                 onClick={onBodyClick}
                 style={{
                   fontSize: 15.5, lineHeight: 1.8, color: textPrimary,
-                  wordBreak: "break-word", overflowWrap: "anywhere",
+                  wordBreak: "keep-all", overflowWrap: "anywhere", textWrap: "pretty",
                 }}
                 dangerouslySetInnerHTML={{ __html: safePostContent }}
               />
@@ -688,7 +667,9 @@ export default function LandingCommunityPostPage() {
           {replies === null ? (
             <ReplySkeleton border={border} cardBg={cardBg} />
           ) : replies.length === 0 ? (
-            <div style={{ padding: 32, color: textMuted, textAlign: "center", fontSize: 13 }}>아직 등록된 댓글이 없습니다. 가장 먼저 의견을 남겨주세요.</div>
+            canReply && (
+              <div style={{ padding: 32, color: textMuted, textAlign: "center", fontSize: 13 }}>아직 등록된 댓글이 없습니다. 가장 먼저 의견을 남겨주세요.</div>
+            )
           ) : (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1, borderRadius: 12, overflow: "hidden", border: `1px solid ${border}`, background: cardBg }}>
               {replies
@@ -893,7 +874,7 @@ function ReplyCard({ rp, textPrimary, textMuted, gold, canReply, isChild = false
       </div>
       <div
         className={`${PUBLIC_RICH_CONTENT_CLASS} ${PUBLIC_RICH_CONTENT_PRESERVE_LINES_CLASS}`}
-        style={{ fontSize: 14, lineHeight: 1.65, color: textPrimary, wordBreak: "break-word" }}
+        style={{ fontSize: 14, lineHeight: 1.65, color: textPrimary, wordBreak: "keep-all", overflowWrap: "anywhere" }}
         dangerouslySetInnerHTML={{ __html: sanitizePublicHtml(rp.content || "") }}
       />
       <div style={{ marginTop: 8, display: "flex", gap: 14, fontSize: 12, color: textMuted }}>

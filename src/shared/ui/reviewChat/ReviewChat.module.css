@@ -13,7 +13,7 @@
 .shell button { min-height: 38px; padding: .35rem .65rem; font: inherit; color: inherit; cursor: pointer; background: transparent; border: 1px solid var(--chat-line); border-radius: 7px; }
 .shell button:disabled { cursor: default; opacity: .55; }
 .shell :is(button,input,textarea,select):focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 2px; }
-.shell .primary { background: var(--chat-accent); border-color: var(--chat-accent); color: var(--stu-primary-contrast, white); font-weight: 650; }
+.shell .primary { background: var(--chat-accent); border-color: var(--chat-accent); color: var(--stu-primary-contrast, var(--text-on-primary, white)); font-weight: 650; }
 .list, .thread, .picker { display: flex; flex-direction: column; gap: .8rem; padding: clamp(.75rem, 1.5vw, 1.25rem); min-width: 0; }
 .list { border-right: 1px solid var(--chat-line); }
 .list ul { padding: 0; list-style: none; overflow: auto; max-height: 57dvh; }
@@ -21,7 +21,7 @@
 .shell .room { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .4rem; width: 100%; padding: .65rem; text-align: left; border: 1px solid transparent; transition: background .15s ease; }
 .room:hover, .room[aria-current=true], .filters button[aria-pressed=true] { background: color-mix(in srgb, var(--chat-accent) 9%, var(--chat-surface)); }
 .roomTitle { font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
-.unread { padding: .06rem .45rem; border-radius: 1rem; background: var(--chat-accent); color: var(--stu-primary-contrast, white); font-size: .78rem; }
+.unread { padding: .06rem .45rem; border-radius: 1rem; background: var(--chat-accent); color: var(--stu-primary-contrast, var(--text-on-primary, white)); font-size: .78rem; }
 .last, .room small { grid-column: 1 / -1; color: var(--chat-muted); }
 .last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
 .bar, .filters, .historyControls { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }

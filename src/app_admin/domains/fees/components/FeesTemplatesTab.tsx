@@ -222,14 +222,14 @@ export default function FeesTemplatesTab() {
       <AdminModal open={modalOpen} onClose={closeModal} type="action" width={MODAL_WIDTH.form}>
         <ModalHeader title={editing ? "비목 수정" : "비목 추가"} type="action" />
         <ModalBody>
-          <div className="modal-scroll-body">
+          <div className={`modal-scroll-body ${styles.templateForm}`}>
             <div className="modal-form-group">
               <label className="modal-section-label">비목 이름 *</label>
               <input
                 className="ds-input"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="예: 수학 수강료, 영어 교재비"
+                placeholder="예: 영어 교재비"
                 data-required
               />
             </div>

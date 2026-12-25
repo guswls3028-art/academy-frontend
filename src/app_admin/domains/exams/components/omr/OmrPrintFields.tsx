@@ -83,7 +83,7 @@ export function OmrPrintFields({ draft, setDraft, exam, mc, essays }: Props) {
             <span>서술형 문항 위치 · {essays}개</span>
             <input className="ds-input" value={draft.essayPositions} onChange={edit("essayPositions")}
               placeholder="비우면 객관식 뒤에 배치" maxLength={100} />
-            <small>전체 {mc + essays}문항 중 몇 번째인지 쉼표로 구분해 입력하세요. 예) 2, 4</small>
+            <small>전체 {mc + essays}문항 중 몇 번째인지 쉼표로 구분해 입력하세요. <span className="whitespace-nowrap">예) 2, 4</span></small>
           </label>}
           <small>시작 번호는 인쇄용입니다. 서술형 별도 번호는 1부터 시작합니다. 자동 채점용은 시험에서 출력하세요.</small>
         </>}

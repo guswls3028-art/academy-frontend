@@ -1,6 +1,9 @@
 /* Legal pages — Terms / Privacy */
 
 .root {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
   min-height: 100vh;
   min-height: 100dvh;
   background: #fafbfc;
@@ -180,4 +183,27 @@
   color: #9ca3af;
   font-style: italic;
   font-size: 0.875em;
+}
+
+@media (max-width: 520px) {
+  .article :is(th, td) {
+    padding: 8px;
+  }
+
+  .article td:first-child {
+    min-width: 8.5em;
+  }
+
+  .article td:not(:first-child) {
+    min-width: 10em;
+  }
+
+  .article td:nth-child(3):last-child {
+    min-width: 5em;
+  }
+
+  .article li strong {
+    display: inline-block;
+    max-width: 100%;
+  }
 }

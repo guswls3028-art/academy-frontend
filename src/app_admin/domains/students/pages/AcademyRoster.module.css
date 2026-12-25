@@ -175,3 +175,8 @@
   .totals > span > span { flex-wrap: wrap; }
   .workspace [data-guide="students-table"] :global(.ds-table) tbody td { height: 54px; }
 }
+
+@media (max-width: 359px) {
+  .actions { grid-template-columns: minmax(0, 1fr); }
+  .filter button { width: 100%; }
+}

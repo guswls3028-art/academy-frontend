@@ -57,3 +57,12 @@
   color: var(--color-text-muted);
   font-size: 12px;
 }
+
+.templateForm {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.templateForm :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}

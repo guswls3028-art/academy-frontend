@@ -42,17 +42,15 @@ export default function LectureLayout() {
   const isLoading = lectureQ.isLoading;
 
   const title = isLoading ? "강의 불러오는 중…" : safeStr(lecture?.title) || "강의";
-  const desc = isLoading
-    ? "데이터를 불러오는 중입니다."
-    : [
-        safeStr(lecture?.subject),
-        safeStr(lecture?.name),
-        lecture?.start_date && lecture?.end_date
-          ? `${lecture.start_date} ~ ${lecture.end_date}`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · ") || "수강생";
+  const details = [safeStr(lecture?.subject), safeStr(lecture?.name)]
+    .filter((part) => part && part !== title)
+    .join(" · ");
+  const desc = isLoading ? "데이터를 불러오는 중입니다." : lecture?.start_date && lecture?.end_date ? (
+    <>
+      {details && `${details} · `}
+      <span className="whitespace-nowrap">{lecture.start_date} ~ {lecture.end_date}</span>
+    </>
+  ) : details || "수강생";
 
   const breadcrumbs = useMemo(
     () => [

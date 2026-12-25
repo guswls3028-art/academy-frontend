@@ -104,17 +104,27 @@
 
 .slotButton {
   display: grid;
+  min-width: 0;
+  gap: 4px;
   min-height: 84px;
   place-items: center;
   padding: 8px;
   border: 1px solid var(--tc-border);
   border-radius: var(--tc-radius-sm);
-  background: var(--clinic-slot-color);
-  color: #fff;
+  background: var(--tc-surface);
+  color: var(--tc-text);
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.slotButton::before {
+  content: "";
+  width: 100%;
+  height: 34px;
+  background: var(--clinic-slot-color);
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--tc-border);
 }
 
 .slotHex {

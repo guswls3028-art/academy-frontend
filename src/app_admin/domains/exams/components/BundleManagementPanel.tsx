@@ -8,7 +8,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Plus, Pencil, Trash2 } from "lucide-react";
-import { Badge, Button, EmptyState } from "@/shared/ui/ds";
+import { Badge, Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter, MODAL_WIDTH } from "@/shared/ui/modal";
 import { useConfirm } from "@/shared/ui/confirm";
 import { feedback } from "@/shared/ui/feedback/feedback";
@@ -81,16 +81,16 @@ export default function BundleManagementPanel() {
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-[var(--color-text-secondary)]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="min-w-0 flex-[1_1_18rem] text-sm font-semibold text-[var(--color-text-secondary)]">
           시험/과제 템플릿을 묶음으로 저장하여 차시에 일괄 적용할 수 있습니다.
         </h3>
         <Button
           intent="primary"
           size="sm"
+          leftIcon={<Plus size={ICON_FOR_BUTTON.sm} />}
           onClick={() => setEditModal({ open: true, bundle: null })}
         >
-          <Plus size={14} />
           묶음 만들기
         </Button>
       </div>

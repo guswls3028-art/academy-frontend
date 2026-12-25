@@ -119,3 +119,105 @@ html[data-jsw-workspace]:not([data-theme="focus-dark"]) .lecture-overview [data-
   color: #fff;
 }
 html[data-jsw-workspace]:not([data-theme="focus-dark"]) .lecture-overview [data-guide="lectures-add-btn"]:hover { background: #30363b; }
+
+/* 안내 문구와 버튼은 단어를 우선하고 긴 고유명사만 필요한 만큼 나눈다. */
+html[data-jsw-workspace] :where([data-app="admin"], [data-app="teacher"], [data-landing-root], .admin-modal) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+html[data-jsw-workspace] :where([data-app="admin"], [data-app="teacher"], [data-landing-root], .admin-modal) :where(
+  p, h1, h2, h3, .domain-layout__description, .ds-empty__title, .ds-empty__description
+) {
+  text-wrap: pretty;
+}
+html[data-jsw-workspace] :where([data-app="admin"], [data-app="teacher"], [data-landing-root], .admin-modal) :where(
+  input, textarea, [contenteditable="true"], pre, code
+) {
+  word-break: normal;
+  overflow-wrap: revert;
+}
+
+html[data-jsw-workspace] :is([data-app="admin"], [data-app="teacher"]) .ds-badge {
+  word-break: keep-all;
+  overflow-wrap: normal;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .domain-header__tabs-wrap,
+  html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .ds-tabs.ds-tabs--flat {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .ds-tabs.ds-tabs--flat {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .ds-tabs--flat > .ds-tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+
+  html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .ds-tabs--flat:has(> :nth-child(4):last-child) > .ds-tab {
+    flex-basis: calc(50% - 4px);
+  }
+
+  html[data-jsw-workspace] .domain-layout[data-app="admin"] > .domain-layout__header .ds-tabs--flat:has(> :nth-child(5)) > .ds-tab {
+    flex-basis: calc(33.333% - 4px);
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  html[data-jsw-workspace] [data-app="admin"] :is(.qna-inbox__card-title, .cms-list-card__title) {
+    white-space: normal;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+}
+
+html[data-jsw-workspace] [data-app="admin"] .qna-inbox__card-meta-dot + span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  html[data-jsw-workspace] [data-app="admin"] .domain-list-toolbar:has([aria-label="출결 상태 필터"]) .ds-button {
+    padding-inline: 6px;
+  }
+}
+
+/* Leave photo and comment controls unobstructed on signed-in mobile pages. */
+@media (max-width: 640px) {
+  html[data-jsw-workspace] [data-landing-root]:has(.landing-site-nav) .landing-role-actions {
+    --role-actions-right: 8px;
+    --role-actions-top: 9px;
+    --role-actions-bottom: auto;
+    --role-actions-layer: 51;
+    --role-toggle-order: -1;
+  }
+
+  html[data-jsw-workspace] [data-landing-root]:has(.landing-role-actions) .landing-site-nav {
+    --landing-nav-padding: 0 58px 0 10px;
+    --landing-console-padding: 8px;
+  }
+}
+
+@media (max-width: 359px) {
+  html[data-jsw-workspace] [data-landing-root]:has(.landing-role-actions) .landing-site-nav {
+    --landing-brand-gap: 5px;
+    --landing-brand-size: 15px;
+    --landing-console-padding: 6px;
+  }
+}
+
+html[data-jsw-workspace] [data-app="admin"] .ds-badge--teal {
+  --badge-text: #0f6861;
+}
+
+html[data-jsw-workspace][data-theme="focus-dark"] [data-app="admin"] .ds-badge--teal {
+  --badge-text: #5eead4;
+}

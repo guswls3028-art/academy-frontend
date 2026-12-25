@@ -211,6 +211,19 @@
   .recentTitle { align-items: flex-start; flex-direction: column; }
 }
 
+@media (max-width: 360px) {
+  :global([data-student-theme="jeongseongwon-lab"]) .processStrip {
+    justify-content: space-evenly;
+    gap: 2px;
+    padding-inline: 4px;
+  }
+
+  :global([data-student-theme="jeongseongwon-lab"]) .sourceGrid button {
+    padding-inline: 3px;
+    word-break: keep-all;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sectionStack * { transition-duration: 0.01ms !important; }
 }

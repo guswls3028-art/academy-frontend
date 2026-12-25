@@ -305,7 +305,45 @@
   margin: 0;
 }
 
+:global(html[data-jsw-workspace]) .rowValue {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:global(html[data-jsw-workspace]) .dangerRowTitle {
+  display: flex;
+  align-items: center;
+}
+
+:global(html[data-jsw-workspace]) .dangerRow > button {
+  flex-shrink: 0;
+}
+
 @media (max-width: 520px) {
+  :global(html[data-jsw-workspace]) .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 14px;
+  }
+
+  :global(html[data-jsw-workspace]) .rowLabel {
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+
+  :global(html[data-jsw-workspace]) .rowActions {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+
+  :global(html[data-jsw-workspace]) .row > :is(.rowValue, .rowValueMuted) {
+    grid-area: 2 / 1;
+  }
+
+  :global(html[data-jsw-workspace]) .dangerRow {
+    padding: 14px;
+    gap: 10px;
+  }
+
   .rowEdit {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;

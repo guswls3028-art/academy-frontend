@@ -69,10 +69,10 @@ export default function HitReportPicker({ selected, onChange, max = 3 }: Props) 
           <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#9CA3AF", letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: 4 }}>
             적중보고서 첨부 (선택)
           </label>
-          <p style={{ margin: 0, fontSize: 11, color: "#6B7280" }}>본인 학원 게시판에 올라간 적중 사례를 글에 임베드합니다 (최대 {max}개)</p>
+          <p style={{ margin: 0, fontSize: 11, color: "#6B7280" }}>학원 게시판의 적중 사례를 최대 {max}개까지 첨부할 수 있습니다.</p>
         </div>
-        <button type="button" onClick={() => setOpen((v) => !v)} data-testid="hit-report-picker-toggle"
-          style={{ padding: "7px 14px", borderRadius: 999, border: `1px solid ${accent}66`, background: open ? `${accent}22` : "transparent", color: accent, fontSize: 12.5, fontWeight: 700, cursor: "pointer", letterSpacing: "-0.01em" }}
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="hit-report-picker-toggle"
+          style={{ flexShrink: 0, whiteSpace: "nowrap", minHeight: 40, padding: "7px 14px", borderRadius: 999, border: `1px solid ${accent}66`, background: open ? `${accent}22` : "transparent", color: accent, fontSize: 12.5, fontWeight: 700, cursor: "pointer", letterSpacing: "-0.01em" }}
         >{open ? "닫기" : "선택"}</button>
       </div>
 

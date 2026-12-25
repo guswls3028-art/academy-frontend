@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
+import { resolveTenantCodeString } from "@/shared/tenant";
 import { fetchLandingPublic } from "../api";
 import {
   fetchProblemReviewShowcaseDetail,
@@ -15,6 +16,7 @@ import {
   MatchupLandingShell,
 } from "./LandingMatchupBoardShell";
 import styles from "./LandingProblemAnalysis.module.css";
+import sequence from "./LandingProblemSequence.module.css";
 
 export default function LandingProblemAnalysisDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -71,6 +73,7 @@ export default function LandingProblemAnalysisDetailPage() {
   const pdfUrl = report.pdf_url ? resolvePublicReportUrl(report.pdf_url) : null;
   const analysis = buildAnalysis(snapshot);
 
+  const author = resolveTenantCodeString() === "tchul" ? "박철T" : config.config.brand_name?.trim() || "학원";
   return (
     <MatchupLandingShell cfg={config.config}>
       <header className={styles.detailHero}>
@@ -83,7 +86,7 @@ export default function LandingProblemAnalysisDetailPage() {
                   .filter(Boolean)
                   .map((tag) => <span key={tag}>{tag}</span>)}
               </div>
-              <span className={styles.heroEyebrow}>EXAM EVIDENCE REPORT · 박철T</span>
+              <span className={styles.heroEyebrow}>EXAM EVIDENCE REPORT · {author}</span>
               <h1>{report.title}</h1>
               <p>{snapshot.summary.one_line || report.description}</p>
             </div>
@@ -137,15 +140,19 @@ export default function LandingProblemAnalysisDetailPage() {
             </div>
 
             <div className={styles.questionSequence} aria-label="문항 순서별 난이도 지도">
-              <div className={styles.mapTitle}><strong>문항 순서 지도</strong><span>색이 진할수록 높은 난도</span></div>
-              <div className={styles.sequenceCells}>
+              <div className={sequence.mapTitle}><strong>문항 순서 지도</strong><span>색이 진할수록 높은 난도</span></div>
+              <div className={sequence.sequenceCells}>
                 {snapshot.questions.map((question) => (
                   <div data-level={question.difficulty} key={`${question.number}-${question.unit}`} title={`${question.number}번 · ${question.unit} · ${question.difficulty}`}>
                     <b>{question.number}</b><small>{question.points || "-"}</small>
                   </div>
                 ))}
               </div>
-              <div className={styles.mapLegend}><i data-level="하" />하 <i data-level="중" />중 <i data-level="중상" />중상 <i data-level="상" />상 <i data-level="최상" />최상</div>
+              <div className={sequence.mapLegend}>
+                {["하", "중", "중상", "상", "최상"].map(level => (
+                  <span key={level}><i data-level={level} />{level}</span>
+                ))}
+              </div>
             </div>
 
             <div className={styles.analysisColumns}>
@@ -249,7 +256,7 @@ export default function LandingProblemAnalysisDetailPage() {
           </section>
 
           <section className={styles.conclusionSection}>
-            <span>FINAL LEARNING PRESCRIPTION · 박철T의 다음 수업</span>
+            <span>FINAL LEARNING PRESCRIPTION · {author}의 다음 수업</span>
             <h2>{snapshot.conclusion.headline}</h2>
             <div className={styles.actionGrid}>{snapshot.conclusion.actions.map((action, index) => <div key={action}><b>{String(index + 1).padStart(2, "0")}</b><p>{action}</p></div>)}</div>
             {pdfUrl ? <a className={styles.pdfLink} href={pdfUrl} target="_blank" rel="noreferrer">분석 PDF 전체본 열기 ↗</a> : null}

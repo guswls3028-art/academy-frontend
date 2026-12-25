@@ -17,7 +17,7 @@ test.describe("2차 운영 안정화: 막다른 화면과 원시 alert 제거", 
   test("자료 메뉴의 성적표/메시지 보류 화면은 실제 대체 경로를 안내한다", async ({ page }) => {
     await visitAdmin(page, "/workspace/materials/reports");
 
-    await expect(page.getByText("성적표는 차시 성적탭에서 바로 확인할 수 있습니다")).toBeVisible();
+    await expect(page.getByText("성적표는 차시의 성적 탭에서 확인하세요")).toBeVisible();
     await expect(page.getByText("아직 구현되지 않은 기능입니다")).toHaveCount(0);
 
     const lecturesButton = page.getByRole("button", { name: "강의에서 성적표 열기" });
@@ -27,10 +27,10 @@ test.describe("2차 운영 안정화: 막다른 화면과 원시 alert 제거", 
 
     await visitAdmin(page, "/workspace/materials/messages");
 
-    await expect(page.getByText("알림톡 템플릿과 발송 이력은 메시지 메뉴에서 관리합니다")).toBeVisible();
+    await expect(page.getByText("알림톡 문구와 발송 이력은 메시지 메뉴에서 관리합니다")).toBeVisible();
     await expect(page.getByText("아직 구현되지 않은 기능입니다")).toHaveCount(0);
 
-    const templatesButton = page.getByRole("button", { name: "템플릿 관리" });
+    const templatesButton = page.getByRole("button", { name: "문구 관리" });
     await expect(templatesButton).toBeVisible();
     await templatesButton.click();
     await page.waitForURL(/\/workspace\/message\/templates/, { timeout: 10_000 });

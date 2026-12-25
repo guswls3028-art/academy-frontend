@@ -11,7 +11,7 @@ export default function MaintenancePage() {
 
   return (
     <div
-      className="fixed inset-0 z-[9999] overflow-auto bg-slate-950 text-slate-50"
+      className="break-keep [overflow-wrap:anywhere] fixed inset-0 z-[9999] overflow-auto bg-slate-950 text-slate-50"
       role="dialog"
       aria-modal="true"
       aria-label="업데이트 반영 안내"

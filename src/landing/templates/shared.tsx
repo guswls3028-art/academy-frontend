@@ -322,9 +322,9 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
 
   return (
     <>
-      <nav style={{ position: "sticky", top: 0, zIndex: 50, background: tokens.bg, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", borderBottom: `1px solid ${tokens.border}`, padding: "0 20px" }}>
-        <div data-studio-header={studio || undefined} style={{ maxWidth: 1280, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: resolvedTopNavVariant === "slab" ? 64 : 60, gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, maxWidth: 320, flexShrink: 1 }}>
+      <nav className="landing-site-nav" style={{ position: "sticky", top: 0, zIndex: 50, background: tokens.bg, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", borderBottom: `1px solid ${tokens.border}`, padding: "var(--landing-nav-padding, 0 20px)" }}>
+        <div data-studio-header={studio || undefined} style={{ maxWidth: 1280, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: resolvedTopNavVariant === "slab" ? 64 : 60, gap: "var(--landing-brand-gap, 12px)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--landing-brand-gap, 10px)", minWidth: 0, maxWidth: 320, flexShrink: 1 }}>
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -344,11 +344,11 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="3.5" y1="7" x2="20.5" y2="7" /><line x1="3.5" y1="12" x2="20.5" y2="12" /><line x1="3.5" y1="17" x2="20.5" y2="17" /></svg>
             </button>
-            <PublicBrandLink to="/landing" data-testid="landing-nav-brand" title={config.brand_name} style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, textDecoration: "none", color: tokens.textPrimary }}>
+            <PublicBrandLink to="/landing" data-testid="landing-nav-brand" title={config.brand_name} style={{ display: "flex", alignItems: "center", gap: "var(--landing-brand-gap, 10px)", minWidth: 0, textDecoration: "none", color: tokens.textPrimary }}>
               {logoUrl ? (
                 <img src={logoUrl} alt={config.brand_name} style={{ height: 30, width: "auto", maxWidth: 48, objectFit: "contain", flexShrink: 0 }} />
               ) : <span style={{ display: "flex", flexShrink: 0 }}>{brandMark}</span>}
-              <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: "-0.022em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{config.brand_name}</span>
+              <span style={{ fontSize: "var(--landing-brand-size, 17px)", fontWeight: 700, letterSpacing: "-0.022em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{config.brand_name}</span>
             </PublicBrandLink>
           </div>
           {/* 새 템플릿은 작은 화면에서도 바로가기를 별도 줄에 유지한다. */}
@@ -698,7 +698,7 @@ function NavRoleAuthMenu({ cta: _cta, ctaLink: _ctaLink, tokens, preview, varian
       data-testid="landing-nav-myconsole"
       style={{
         display: "inline-flex", alignItems: "center", gap: 6,
-        padding: isFooter ? "11px 20px" : "8px 14px",
+        padding: isFooter ? "11px 20px" : "8px var(--landing-console-padding, 14px)",
         background: isFooter ? tokens.ctaGradient : "rgba(255,255,255,0.06)",
         color: isFooter ? tokens.ctaTextColor : tokens.textPrimary,
         border: isFooter ? "none" : `1px solid ${tokens.border}`,

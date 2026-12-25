@@ -121,16 +121,16 @@ export default function ReportsAdminPage() {
   const totalPages = Math.max(1, Math.ceil(count / 20));
 
   return (
-    <div style={{ padding: "24px 28px 80px", fontFamily: "'Pretendard Variable', 'Pretendard', system-ui, sans-serif", letterSpacing: "-0.011em" }}>
+    <div style={{ padding: "24px clamp(12px, 3vw, 28px) 80px", wordBreak: "keep-all", overflowWrap: "anywhere", fontFamily: "'Pretendard Variable', 'Pretendard', system-ui, sans-serif", letterSpacing: "-0.011em" }}>
       <header style={{ marginBottom: 22, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 6 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-secondary)", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 6 }}>
             Community · 신고함
           </div>
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: "-0.02em" }}>커뮤니티 신고 관리</h1>
-          <p style={{ fontSize: 13, color: "#64748B", marginTop: 4 }}>부적절한 글/댓글을 검토하고 처리·기각하세요.</p>
+          <p style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 4 }}>신고된 글과 댓글을 검토한 뒤 처리하거나 기각하세요.</p>
         </div>
-        <Link to="/workspace/community/board" style={{ fontSize: 12, color: "#475569", textDecoration: "none", fontWeight: 600 }}>← 게시판 관리로</Link>
+        <Link to="/workspace/community/board" style={{ fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "none", fontWeight: 600 }}>← 게시판 관리로</Link>
       </header>
 
       {/* status filter */}
@@ -141,26 +141,27 @@ export default function ReportsAdminPage() {
             <button
               key={f.key}
               type="button"
+              aria-pressed={on}
               onClick={() => onSelectStatusFilter(f.key)}
               style={{
-                padding: "8px 14px", borderRadius: 999, border: "none",
-                background: on ? "rgba(37,99,235,0.10)" : "transparent",
-                color: on ? "#1E40AF" : "#475569",
+                padding: "8px clamp(8px, 2.5vw, 14px)", minHeight: 40, whiteSpace: "nowrap", borderRadius: 999, border: "none",
+                background: on ? "var(--color-primary-soft)" : "transparent",
+                color: on ? "var(--color-primary)" : "var(--color-text-secondary)",
                 fontSize: 13, fontWeight: on ? 700 : 600,
                 cursor: "pointer", letterSpacing: "-0.01em",
               }}
             >{f.label}</button>
           );
         })}
-        <span style={{ marginLeft: "auto", fontSize: 12, color: "#94A3B8" }}>총 {count}건</span>
+        <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--color-text-secondary)" }}>총 {count}건</span>
       </div>
 
       {error ? (
-        <div style={{ padding: 40, textAlign: "center", color: "#94A3B8", background: "#F8FAFC", borderRadius: 12 }}>잠시 후 다시 시도해 주세요.</div>
+        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-secondary)", background: "var(--color-bg-surface-soft)", borderRadius: 12 }}>잠시 후 다시 시도해 주세요.</div>
       ) : items === null ? (
-        <div style={{ padding: 40, textAlign: "center", color: "#94A3B8" }}>불러오는 중…</div>
+        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-secondary)" }}>불러오는 중…</div>
       ) : items.length === 0 ? (
-        <div style={{ padding: 56, textAlign: "center", color: "#64748B", background: "#F8FAFC", borderRadius: 14, border: "1px dashed #CBD5E1" }}>
+        <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--color-text-secondary)", background: "var(--color-bg-surface-soft)", borderRadius: 14, border: "1px dashed var(--color-border-divider)" }}>
           <Inbox size={ICON.lg} aria-hidden style={{ display: "block", margin: "0 auto 10px" }} />
           처리할 신고가 없습니다.
         </div>
@@ -200,12 +201,12 @@ export default function ReportsAdminPage() {
                       <ShieldQuestion size={ICON.xs} aria-hidden /> 검토 약함
                     </span>
                   )}
-                  <span style={{ marginLeft: "auto", fontSize: 11, color: "#94A3B8" }}>{formatDate(r.created_at)}</span>
+                  <span style={{ marginLeft: "auto", fontSize: 11, color: "#536579" }}>{formatDate(r.created_at)}</span>
                 </div>
                 <div>
                   {r.target ? (
                     <>
-                      <div style={{ fontSize: 11, color: "#94A3B8", marginBottom: 4 }}>
+                      <div style={{ fontSize: 11, color: "#536579", marginBottom: 4 }}>
                         대상 {r.target.kind === "post" ? `글 (${r.target.post_type})` : `댓글 (글: ${r.target.post_type})`}
                       </div>
                       <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0F172A", letterSpacing: "-0.01em" }}>
@@ -216,7 +217,7 @@ export default function ReportsAdminPage() {
                       )}
                     </>
                   ) : (
-                    <div style={{ fontSize: 13, color: "#94A3B8", fontStyle: "italic" }}>대상이 삭제되었습니다 (id: {r.target_id})</div>
+                    <div style={{ fontSize: 13, color: "#536579", fontStyle: "italic" }}>대상이 삭제되었습니다 (id: {r.target_id})</div>
                   )}
                 </div>
                 {r.detail && (
@@ -270,7 +271,7 @@ export default function ReportsAdminPage() {
           <button type="button" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}
             style={{ minWidth: 32, height: 32, borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", color: "#475569", fontSize: 13, cursor: page === 1 ? "not-allowed" : "pointer", opacity: page === 1 ? 0.4 : 1 }}
           >‹</button>
-          <span style={{ fontSize: 12, color: "#64748B", padding: "0 10px" }}>{page} / {totalPages}</span>
+          <span style={{ fontSize: 12, color: "var(--color-text-secondary)", padding: "0 10px" }}>{page} / {totalPages}</span>
           <button type="button" onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page === totalPages}
             style={{ minWidth: 32, height: 32, borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", color: "#475569", fontSize: 13, cursor: page === totalPages ? "not-allowed" : "pointer", opacity: page === totalPages ? 0.4 : 1 }}
           >›</button>
@@ -292,7 +293,7 @@ export default function ReportsAdminPage() {
         />
         <ModalBody>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <label style={{ fontSize: 13, fontWeight: 700, color: "#334155" }} htmlFor="community-block-reason">
+            <label style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }} htmlFor="community-block-reason">
               내부 메모
             </label>
             <textarea
@@ -305,7 +306,7 @@ export default function ReportsAdminPage() {
               placeholder="차단 사유를 남겨 두면 나중에 검토하기 쉽습니다."
               style={{ minHeight: 92, resize: "vertical" }}
             />
-            <span style={{ fontSize: 12, color: "#94A3B8" }}>
+            <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
               {blockReason.trim().length}/500
             </span>
           </div>

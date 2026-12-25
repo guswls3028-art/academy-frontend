@@ -221,3 +221,10 @@
   flex-direction: column;
   gap: 10px;
 }
+
+:global(html[data-jsw-workspace]) .toggleDesc {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}

@@ -123,21 +123,33 @@ function FabCollapsible({ actions, isOwnerLike }: { actions: RoleAction[]; isOwn
   };
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!open) return;
     const onDocClick = (e: MouseEvent) => {
       if (!wrapRef.current) return;
       if (!wrapRef.current.contains(e.target as Node)) persistOpen(false);
     };
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      persistOpen(false);
+      toggleRef.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onEscape);
+    };
   }, [open]);
 
   return (
     <div
       ref={wrapRef}
+      className="landing-role-actions"
       style={{
-        position: "fixed", right: 16, bottom: 16, zIndex: 9999,
+        position: "fixed", right: "var(--role-actions-right, 16px)", bottom: "var(--role-actions-bottom, 16px)",
+        top: "var(--role-actions-top, auto)", zIndex: "var(--role-actions-layer, 9999)",
         display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-end",
         fontFamily: "'Pretendard Variable', 'Pretendard', system-ui, sans-serif",
       }}
@@ -189,11 +201,14 @@ function FabCollapsible({ actions, isOwnerLike }: { actions: RoleAction[]; isOwn
       )}
       <button
         type="button"
+        ref={toggleRef}
         onClick={() => persistOpen(!open)}
+        aria-expanded={open}
         data-testid="landing-role-fab-toggle"
         aria-label={open ? "메뉴 닫기" : "내 콘솔 메뉴 열기"}
         title={open ? "메뉴 닫기" : "내 콘솔로 빠르게 이동"}
         style={{
+          order: "var(--role-toggle-order, 0)",
           width: 42, height: 42, borderRadius: "50%",
           background: open ? "rgba(15,23,42,0.92)" : "rgba(15,23,42,0.72)",
           color: "#fff", border: "1px solid rgba(255,255,255,0.12)",

@@ -205,6 +205,7 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
   const previewChipLabel = effectiveChipLabel || "강의";
 
   function changeScheduleMode(mode: LectureScheduleMode) {
+    setApiError("");
     setScheduleMode(mode);
     setScheduleChanged(true);
     const weekday = lectureWeekday(startDate) ?? 1;
@@ -236,8 +237,13 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
 
     const defaults = scheduleMode === "SPLIT"
       ? scheduleRows.map(({ label, weekday }) => ({ label: label.trim(), weekday })) : [];
-    if (scheduleMode === "SPLIT" && (defaults.length < 2 || defaults.some(row => !row.label))) {
+    if (scheduleMode === "SPLIT" && defaults.length < 2) {
       setApiError("반별로 진행하려면 반 이름을 두 개 이상 입력해 주세요.");
+      return;
+    }
+    const missingName = defaults.findIndex(row => !row.label);
+    if (missingName !== -1) {
+      setApiError(`${missingName + 1}번째 반 이름을 입력해 주세요.`);
       return;
     }
     if (new Set(defaults.map(row => row.label.toLowerCase())).size !== defaults.length) {
@@ -683,7 +689,11 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
                 />
               </div>
               <LectureScheduleFields mode={scheduleMode} rows={scheduleRows} disabled={isPending}
-                onModeChange={changeScheduleMode} onRowsChange={rows => { setScheduleRows(rows); setScheduleChanged(true); }} />
+                onModeChange={changeScheduleMode} onRowsChange={rows => {
+                  setScheduleRows(rows);
+                  setScheduleChanged(true);
+                  setApiError("");
+                }} />
             </div>
           </div>
           <div className="lecture-appearance">

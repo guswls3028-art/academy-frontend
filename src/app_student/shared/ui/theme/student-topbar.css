@@ -136,6 +136,71 @@
   border-color: var(--stu-border-normal);
 }
 
+.stu-topbar__name {
+  max-width: 100px;
+  white-space: nowrap;
+}
+
+[data-student-theme="jeongseongwon-lab"] .stu-topbar__home-link[data-tenant-header-brand] {
+  flex: none;
+  gap: 4px;
+  padding-inline: 5px;
+}
+
+[data-student-theme="jeongseongwon-lab"] .stu-topbar__name {
+  max-width: 180px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-align: left;
+}
+
+@media (max-width: 540px) {
+  [data-student-theme="jeongseongwon-lab"]:not([data-jsw-student]) .stu-topbar__profileBtn {
+    gap: 4px;
+    min-width: 44px;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+  }
+
+  [data-student-theme="jeongseongwon-lab"] .stu-topbar__name {
+    display: -webkit-box;
+    /* Allow six full-width Korean glyphs and a space on the second line. */
+    max-width: 6.75em;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+@media (max-width: 410px) {
+  [data-student-theme="jeongseongwon-lab"] .stu-topbar:has(.stu-topbar__name) {
+    --stu-space-4: 6px;
+  }
+
+  [data-student-theme="jeongseongwon-lab"] .stu-topbar:has(.stu-topbar__name) .stu-topbar__brandGroup {
+    gap: 0;
+  }
+
+  [data-student-theme="jeongseongwon-lab"] .stu-topbar:has(.stu-topbar__name) .stu-topbar__home-link[data-tenant-header-brand] {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 388px) {
+  [data-student-theme="jeongseongwon-lab"] .stu-topbar:has(.stu-topbar__name) .stu-topbar__home-link[data-tenant-header-brand] {
+    min-width: 44px;
+    padding-inline: 6px;
+  }
+
+  [data-student-theme="jeongseongwon-lab"] .stu-topbar:has(.stu-topbar__name) .stu-topbar__home-link[data-tenant-header-brand] > span {
+    display: none;
+  }
+}
+
 .stu-topbar__profileDropdownOverlay .stu-topbar__profileDropdown {
   min-width: 200px;
   max-width: calc(100vw - 32px);
@@ -166,6 +231,14 @@
 
 .stu-topbar__profileDropdownOverlay .stu-topbar__profileDropdownItem:hover {
   background: var(--stu-tint-hover);
+}
+
+[data-student-theme="jeongseongwon-lab"] .stu-topbar__profileDropdownItem {
+  gap: 8px;
+}
+
+[data-student-theme="jeongseongwon-lab"] .stu-topbar__profileDropdownItem:not(:has(svg)) {
+  padding-inline-start: calc(var(--stu-space-6) + 24px);
 }
 
 .stu-topbar__profileDropdownOverlay .stu-topbar__profileDropdownItem--danger {

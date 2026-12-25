@@ -13,6 +13,7 @@ export default function VideoLayout({ children, title }: { children: ReactNode; 
   const { program } = useProgram();
   const auth = useAuth();
   const publisher = useVideoPublisher();
+  const viewer = (auth.user?.name || auth.user?.username || "").trim();
   const isGodmin = program?.tenantCode === "godmin";
   const brand = program?.display_name || "영상";
   useEffect(() => { const before = document.title; document.title = `${title} | ${brand}`; return () => { document.title = before; }; }, [title, brand]);
@@ -20,7 +21,7 @@ export default function VideoLayout({ children, title }: { children: ReactNode; 
     {isGodmin ? <GodminSiteHeader /> : <header className={s.header}>
       <PublicBrandLink to="/landing" className={s.brand}>{brand}</PublicBrandLink>
       <nav aria-label="홈페이지 주요 메뉴"><Link to="/landing">홈페이지</Link><Link to="/landing/videos" aria-current="page">영상</Link>
-        {auth.isLoading ? <span>로그인 확인 중…</span> : auth.authUnavailable ? <button type="button" className={s.textButton} onClick={publisher.retry}>로그인 상태 다시 확인</button> : auth.user ? <><span>{auth.user.name || auth.user.username}님</span><Link to={publisher.state === "allowed" ? "/landing/admin/videos" : "/"}>{publisher.state === "allowed" ? "영상 관리" : "내 학습 공간"}</Link></> : <Link to="/login" onClick={() => saveReturnPath()}>로그인</Link>}
+        {auth.isLoading ? <span>로그인 확인 중…</span> : auth.authUnavailable ? <button type="button" className={s.textButton} onClick={publisher.retry}>로그인 상태 다시 확인</button> : auth.user ? <><span>{viewer}{viewer && !viewer.endsWith("님") && "님"}</span><Link to={publisher.state === "allowed" ? "/landing/admin/videos" : "/"}>{publisher.state === "allowed" ? "영상 관리" : "내 학습 공간"}</Link></> : <Link to="/login" onClick={() => saveReturnPath()}>로그인</Link>}
       </nav>
     </header>}
     <main className={s.main}>{children}</main>

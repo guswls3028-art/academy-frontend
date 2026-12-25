@@ -122,12 +122,14 @@ export default function StaffManagePage() {
                       {(s.name || "?")[0]}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-semibold" style={{ color: "var(--tc-text)" }}>{s.name || s.username}</span>
-                        <Badge tone="neutral" size="xs">{s.role === "TEACHER" ? "강사" : s.role === "owner" ? "원장" : "조교"}</Badge>
-                        <Badge tone={s.is_active === false ? "danger" : "success"} size="xs">
-                          {s.is_active === false ? "퇴사" : "재직"}
-                        </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold max-w-full [overflow-wrap:anywhere]" style={{ color: "var(--tc-text)" }}>{s.name || s.username}</span>
+                        <span className="inline-flex gap-1.5">
+                          <Badge tone="neutral" size="xs">{s.role === "TEACHER" ? "강사" : s.role === "owner" ? "원장" : "조교"}</Badge>
+                          <Badge tone={s.is_active === false ? "danger" : "success"} size="xs">
+                            {s.is_active === false ? "퇴사" : "재직"}
+                          </Badge>
+                        </span>
                       </div>
                       {s.phone && <div className="text-[11px] mt-0.5" style={{ color: "var(--tc-text-muted)" }}>{s.phone}</div>}
                     </div>

@@ -70,3 +70,17 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--stu-space-4);
 }
+
+@media (max-width: 480px) {
+  :global([data-student-theme="jeongseongwon-lab"]) .card {
+    justify-content: center;
+    padding: 12px 4px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  :global([data-student-theme="jeongseongwon-lab"]) .value {
+    font-size: clamp(14px, 4.25vw, 20px);
+    font-variant-numeric: tabular-nums;
+  }
+}

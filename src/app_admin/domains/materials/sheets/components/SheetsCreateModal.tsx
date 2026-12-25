@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation } from "@tanstack/react-query";
+import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 import { Button } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -31,14 +32,7 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
     setQuestionCount(20);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useDialogSurface(open, panelRef, onClose);
 
   const createMut = useMutation({
     mutationFn: async () =>
@@ -63,14 +57,17 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1200] bg-black/50 flex items-center justify-center p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         ref={panelRef}
-        className="w-full max-w-xl rounded-xl bg-white shadow-lg border"
+        role="dialog"
+        aria-modal="true"
+        aria-label="시험지 생성"
+        className="w-full max-w-xl max-h-full overflow-auto rounded-xl bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-lg border border-[var(--color-border-divider)]"
       >
         <div className="px-4 py-3 border-b flex justify-between items-center">
           <div className="font-semibold">시험지 생성</div>
@@ -78,24 +75,33 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
         </div>
 
         <div className="p-4 space-y-4">
-          <input
-            className="input w-full"
-            placeholder="시험지 이름"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+          <label className="grid gap-2 text-sm font-semibold">
+            시험지 이름
+            <input
+              className="ds-input w-full"
+              placeholder="시험지 이름"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
 
-          <input
-            className="input w-full"
-            placeholder="과목 (필수)"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-          />
+          <label className="grid gap-2 text-sm font-semibold">
+            과목 (필수)
+            <input
+              className="ds-input w-full"
+              required
+              placeholder="과목 (필수)"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+            />
+          </label>
 
-          <div className="flex gap-2">
+          <fieldset className="flex gap-2">
+            <legend className="mb-2 text-sm font-semibold">문항 수</legend>
             {QUESTION_COUNTS.map((qc) => (
               <Button
                 key={qc}
+                aria-pressed={questionCount === qc}
                 type="button"
                 intent={questionCount === qc ? "primary" : "secondary"}
                 size="sm"
@@ -104,7 +110,7 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
                 {qc}
               </Button>
             ))}
-          </div>
+          </fieldset>
 
           <div className="flex justify-end gap-2">
             <Button type="button" intent="secondary" size="md" onClick={onClose}>취소</Button>

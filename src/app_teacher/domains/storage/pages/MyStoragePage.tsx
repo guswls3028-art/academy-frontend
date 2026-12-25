@@ -147,7 +147,7 @@ export default function MyStoragePage() {
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2 py-0.5">
         <BackButton onClick={() => (folderStack.length > 0 ? goUp() : navigate(-1))} />
-        <h1 className="text-[17px] font-bold flex-1 truncate" style={{ color: "var(--tc-text)" }}>
+        <h1 className="text-[17px] font-bold min-w-0 flex-1 [overflow-wrap:anywhere]" style={{ color: "var(--tc-text)" }}>
           {folderStack.length === 0 ? "자료 저장소" : folderStack[folderStack.length - 1].name}
         </h1>
         <button

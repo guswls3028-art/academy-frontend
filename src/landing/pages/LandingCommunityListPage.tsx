@@ -31,6 +31,7 @@ import {
   type LandingCommunityBoard,
 } from "../utils/communityBoardPolicy";
 import { formatLandingCompactDate as formatDate } from "../utils/dateFormat";
+import styles from "./LandingCommunity.module.css";
 
 const NAV_TOKENS: NavBarTokens = {
   bg: "rgba(10,14,26,0.85)",
@@ -197,9 +198,8 @@ export default function LandingCommunityListPage() {
         </div>
       </section>
 
-      {/* 탭 — 모바일에서 4탭이 잘려도 scroll-snap + 활성 탭 auto-scroll-into-view 로 발견성 보장 */}
-      <section style={{ padding: "0 24px", background: bg, borderBottom: `1px solid ${border}`, position: "sticky", top: 64, zIndex: 30, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }}>
-        <div className="lc-tabs-strip" style={{ maxWidth: 1200, margin: "0 auto", display: "flex", gap: 0, overflowX: "auto", scrollSnapType: "x mandatory", WebkitOverflowScrolling: "touch", scrollbarWidth: "none" }}>
+      <nav aria-label="커뮤니티 게시판" className={styles.tabBar} style={{ background: bg, borderBottom: `1px solid ${border}` }}>
+        <div className={`lc-tabs-strip ${styles.tabs}`}>
           {LANDING_COMMUNITY_TABS.map((t) => {
             const on = t.key === active;
             return (
@@ -208,27 +208,14 @@ export default function LandingCommunityListPage() {
                 type="button"
                 onClick={() => navigate(`/landing/community/${t.key}`)}
                 data-testid={`landing-community-list-tab-${t.key}`}
-                ref={(el) => {
-                  if (on && el) {
-                    // 활성 탭이 viewport 밖이면 자동 스크롤 — 모바일에서 마지막 탭 인지성.
-                    try { el.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" }); } catch { /* noop */ }
-                  }
-                }}
-                style={{
-                  padding: "14px 14px", border: "none", background: "transparent",
-                  color: on ? textPrimary : textSecondary,
-                  fontSize: 14, fontWeight: on ? 700 : 600, cursor: "pointer",
-                  letterSpacing: "-0.01em", whiteSpace: "nowrap",
-                  borderBottom: `2px solid ${on ? gold : "transparent"}`,
-                  marginBottom: -1,
-                  scrollSnapAlign: "start",
-                  flex: "0 0 auto",
-                }}
+                className={styles.tab}
+                aria-current={on ? "page" : undefined}
+                style={{ color: on ? textPrimary : textSecondary, borderBottomColor: on ? gold : "transparent" }}
               >{t.label}</button>
             );
           })}
         </div>
-      </section>
+      </nav>
 
       {/* 본문 */}
       <section style={{ padding: "32px 24px 64px", background: bgAlt, minHeight: "60vh" }}>
@@ -407,7 +394,7 @@ function LoginGuard({ questions, textPrimary, textSecondary, accent, cardBg, bor
   return (
     <div style={{ padding: "56px 24px", borderRadius: 14, background: cardBg, border: `1px solid ${border}`, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
       <LockKeyhole size={36} color={accent} strokeWidth={1.9} aria-hidden="true" />
-      <p style={{ fontSize: 17, fontWeight: 700, color: textPrimary, margin: 0, letterSpacing: "-0.01em" }}>
+      <p className={styles.lockTitle} style={{ fontSize: 17, fontWeight: 700, color: textPrimary, margin: 0, letterSpacing: "-0.01em" }}>
         커뮤니티는 학원 가족만 볼 수 있어요
       </p>
       <p style={{ fontSize: 14, color: textSecondary, margin: 0, lineHeight: 1.6, maxWidth: 460 }}>
@@ -419,8 +406,9 @@ function LoginGuard({ questions, textPrimary, textSecondary, accent, cardBg, bor
         to="/login"
         data-testid="landing-community-list-login-cta"
         onClick={() => saveReturnPath()}
-        style={{ marginTop: 8, padding: "11px 24px", borderRadius: 999, background: accent, color: "#0A0E1A", textDecoration: "none", fontSize: 14, fontWeight: 700, letterSpacing: "-0.01em" }}
-      >로그인하고 커뮤니티 보기 →</Link>
+        className={styles.loginLink}
+        style={{ marginTop: 8, background: accent }}
+      >로그인하고 커뮤니티 보기&nbsp;→</Link>
     </div>
   );
 }

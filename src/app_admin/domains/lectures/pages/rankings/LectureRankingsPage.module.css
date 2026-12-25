@@ -25,6 +25,7 @@
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
 .results { min-width: 0; }
 .filterPanel {
+  container-type: inline-size;
   min-width: 0;
   display: grid;
   gap: 14px;
@@ -43,6 +44,12 @@
   gap: 10px;
 }
 .controls > :nth-child(n+3) { grid-column: 1 / -1; }
+
+@container (max-width: 36rem) {
+  :global(html[data-jsw-workspace]) .controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 .field {
   display: flex;
@@ -202,6 +209,7 @@
 .table th { background: var(--color-bg-surface-hover); }
 @container (min-width: 700px) {
   .workspace { grid-template-columns: clamp(246px, 25%, 285px) minmax(0, 1fr); gap: 16px; }
+  :global(html[data-jsw-workspace]) .workspace { grid-template-columns: clamp(294px, 26%, 326px) minmax(0, 1fr); }
   .examGroups { grid-template-columns: 1fr; }
   .examGroups legend { margin: 0; font-size: 13px; line-height: 1.5; }
   .examFilter summary { padding: 10px; gap: 6px; word-break: keep-all; }
@@ -454,5 +462,15 @@
 
   .segmentButton {
     transition: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .filterPanel { padding: 9px; }
+  .field select {
+    font-weight: 500;
+    padding-inline: 4px;
+    letter-spacing: -0.02em;
+    font-size: 13px;
   }
 }

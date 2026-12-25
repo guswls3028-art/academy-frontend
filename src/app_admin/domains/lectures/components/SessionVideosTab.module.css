@@ -227,3 +227,10 @@
     margin-left: auto;
   }
 }
+
+:global(html[data-jsw-workspace]) .title {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}

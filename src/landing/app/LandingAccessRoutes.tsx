@@ -34,6 +34,21 @@ export function ResourcePublisherRoute() {
   </ResourceLayout>;
 }
 
+/** Standalone resources, videos and shared reports work without a published site. */
+export function PublishedLandingRoute() {
+  const { state, retry } = usePublicLanding();
+  if (state.status === "loading") return <RouteFallback />;
+  if (state.status === "error") {
+    return (
+      <main className="mx-auto max-w-md px-5 py-12 text-center break-keep">
+        <ResourceFailure message="홈페이지를 불러오지 못했습니다." onRetry={retry} />
+      </main>
+    );
+  }
+  if (!state.data?.has_landing || !state.data.config) return <Navigate to="/login" replace />;
+  return <Outlet context={state.data.config} />;
+}
+
 function CommunityWriteLogin() {
   const { state, retry } = usePublicLanding();
   if (state.status === "loading") return <RouteFallback />;

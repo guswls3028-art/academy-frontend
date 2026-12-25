@@ -104,3 +104,7 @@
   .catalog .primaryLink { display: flex; }
 }
 @media (prefers-reduced-motion: reduce) { .article { animation: none; } .catalog .topic { transition: none; } }
+
+@media (max-width: 359px) {
+  :global(html[data-jsw-workspace]) .catalog .search { padding-inline: 8px; }
+}

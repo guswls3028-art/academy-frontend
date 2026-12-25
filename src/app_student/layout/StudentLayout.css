@@ -151,6 +151,17 @@
   line-height: 1.65;
 }
 
+[data-student-theme="jeongseongwon-lab"] .student-layout__parent-gate [role="tab"] {
+  margin-top: 0;
+}
+
+[data-student-theme="jeongseongwon-lab"] .student-layout__header [role="tab"][aria-selected="true"] {
+  color: var(--stu-primary-contrast);
+  background: var(--stu-primary);
+  border-color: var(--stu-primary);
+  font-weight: 700;
+}
+
 .student-layout__parent-gate button {
   min-height: 40px;
   margin-top: 22px;

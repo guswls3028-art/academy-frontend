@@ -685,6 +685,82 @@ test.describe("정성원영어 검토본 학생 홈", () => {
     expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y + 1);
   }
 
+  test("정성원영어 학생은 카드 전체와 필터를 누르고 긴 공지와 출석 안내를 읽는다", async ({ page }) => {
+    const origin = await installPreviewOrigin(page, BASE);
+    await installStudentApi(page, { programTenantCode: tenant, legacyHtml: true });
+    const lecture = "겨울방학 고등 영어 심화 독해와 문장 구조 분석 실전 모의고사 특강";
+    await page.route("**/api/v1/community/posts/notices/**", route =>
+      route.request().method() !== "GET" ? route.fallback() : route.fulfill({ json: [{
+        id: 77, title: "시험 준비물 안내", content: "<p>필기구와 교재를 준비해 주세요.</p>", post_type: "notice",
+        created_at: "2026-08-03T09:00:00+09:00", attachments: [],
+        mappings: [{ node_detail: { level: "SESSION", lecture: 71, lecture_title: lecture, session: 24, session_title: "정규 수업" } }],
+      }] }),
+    );
+    await page.goto(`${origin}/student/grades`, { waitUntil: "domcontentloaded" });
+    const exam = page.getByRole("link", { name: /중간고사.*80\/100점/ });
+    const homework = page.getByRole("button", { name: "과제 현황 1" });
+    const pending = page.getByRole("button", { name: "확인 필요 0" });
+    await expect(exam).toBeVisible();
+    for (const width of [1366, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await exam.evaluate(link => link.getBoundingClientRect().width >= link.parentElement!.clientWidth - 1)).toBe(true);
+      expect((await homework.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect((await pending.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+    }
+    await pending.click();
+    await expect(page.getByText("조건에 맞는 시험이 없습니다.")).toBeVisible();
+    await page.getByRole("button", { name: "전체 1", exact: true }).click();
+    await expect(exam).toBeVisible();
+    await homework.click();
+    await expect(page).toHaveURL(/\?view=homework$/);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(homework).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("과제 제목", { exact: true })).toBeVisible();
+
+    await page.goto(`${origin}/student/notices`, { waitUntil: "domcontentloaded" });
+    const notice = page.getByRole("link", { name: /시험 준비물 안내/ });
+    await expect(notice.getByText(lecture)).toBeVisible();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expectAbove(notice.getByText(lecture), notice.getByText("2026-08-03"));
+      expect(await notice.evaluate(card => card.scrollWidth - card.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await notice.click();
+    await expect(page.getByText("긴 안내문", { exact: true })).toBeVisible();
+
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.goto(`${origin}/student/attendance/scan`, { waitUntil: "domcontentloaded" });
+    const camera = page.getByRole("region", { name: "QR 카메라" });
+    await expect(camera).toBeVisible();
+    expect(await camera.evaluate(frame => frame.getBoundingClientRect().right <= frame.parentElement!.getBoundingClientRect().right + 1)).toBe(true);
+    await page.getByText("카메라 사용이 어려운가요?", { exact: true }).click();
+    await expect(page.getByLabel("출결 QR 링크")).toHaveAttribute("placeholder", "QR 링크를 붙여 넣으세요");
+  });
+
+  test("학부모의 자녀 이름과 상단 로고는 작은 화면에서도 알림과 겹치지 않는다", async ({ page }) => {
+    const origin = await installPreviewOrigin(page, BASE);
+    await installStudentApi(page, { programTenantCode: tenant, parentDashboard: true, parentReadOnly: true });
+    const name = "가상수강생 학생 학부모님";
+    await page.route("**/api/v1/student/me/", route => route.request().method() !== "GET"
+      ? route.fallback() : route.fulfill({ json: { id: 11, name: "가상수강생", displayName: name, is_student: true, isParentReadOnly: true } }));
+    await page.goto(`${origin}/student/menu`, { waitUntil: "domcontentloaded" });
+    const brand = page.getByTestId("stu-topbar-brand-home");
+    const profile = page.getByRole("button", { name: "프로필 메뉴" });
+    await expect(profile.getByText(name)).toBeVisible();
+    for (const width of [1100, 501, 411, 390, 389, 388, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const logo = (await brand.boundingBox())!;
+      const bell = (await page.getByTestId("stu-topbar-notif-bell").boundingBox())!;
+      expect(logo.width).toBeGreaterThanOrEqual(44);
+      expect(logo.x + logo.width).toBeLessThanOrEqual(bell.x + 1);
+      expect(await brand.evaluate(link => [link, ...link.children].every(node => node.scrollWidth <= node.clientWidth + 1))).toBe(true);
+      expect(await profile.getByText(name).evaluate(label => label.scrollHeight <= label.clientHeight + 1)).toBe(true);
+    }
+    await profile.click();
+    await page.getByRole("button", { name: "내 정보", exact: true }).click();
+    await expect(page.getByText(/자녀 정보는 읽기 전용/)).toBeVisible();
+  });
+
   for (const width of [1366, 1100, 390]) {
     test(`긴급 공지·오류 뒤에 학습 현황과 바로가기를 배치하고 일정을 연다 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });

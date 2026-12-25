@@ -265,3 +265,23 @@
     transition: none;
   }
 }
+
+@media (max-width: 420px) {
+  .video-watch-kpis.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .video-watch-kpis .kpi {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+  }
+
+  .video-watch-kpis .kpi-value {
+    margin: 0;
+    font-size: 18px;
+    white-space: nowrap;
+  }
+}

@@ -195,7 +195,9 @@ export default function AppRouter() {
         path="/landing/*"
         element={
           <Suspense fallback={<RouteFallback fullPage />}>
-            <LandingRouter />
+            <div className="contents" data-landing-root="">
+              <LandingRouter />
+            </div>
           </Suspense>
         }
       />

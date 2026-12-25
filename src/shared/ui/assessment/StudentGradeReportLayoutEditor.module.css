@@ -1,10 +1,11 @@
 .editor {
+  text-wrap: pretty;
   --report-accent: var(--tc-primary, var(--color-primary, #24558f));
-  --report-accent-soft: var(--tc-primary-bg, color-mix(in srgb, var(--report-accent) 10%, white));
+  --report-accent-soft: var(--tc-primary-bg, color-mix(in srgb, var(--report-accent) 10%, var(--report-surface)));
   --report-surface: var(--tc-surface, var(--color-bg-surface, #fff));
   --report-surface-soft: var(--tc-surface-soft, var(--color-bg-subtle, #f4f7fb));
   --report-border: var(--tc-border, var(--color-border, #dce4ee));
-  --report-text: var(--tc-text, var(--color-text, #152033));
+  --report-text: var(--tc-text, var(--color-text-primary, #152033));
   --report-muted: var(--tc-text-muted, var(--color-text-muted, #66758c));
 
   padding: 20px;
@@ -53,6 +54,7 @@
 }
 
 .sectionList {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -207,7 +209,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 16px;
-  color: white;
+  color: var(--tc-primary-contrast, var(--text-on-primary, white));
   background: var(--report-accent);
 }
 
@@ -323,5 +325,47 @@
   .actions {
     align-items: stretch;
     flex-direction: column-reverse;
+  }
+}
+
+:global(html[data-jsw-workspace]) .sectionCopy span {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+@container (max-width: 290px) {
+  .sectionRow {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .sectionCopy {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+
+  .sectionCopy span {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+
+  .order {
+    align-self: start;
+    line-height: 20px;
+  }
+
+  .visibilityButton {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    width: 44px;
+    height: 44px;
+  }
+
+  .orderButtons {
+    grid-column: 3;
+    grid-row: 2;
   }
 }

@@ -1,0 +1,89 @@
+.mapTitle {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  justify-content: space-between;
+  column-gap: 16px;
+  align-items: baseline;
+}
+
+.mapTitle strong {
+  color: #10234d;
+  font-size: 13px;
+}
+
+.mapTitle span,
+.mapLegend {
+  color: #53627a;
+  font-size: 11px;
+}
+
+.sequenceCells {
+  margin-top: 17px;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.sequenceCells > div {
+  min-height: 54px;
+  padding: 8px 5px;
+  display: grid;
+  align-content: space-between;
+  text-align: center;
+  border-top: 4px solid #aeb8c7;
+  background: #fff;
+  box-shadow: 0 1px 0 #dfe3eb;
+}
+
+.sequenceCells b {
+  color: #14203a;
+  font-size: 11px;
+}
+
+.sequenceCells small {
+  color: #7c879a;
+  font-size: 7px;
+}
+
+.sequenceCells > div[data-level="하"],
+.mapLegend i[data-level="하"] { border-color: #68a77b; }
+.sequenceCells > div[data-level="중"],
+.mapLegend i[data-level="중"] { border-color: #5ba4c9; }
+.sequenceCells > div[data-level="중상"],
+.mapLegend i[data-level="중상"] { border-color: #f0a733; }
+.sequenceCells > div[data-level="상"],
+.mapLegend i[data-level="상"] { border-color: #cf1537; }
+.sequenceCells > div[data-level="최상"],
+.mapLegend i[data-level="최상"] { border-color: #10234d; }
+
+.mapLegend {
+  margin-top: 14px;
+  flex-wrap: wrap;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.mapLegend span {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 4px;
+}
+
+.mapLegend i {
+  width: 10px;
+  height: 4px;
+  display: block;
+  border-top: 4px solid;
+}
+
+@media (max-width: 980px) {
+  .sequenceCells { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .sequenceCells { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

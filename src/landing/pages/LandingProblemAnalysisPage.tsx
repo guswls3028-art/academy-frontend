@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
+import { resolveTenantCodeString } from "@/shared/tenant";
 import { fetchLandingPublic } from "../api";
 import {
   fetchProblemReviewShowcaseList,
@@ -52,11 +53,12 @@ export default function LandingProblemAnalysisPage() {
     );
   }
 
+  const author = resolveTenantCodeString() === "tchul" ? "박철T" : config.config.brand_name?.trim() || "학원";
   return (
     <MatchupLandingShell cfg={config.config}>
       <header className={styles.listHero}>
         <div>
-          <span className={styles.kicker}>박철T 시험 분석 노트</span>
+          <span className={styles.kicker}>{author} 시험 분석 노트</span>
           <h1>점수보다 먼저,<br />무너진 이유를 찾습니다</h1>
           <p>
             시험지를 문항별 근거로 다시 읽고, 점수가 갈린 구조와 학생이 멈춘 지점을 다음 수업의 처방으로 연결합니다.
