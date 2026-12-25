@@ -137,6 +137,14 @@ test.describe.serial("[real-use] 납기 경과 청구 즉시 연체", () => {
     await candidate.check();
     await dialog.getByRole("button", { name: /선택 1건/ }).click();
     await expect(invoiceRow).toContainText("앱 안내 1회");
+    // A later catalog change must not reclassify an issued line or its public note.
+    expect((await api(request, "PATCH", `/fees/templates/${templateId}/`, access, { fee_type: "OTHER" })).status).toBe(200);
+    for (const [type, expected] of [["TEXTBOOK", [invoice.id]], ["OTHER", []]] as const) {
+      const filtered = await api<List<Invoice>>(request, "GET",
+        `/fees/invoices/?student=${student.id}&fee_type=${type}`, access);
+      expect(filtered.status).toBe(200);
+      expect(rows(filtered.body).map(item => item.id)).toEqual(expected);
+    }
     const learner = await loginApi(request, student.ps_number, student.password);
     const readable = await api(request, "GET", `/student/fees/invoices/${invoice.id}/`, learner.access);
     expect(readable.status).toBe(200);
@@ -158,7 +166,9 @@ test.describe.serial("[real-use] 납기 경과 청구 즉시 연체", () => {
     const dashboard = await api<{ overdue_count: number; total_outstanding: number }>(request, "GET",
       `/fees/dashboard/?year=${period.billing_year}&month=${period.billing_month}`, access);
     expect(dashboard.status).toBe(200);
-    expect(dashboard.body).toMatchObject({ overdue_count: 1, total_outstanding: 100000 });
+    expect(dashboard.body).toMatchObject({
+      overdue_count: 1, total_outstanding: 100000, by_fee_type: [{ fee_type: "TEXTBOOK", total: 100000 }],
+    });
     boundary.assertClean();
     browser.assertZeroDefects();
   });

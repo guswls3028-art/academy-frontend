@@ -1,6 +1,8 @@
 // PATH: src/app_teacher/domains/staff/api.ts
 // 직원 관리자용 API — 직원별 근태/비용/급여 조회 및 관리
 import api from "@/shared/api/axios";
+import type { components } from "@/shared/api/generated/schema";
+import { fetchStaffPages } from "@/shared/staff/fetchStaffPages";
 
 /* ─── Types ─── */
 export type ExpenseStatus = "PENDING" | "APPROVED" | "REJECTED";
@@ -15,24 +17,7 @@ export interface StaffMember {
   pay_type?: "HOURLY" | "MONTHLY";
 }
 
-export interface WorkRecord {
-  id: number;
-  staff: number;
-  staff_name?: string;
-  date: string;
-  start_time?: string;
-  end_time?: string;
-  break_minutes?: number;
-  meal_minutes?: number;
-  work_hours?: number;             // 실제 백엔드 필드 (duration_hours 아님)
-  amount?: number;
-  adjustment_amount?: number;
-  resolved_hourly_wage?: number;   // 실제 백엔드 필드 (hourly_rate 아님)
-  work_type?: number | string;
-  work_type_name?: string;
-  is_manually_edited?: boolean;
-  memo?: string;
-}
+export type WorkRecord = components["schemas"]["StaffWorkRecord"];
 
 export interface ExpenseRecord {
   id: number;
@@ -104,17 +89,12 @@ function normalizeExpenseRecord(record: ExpenseRecord): ExpenseRecord {
 /* ─── Work Records ─── */
 export async function fetchWorkRecords(params: { staff: number; month: string }) {
   const range = monthRange(params.month);
-  const res = await api.get("/staffs/work-records/", {
-    params: {
-      staff: params.staff,
-      date_from: range.date_from,
-      date_to: range.date_to,
-      page_size: 200,
-    },
+  const { rows } = await fetchStaffPages<WorkRecord>("/staffs/work-records/", {
+    staff: params.staff,
+    date_from: range.date_from,
+    date_to: range.date_to,
   });
-  const raw = res.data;
-  const items: WorkRecord[] = Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
-  return items;
+  return rows;
 }
 
 export async function createWorkRecord(payload: Partial<WorkRecord>): Promise<WorkRecord> {
@@ -133,16 +113,14 @@ export async function deleteWorkRecord(id: number): Promise<void> {
 
 /* ─── Expense Records ─── */
 export async function fetchExpenseRecords(params: { staff?: number; month?: string }): Promise<ExpenseRecord[]> {
-  const q: Record<string, unknown> = { staff: params.staff, page_size: 200 };
+  const q: Record<string, unknown> = { staff: params.staff };
   if (params.month) {
     const range = monthRange(params.month);
     q.date_from = range.date_from;
     q.date_to = range.date_to;
   }
-  const res = await api.get("/staffs/expense-records/", { params: q });
-  const raw = res.data;
-  const items: ExpenseRecord[] = Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
-  return items.map(normalizeExpenseRecord);
+  const { rows } = await fetchStaffPages<ExpenseRecord>("/staffs/expense-records/", q);
+  return rows.map(normalizeExpenseRecord);
 }
 
 export async function updateExpenseStatus(id: number, status: Extract<ExpenseStatus, "APPROVED" | "REJECTED">): Promise<ExpenseRecord> {
@@ -161,13 +139,7 @@ export async function deleteExpenseRecord(id: number): Promise<void> {
 
 /* ─── Payroll ─── */
 export async function fetchPayrollSnapshots(params: { staff?: number; year?: number; month?: number }): Promise<PayrollSnapshot[]> {
-  const res = await api.get("/staffs/payroll-snapshots/", { params: { ...params, page_size: 200 } });
-  const raw = res.data;
-  const rows: PayrollSnapshot[] = Array.isArray(raw?.results)
-    ? raw.results
-    : Array.isArray(raw)
-      ? raw
-      : [];
+  const { rows } = await fetchStaffPages<PayrollSnapshot>("/staffs/payroll-snapshots/", params);
   return rows.filter(
     (row) =>
       (params.staff == null || Number(row.staff) === Number(params.staff)) &&
@@ -178,17 +150,15 @@ export async function fetchPayrollSnapshots(params: { staff?: number; year?: num
 
 /* ─── Month Lock ─── */
 export async function fetchWorkMonthLocks(params: { staff?: number; month?: string }): Promise<WorkMonthLock[]> {
-  const q: Record<string, unknown> = { staff: params.staff, page_size: 500 };
+  const q: Record<string, unknown> = { staff: params.staff };
   let range: ReturnType<typeof monthRange> | null = null;
   if (params.month) {
     range = monthRange(params.month);
     q.year = range.year;
     q.month = range.month;
   }
-  const res = await api.get("/staffs/work-month-locks/", { params: q });
-  const raw = res.data;
-  const items: WorkMonthLock[] = Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
-  return items.filter((lock) => {
+  const { rows } = await fetchStaffPages<WorkMonthLock>("/staffs/work-month-locks/", q);
+  return rows.filter((lock) => {
     if (params.staff != null && Number(lock.staff) !== Number(params.staff)) return false;
     if (range && (Number(lock.year) !== range.year || Number(lock.month) !== range.month)) return false;
     return lock.is_locked !== false;
@@ -213,7 +183,6 @@ export async function fetchStaffOne(id: number): Promise<StaffMember> {
 
 /* ─── Work Types (시급 태그) ─── */
 export async function fetchWorkTypes(): Promise<WorkType[]> {
-  const res = await api.get("/staffs/work-types/", { params: { page_size: 100, is_active: true } });
-  const raw = res.data;
-  return Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
+  const { rows } = await fetchStaffPages<WorkType>("/staffs/work-types/", { is_active: true });
+  return rows;
 }
