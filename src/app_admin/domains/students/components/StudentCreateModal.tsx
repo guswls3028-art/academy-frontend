@@ -68,13 +68,7 @@ type StudentCreateForm = {
 
 type EditableStudentCreateField = Exclude<keyof StudentCreateForm, "active" | "customFields">;
 
-const SCHOOL_TYPES = new Set<SchoolType>(["ELEMENTARY", "MIDDLE", "HIGH"]);
-
-function normalizeSchoolType(value: unknown, fallback: SchoolType): SchoolType {
-  return typeof value === "string" && SCHOOL_TYPES.has(value as SchoolType)
-    ? value as SchoolType
-    : fallback;
-}
+const schoolSuffix: Record<SchoolType, string> = { ELEMENTARY: "초", MIDDLE: "중", HIGH: "고" };
 
 function createInitialForm(defaultSchoolType: SchoolType): StudentCreateForm {
   return {
@@ -103,21 +97,12 @@ function createInitialForm(defaultSchoolType: SchoolType): StudentCreateForm {
 
 function WelcomeMessageNotice() {
   return (
-    <div
-      className={styles.welcomeToggle}
-      data-checked="true"
-    >
-      <div
-        className={styles.welcomeIcon}
-        data-checked="true"
-      >
+    <div className={styles.welcomeToggle} data-checked="true">
+      <div className={styles.welcomeIcon} data-checked="true">
         <FiMessageSquare size={15} aria-hidden />
       </div>
       <div className={styles.welcomeContent}>
-        <span
-          className={styles.welcomeTitle}
-          data-checked="true"
-        >
+        <span className={styles.welcomeTitle} data-checked="true">
           첫 수강 확정 시 계정 안내 발송
         </span>
         <div className={styles.welcomeDescription}>
@@ -205,16 +190,20 @@ export default function StudentCreateModal({
     }
   }
 
+  function withSchoolType(current: StudentCreateForm, schoolType: SchoolType | undefined) {
+    if (!schoolType || schoolType === current.schoolType) return current;
+    const grade = slm.gradeRange(schoolType).includes(Number(current.grade)) ? current.grade : "";
+    return { ...current, schoolType, grade };
+  }
+
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
     setForm((p) => {
       const field = name as EditableStudentCreateField;
       const next = { ...p, [field]: value };
       if (name === "school") {
-        const t = String(value ?? "").trim();
-        if (t.endsWith("고")) next.schoolType = "HIGH";
-        else if (t.endsWith("중")) next.schoolType = "MIDDLE";
-        else if (t.endsWith("초")) next.schoolType = "ELEMENTARY";
+        const school = value.trim();
+        return withSchoolType(next, slm.schoolTypes.find(type => school.endsWith(schoolSuffix[type])));
       }
       return next;
     });
@@ -253,6 +242,7 @@ export default function StudentCreateModal({
     const { studentPhone, parentPhone, psNumber } = identity;
     const schoolSummary = [
       String(form.school || "").trim(),
+      (form.school.trim() || form.grade) && slm.getLabel(form.schoolType),
       form.grade ? `${form.grade}학년` : "",
     ].filter(Boolean).join(" · ") || "미입력";
     confirmationInFlightRef.current = true;
@@ -737,13 +727,10 @@ export default function StudentCreateModal({
                 className={`ds-select ${styles.schoolSelect}`}
                 aria-label="학교급"
                 value={form.schoolType || slm.defaultSchoolType}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    schoolType: normalizeSchoolType(e.target.value, p.schoolType),
-                    grade: "",
-                  }))
-                }
+                onChange={(e) => {
+                  const type = slm.schoolTypes.find(option => option === e.target.value);
+                  setForm(current => withSchoolType(current, type));
+                }}
                 disabled={busy}
               >
                 {slm.schoolTypes.map((st) => (
@@ -763,7 +750,7 @@ export default function StudentCreateModal({
                 ))}
               </select>
               <p id={schoolHintId} className="modal-phone-desc">
-                학교명이 {slm.mode === "elementary_middle" ? "‘초’" : "‘고’"} 또는 ‘중’으로 끝나면 학교급이 자동으로 선택됩니다.
+                학교명 끝 글자({slm.schoolTypes.map(type => schoolSuffix[type]).join("·")})에 맞춰 학교급을 자동으로 선택합니다.
               </p>
             </div>
             {slm.showOriginMiddleSchool(form.schoolType) && (
