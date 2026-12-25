@@ -100,13 +100,31 @@
 
 .lecture-schedule-defaults {
   min-width: 0;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   border: 0;
   display: grid;
   gap: 8px;
   justify-items: start;
 }
+
+.lecture-schedule-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 2px;
+  background: var(--color-modal-bg);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lecture-schedule-toolbar strong { white-space: nowrap; }
 
 .lecture-schedule-defaults p {
   margin: 0;
@@ -123,6 +141,18 @@
 }
 
 .lecture-schedule-row input { min-width: 0; }
+
+.lecture-schedule-row > * { scroll-margin-block: 56px 8px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lecture-schedule-row:last-child:has(input:focus:placeholder-shown) {
+    animation: lecture-schedule-focus 140ms ease-out;
+  }
+  @keyframes lecture-schedule-focus {
+    from { opacity: 0.78; }
+    to { opacity: 1; }
+  }
+}
 
 .lecture-appearance {
   border-top: 1px solid var(--color-border-divider);

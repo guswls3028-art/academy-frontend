@@ -182,7 +182,8 @@ test.describe("강의 생성 반응형 회귀", () => {
   for (const theme of ["modern-white", "paper", "focus-dark"] as const) {
     for (const width of [390, 1366]) {
       test(`${width}px ${theme} 강의 생성은 읽을 수 있는 팝업과 일정 검토·취소를 거친 뒤 저장한다`, async ({ page }, info) => {
-        await page.setViewportSize({ width, height: 900 });
+        const split = theme === "modern-white";
+        await page.setViewportSize({ width, height: split && width === 1366 ? 664 : 900 });
         const createdLectures = await seedLocalAdmin(page);
         await page.addInitScript((style) => {
           localStorage.setItem("hakwonplus:appearance", JSON.stringify({ version: 1, theme: style, accent: "#ffedaa" }));
@@ -216,17 +217,32 @@ test.describe("강의 생성 반응형 회귀", () => {
 
         const mode = modal.getByLabel("수업 운영 방식");
         await expect(mode).toHaveValue("SINGLE");
-        const split = width === 390 && theme === "modern-white";
         if (split) {
+          await mode.scrollIntoViewIfNeeded();
           await mode.selectOption("SPLIT");
+          const add = modal.getByRole("button", { name: "반 추가", exact: true });
+          const count = modal.getByText("2 / 20개 반", { exact: true });
+          const firstName = modal.getByLabel("1번째 반 이름", { exact: true });
+          for (const control of [add, count]) {
+            await expect(control).toBeInViewport({ ratio: 1 });
+            expect(await control.evaluate(el => el.getBoundingClientRect().bottom))
+              .toBeLessThanOrEqual(await firstName.evaluate(el => el.getBoundingClientRect().top));
+          }
           await modal.getByLabel("1번째 반 기본 요일").selectOption("3");
           await modal.getByLabel("2번째 반 기본 요일").selectOption("4");
+          await add.click();
+          const thirdName = modal.getByLabel("3번째 반 이름", { exact: true });
+          await expect(thirdName).toBeFocused();
+          await expect(thirdName).toBeInViewport({ ratio: 1 });
+          await expect(modal.getByText("3 / 20개 반", { exact: true })).toBeVisible();
+          await page.keyboard.insertText("C반");
         }
         await modal.getByRole("button", { name: "등록", exact: true }).click();
         const confirmation = page.getByRole("alertdialog", { name: "강의 생성 최종 확인" });
         await expectReadableControl(confirmation.getByRole("button", { name: "확인하고 만들기" }));
         await expect(confirmation.getByText("고2 물리 안전확인반", { exact: true })).toBeVisible();
         await expect(confirmation.getByText("16:30~17:00", { exact: true })).toBeVisible();
+        if (split) await expect(confirmation.getByText("A반 (수) · B반 (목) · C반 (금)", { exact: true })).toBeVisible();
         await expect(confirmation.getByRole("button", { name: "다시 확인" })).toBeFocused();
         expect(await confirmation.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
         expect(createdLectures).toHaveLength(0);
@@ -239,7 +255,8 @@ test.describe("강의 생성 반응형 회귀", () => {
           .click();
         await expect.poll(() => createdLectures.length).toBe(1);
         if (split) expect(createdLectures[0]).toMatchObject({
-          schedule_mode: "SPLIT", schedule_defaults: [{ label: "A반", weekday: 3 }, { label: "B반", weekday: 4 }],
+          schedule_mode: "SPLIT",
+          schedule_defaults: [{ label: "A반", weekday: 3 }, { label: "B반", weekday: 4 }, { label: "C반", weekday: 5 }],
         });
       });
     }
