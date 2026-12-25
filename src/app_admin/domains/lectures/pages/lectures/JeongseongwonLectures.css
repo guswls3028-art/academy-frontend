@@ -81,6 +81,12 @@
   box-shadow: 0 0 0 3px #ffffff24;
 }
 .lecture-overview .lecture-day__name, .lecture-overview .lecture-day__meter { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.lecture-overview .lecture-day__name > *,
+.lecture-overview .lecture-day-note,
+.lecture-overview .ds-table--lectures .lecture-title-text {
+  word-break: keep-all;
+  text-wrap: balance;
+}
 .lecture-overview .lecture-day__name strong { font-size: 18px; letter-spacing: -.025em; }
 .lecture-overview .lecture-day__name > span { font-size: 13px; color: #ced2d1; }
 .lecture-overview .lecture-day__meter { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }

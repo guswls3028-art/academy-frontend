@@ -870,6 +870,16 @@
 .academyHome .statLabel { font-size: 12px; font-weight: 600; }
 .academyHome .statScope { font-size: 11px; color: var(--stu-text-subtle); }
 .academyHome .urgentNotice { padding: 10px 14px; border-radius: 14px; }
+.academyHome .urgentTitle {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+:global([data-student-dark="true"]) .academyHome .urgentNotice {
+  background: color-mix(in srgb, var(--stu-danger-text) 10%, var(--stu-surface-1));
+  border-color: color-mix(in srgb, var(--stu-danger-text) 36%, var(--stu-surface-1));
+}
 .academyHome .countdownCard {
   border-radius: 20px;
   background: #111417;

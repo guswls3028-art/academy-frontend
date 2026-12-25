@@ -2,7 +2,8 @@
 // Billing admin dashboard — tenant subscription overview + actions
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import useAuth from "@/auth/hooks/useAuth";
 import { CalendarPlus, Search } from "lucide-react";
 import {
   useBillingTenants,
@@ -96,11 +97,17 @@ function statusKey(status: string): string {
 
 export default function BillingPage() {
   const { toast } = useDevToast();
-  const [tab, setTab] = useState<Tab>("tenants");
+  const [params] = useSearchParams();
+  const view = params.get("view");
+  const { user } = useAuth();
+  const canViewSubscriptions = user?.is_superuser === true;
+  const [choice, setTab] = useState<Tab>(view === "attention" ? "invoices" : "tenants");
+  const tab = canViewSubscriptions ? choice : "bankTransfers";
   const [tenantQuery, setTenantQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [expiringOnly, setExpiringOnly] = useState(false);
-  const [invoiceStatus, setInvoiceStatus] = useState("");
+  const [expiringOnly, setExpiringOnly] = useState(view === "expiring");
+  const [invoiceStatus, setInvoiceStatus] = useState(view === "attention" ? "ATTENTION" : "");
+  const [invoicePage, setInvoicePage] = useState(1);
   const [bankTransferPage, setBankTransferPage] = useState(1);
 
   // Queries
@@ -109,20 +116,21 @@ export default function BillingPage() {
     isLoading: tenantsLoading,
     isError: tenantsError,
     refetch: refetchTenants,
-  } = useBillingTenants();
+  } = useBillingTenants(canViewSubscriptions, expiringOnly);
   const {
     data: dashboard,
     isError: dashboardError,
     refetch: refetchDashboard,
-  } = useBillingDashboard();
+  } = useBillingDashboard(canViewSubscriptions);
   const {
     data: invoicesData,
     isLoading: invoicesLoading,
     isError: invoicesError,
     refetch: refetchInvoices,
-  } = useBillingInvoices(
-    invoiceStatus ? { status: invoiceStatus } : undefined,
-  );
+  } = useBillingInvoices(canViewSubscriptions && tab === "invoices", {
+    status: invoiceStatus || undefined,
+    page: invoicePage > 1 ? String(invoicePage) : undefined,
+  });
   const {
     data: bankTransfers,
     isLoading: bankTransfersLoading,
@@ -157,9 +165,8 @@ export default function BillingPage() {
       );
     }
     if (statusFilter) list = list.filter((t) => t.subscription_status === statusFilter);
-    if (expiringOnly) list = list.filter((t) => t.days_remaining !== null && t.days_remaining <= 7);
     return list;
-  }, [tenants, tenantQuery, statusFilter, expiringOnly]);
+  }, [tenants, tenantQuery, statusFilter]);
 
   // ── Actions ──
 
@@ -299,7 +306,7 @@ export default function BillingPage() {
           </div>
         </section>
 
-        {dashboardError && (
+        {canViewSubscriptions && dashboardError && (
           <div className={b.readError} role="alert">
             <span>결제 요약을 불러오지 못해 합계 수치를 표시하지 않습니다.</span>
             <button type="button" className={`${s.btn} ${s.btnSecondary} ${s.btnSm}`} onClick={() => void refetchDashboard()}>다시 시도</button>
@@ -307,7 +314,7 @@ export default function BillingPage() {
         )}
 
         {/* ── Dashboard Summary ── */}
-        {dashboard && (
+        {canViewSubscriptions && !dashboardError && dashboard && (
           <div className={b.summaryGrid}>
             <SummaryCard label="MRR (VAT 별도)" value={wonText(dashboard.mrr_supply_amount ?? dashboard.mrr)} />
             <SummaryCard label="전체 테넌트" value={String(dashboard.total_tenants)} />
@@ -316,10 +323,12 @@ export default function BillingPage() {
           </div>
         )}
 
+        {!canViewSubscriptions && <p className={s.pageSub}>입금 신고를 관리할 수 있습니다. 구독과 인보이스 상세는 슈퍼유저 전용입니다.</p>}
+
         {/* ── Tab Bar ── */}
         <div className={b.tabBar}>
-          <TabBtn active={tab === "tenants"} onClick={() => setTab("tenants")}>테넌트 구독</TabBtn>
-          <TabBtn active={tab === "invoices"} onClick={() => setTab("invoices")}>인보이스</TabBtn>
+          {canViewSubscriptions && <TabBtn active={tab === "tenants"} onClick={() => setTab("tenants")}>테넌트 구독</TabBtn>}
+          {canViewSubscriptions && <TabBtn active={tab === "invoices"} onClick={() => setTab("invoices")}>인보이스</TabBtn>}
           <TabBtn active={tab === "bankTransfers"} onClick={() => setTab("bankTransfers")}>
             입금 신고
             {(bankTransfers?.count ?? 0) > 0 && (
@@ -499,8 +508,9 @@ export default function BillingPage() {
           <>
             <div className={b.filters}>
               <select className={`${s.input} ${b.filterSelect}`}
-                value={invoiceStatus} onChange={(e) => setInvoiceStatus(e.target.value)}>
+                aria-label="인보이스 상태" value={invoiceStatus} onChange={(e) => { setInvoiceStatus(e.target.value); setInvoicePage(1); }}>
                 <option value="">전체 상태</option>
+                <option value="ATTENTION">연체 및 결제 실패 · 청구 대상</option>
                 <option value="SCHEDULED">예정</option>
                 <option value="PENDING">대기</option>
                 <option value="PAID">입금 완료</option>
@@ -568,6 +578,15 @@ export default function BillingPage() {
                 </div>
               )}
             </div>
+            {(invoicePage > 1 || invoicesData?.next) && (
+              <nav className={b.filters} aria-label="인보이스 페이지">
+                <button type="button" className={`${s.btn} ${s.btnSecondary}`} disabled={invoicePage === 1}
+                  onClick={() => setInvoicePage(value => value - 1)}>이전</button>
+                <span>{invoicePage}쪽</span>
+                <button type="button" className={`${s.btn} ${s.btnSecondary}`} disabled={!invoicesData?.next || invoicesError}
+                  onClick={() => setInvoicePage(value => value + 1)}>다음</button>
+              </nav>
+            )}
           </>
         )}
 

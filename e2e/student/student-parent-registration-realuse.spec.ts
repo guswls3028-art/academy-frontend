@@ -57,7 +57,13 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
   await dialog.getByPlaceholder("이름", { exact: true }).fill(row.name);
   await dialog.getByLabel("학부모 전화 앞 4자리").fill(row.parentPhone.slice(3));
   if (withPhone) await dialog.getByLabel("학생 전화 앞 4자리").fill(row.phone.slice(3));
-  if (loginId) await dialog.getByPlaceholder("로그인 아이디 (선택·비우면 학생 전화번호 사용)").fill(loginId);
+  if (loginId) await dialog.getByRole("textbox", { name: "로그인 아이디 (선택)" }).fill(loginId);
+  if (row.key === "fixed") {
+    await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("2");
+    await dialog.getByRole("textbox", { name: "학교명", exact: true }).fill("검수중");
+    await expect(dialog.getByRole("combobox", { name: "학교급", exact: true })).toHaveValue("MIDDLE");
+    await expect(dialog.getByRole("combobox", { name: "학년", exact: true })).toHaveValue("2");
+  }
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirmation).toBeVisible();
@@ -219,10 +225,17 @@ test("direct: exact initial values work for Student and Parent after save and re
   const formattedId = `010-${row.phone.slice(3, 7)}-${row.phone.slice(7)}`;
   const family = await test.step("first-lesson/student-register-ui", async () => {
     const confirmation = await openRegistration(page, row, true, formattedId);
+    await expect(confirmation.getByText("검수중 · 중등 · 2학년", { exact: true })).toBeVisible();
     await expect(confirmation.getByText(row.phone, { exact: true })).toBeVisible();
     await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
     return saveRegistration(page, confirmation, row, "fixed");
   });
+  const saved = await expectApi<{ school_type: string; middle_school: string; grade: number }>(
+    request, "GET", `/students/${family.students[0].id}/`, admin,
+  );
+  expect(saved.school_type).toBe("MIDDLE");
+  expect(saved.middle_school).toBe("검수중");
+  expect(saved.grade).toBe(2);
   await proveFamily(page, request, family, 1366);
 });
 

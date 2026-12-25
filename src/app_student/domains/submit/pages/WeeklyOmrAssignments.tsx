@@ -134,6 +134,9 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
     {stale ? <p role="alert" className={styles.error}>
       {editing ? "제출본이나 과제 설정이 바뀌었습니다. 최신 제출본을 확인한 뒤 다시 제출해 주세요." : "과제 설정이 바뀌었습니다. 문항과 답안을 다시 확인해 주세요."}
     </p> : submit.isError && <p role="alert" className={styles.error}>{extractApiError(submit.error, "제출하지 못했습니다. 입력한 답안을 확인하고 다시 시도해 주세요.")}</p>}
+    {!valid && !stale && !submit.isPending && (
+      <p className={sheet.hint}>{mode === "photo" ? "답안지 사진을 선택하면 제출할 수 있어요." : "모든 문항의 답을 선택하면 제출할 수 있어요."}</p>
+    )}
     <div className={sheet.send}><button type="button" className="stu-btn stu-btn--primary" disabled={!valid || submit.isPending || stale} onClick={() => submit.mutate()}>
       {submit.isPending ? "제출 중…" : day.past_due ? "Day 답안 지각 제출하기" : "Day 답안 제출하기"}</button>
       {editing && <button type="button" className="stu-btn stu-btn--ghost" disabled={submit.isPending} onClick={() => setEditing(false)}>
@@ -181,11 +184,20 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
         else setOpenDay((current) => current === key ? null : current);
       }}>
       <summary>
-        <span>{!weeks && `WEEK ${day.week} · `}DAY {day.day}</span>{" "}{day.title}{" "}
+        <span>{!weeks && `WEEK ${day.week} · `}DAY {day.day}</span>{" "}<strong>{day.title}</strong>{" "}
         <span data-submitted={day.response != null}>{day.response ? "제출본 보기" : day.past_due ? "기한 지남 · 미제출" : "미제출"}</span>
       </summary>
-      <p>{day.lecture} · {day.count}문항 · 달성 기준 {day.threshold}%{day.due_date ? ` · 마감 ${day.due_date}` : ""}</p>
-      <p>우리 반 제출 {day.class_submitted} / {day.class_assigned}명 · 지각 {day.class_late}명 · 미제출 {day.class_assigned - day.class_submitted}명</p>
+      <p className={sheet.dayInfo}>
+        <span>{day.lecture}</span>{" "}
+        <span>{day.count}문항</span>{" "}
+        <span>달성 기준 {day.threshold}%</span>{" "}
+        {day.due_date && <span>마감 {day.due_date}</span>}
+      </p>
+      <p className={sheet.dayInfo}>
+        <span>우리 반 제출 {day.class_submitted} / {day.class_assigned}명</span>{" "}
+        <span>지각 {day.class_late}명</span>{" "}
+        <span>미제출 {day.class_assigned - day.class_submitted}명</span>
+      </p>
       {(open || visited.has(key)) && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} open={open} readOnly={readOnly} refresh={query.refetch} />}
       {open && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student" name={studentName}
         load={async () => (await studentApi.get<WeeklyOmrReport>(`/homeworks/${day.homework_id}/weekly-omr/report/`, { params: { enrollment_id: day.enrollment_id } })).data} />}

@@ -144,9 +144,11 @@
 }
 @keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }
 @media (max-width: 760px) {
+  .workspace[data-app="admin"] > :global(.domain-layout__header.domain-header--with-tabs) { padding: 4px 0 16px; }
   .workspace :global(.domain-layout__header .domain-header__tabs-wrap) { width: 100%; }
-  .workspace :global(.domain-header__tabs-wrap .ds-tabs.ds-tabs--flat) {
+  .workspace :global(.domain-layout__header .domain-header__tabs-wrap .ds-tabs.ds-tabs--flat) {
     width: 100%;
+    min-width: 100%;
     display: grid;
     gap: 4px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -168,6 +170,7 @@
   .options { grid-column: 1 / -1; width: 100%; }
   .options button { flex: 1; }
   .summary { gap: 4px; }
+  .summary > span { text-wrap: balance; }
   .totals { width: 100%; justify-content: space-between; }
   .totals > span > span { flex-wrap: wrap; }
   .workspace [data-guide="students-table"] :global(.ds-table) tbody td { height: 54px; }

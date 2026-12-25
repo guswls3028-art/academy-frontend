@@ -1,3 +1,51 @@
+.modeChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-3);
+}
+
+.modeChoices > button,
+.singleStack,
+.excelStack,
+.conflictPanel,
+.footerHint {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.modeChoices > button {
+  min-width: 0;
+  text-wrap: balance;
+}
+
+.singleStack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.singleStack :global(.modal-hint),
+.singleStack :global(.modal-phone-desc),
+.welcomeDescription {
+  text-wrap: pretty;
+}
+
+.fieldWithHint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.singleStack .schoolRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  row-gap: var(--space-1);
+}
+
+.fieldWithHint > p,
+.schoolRow > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .welcomeToggle {
   display: flex;
   align-items: center;
@@ -105,7 +153,7 @@
 }
 
 .schoolSelect {
-  min-width: 80px;
+  min-width: 6rem;
 }
 
 .memoTextarea {
@@ -238,12 +286,9 @@
 }
 
 .fileMetric span {
-  overflow: hidden;
   color: var(--color-text-muted);
   font-size: 10px;
   line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .fileMetric strong {
@@ -339,6 +384,15 @@
 }
 
 @media (max-width: 480px) {
+  .singleStack .schoolRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-2);
+  }
+
+  .schoolRow > input {
+    grid-column: 1 / -1;
+  }
+
   .excelStack {
     gap: var(--space-2);
   }

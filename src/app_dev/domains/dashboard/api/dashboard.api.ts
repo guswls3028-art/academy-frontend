@@ -15,6 +15,12 @@ export type DashboardAuditEntry = {
 };
 
 export type DashboardSummary = {
+  latest_check?: {
+    created_at: string;
+    result: "success" | "failed";
+    summary: string;
+    triggered_rule_count: number | null;
+  } | null;
   tenants: {
     total: number;
     active: number;

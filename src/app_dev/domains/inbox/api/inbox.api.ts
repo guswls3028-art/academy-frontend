@@ -68,6 +68,7 @@ export type InboxSummary = {
 };
 
 export type InboxFilters = {
+  ordering?: "oldest";
   topic?: "landing-design";
   type: InboxType | "all";
   status: InboxStatus | "all";
@@ -88,6 +89,7 @@ export async function getInboxItems(filters: InboxFilters): Promise<InboxRespons
   const res = await api.get<InboxResponse>("/community/platform/inbox/", {
     params: {
       type: filters.type,
+      ordering: filters.ordering,
       topic: filters.topic,
       status: filters.status,
       q: filters.q || undefined,
@@ -111,7 +113,7 @@ export async function createInboxReply(
 }
 
 export async function updateInboxItem(
-  item: Pick<InboxItem, "source" | "id">,
+  item: Pick<InboxItem, "source" | "id" | "status" | "admin_memo">,
   payload: { status: InboxStatus; admin_memo: string },
 ): Promise<InboxItem> {
   if (item.source === "support") {
@@ -120,7 +122,7 @@ export async function updateInboxItem(
   const segment = item.source === "lead" ? "leads" : "incidents";
   const res = await api.patch<InboxItem>(
     `/community/platform/inbox/${segment}/${item.id}/`,
-    payload,
+    { ...payload, expected_status: item.status, expected_admin_memo: item.admin_memo ?? "" },
   );
   return res.data;
 }

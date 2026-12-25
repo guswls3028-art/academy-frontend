@@ -20,12 +20,14 @@ const INITIAL_STATE: PushSubscriptionState = {
 
 interface UsePushSubscriptionOptions {
   endpointPrefix?: string;
+  waitForRegistration?: () => Promise<ServiceWorkerRegistration>;
 }
 
 export function usePushSubscription(
   options: UsePushSubscriptionOptions = {},
 ) {
   const endpointPrefix = options.endpointPrefix ?? "/teacher-app/push";
+  const waitForRegistration = options.waitForRegistration;
   const [state, setState] = useState<PushSubscriptionState>(INITIAL_STATE);
 
   const refresh = useCallback(async () => {
@@ -46,7 +48,7 @@ export function usePushSubscription(
     }
 
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await (waitForRegistration?.() ?? navigator.serviceWorker.ready);
       const subscription = await registration.pushManager.getSubscription();
       if (subscription && Notification.permission === "granted") {
         await registerSubscription(subscription, endpointPrefix);
@@ -67,7 +69,7 @@ export function usePushSubscription(
         error: "알림 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     }
-  }, [endpointPrefix]);
+  }, [endpointPrefix, waitForRegistration]);
 
   useEffect(() => {
     void refresh();
@@ -99,7 +101,7 @@ export function usePushSubscription(
         throw new Error("VAPID key is not configured");
       }
 
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await (waitForRegistration?.() ?? navigator.serviceWorker.ready);
       const existing = await registration.pushManager.getSubscription();
       const subscription = existing ?? await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -124,12 +126,12 @@ export function usePushSubscription(
       }));
       return false;
     }
-  }, [endpointPrefix]);
+  }, [endpointPrefix, waitForRegistration]);
 
   const unsubscribe = useCallback(async () => {
     setState((current) => ({ ...current, loading: true, error: null }));
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await (waitForRegistration?.() ?? navigator.serviceWorker.ready);
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
         await api.post(`${endpointPrefix}/unsubscribe/`, {
@@ -152,7 +154,7 @@ export function usePushSubscription(
       }));
       return false;
     }
-  }, [endpointPrefix]);
+  }, [endpointPrefix, waitForRegistration]);
 
   return { ...state, refresh, subscribe, unsubscribe };
 }

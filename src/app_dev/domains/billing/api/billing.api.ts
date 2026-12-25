@@ -114,8 +114,10 @@ export type BankTransferNoticeDto = {
 
 // ── API calls ──
 
-export async function getTenantSubscriptions(): Promise<TenantSubscriptionDto[]> {
-  const res = await api.get<TenantSubscriptionDto[]>("/billing/admin/tenants/");
+export async function getTenantSubscriptions(expiringOnly = false): Promise<TenantSubscriptionDto[]> {
+  const res = await api.get<TenantSubscriptionDto[]>("/billing/admin/tenants/", {
+    params: expiringOnly ? { expiring: 7 } : undefined,
+  });
   return res.data;
 }
 
@@ -130,8 +132,9 @@ export async function extendSubscription(
 export async function getInvoices(params?: {
   status?: string;
   tenant?: string;
-}): Promise<{ results: InvoiceDto[] }> {
-  const res = await api.get<{ results: InvoiceDto[] }>("/billing/admin/invoices/", { params });
+  page?: string;
+}) {
+  const res = await api.get<{ results: InvoiceDto[]; count?: number; next?: string | null }>("/billing/admin/invoices/", { params });
   return res.data;
 }
 

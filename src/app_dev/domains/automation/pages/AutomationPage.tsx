@@ -2,7 +2,7 @@
 // /dev 자동화 콘솔: 감사 로그 조회 + 크론 트리거.
 
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useAuditLog, useCronList, useTriggerCron } from "@dev/domains/automation/hooks/useAutomation";
 import { useDevToast } from "@dev/shared/components/useDevToast";
 import type { AuditFilters } from "@dev/domains/automation/api/automation.api";
@@ -12,7 +12,9 @@ import page from "./AutomationPage.module.css";
 type Tab = "audit" | "cron";
 
 export default function AutomationPage() {
-  const [tab, setTab] = useState<Tab>("audit");
+  const [params] = useSearchParams();
+  const view = params.get("view");
+  const [tab, setTab] = useState<Tab>(view === "cron" ? "cron" : "audit");
 
   return (
     <>
@@ -48,7 +50,7 @@ export default function AutomationPage() {
           </button>
         </div>
 
-        {tab === "audit" && <AuditTab />}
+        {tab === "audit" && <AuditTab view={view} />}
         {tab === "cron" && <CronTab />}
       </div>
     </>
@@ -56,16 +58,21 @@ export default function AutomationPage() {
 }
 
 /* ===== 감사 로그 ===== */
-function AuditTab() {
-  const [filters, setFilters] = useState<AuditFilters>({ limit: 200 });
-  const [draft, setDraft] = useState<AuditFilters>({ limit: 200 });
+function AuditTab({ view }: { view: string | null }) {
+  const [filters, setFilters] = useState<AuditFilters>(() => view === "checks"
+    ? { action: "cron.check_dev_alerts", limit: 200 }
+    : view === "failures"
+    ? { result: "failed", since: new Date(Date.now() - 86_400_000).toISOString(), limit: 200 }
+    : { limit: 200 });
+  const [draft, setDraft] = useState<AuditFilters>(filters);
   const { data, isLoading, isError, refetch } = useAuditLog(filters);
 
   return (
     <>
       <div className={`${s.card} ${page.filterCard}`}>
         <div className={s.cardHeader}>
-          <h3 className={s.cardTitle}>필터</h3>
+          <h3 className={s.cardTitle}>{filters.action === "cron.check_dev_alerts" ? "운영 점검 이력 · 부분 점검 포함" : filters.result === "failed" && filters.since
+            ? `실패 기록 · ${new Date(filters.since).toLocaleString("ko-KR")} 이후` : "필터"}</h3>
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnSm}`} onClick={() => refetch()}>새로고침</button>
         </div>
         <div className={s.cardBody}>

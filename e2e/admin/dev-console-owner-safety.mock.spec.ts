@@ -148,6 +148,10 @@ test.describe("개발자 문의 운영함의 홈페이지 디자인 요청", () 
       await page.getByTestId("inbox-item-support-102").click();
       await expect(detail).toContainText("메뉴 변경");
       await expect(detail.getByRole("link")).toHaveCount(0);
+      const backToList = async () => {
+        if (width === 390) await detail.getByRole("button", { name: "상세 닫기" }).click();
+      };
+      await backToList();
       await request.click();
       await expect(detail).toContainText("연습 학원 · qa-design");
       expect(await detail.textContent()).toContain("메뉴와 기능\n수업 소개 & 상담");
@@ -176,16 +180,21 @@ test.describe("개발자 문의 운영함의 홈페이지 디자인 요청", () 
       await attachment.close();
 
       await detail.getByRole("button", { name: "답변 등록" }).click();
-      await expect(detail.getByText(answer, { exact: true })).toBeVisible();
+      const savedAnswer = detail.getByRole("article").getByText(answer, { exact: true });
+      await expect(savedAnswer).toBeVisible();
+      await expect(detail.getByRole("textbox")).toHaveValue("");
       await expect(detail.getByText("완료", { exact: true })).toBeVisible();
       expect(replyBodies).toEqual([{ content: answer, idempotency_key: expect.stringMatching(/^[\w-]{16,80}$/) }]);
+      await backToList();
       await status.selectOption("open");
       await expect(request).toHaveCount(0);
       await status.selectOption("resolved");
       await expect(request).toBeVisible();
       await request.click();
-      await expect(detail).toContainText(answer);
+      await expect(savedAnswer).toBeVisible();
+      await expect(detail.getByRole("textbox")).toHaveValue("");
 
+      await backToList();
       await search.fill("메뉴 변경");
       await expect(request).toHaveCount(0);
       await page.getByRole("button", { name: "검색어 지우기" }).click();

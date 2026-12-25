@@ -33,6 +33,27 @@ html[data-jsw-workspace] :is([data-app="admin"], [data-app="teacher"], [data-app
   font-variant-numeric: tabular-nums;
 }
 html[data-jsw-workspace] :is(.ds-table, .ds-panel) { border-radius: 16px; }
+html[data-jsw-workspace] .confirm-dialog__card:has([data-registration-passwords]) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+html[data-jsw-workspace] .confirm-dialog__card:has([data-registration-passwords]) p {
+  text-wrap: balance;
+}
+html[data-jsw-workspace] [data-registration-passwords] legend {
+  font-size: 15px;
+  line-height: 1.45;
+}
+@media (max-width: 359px) {
+  html[data-jsw-workspace] [data-registration-passwords] label:has(input[type="radio"]) {
+    flex-direction: column;
+    justify-content: center;
+    padding-inline: 3px;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+
 html[data-jsw-workspace] .session-block {
   border-radius: 14px;
   transition: background-color .15s, transform .15s;

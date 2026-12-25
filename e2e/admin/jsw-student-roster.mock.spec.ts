@@ -16,7 +16,7 @@ const students = ["강지우", "김수현", "노윤서", "문승재", "박서준
 
 test.use({ serviceWorkers: "block" });
 
-async function setup(page: Page, width: number) {
+async function setup(page: Page, width: number, schoolMode = "middle_high") {
   await page.setViewportSize({ width, height: 900 });
   const token = createLocalJwt(tenant);
   const origin = await installPreviewOrigin(page, base, undefined, { token, role: "teacher" });
@@ -39,7 +39,7 @@ async function setup(page: Page, width: number) {
       if (path.startsWith("/students/")) state.writes.push(path);
       return json({});
     }
-    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} });
+    if (path === "/core/program/") return json({ tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: { school_level_mode: schoolMode } });
     if (path === "/core/tenant-info/") return json({ id: 12, code: tenant, name: "정성원영어" });
     if (path.startsWith("/core/og-meta/")) return json({ title: "정성원영어" });
     if (path === "/core/me/") return json({ id: 12, username: "qa-teacher", name: "시험교사", tenantRole: "teacher",
@@ -88,6 +88,38 @@ for (const width of [1366, 1100, 390]) {
     const account = first.locator('[data-student-column="account"]');
     expect(await account.evaluate(cell => cell.scrollWidth <= cell.clientWidth + 1)).toBe(true);
     await snap("roster");
+    const add = page.getByRole("button", { name: "학생 추가", exact: true });
+    await add.click();
+    const registration = page.getByRole("dialog", { name: "학생 등록", exact: true });
+    for (const name of ["1명만 등록", "엑셀 업로드"]) {
+      const choice = registration.getByRole("button", { name, exact: true });
+      await expect(choice).toBeVisible();
+      expect(await choice.evaluate(button => {
+        const card = button.getBoundingClientRect();
+        const title = button.querySelector(".session-block__title")!;
+        const desc = button.querySelector(".session-block__desc")!;
+        return title.getBoundingClientRect().height <= parseFloat(getComputedStyle(title).lineHeight) + 1
+          && title.getBoundingClientRect().top >= card.top && desc.getBoundingClientRect().bottom <= card.bottom;
+      })).toBe(true);
+    }
+    await registration.getByRole("button", { name: "1명만 등록" }).click();
+    const login = registration.getByRole("textbox", { name: "로그인 아이디 (선택)" });
+    await login.fill("qa-test");
+    await expect(login).toHaveAccessibleDescription(/비우면 학생 전화번호를 아이디로 사용/);
+    const school = registration.getByRole("textbox", { name: "학교명", exact: true });
+    await expect(school).toHaveAccessibleDescription(/학교급/);
+    const level = registration.getByRole("combobox", { name: "학교급", exact: true });
+    const grade = registration.getByRole("combobox", { name: "학년", exact: true });
+    await school.fill("가상초");
+    await expect(level).toHaveValue("HIGH");
+    await expect(grade.locator('option[value="6"]')).toHaveCount(0);
+    await grade.selectOption("2");
+    await school.fill("가상중");
+    await expect(level).toHaveValue("MIDDLE");
+    await expect(grade).toHaveValue("2");
+    await login.clear();
+    await page.keyboard.press("Escape");
+    await expect(registration).toBeHidden();
     if (width < 1366) {
       await page.getByRole("button", { name: "표 오른쪽 보기" }).click();
       await expect(first.locator('[data-student-column="active"]')).toBeInViewport({ ratio: 0.98 });
@@ -147,6 +179,50 @@ for (const width of [1366, 1100, 390]) {
     expect(state.writes).toEqual([]);
   });
 }
+
+test("초중 모드에서 중학교로 바꾸면 보이지 않는 6학년을 전송하지 않는다", async ({ page }) => {
+  const { origin } = await setup(page, 390, "elementary_middle");
+  let sent: { school_type: string; grade: number | null; middle_school: string } | undefined;
+  await page.route("**/api/v1/students/", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const { school_type, grade, middle_school } = route.request().postDataJSON();
+    sent = { school_type, grade, middle_school };
+    return route.fulfill({ status: 400, json: { detail: "등록 정보 다시 확인" } });
+  });
+  await page.goto(origin + "/workspace/students/home", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "학생 추가", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "학생 등록", exact: true });
+  await dialog.getByRole("button", { name: "1명만 등록" }).click();
+  await dialog.getByPlaceholder("이름", { exact: true }).fill("등록 테스트");
+  await dialog.getByLabel("학부모 전화 앞 4자리").fill("55551234");
+  const school = dialog.getByRole("textbox", { name: "학교명", exact: true });
+  const grade = dialog.getByRole("combobox", { name: "학년", exact: true });
+  await school.fill("가상초");
+  await grade.selectOption("6");
+  await school.fill("가상중");
+  await expect(grade).toHaveValue("");
+  await dialog.getByRole("button", { name: "등록", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
+  await expect(confirm.getByText("가상중 · 중등", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const choices = confirm.getByRole("group", { name: "학생 초기 비밀번호", exact: true });
+  await expect(choices.locator("legend")).toHaveCSS("font-size", "15px");
+  for (const label of ["직접 입력", "랜덤 번호"]) {
+    expect(await choices.getByText(label, { exact: true }).evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    })).toBe(1);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  for (const role of ["학생", "학부모"]) {
+    await confirm.getByRole("group", { name: role + " 초기 비밀번호", exact: true }).getByLabel("랜덤 번호", { exact: true }).check();
+  }
+  await confirm.getByRole("button", { name: "확인하고 등록" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("등록 정보 다시 확인");
+  expect(sent).toEqual({ school_type: "MIDDLE", grade: null, middle_school: "가상중" });
+  await expect(school).toHaveValue("가상중");
+});
 
 test("퇴원생 인원 집계 실패에도 재원생 명단을 유지하고 인원만 다시 조회한다", async ({ page }) => {
   const { origin, state } = await setup(page, 1366);

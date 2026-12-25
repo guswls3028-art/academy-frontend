@@ -1172,14 +1172,18 @@ test(`@policy-recovery ${width}px 최신 시험 설정 조회 실패는 작성 �
   }).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`exam-policy-read-failure-${width}.png`), animations: "disabled" });
   state.failExamRead = false;
-  await page.getByRole("button", { name: "다시 시도", exact: true }).click();
+  const retryRead = page.getByRole("button", { name: "다시 시도", exact: true });
+  await retryRead.click();
+  // The draft survives a failed read. Wait for its retry before pausing the next GET.
+  await expect(retryRead).toHaveCount(0);
+  await expect(input).toBeEnabled();
   await expect(input).toHaveValue("79");
   let releaseRead!: () => void;
   state.examReadGate = new Promise<void>(resolve => { releaseRead = resolve; });
   const readsBefore = state.examReadCount ?? 0;
-  await page.getByRole("button", { name: "최신 설정 불러오기", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "최신 설정 불러오기", exact: true }).click();
   try {
+    await page.getByRole("button", { name: "최신 설정 불러오기", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "최신 설정 불러오기", exact: true }).click();
     await expect(input).toBeDisabled();
     await expect(page.getByRole("button", { name: "최신 설정 불러오기", exact: true })).toBeDisabled();
     await expect.poll(() => state.examReadCount).toBe(readsBefore + 1);

@@ -1,7 +1,7 @@
 // PATH: src/app_admin/domains/students/components/StudentCreateModal.tsx
 // 학생 등록 모달 — 초기 선택(1명만 등록 / 엑셀 업로드) 후 해당 폼 표시
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
 import { FiCheckCircle, FiInfo, FiMessageSquare, FiSmartphone, FiUsers } from "react-icons/fi";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_WIDTH } from "@/shared/ui/modal";
@@ -68,13 +68,7 @@ type StudentCreateForm = {
 
 type EditableStudentCreateField = Exclude<keyof StudentCreateForm, "active" | "customFields">;
 
-const SCHOOL_TYPES = new Set<SchoolType>(["ELEMENTARY", "MIDDLE", "HIGH"]);
-
-function normalizeSchoolType(value: unknown, fallback: SchoolType): SchoolType {
-  return typeof value === "string" && SCHOOL_TYPES.has(value as SchoolType)
-    ? value as SchoolType
-    : fallback;
-}
+const schoolSuffix: Record<SchoolType, string> = { ELEMENTARY: "초", MIDDLE: "중", HIGH: "고" };
 
 function createInitialForm(defaultSchoolType: SchoolType): StudentCreateForm {
   return {
@@ -103,21 +97,12 @@ function createInitialForm(defaultSchoolType: SchoolType): StudentCreateForm {
 
 function WelcomeMessageNotice() {
   return (
-    <div
-      className={styles.welcomeToggle}
-      data-checked="true"
-    >
-      <div
-        className={styles.welcomeIcon}
-        data-checked="true"
-      >
+    <div className={styles.welcomeToggle} data-checked="true">
+      <div className={styles.welcomeIcon} data-checked="true">
         <FiMessageSquare size={15} aria-hidden />
       </div>
       <div className={styles.welcomeContent}>
-        <span
-          className={styles.welcomeTitle}
-          data-checked="true"
-        >
+        <span className={styles.welcomeTitle} data-checked="true">
           첫 수강 확정 시 계정 안내 발송
         </span>
         <div className={styles.welcomeDescription}>
@@ -150,6 +135,8 @@ export default function StudentCreateModal({
   customFieldDefinitions = [],
 }: Props) {
   const slm = useSchoolLevelMode();
+  const loginHintId = useId();
+  const schoolHintId = useId();
   const confirm = useConfirm();
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const confirmationInFlightRef = useRef(false);
@@ -203,16 +190,20 @@ export default function StudentCreateModal({
     }
   }
 
+  function withSchoolType(current: StudentCreateForm, schoolType: SchoolType | undefined) {
+    if (!schoolType || schoolType === current.schoolType) return current;
+    const grade = slm.gradeRange(schoolType).includes(Number(current.grade)) ? current.grade : "";
+    return { ...current, schoolType, grade };
+  }
+
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
     setForm((p) => {
       const field = name as EditableStudentCreateField;
       const next = { ...p, [field]: value };
       if (name === "school") {
-        const t = String(value ?? "").trim();
-        if (t.endsWith("고")) next.schoolType = "HIGH";
-        else if (t.endsWith("중")) next.schoolType = "MIDDLE";
-        else if (t.endsWith("초")) next.schoolType = "ELEMENTARY";
+        const school = value.trim();
+        return withSchoolType(next, slm.schoolTypes.find(type => school.endsWith(schoolSuffix[type])));
       }
       return next;
     });
@@ -251,6 +242,7 @@ export default function StudentCreateModal({
     const { studentPhone, parentPhone, psNumber } = identity;
     const schoolSummary = [
       String(form.school || "").trim(),
+      (form.school.trim() || form.grade) && slm.getLabel(form.schoolType),
       form.grade ? `${form.grade}학년` : "",
     ].filter(Boolean).join(" · ") || "미입력";
     confirmationInFlightRef.current = true;
@@ -548,7 +540,7 @@ export default function StudentCreateModal({
         title="학생 등록"
         titleAction={<FeatureHelp tone="admin" title="학생 등록 안내" ariaLabel="학생 등록 도움말"
           topic={mode === "excel" ? "bulk-students" : "register-student"} />}
-        description={mode === "choice" ? undefined : mode === "single" ? "학생 한 명을 수동으로 등록합니다" : "엑셀 파일로 학생을 일괄 등록합니다"}
+        description={mode === "choice" ? undefined : mode === "single" ? "학생 한 명 직접 등록" : "엑셀로 여러 명 등록"}
       />
 
       {mode === "choice" ? (
@@ -556,24 +548,26 @@ export default function StudentCreateModal({
           <div className="modal-scroll-body grid gap-6 w-full max-w-full box-border">
             <div>
               <div className="modal-section-label mb-3">등록 방식</div>
-              <div className="grid grid-cols-2 gap-5">
+              <div className={styles.modeChoices}>
                 <SessionBlockView
                   variant="n1"
+                  className="session-block--card-sm"
                   compact={false}
                   selected={false}
                   showCheck={false}
                   title="1명만 등록"
-                  desc="학생 한 명 수동 등록"
+                  desc="학생 정보 직접 입력"
                   onClick={() => setMode("single")}
                   ariaLabel="1명만 등록"
                 />
                 <SessionBlockView
                   variant="supplement"
+                  className="session-block--card-sm"
                   compact={false}
                   selected={false}
                   showCheck={false}
                   title="엑셀 업로드"
-                  desc="엑셀 파일로 학생 일괄 등록"
+                  desc="여러 명 한 번에 등록"
                   onClick={() => setMode("excel")}
                   ariaLabel="엑셀 업로드"
                 />
@@ -633,11 +627,9 @@ export default function StudentCreateModal({
             </div>
           </div>
         ) : mode === "single" ? (
-        <div className="modal-scroll-body modal-scroll-body--compact">
+        <div className={`modal-scroll-body modal-scroll-body--compact ${styles.singleStack}`}>
           {/* 알림톡 발송 안내 */}
-          <div className={styles.sectionSpacing}>
-            <WelcomeMessageNotice />
-          </div>
+          <WelcomeMessageNotice />
 
           {submitError && (
             <div className={styles.submitError} role="alert" aria-live="assertive">
@@ -675,15 +667,22 @@ export default function StudentCreateModal({
                 ))}
               </div>
             </div>
-            <input
-              name="psNumber"
-              placeholder="로그인 아이디 (선택·비우면 학생 전화번호 사용)"
-              value={form.psNumber ?? ""}
-              onChange={handleChange}
-              className="ds-input"
-              disabled={busy}
-            />
-            <p className="modal-hint">초기 비밀번호는 등록 마지막 확인창에서 학생·학부모 각각 선택합니다.</p>
+            <div className={styles.fieldWithHint}>
+              <input
+                name="psNumber"
+                placeholder="로그인 아이디 (선택)"
+                aria-label="로그인 아이디 (선택)"
+                aria-describedby={loginHintId}
+                value={form.psNumber ?? ""}
+                onChange={handleChange}
+                className="ds-input"
+                disabled={busy}
+              />
+              <p id={loginHintId} className="modal-phone-desc">
+                비우면 학생 전화번호를 아이디로 사용합니다. 학생 본인 번호가 없으면 아이디가 자동으로 정해집니다.
+              </p>
+            </div>
+            <p className="modal-hint">등록 마지막 확인창에서 학생과 학부모의 초기 비밀번호를 각각 선택합니다.</p>
             <div className="modal-phone-row">
               <span className="modal-phone-label">학부모 전화번호 (필수)</span>
               <span className="modal-phone-desc">알림톡·연락 수신용입니다.</span>
@@ -703,7 +702,7 @@ export default function StudentCreateModal({
           <div className="modal-form-group modal-form-group--neutral">
             <div className="modal-phone-row">
               <span className="modal-phone-label">학생 전화번호 (선택)</span>
-              <span className="modal-phone-desc">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다. 별도 ID가 없으면 학생 본인 번호를 쓰고, 본인 번호도 없으면 ID를 자동 부여합니다.</span>
+              <span className="modal-phone-desc">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다.</span>
               <PhoneInput010Blocks
                 value={form.studentPhone ?? ""}
                 onChange={(v) => setForm((p) => ({ ...p, studentPhone: v }))}
@@ -713,10 +712,12 @@ export default function StudentCreateModal({
                 aria-label="학생 전화"
               />
             </div>
-            <div className="modal-form-row modal-form-row--1-auto-auto">
+            <div className={`modal-form-row modal-form-row--1-auto-auto ${styles.schoolRow}`}>
               <input
                 name="school"
-                placeholder={slm.mode === "elementary_middle" ? "학교명 (XX초·XX중 입력 시 자동 선택)" : "학교명 (XX고·XX중 입력 시 자동 선택)"}
+                placeholder="학교명"
+                aria-label="학교명"
+                aria-describedby={schoolHintId}
                 value={form.school ?? ""}
                 onChange={handleChange}
                 className="ds-input"
@@ -724,14 +725,12 @@ export default function StudentCreateModal({
               />
               <select
                 className={`ds-select ${styles.schoolSelect}`}
+                aria-label="학교급"
                 value={form.schoolType || slm.defaultSchoolType}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    schoolType: normalizeSchoolType(e.target.value, p.schoolType),
-                    grade: "",
-                  }))
-                }
+                onChange={(e) => {
+                  const type = slm.schoolTypes.find(option => option === e.target.value);
+                  setForm(current => withSchoolType(current, type));
+                }}
                 disabled={busy}
               >
                 {slm.schoolTypes.map((st) => (
@@ -740,6 +739,7 @@ export default function StudentCreateModal({
               </select>
               <select
                 className={`ds-select ${styles.schoolSelect}`}
+                aria-label="학년"
                 value={form.grade}
                 onChange={(e) => setForm((p) => ({ ...p, grade: e.target.value }))}
                 disabled={busy}
@@ -749,6 +749,9 @@ export default function StudentCreateModal({
                   <option key={g} value={String(g)}>{g}학년</option>
                 ))}
               </select>
+              <p id={schoolHintId} className="modal-phone-desc">
+                학교명 끝 글자({slm.schoolTypes.map(type => schoolSuffix[type]).join("·")})에 맞춰 학교급을 자동으로 선택합니다.
+              </p>
             </div>
             {slm.showOriginMiddleSchool(form.schoolType) && (
               <input

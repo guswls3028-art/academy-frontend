@@ -9,6 +9,15 @@
   border-radius: 20px;
   box-shadow: var(--home-shadow, 0 4px 14px #14171a08);
 }
+:global([data-jsw-student]) .session > span:last-child > span {
+  display: block;
+  text-wrap: balance;
+}
+:global([data-student-dark="true"][data-jsw-student]) .reviewAttendance {
+  --stu-success-bg: color-mix(in srgb, var(--stu-success-text) 10%, var(--stu-surface-1));
+  --stu-warn-bg: color-mix(in srgb, var(--stu-warn-text) 10%, var(--stu-surface-1));
+  --stu-danger-bg: color-mix(in srgb, var(--stu-danger-text) 10%, var(--stu-surface-1));
+}
 .reviewAttendance header, .reviewAttendance li {
   display: flex;
   align-items: center;
