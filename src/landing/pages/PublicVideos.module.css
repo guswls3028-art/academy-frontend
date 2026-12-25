@@ -181,6 +181,7 @@
   .manageRow p { font-size: 11px; line-height: 1.6; }
   .editLabel { grid-column: 2; justify-self: start; font-size: 12px; }
   .studioNote { padding: 20px; }
+  .studioNote strong { text-wrap: balance; word-break: keep-all; }
   .back { margin-bottom: 25px; }
 }
 @supports not (aspect-ratio: 16 / 9) {

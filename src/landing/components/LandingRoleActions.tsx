@@ -123,14 +123,24 @@ function FabCollapsible({ actions, isOwnerLike }: { actions: RoleAction[]; isOwn
   };
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!open) return;
     const onDocClick = (e: MouseEvent) => {
       if (!wrapRef.current) return;
       if (!wrapRef.current.contains(e.target as Node)) persistOpen(false);
     };
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      persistOpen(false);
+      toggleRef.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onEscape);
+    };
   }, [open]);
 
   return (
@@ -191,6 +201,7 @@ function FabCollapsible({ actions, isOwnerLike }: { actions: RoleAction[]; isOwn
       )}
       <button
         type="button"
+        ref={toggleRef}
         onClick={() => persistOpen(!open)}
         aria-expanded={open}
         data-testid="landing-role-fab-toggle"

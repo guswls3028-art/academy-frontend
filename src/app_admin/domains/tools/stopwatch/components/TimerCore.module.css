@@ -12,7 +12,8 @@
   --sw-surface-hover: rgba(0,0,0,0.06);
   --sw-border: rgba(0,0,0,0.08);
   --sw-text: #1a1a2e;
-  --sw-text-dim: rgba(0,0,0,0.35);
+  --sw-text-dim: rgba(0,0,0,0.62);
+  --sw-text-faint: rgba(0,0,0,0.35);
   --sw-accent: #3b5bdb;
   --sw-danger: #e03131;
   --sw-success: #2b8a3e;
@@ -305,7 +306,7 @@
 
 .cs {
   font-size: 0.42em;
-  color: var(--sw-text-dim);
+  color: var(--sw-text-faint);
   font-weight: 500;
   margin-left: 8px;
   letter-spacing: 0;
@@ -497,7 +498,7 @@
   color: var(--sw-text);
 }
 
-.btnSide:disabled { opacity: 0.2; cursor: default; pointer-events: none; }
+.btnSide:disabled { color: var(--sw-text-faint); opacity: 0.2; cursor: default; pointer-events: none; }
 .btnSide:active { transform: scale(0.95); }
 
 .btnAdd {
@@ -592,7 +593,7 @@
   display: flex;
   gap: 18px;
   font-size: 11px;
-  color: rgba(0,0,0,0.18);
+  color: var(--sw-text-dim);
   z-index: 5;
 }
 

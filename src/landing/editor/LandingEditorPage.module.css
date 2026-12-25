@@ -45,7 +45,7 @@
 .canvas [data-layout="classroom"] [data-empty-photo]::after { content:"＋ 수업 사진 추가"; }
 .actions button,.devices button { white-space:nowrap; }
 .actions button { min-height:38px; padding:7px 14px; }
-.actions .primary { color:white; background:var(--blue); border-color:var(--blue); }
+.actions .primary { color:var(--text-on-primary, white); background:var(--blue); border-color:var(--blue); }
 .actions .primary:hover { filter:brightness(.92); }
 .toggle,.back { display:none; }
 .work { display:grid; grid-template-columns:minmax(310px,37%) minmax(0,1fr); min-height:0; flex:1; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:var(--paper); }

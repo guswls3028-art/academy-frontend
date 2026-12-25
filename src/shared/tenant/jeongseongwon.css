@@ -205,3 +205,11 @@ html[data-jsw-workspace] [data-app="admin"] .qna-inbox__card-meta-dot + span {
     --landing-console-padding: 8px;
   }
 }
+
+@media (max-width: 359px) {
+  html[data-jsw-workspace] [data-landing-root]:has(.landing-role-actions) .landing-site-nav {
+    --landing-brand-gap: 5px;
+    --landing-brand-size: 15px;
+    --landing-console-padding: 6px;
+  }
+}

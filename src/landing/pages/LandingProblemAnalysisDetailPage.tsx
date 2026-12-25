@@ -147,7 +147,11 @@ export default function LandingProblemAnalysisDetailPage() {
                   </div>
                 ))}
               </div>
-              <div className={styles.mapLegend}><i data-level="하" />하 <i data-level="중" />중 <i data-level="중상" />중상 <i data-level="상" />상 <i data-level="최상" />최상</div>
+              <div className={styles.mapLegend}>
+                {["하", "중", "중상", "상", "최상"].map(level => (
+                  <span key={level}><i data-level={level} />{level}</span>
+                ))}
+              </div>
             </div>
 
             <div className={styles.analysisColumns}>

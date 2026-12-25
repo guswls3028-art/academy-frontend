@@ -464,7 +464,7 @@ export default function LandingCommunityPostPage() {
                 onClick={onBodyClick}
                 style={{
                   fontSize: 15.5, lineHeight: 1.8, color: textPrimary,
-                  wordBreak: "break-word", overflowWrap: "anywhere",
+                  wordBreak: "keep-all", overflowWrap: "anywhere", textWrap: "pretty",
                 }}
                 dangerouslySetInnerHTML={{ __html: safePostContent }}
               />
@@ -874,7 +874,7 @@ function ReplyCard({ rp, textPrimary, textMuted, gold, canReply, isChild = false
       </div>
       <div
         className={`${PUBLIC_RICH_CONTENT_CLASS} ${PUBLIC_RICH_CONTENT_PRESERVE_LINES_CLASS}`}
-        style={{ fontSize: 14, lineHeight: 1.65, color: textPrimary, wordBreak: "break-word" }}
+        style={{ fontSize: 14, lineHeight: 1.65, color: textPrimary, wordBreak: "keep-all", overflowWrap: "anywhere" }}
         dangerouslySetInnerHTML={{ __html: sanitizePublicHtml(rp.content || "") }}
       />
       <div style={{ marginTop: 8, display: "flex", gap: 14, fontSize: 12, color: textMuted }}>

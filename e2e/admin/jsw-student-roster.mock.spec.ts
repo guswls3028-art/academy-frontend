@@ -269,6 +269,10 @@ for (const width of [320, 390]) {
         return route.fulfill({ json: [sheet] });
       }
       if (url.pathname === "/api/v1/exams/92/") return route.fulfill({ json: sheet });
+      if (url.pathname === "/api/v1/exams/92/questions/") {
+        const questions = Array.from({ length: 30 }, (_, k) => ({ id: k + 1, sheet: 93, number: k + 1, score: 2 }));
+        return route.fulfill({ json: questions });
+      }
       return route.fallback();
     });
     await open("materials/sheets");
@@ -285,6 +289,9 @@ for (const width of [320, 390]) {
     await page.getByRole("button", { name: "편집", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "시험지 상품 제작실" });
     await expect(editor.getByText(sheet.title, { exact: true })).toBeVisible();
+    await expect(editor.getByRole("button", { name: "30", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await editor.getByRole("button", { name: "10", exact: true }).click();
+    await expect(editor.getByRole("button", { name: "10", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(editor.getByRole("button", { name: "문항 자동 복구" })).toBeInViewport({ ratio: 0.99 });
     await expect(editor.getByRole("button", { name: "OMR 생성" })).toBeInViewport({ ratio: 0.99 });
     await page.keyboard.press("Escape");

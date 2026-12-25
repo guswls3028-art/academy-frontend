@@ -91,7 +91,8 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
     });
   }, [serverAnswers]);
 
-  const [omrQuestionCount, setOmrQuestionCount] = useState<(typeof QUESTION_COUNTS)[number]>(20);
+  const [selectedCount, setSelectedCount] = useState<(typeof QUESTION_COUNTS)[number] | null>(null);
+  const omrQuestionCount = selectedCount ?? QUESTION_COUNTS.find(count => count === questions.length) ?? 20;
   const invalidateQuestions = () =>
     qc.invalidateQueries({ queryKey: adminMaterialsQueryKeys.sheetQuestions(id) });
   const invalidateAnswerKey = () =>
@@ -163,7 +164,7 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
                   intent={omrQuestionCount === qc2 ? "primary" : "secondary"}
                   size="sm"
                   aria-pressed={omrQuestionCount === qc2}
-                  onClick={() => setOmrQuestionCount(qc2)}
+                  onClick={() => setSelectedCount(qc2)}
                 >
                   {qc2}
                 </Button>
@@ -243,7 +244,7 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
 
             {questions.length === 0 && (
               <div className="text-xs text-[var(--color-text-muted)]">
-                문항이 없습니다. 상단의 “문항 자동 복구”로 question ROI 기반 문항을 생성하세요.
+                문항이 없습니다. 위에서 문항 수를 선택한 뒤 ‘문항 자동 복구’를 누르세요.
               </div>
             )}
 

@@ -182,6 +182,12 @@ test("게시판 상세는 조회 실패 후 복구되고 홈페이지 미게시 
   await page.getByRole("button", { name: "다시 시도" }).click();
   await expect(page.getByRole("heading", { name: "사진 저장 확인" })).toBeVisible();
   expect(postReads).toBeGreaterThan(0);
+  const shortcut = page.getByTestId("landing-role-fab-toggle");
+  await shortcut.click();
+  await expect(shortcut).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(shortcut).toHaveAttribute("aria-expanded", "false");
+  await expect(shortcut).toBeFocused();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const key of ["board", "qna", "notice", "materials"]) {

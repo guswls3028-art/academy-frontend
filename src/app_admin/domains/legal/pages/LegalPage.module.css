@@ -191,10 +191,19 @@
   }
 
   .article td:first-child {
-    min-width: 7.5em;
+    min-width: 8.5em;
   }
 
   .article td:not(:first-child) {
     min-width: 10em;
+  }
+
+  .article td:nth-child(3):last-child {
+    min-width: 5em;
+  }
+
+  .article li strong {
+    display: inline-block;
+    max-width: 100%;
   }
 }

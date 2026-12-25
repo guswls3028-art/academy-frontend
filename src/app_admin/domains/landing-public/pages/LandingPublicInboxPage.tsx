@@ -82,10 +82,10 @@ export default function LandingPublicInboxPage() {
 
 function TabButton({ on, onClick, label, badge, testid }: { on: boolean; onClick: () => void; label: string; badge?: number; testid: string }) {
   return (
-    <button type="button" onClick={onClick} data-testid={testid}
+    <button type="button" onClick={onClick} aria-pressed={on} data-testid={testid}
       style={{
         padding: "12px clamp(4px, 1.4vw, 18px)", whiteSpace: "nowrap", background: "transparent", border: "none",
-        borderBottom: `2px solid ${on ? "#2563EB" : "transparent"}`,
+        borderBottom: `2px solid ${on ? "var(--color-primary)" : "transparent"}`,
         color: on ? "var(--color-text-primary)" : "var(--color-text-secondary)",
         fontSize: 14, fontWeight: on ? 700 : 600, cursor: "pointer",
         letterSpacing: "-0.01em", display: "inline-flex", alignItems: "center", gap: 6,
@@ -93,7 +93,7 @@ function TabButton({ on, onClick, label, badge, testid }: { on: boolean; onClick
     >
       <span>{label}</span>
       {!!badge && badge > 0 && (
-        <span style={{ minWidth: 20, padding: "2px 7px", borderRadius: 999, background: "#ef4444", color: "#fff", fontSize: 11, fontWeight: 700 }}>
+        <span style={{ minWidth: 20, padding: "2px 7px", borderRadius: 999, background: "#b91c1c", color: "#fff", fontSize: 11, fontWeight: 700 }}>
           {badge}
         </span>
       )}
@@ -136,19 +136,19 @@ function PendingReviewsPanel({ onChange }: { onChange: () => void }) {
     <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
       {list.map((r) => (
         <li key={r.id} data-testid={`pending-review-${r.id}`}
-          style={{ padding: 16, background: "#fff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: 12 }}
+          style={{ padding: 16, background: "var(--color-bg-surface)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-divider)", borderRadius: 12 }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Stars n={r.rating} />
               {r.is_verified && <Chip color="#0a8d4d" bg="#dcfce7">✓ 인증</Chip>}
-              <span style={{ fontSize: 12, color: "#64748B" }}>{r.display_name} · {r.grade || "—"} · {r.subject || "—"}</span>
+              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{r.display_name} · {r.grade || "—"} · {r.subject || "—"}</span>
             </div>
             <Link to={`/landing/reviews/${r.id}`} target="_blank" rel="noreferrer"
-              style={{ fontSize: 12, color: "#2563EB", textDecoration: "underline", textUnderlineOffset: 2 }}
+              style={{ fontSize: 12, color: "var(--color-primary)", textDecoration: "underline", textUnderlineOffset: 2 }}
             >미리보기 ↗</Link>
           </div>
-          {r.title && <div style={{ fontSize: 14, fontWeight: 700, color: "#0F172A", marginBottom: 6 }}>{r.title}</div>}
+          {r.title && <div style={{ fontSize: 14, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 6 }}>{r.title}</div>}
           <div style={{ marginTop: 12, display: "flex", gap: 6, flexWrap: "wrap" }}>
             <ActionBtn color="#0a8d4d" bg="#dcfce7" onClick={() => act(r.id, { status: "approved" })} testid={`approve-${r.id}`}>승인</ActionBtn>
             {!r.is_verified && (
@@ -192,21 +192,21 @@ function ReportsPanel({ onChange }: { onChange: () => void }) {
     <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
       {list.map((r) => (
         <li key={r.id} data-testid={`pending-report-${r.id}`}
-          style={{ padding: 16, background: "#fff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: 12 }}
+          style={{ padding: 16, background: "var(--color-bg-surface)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-divider)", borderRadius: 12 }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <Chip color="#b91c1c" bg="#fee2e2">{REASON_LABEL[r.reason]}</Chip>
               <Chip color="#475569" bg="#f1f5f9">{TARGET_LABEL[r.target_kind]} #{r.target_id}</Chip>
               {r.target_status && <Chip color="#475569" bg="#f8fafc">{r.target_status}</Chip>}
-              <span style={{ fontSize: 12, color: "#64748B" }}>{new Date(r.created_at).toLocaleString()}</span>
+              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{new Date(r.created_at).toLocaleString()}</span>
             </div>
             <Link to={r.target_kind === "board" ? `/landing/board/${r.target_id}` : r.target_kind === "review" ? `/landing/reviews/${r.target_id}` : `/landing/board/${r.target_id}`}
               target="_blank" rel="noreferrer"
-              style={{ fontSize: 12, color: "#2563EB", textDecoration: "underline", textUnderlineOffset: 2 }}
+              style={{ fontSize: 12, color: "var(--color-primary)", textDecoration: "underline", textUnderlineOffset: 2 }}
             >미리보기 ↗</Link>
           </div>
-          <div style={{ fontSize: 13, color: "#0F172A", marginBottom: 6 }}>{r.target_preview || "(대상 미리보기 없음)"}</div>
+          <div style={{ fontSize: 13, color: "var(--color-text-primary)", marginBottom: 6 }}>{r.target_preview || "(대상 미리보기 없음)"}</div>
           {r.description && (
             <div style={{ marginTop: 6, padding: "8px 12px", background: "#f8fafc", borderRadius: 8, fontSize: 12, color: "#475569", lineHeight: 1.5 }}>
               <strong>신고 사유:</strong> {r.description}
@@ -273,26 +273,26 @@ function BlocksPanel() {
 
   return (
     <div>
-      <div style={{ padding: 16, background: "#fff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: 12, marginBottom: 16 }}>
+      <div style={{ padding: 16, background: "var(--color-bg-surface)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-divider)", borderRadius: 12, marginBottom: 16 }}>
         <h3 style={{ margin: "0 0 10px", fontSize: 14, fontWeight: 700, letterSpacing: "-0.01em" }}>새 차단 추가</h3>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input type="number" value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)}
             data-testid="block-user-id"
             aria-label="차단할 사용자 ID"
             placeholder="사용자 ID"
-            style={{ width: 140, padding: "9px 12px", borderRadius: 8, border: "1px solid rgba(0,0,0,0.1)", fontSize: 13, outline: "none" }}
+            style={{ width: 140, padding: "9px 12px", borderRadius: 8, border: "1px solid var(--color-border-divider)", background: "var(--color-bg-surface)", color: "var(--color-text-primary)", fontSize: 13 }}
           />
           <input type="text" value={reasonInput} onChange={(e) => setReasonInput(e.target.value)}
             data-testid="block-reason"
             aria-label="차단 사유"
             placeholder="사유 (선택)" maxLength={200}
-            style={{ flex: "1 1 220px", minWidth: 200, padding: "9px 12px", borderRadius: 8, border: "1px solid rgba(0,0,0,0.1)", fontSize: 13, outline: "none" }}
+            style={{ flex: "1 1 220px", minWidth: 0, padding: "9px 12px", borderRadius: 8, border: "1px solid var(--color-border-divider)", background: "var(--color-bg-surface)", color: "var(--color-text-primary)", fontSize: 13 }}
           />
           <button type="button" onClick={add} data-testid="block-submit"
-            style={{ padding: "9px 18px", borderRadius: 999, border: "none", background: "#0F172A", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+            style={{ padding: "9px 18px", borderRadius: 999, border: "none", background: "var(--color-primary)", color: "var(--text-on-primary)", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
           >차단</button>
         </div>
-        <p style={{ margin: "10px 0 0", fontSize: 11, color: "#64748B" }}>※ 차단된 사용자는 board/review/reply 작성이 제한됩니다. 기존 글은 자동 숨김되지 않으므로 별도로 모더레이션하세요.</p>
+        <p style={{ margin: "10px 0 0", fontSize: 11, color: "var(--color-text-secondary)" }}>차단된 사용자는 자유게시글, 후기와 댓글을 쓸 수 없습니다. 기존 글은 그대로 남으므로 필요한 경우 별도로 처리하세요.</p>
       </div>
 
       {list === null ? <Skeleton rows={3} />
@@ -301,16 +301,16 @@ function BlocksPanel() {
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
             {list.map((b) => (
               <li key={b.id} data-testid={`block-row-${b.blocked_user_id}`}
-                style={{ padding: "12px 16px", background: "#fff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}
+                style={{ padding: "12px 16px", background: "var(--color-bg-surface)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-divider)", borderRadius: 12, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <span style={{ fontSize: 13, fontWeight: 700 }}>#{b.blocked_user_id}</span>
-                  <span style={{ fontSize: 13, color: "#0F172A" }}>{b.blocked_user_name || "(이름 없음)"}</span>
-                  {b.reason && <span style={{ fontSize: 12, color: "#64748B" }}>· {b.reason}</span>}
+                  <span style={{ fontSize: 13, color: "var(--color-text-primary)" }}>{b.blocked_user_name || "(이름 없음)"}</span>
+                  {b.reason && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>· {b.reason}</span>}
                 </div>
                 <button type="button" onClick={() => remove(b.blocked_user_id)}
                   data-testid={`unblock-${b.blocked_user_id}`}
-                  style={{ padding: "6px 12px", borderRadius: 999, border: "1px solid rgba(239,68,68,0.3)", background: "transparent", color: "#ef4444", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                  style={{ padding: "6px 12px", borderRadius: 999, border: "1px solid rgba(239,68,68,0.3)", background: "transparent", color: "var(--color-danger)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
                 >해제</button>
               </li>
             ))}
@@ -335,7 +335,7 @@ function Skeleton({ rows }: { rows: number }) {
 
 function Empty({ message }: { message: string }) {
   return (
-    <div style={{ padding: "48px 24px", textAlign: "center", color: "#64748B", fontSize: 13.5, background: "#fafbfc", border: "1px dashed rgba(0,0,0,0.08)", borderRadius: 12 }}>
+    <div style={{ padding: "48px 24px", textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13.5, background: "var(--color-bg-surface-soft)", border: "1px dashed var(--color-border-divider)", borderRadius: 12 }}>
       {message}
     </div>
   );

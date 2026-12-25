@@ -1,10 +1,11 @@
 .editor {
+  text-wrap: pretty;
   --report-accent: var(--tc-primary, var(--color-primary, #24558f));
-  --report-accent-soft: var(--tc-primary-bg, color-mix(in srgb, var(--report-accent) 10%, white));
+  --report-accent-soft: var(--tc-primary-bg, color-mix(in srgb, var(--report-accent) 10%, var(--report-surface)));
   --report-surface: var(--tc-surface, var(--color-bg-surface, #fff));
   --report-surface-soft: var(--tc-surface-soft, var(--color-bg-subtle, #f4f7fb));
   --report-border: var(--tc-border, var(--color-border, #dce4ee));
-  --report-text: var(--tc-text, var(--color-text, #152033));
+  --report-text: var(--tc-text, var(--color-text-primary, #152033));
   --report-muted: var(--tc-text-muted, var(--color-text-muted, #66758c));
 
   padding: 20px;
@@ -207,7 +208,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 16px;
-  color: white;
+  color: var(--tc-primary-contrast, var(--text-on-primary, white));
   background: var(--report-accent);
 }
 
