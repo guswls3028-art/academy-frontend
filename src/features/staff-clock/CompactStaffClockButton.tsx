@@ -4,12 +4,13 @@ import { AdminModal, ModalBody, ModalHeader } from "@/shared/ui/modal";
 import { Button, EmptyState } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import type { AssignedWorkType } from "./api";
-import { useStaffClock } from "./useStaffClock";
+import { useStaffClock, useWorkElapsedLabel } from "./useStaffClock";
 import styles from "./CompactStaffClockButton.module.css";
 
 export default function CompactStaffClockButton() {
   const [open, setOpen] = useState(false);
   const clock = useStaffClock();
+  const timeLabel = useWorkElapsedLabel(clock.isWorking ? clock.current : undefined);
 
   const hasRecoverableIdentityState = clock.staffMeQ.isLoading || clock.staffMeQ.isError;
   if (!clock.canUseClock && !hasRecoverableIdentityState) return null;
@@ -27,7 +28,7 @@ export default function CompactStaffClockButton() {
     : clock.currentQ.isLoading || clock.staffMeQ.isLoading
     ? "근무 상태 확인 중"
     : clock.isWorking
-      ? `${currentType ?? "근무"} ${statusLabel}, ${clock.timeLabel}`
+      ? `${currentType ?? "근무"} ${statusLabel}, ${timeLabel}`
       : "출근하지 않음, 근무 상태 열기";
 
   const startSelectedWork = async (workType: AssignedWorkType) => {
@@ -105,7 +106,7 @@ export default function CompactStaffClockButton() {
                 </span>
                 <span className={styles.workType}>{currentType}</span>
               </div>
-              <div className={styles.elapsed}>{clock.timeLabel}</div>
+              <div className={styles.elapsed}>{timeLabel}</div>
               <div className={styles.meta}>
                 {clock.current?.status !== "OFF" && clock.current?.hourly_wage != null
                   ? `${clock.current.hourly_wage.toLocaleString()}원/시간 · 퇴근 시 최종 금액 계산`
@@ -118,7 +119,7 @@ export default function CompactStaffClockButton() {
                     size="md"
                     disabled={clock.isMutating}
                     leftIcon={<Play size={16} aria-hidden />}
-                    onClick={() => void clock.endBreak()}
+                    onClick={() => void clock.endBreak().catch(() => undefined)}
                   >
                     {clock.isBreakEnding ? "처리 중" : "근무 다시 시작"}
                   </Button>
@@ -128,7 +129,7 @@ export default function CompactStaffClockButton() {
                     size="md"
                     disabled={clock.isMutating}
                     leftIcon={<Coffee size={16} aria-hidden />}
-                    onClick={() => void clock.startBreak()}
+                    onClick={() => void clock.startBreak().catch(() => undefined)}
                   >
                     {clock.isBreakStarting ? "처리 중" : "휴식"}
                   </Button>

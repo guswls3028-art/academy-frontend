@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   buildOperationalNotificationItems,
@@ -16,7 +17,9 @@ import {
 import useAuth from "@/auth/hooks/useAuth";
 import { academyDate } from "@/shared/utils/localDate";
 
-export function useOperationalNotificationCounts() {
+// The persistent workspace header owns the timer. Menus and pages observe the same
+// role-scoped result without starting another request when they open between ticks.
+export function useOperationalNotificationCounts({ poll = false } = {}) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const includeConsult = user?.tenantRole === "owner" || user?.tenantRole === "admin";
@@ -39,14 +42,17 @@ export function useOperationalNotificationCounts() {
       );
     },
     staleTime: 20 * 1000,
-    refetchInterval: 30 * 1000,
-    refetchOnWindowFocus: query =>
+    refetchInterval: poll ? 30_000 : false,
+    refetchOnMount: query => poll || Boolean(query.state.data?.failures.length),
+    refetchOnWindowFocus: query => poll &&
       query.state.dataUpdatedAt && academyDate(query.state.dataUpdatedAt) !== academyDate() ? "always" : false,
   });
 
-  const counts: OperationalNotificationCounts = q.data?.counts ?? createEmptyOperationalNotificationCounts();
+  const counts: OperationalNotificationCounts = useMemo(
+    () => q.data?.counts ?? createEmptyOperationalNotificationCounts(), [q.data?.counts],
+  );
   const failures: OperationalNotificationSource[] = q.data?.failures ?? [];
-  const items: OperationalNotificationItem[] = buildOperationalNotificationItems(counts);
+  const items: OperationalNotificationItem[] = useMemo(() => buildOperationalNotificationItems(counts), [counts]);
 
   return {
     counts,
@@ -54,8 +60,9 @@ export function useOperationalNotificationCounts() {
     failures,
     isLoading: q.isLoading,
     isError: q.isError,
-    isFetching: q.isFetching,
-    dataUpdatedAt: q.dataUpdatedAt,
+    // Badge-only consumers need not render when an unchanged refresh starts or finishes.
+    get isFetching() { return q.isFetching; },
+    get dataUpdatedAt() { return q.dataUpdatedAt; },
     refetch: q.refetch,
   };
 }

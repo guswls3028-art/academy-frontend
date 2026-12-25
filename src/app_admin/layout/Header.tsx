@@ -178,13 +178,14 @@ export default function Header({ onOpenQuickNavigation, sidebarCollapsed, onTogg
   const handleWorkboxOpenChange = (open: boolean) => {
     workbox?.setWorkboxOpen(open);
   };
+  const adminNotifications = useAdminNotificationCounts({ poll: true });
   const {
     counts: adminCounts,
     items: adminNotificationItems,
     failures: adminNotificationFailures,
-    isFetching: adminNotificationsFetching,
     refetch: refetchAdminNotifications,
-  } = useAdminNotificationCounts();
+  } = adminNotifications;
+  const adminNotificationsFetching = alarmDropdownOpen && adminNotifications.isFetching;
   const unreadCount = adminCounts.total;
   const hasNotificationFailures = adminNotificationFailures.length > 0;
 
@@ -411,7 +412,7 @@ export default function Header({ onOpenQuickNavigation, sidebarCollapsed, onTogg
               overlayClassName="app-header__profileDropdownOverlay--workbox"
               content={
                 <div className="ds-header-dropdown app-header__alarmDropdown alarm-panel--workbox-style">
-                  <WorkboxPanelContent onClose={() => workbox.setWorkboxOpen(false)} />
+                  <WorkboxPanelContent visible={workbox.workboxOpen} onClose={() => workbox.setWorkboxOpen(false)} />
                 </div>
               }
             >

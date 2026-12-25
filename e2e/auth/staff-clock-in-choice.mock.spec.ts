@@ -711,6 +711,50 @@ test.describe("조교 로그인 출근 선택", () => {
     await expect(page.getByRole("dialog", { name: "근무 상태" }).getByText("근무 상태를 불러오지 못했습니다")).toBeVisible();
   });
 
+  test("유형이 해제된 근무도 한국 시간으로 표시하고 늦게 온 조회가 퇴근을 되돌리지 않는다", async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const calls = await installClockApp(page, "/workspace/dashboard", "admin");
+    await page.route("**/api/v1/staffs/me/", route => route.fulfill({ json: {
+      is_authenticated: true, is_superuser: false, is_staff: true, is_payroll_manager: false,
+      is_owner: false, staff_id: 77, assigned_work_types: [],
+    } }));
+    const currentPath = "**/api/v1/staffs/77/work-records/current/";
+    let releasePoll!: () => void;
+    const pending = new Promise<void>(resolve => { releasePoll = resolve; });
+    let holdPoll = false;
+    await page.route(currentPath, async route => {
+      if (calls.endCount) return route.fulfill({ json: { status: "OFF" } });
+      if (holdPoll) await pending;
+      await route.fulfill({ json: {
+        status: "BREAK", work_record_id: 901, date: "2026-08-20", started_at: "00:05:00",
+        break_started_at: "2026-08-20T01:06:02+09:00", break_total_seconds: 60,
+        work_type: 41, work_type_name: "클리닉 조교", hourly_wage: 15000,
+      } });
+    });
+    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("login-username").fill("admin77");
+    await page.getByTestId("login-password").fill("password");
+    await page.getByTestId("login-submit").click();
+    const elapsed = page.locator(".app-header__centerClockValue");
+    await expect(elapsed).toHaveText("1:00:02");
+    holdPoll = true;
+    const poll = page.waitForRequest(currentPath);
+    await page.clock.fastForward(32_000);
+    const request = await poll;
+    try {
+      await page.getByRole("button", { name: "퇴근", exact: true }).click();
+      await expect(elapsed).toHaveText("0:00");
+      expect(calls.endCount).toBe(1);
+    } finally {
+      releasePoll();
+    }
+    await (await request.response())?.finished();
+    await page.clock.runFor(100);
+    await expect(elapsed).toHaveText("0:00");
+    await expect(page.locator(".app-header__centerClockActions")).toHaveCount(0);
+  });
+
   test("근무자 아바타는 키보드 Enter로 상세를 연다", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await installClockApp(page, "/workspace/dashboard", "admin", { showWorkingStaff: true });

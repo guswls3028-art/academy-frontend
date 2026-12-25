@@ -25,6 +25,7 @@ export default function AdminNavDrawer({ onOpenQuickNavigation }: { onOpenQuickN
       title="메뉴"
       placement="left"
       open={open}
+      destroyOnHidden
       onClose={onClose}
       size={280}
       getContainer={false}

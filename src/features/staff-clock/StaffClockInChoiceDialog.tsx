@@ -35,7 +35,6 @@ export default function StaffClockInChoiceDialog() {
     hasPendingStaffClockInChoice,
     () => false,
   );
-  const clock = useStaffClock();
   const isWorkspace = location.pathname.startsWith("/workspace");
   const passwordRecommendationBlocking = Boolean(
     user?.must_change_password
@@ -46,26 +45,29 @@ export default function StaffClockInChoiceDialog() {
   );
 
   useEffect(() => {
-    if (pendingPrompt && clock.isWorking) {
+    if (pendingPrompt && user && user.tenantRole !== "staff") {
       clearStaffClockInChoicePending();
     }
-  }, [clock.isWorking, pendingPrompt]);
-
-  useEffect(() => {
-    if (pendingPrompt && clock.isAuthenticated && !clock.shouldPromptForClockIn) {
-      clearStaffClockInChoicePending();
-    }
-  }, [clock.isAuthenticated, clock.shouldPromptForClockIn, pendingPrompt]);
+  }, [user, pendingPrompt]);
 
   if (
     !pendingPrompt
     || !isWorkspace
     || accountSetupBlocking
-    || !clock.shouldPromptForClockIn
-    || clock.isWorking
+    || user?.tenantRole !== "staff"
   ) {
     return null;
   }
+
+  return <PendingClockInChoice />;
+}
+
+function PendingClockInChoice() {
+  const clock = useStaffClock();
+  useEffect(() => {
+    if (clock.isWorking) clearStaffClockInChoicePending();
+  }, [clock.isWorking]);
+  if (clock.isWorking) return null;
 
   const chooseWorkType = async (workType: AssignedWorkType) => {
     try {

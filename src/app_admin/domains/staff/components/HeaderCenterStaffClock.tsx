@@ -2,16 +2,13 @@
 // PATH: src/app_admin/domains/staff/components/HeaderCenterStaffClock.tsx
 // 헤더 중앙: 근무 중인 직원(직급 아바타 + 이름) + 총근무 시간 + 출근(초록)/휴식(노랑)/퇴근(빨강)
 
-import { useState, useEffect } from "react";
-import type { CurrentlyWorkingItem } from "@/features/staff-clock/api";
+import { useMemo } from "react";
+import type { CurrentlyWorkingItem, WorkCurrentStatus } from "@/features/staff-clock/api";
 import {
   useCurrentlyWorkingStaff,
   useStaffClock,
+  useWorkElapsedLabel,
 } from "@/features/staff-clock/useStaffClock";
-import {
-  workElapsedLabel,
-  workElapsedSeconds,
-} from "@/features/staff-clock/time";
 import { Dropdown } from "antd";
 import { Button } from "@/shared/ui/ds";
 import { StaffRoleAvatar } from "@/shared/ui/avatars";
@@ -20,25 +17,17 @@ import type { StaffRoleType } from "@/shared/ui/avatars";
 /** 직급 순서: 높은 순 좌측 배치 (대표 → 강사 → 조교) */
 const ROLE_ORDER: Record<string, number> = { owner: 0, OWNER: 0, TEACHER: 1, ASSISTANT: 2 };
 
+function CurrentWorkTime({ current }: { current?: WorkCurrentStatus }) {
+  return <>{useWorkElapsedLabel(current?.status === "OFF" ? undefined : current)}</>;
+}
+
 /** 드롭다운 내용: 직급 아이콘 + 이름 + 근무시간 (해당 직원의 date/started_at/break 기준 경과 시간) */
 function WorkingStaffDropdownContent({ item }: { item: CurrentlyWorkingItem }) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const normalized = item.role === "owner" || item.role === "OWNER" ? "owner" : item.role === "TEACHER" ? "TEACHER" : "ASSISTANT";
   const roleForAvatar: StaffRoleType = normalized as StaffRoleType;
 
-  useEffect(() => {
-    if (!item.date || !item.started_at) {
-      setElapsedSeconds(0);
-      return;
-    }
-    const tick = () => setElapsedSeconds(workElapsedSeconds(item));
-    tick();
-    if (item.break_started_at) return;
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, [item]);
-
-  const timeLabel = item.date && item.started_at ? workElapsedLabel(elapsedSeconds) : "—";
+  const elapsed = useWorkElapsedLabel(item);
+  const timeLabel = item.date && item.started_at ? elapsed : "—";
 
   return (
     <div className="app-header__workingStaffDropdown">
@@ -62,6 +51,7 @@ function WorkingAvatar({ item }: { item: CurrentlyWorkingItem }) {
   return (
     <Dropdown
       trigger={["click"]}
+      destroyOnHidden
       placement="bottomLeft"
       popupRender={() => (
         <div className="ds-header-dropdown app-header__workingStaffDropdownWrap">
@@ -87,17 +77,10 @@ function WorkingAvatar({ item }: { item: CurrentlyWorkingItem }) {
 export function HeaderCenterStaffClock() {
   const clock = useStaffClock();
   const workingQ = useCurrentlyWorkingStaff();
-  const workingList = workingQ.data ?? [];
   const staffMe = clock.staffMeQ.data;
-  const timeLabel = clock.currentQ.isError
-    ? "확인 실패"
-    : clock.currentQ.isLoading
-    ? "확인 중..."
-    : clock.timeLabel;
-
-  const sortedWorkingList = [...workingList].sort(
-    (a, b) => (ROLE_ORDER[a.role ?? ""] ?? 99) - (ROLE_ORDER[b.role ?? ""] ?? 99)
-  );
+  const sortedWorkingList = useMemo(() => [...(workingQ.data ?? [])].sort(
+    (a, b) => (ROLE_ORDER[a.role ?? ""] ?? 99) - (ROLE_ORDER[b.role ?? ""] ?? 99),
+  ), [workingQ.data]);
 
   const showOwnClock = clock.staffMeQ.isLoading
     || clock.staffMeQ.isError
@@ -151,12 +134,15 @@ export function HeaderCenterStaffClock() {
             </button>
           ) : (
             <span className="app-header__centerClockValue" aria-live="polite">
-              {clock.staffMeQ.isLoading ? "확인 중..." : timeLabel}
+              {clock.staffMeQ.isLoading || clock.currentQ.isLoading
+                ? "확인 중..."
+                : <CurrentWorkTime current={clock.current} />}
             </span>
           )}
         </div>
       )}
-      {clock.canUseClock && clock.assignedWorkTypes.length > 0 && (
+      {clock.canUseClock && !clock.currentQ.isLoading && !clock.currentQ.isError &&
+        (clock.isWorking || clock.assignedWorkTypes.length > 0) && (
         <>
           <span className="app-header__centerClockDivider" />
           <div className="app-header__centerClockActions">

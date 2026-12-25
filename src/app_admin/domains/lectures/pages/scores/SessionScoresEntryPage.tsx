@@ -12,6 +12,7 @@
 import { lazy, Suspense, useId, useState, useMemo, useRef, useEffect, useCallback, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useVisibleNow } from "@/shared/hooks/useVisibleNow";
 import { AlertCircle, ChartColumn, ChevronDown, ClipboardCheck, FileText, HeartPulse, LayoutGrid, LockKeyhole, Pencil, Plus, Printer, ScanLine, Search, Send, Trophy, Upload, UserRound, Users } from "lucide-react";
 import { useConfirm } from "@/shared/ui/confirm";
 
@@ -141,6 +142,11 @@ const ClinicPrintPreviewModal = lazy(() => import("@admin/domains/scores/public/
 const AnonymousBillboardPreviewModal = lazy(() => import("@admin/domains/scores/public/AnonymousBillboardPreviewModal"));
 const ManualExamGradingGrid = lazy(() => import("@admin/domains/results/components/ManualExamGradingGrid"));
 const OmrReviewWorkspace = lazy(() => import("@admin/domains/results/components/omr-review/OmrReviewWorkspace"));
+
+function SavedScoreAge({ savedAt }: { savedAt: number }) {
+  const now = useVisibleNow(true);
+  return <>저장됨 · {Math.max(0, Math.floor((now - savedAt) / 1000))}초 전</>;
+}
 
 export default function SessionScoresEntryPage({
   onOpenCreateExam,
@@ -463,12 +469,6 @@ export default function SessionScoresEntryPage({
     }
     panelRef.current = handle;
   }, [releaseScoreEditLease, saveScoreDraftNow]);
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (draft.draftStatus !== "saved") return;
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, [draft.draftStatus]);
 
   const saveScoresNow = useCallback(async (announce = false): Promise<boolean> => {
     if (draft.editStaleConflict) {
@@ -1746,7 +1746,7 @@ export default function SessionScoresEntryPage({
                   {draft.draftStatus === "dirty" && "저장 대기 중…"}
                   {draft.draftStatus === "saving" && "자동 저장 중…"}
                   {draft.draftStatus === "saved" && draft.lastSavedAt != null &&
-                    `저장됨 · ${Math.max(0, Math.floor((Date.now() - draft.lastSavedAt) / 1000))}초 전`}
+                    <SavedScoreAge savedAt={draft.lastSavedAt} />}
                   {draft.draftStatus === "error" && (
                     <>
                       <span className="text-[var(--color-error)]">자동 저장 실패</span>

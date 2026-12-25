@@ -48,7 +48,19 @@ function avatarSizeClass(size?: number): string {
   return "student-name-chip__avatar--32";
 }
 
-export default function StudentNameWithLectureChip({
+export default function StudentNameWithLectureChip(props: Props) {
+  if (props.clinicHighlight == null && props.enrollmentId) {
+    return <AutoHighlightedName {...props} enrollmentId={props.enrollmentId} />;
+  }
+  return <StudentNameChip {...props} />;
+}
+
+function AutoHighlightedName(props: Props & { enrollmentId: number }) {
+  const clinicHighlight = useClinicHighlight(props.enrollmentId);
+  return <StudentNameChip {...props} clinicHighlight={clinicHighlight} />;
+}
+
+function StudentNameChip({
   name,
   lectures,
   chipSize = LECTURE_CHIP_SIZE.inline,
@@ -58,12 +70,9 @@ export default function StudentNameWithLectureChip({
   highlight,
   clinicHighlight,
   examNotSubmittedCount = 0,
-  enrollmentId,
   density = "default",
   maxLectureChips,
 }: Props) {
-  const contextHighlight = useClinicHighlight(enrollmentId);
-  const isClinicHighlight = clinicHighlight ?? contextHighlight;
   const absenceCount = Math.max(0, Number(examNotSubmittedCount) || 0);
   const isAbsenceHighlight = absenceCount > 0;
   const list = Array.isArray(lectures) && lectures.length > 0
@@ -87,7 +96,7 @@ export default function StudentNameWithLectureChip({
     <span
       className={[
         "student-name-chip__name",
-        isClinicHighlight ? "ds-student-name--clinic-highlight" : "",
+        clinicHighlight ? "ds-student-name--clinic-highlight" : "",
         isAbsenceHighlight ? "student-name-chip__name--exam-absence" : "",
       ].filter(Boolean).join(" ")}
       title={isAbsenceHighlight ? `누적 미응시 ${absenceCount}회` : undefined}

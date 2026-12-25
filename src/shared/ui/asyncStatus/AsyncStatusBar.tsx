@@ -5,6 +5,7 @@ import { useCallback, useContext, useEffect, useRef, useState, type CSSPropertie
 import { VideoUploadDialogsContext } from "@/shared/media/video/videoUploadDialogs";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useVisibleNow } from "@/shared/hooks/useVisibleNow";
 import api from "@/shared/api/axios";
 import { Download, RefreshCw, Trash2 } from "lucide-react";
 import { feedback } from "@/shared/ui/feedback/feedback";
@@ -696,7 +697,7 @@ function TaskItem({ task, now, onClose }: { task: AsyncTask; now: number; onClos
 }
 
 /** 헤더 알림과 동일한 드롭다운에서 쓸 진행 상황 패널 내용 (알림과 같은 위치·애니메이션) */
-export function WorkboxPanelContent({ onClose }: { onClose: () => void }) {
+export function WorkboxPanelContent({ onClose, visible = true }: { onClose: () => void; visible?: boolean }) {
   const tasks = useAsyncStatus();
   const selectionGeneration = asyncStatusStore.getSessionGeneration();
   const currentTenantKey = getTenantCodeForApiRequest() ?? "";
@@ -716,14 +717,7 @@ export function WorkboxPanelContent({ onClose }: { onClose: () => void }) {
     });
   }, [currentTenantKey, tasks]);
 
-  // 1초 간격 갱신 — pending 작업이 있을 때 TaskItem이 elapsed/ETA를 다시 계산.
-  // now는 아래 displayTasks.map에서 TaskItem에 prop으로 전달됨.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (pendingCount === 0) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [pendingCount]);
+  const now = useVisibleNow(visible && pendingCount > 0);
 
   const [hydrateError, setHydrateError] = useState(false);
   const [hydrating, setHydrating] = useState(true);
@@ -911,16 +905,6 @@ export default function AsyncStatusBar({
 
   const pendingCount = displayTasks.filter((t) => t.status === "pending").length;
 
-  // outer 컨테이너 — 1초 간격 force re-render. trigger label("진행 중 N건")이
-  // pendingCount 변화에 따라 갱신되도록. now 값 자체는 outer에서 안 쓰고 setNow만 호출.
-  // (inner WorkboxPanelContent는 자체로 now state를 들고 있어 TaskItem prop으로 전달함.)
-  const [, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (pendingCount === 0) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [pendingCount]);
-
   // Keep the upload and its live results visible while scans are processing.
   const workboxPendingCount = displayTasks.filter(task =>
     task.status === "pending" && !task.videoUploadBatchId && !task.omrBatch,
@@ -1007,7 +991,7 @@ export default function AsyncStatusBar({
         {/* 펼쳤을 때: 목록 패널 (앵커 모드가 아닐 때만 여기서 렌더, 앵커 모드는 Header 드롭다운에서 렌더) */}
         {!isAnchorMode && (
         <div className="async-status-bar__panel">
-          <WorkboxPanelContent onClose={() => setExpanded(false)} />
+          <WorkboxPanelContent visible={expanded} onClose={() => setExpanded(false)} />
         </div>
         )}
       </div>

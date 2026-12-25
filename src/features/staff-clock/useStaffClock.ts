@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useVisibleNow } from "@/shared/hooks/useVisibleNow";
 import useAuth from "@/auth/hooks/useAuth";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { invalidatePayrollOverview } from "@/shared/staff/invalidatePayrollOverview";
@@ -16,24 +16,11 @@ import {
   type WorkCurrentStatus,
 } from "./api";
 import { staffClockQueryKeys } from "./queryKeys";
-import { workElapsedLabel, workElapsedSeconds } from "./time";
+import { workElapsedLabel, workElapsedSeconds, type WorkTimeline } from "./time";
 
-function useElapsedSeconds(current: WorkCurrentStatus | undefined) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-
-  useEffect(() => {
-    if (!current || current.status === "OFF") {
-      setElapsedSeconds(0);
-      return;
-    }
-    const tick = () => setElapsedSeconds(workElapsedSeconds(current));
-    tick();
-    if (current.status === "BREAK") return;
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [current]);
-
-  return elapsedSeconds;
+export function useWorkElapsedLabel(timeline?: WorkTimeline) {
+  const now = useVisibleNow(Boolean(timeline?.date && timeline.started_at && !timeline.break_started_at));
+  return timeline ? workElapsedLabel(workElapsedSeconds(timeline, now)) : "0:00";
 }
 
 export function useCurrentlyWorkingStaff() {
@@ -67,7 +54,12 @@ export function useStaffClock() {
     enabled: canUseClock,
     refetchInterval: 30_000,
   });
-  const elapsedSeconds = useElapsedSeconds(currentQ.data);
+  const publishCurrent = async (next: WorkCurrentStatus) => {
+    const queryKey = staffClockQueryKeys.current(staffId);
+    // A poll started before the write must not overwrite the acknowledged state.
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    queryClient.setQueryData<WorkCurrentStatus>(queryKey, next);
+  };
 
   const invalidateTotals = () => {
     queryClient.invalidateQueries({ queryKey: staffClockQueryKeys.records });
@@ -80,7 +72,7 @@ export function useStaffClock() {
 
   const startMutation = useMutation({
     mutationFn: (workType: AssignedWorkType) => startWork(staffId!, workType.id),
-    onSuccess: (record) => {
+    onSuccess: async (record) => {
       const nextCurrent: WorkCurrentStatus = {
         status: "WORKING",
         work_record_id: record.id,
@@ -92,10 +84,7 @@ export function useStaffClock() {
         break_minutes: 0,
         break_total_seconds: 0,
       };
-      queryClient.setQueryData<WorkCurrentStatus>(
-        staffClockQueryKeys.current(staffId),
-        nextCurrent,
-      );
+      await publishCurrent(nextCurrent);
       invalidateTotals();
     },
     onError: (error: unknown) => {
@@ -105,11 +94,8 @@ export function useStaffClock() {
 
   const endMutation = useMutation({
     mutationFn: (recordId: number) => endWork(recordId),
-    onSuccess: () => {
-      queryClient.setQueryData<WorkCurrentStatus>(
-        staffClockQueryKeys.current(staffId),
-        { status: "OFF" },
-      );
+    onSuccess: async () => {
+      await publishCurrent({ status: "OFF" });
       invalidateTotals();
     },
     onError: (error: unknown) => {
@@ -149,8 +135,6 @@ export function useStaffClock() {
     || endBreakMutation.isPending;
 
   return {
-    isAuthenticated: Boolean(user),
-    shouldPromptForClockIn,
     canUseClock,
     staffMeQ,
     currentQ,
@@ -160,8 +144,6 @@ export function useStaffClock() {
     isWorking,
     isOnBreak,
     recordId,
-    elapsedSeconds,
-    timeLabel: isWorking ? workElapsedLabel(elapsedSeconds) : "0:00",
     startWork: (workType: AssignedWorkType) => startMutation.mutateAsync(workType),
     endWork: () => recordId == null ? Promise.resolve(undefined) : endMutation.mutateAsync(recordId),
     startBreak: () => recordId == null ? Promise.resolve(undefined) : startBreakMutation.mutateAsync(recordId),

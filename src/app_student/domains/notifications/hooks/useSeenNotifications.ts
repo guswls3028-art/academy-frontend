@@ -85,24 +85,9 @@ function saveSeen(entries: SeenEntry[], profileId?: number | null) {
   }
 }
 
-/** 특정 ID가 이미 seen인지 확인 */
-export function isNotificationSeen(
-  type: string,
-  id: number | string,
-  profileId?: number | null,
-): boolean {
-  const key = `${type}:${id}`;
-  return loadSeen(profileId).some((e) => e.id === key);
-}
-
-/** 현재 알림 목록의 seen 필터링된 카운트 반환 */
-export function getUnseenCount(
-  type: string,
-  ids: (number | string)[],
-  profileId?: number | null,
-): number {
-  const seen = new Set(loadSeen(profileId).map((e) => e.id));
-  return ids.filter((notificationId) => !seen.has(`${type}:${notificationId}`)).length;
+/** 한 번의 집계에 사용할 현재 학생의 읽음 기록. */
+export function getSeenNotificationIds(profileId: number): ReadonlySet<string> {
+  return new Set(loadSeen(profileId).map((entry) => entry.id));
 }
 
 /** 알림 페이지에서 사용: 현재 보이는 알림들을 seen으로 마킹 + 카운트 갱신 */

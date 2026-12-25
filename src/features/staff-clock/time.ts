@@ -11,7 +11,8 @@ function parseStartedAt(date: string, time: string): number {
   const iso = normalizedTime.length <= 5
     ? `${date}T${normalizedTime}:00`
     : `${date}T${normalizedTime}`;
-  return new Date(iso).getTime();
+  // The work date and time are Asia/Seoul wall time, regardless of the device zone.
+  return Date.parse(`${iso}+09:00`);
 }
 
 export function workElapsedSeconds(
@@ -25,6 +26,7 @@ export function workElapsedSeconds(
   const effectiveNow = timeline.break_started_at
     ? new Date(timeline.break_started_at).getTime()
     : nowMs;
+  if (!Number.isFinite(startedAt) || !Number.isFinite(effectiveNow)) return 0;
   return Math.max(0, Math.floor((effectiveNow - startedAt) / 1000) - breakSeconds);
 }
 
