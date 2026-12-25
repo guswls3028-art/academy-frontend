@@ -106,13 +106,13 @@ for (const width of [1366, 1100, 390]) {
     const login = registration.getByRole("textbox", { name: "로그인 아이디 (선택)" });
     await login.fill("qa-test");
     await expect(login).toHaveAccessibleDescription(/비우면 학생 전화번호를 아이디로 사용/);
-    await expect(registration.getByRole("textbox", { name: "학교명", exact: true })).toHaveAccessibleDescription(/학교급/);
     const school = registration.getByRole("textbox", { name: "학교명", exact: true });
+    await expect(school).toHaveAccessibleDescription(/학교급/);
     const level = registration.getByRole("combobox", { name: "학교급", exact: true });
     const grade = registration.getByRole("combobox", { name: "학년", exact: true });
     await school.fill("가상초");
     await expect(level).toHaveValue("HIGH");
-    await expect(grade.getByRole("option", { name: "6학년" })).toHaveCount(0);
+    await expect(grade.locator('option[value="6"]')).toHaveCount(0);
     await grade.selectOption("2");
     await school.fill("가상중");
     await expect(level).toHaveValue("MIDDLE");
@@ -204,6 +204,17 @@ test("초중 모드에서 중학교로 바꾸면 보이지 않는 6학년을 전
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirm.getByText("가상중 · 중등", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const choices = confirm.getByRole("group", { name: "학생 초기 비밀번호", exact: true });
+  await expect(choices.locator("legend")).toHaveCSS("font-size", "15px");
+  for (const label of ["직접 입력", "랜덤 번호"]) {
+    expect(await choices.getByText(label, { exact: true }).evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    })).toBe(1);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
   for (const role of ["학생", "학부모"]) {
     await confirm.getByRole("group", { name: role + " 초기 비밀번호", exact: true }).getByLabel("랜덤 번호", { exact: true }).check();
   }
