@@ -747,7 +747,7 @@ test.describe("정성원영어 검토본 학생 홈", () => {
     const brand = page.getByTestId("stu-topbar-brand-home");
     const profile = page.getByRole("button", { name: "프로필 메뉴" });
     await expect(profile.getByText(name)).toBeVisible();
-    for (const width of [1100, 390, 320]) {
+    for (const width of [1100, 501, 411, 390, 389, 388, 320]) {
       await page.setViewportSize({ width, height: 844 });
       const logo = (await brand.boundingBox())!;
       const bell = (await page.getByTestId("stu-topbar-notif-bell").boundingBox())!;
