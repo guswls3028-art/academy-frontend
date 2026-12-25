@@ -18,6 +18,8 @@ import {
   markTaxInvoiceIssued,
 } from "@dev/domains/billing/api/billing.api";
 
+import { devQueryKeys } from "@dev/shared/queryKeys";
+
 const INVOICE_ROOT = ["dev", "billing", "invoices"] as const;
 const BANK_TRANSFER_ROOT = ["dev", "billing", "bank-transfers"] as const;
 
@@ -32,24 +34,27 @@ const KEYS = {
     [...BANK_TRANSFER_ROOT, page] as const,
 };
 
-export function useBillingTenants() {
+export function useBillingTenants(enabled: boolean, expiringOnly: boolean) {
   return useQuery({
-    queryKey: KEYS.tenants,
-    queryFn: getTenantSubscriptions,
+    enabled,
+    queryKey: [...KEYS.tenants, expiringOnly],
+    queryFn: () => getTenantSubscriptions(expiringOnly),
     staleTime: 15_000,
   });
 }
 
-export function useBillingDashboard() {
+export function useBillingDashboard(enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: KEYS.dashboard,
     queryFn: getDashboard,
     staleTime: 15_000,
   });
 }
 
-export function useBillingInvoices(params?: { status?: string; tenant?: string }) {
+export function useBillingInvoices(enabled: boolean, params?: { status?: string; tenant?: string; page?: string }) {
   return useQuery({
+    enabled,
     queryKey: KEYS.invoices(params as Record<string, string>),
     queryFn: () => getInvoices(params),
     staleTime: 15_000,
@@ -62,8 +67,7 @@ export function useExtendSubscription() {
     mutationFn: ({ programId, days }: { programId: number; days: number }) =>
       extendSubscription(programId, days),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEYS.tenants });
-      qc.invalidateQueries({ queryKey: KEYS.dashboard });
+      invalidateBilling(qc);
     },
   });
 }
@@ -73,9 +77,7 @@ export function useMarkInvoicePaid() {
   return useMutation({
     mutationFn: (invoiceId: number) => markInvoicePaid(invoiceId),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEYS.tenants });
-      qc.invalidateQueries({ queryKey: KEYS.invoices() });
-      qc.invalidateQueries({ queryKey: KEYS.dashboard });
+      invalidateBilling(qc);
     },
   });
 }
@@ -90,6 +92,7 @@ export function useBankTransferNotices(page: number) {
 }
 
 function invalidateBilling(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: devQueryKeys.dashboardSummary });
   qc.invalidateQueries({ queryKey: KEYS.bankTransferRoot });
   qc.invalidateQueries({ queryKey: KEYS.tenants });
   qc.invalidateQueries({ queryKey: KEYS.invoiceRoot });

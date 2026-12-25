@@ -52,7 +52,7 @@
 | [REAL-USE-E2E-INVENTORY.md](REAL-USE-E2E-INVENTORY.md) | 기존 E2E 자산을 실사용 운영 리뷰 관점으로 분류한 인벤토리 |
 | [DEPLOYMENT-OPERATIONS.md](DEPLOYMENT-OPERATIONS.md) | Cloudflare preview/production/rollback, scoped token, PR 무쓰기 E2E, Actions 공급망, backend/frontend release-bundle readback 계약 |
 | [DEV-INBOX-GUIDE.md](DEV-INBOX-GUIDE.md) | 공통 화면 오류·빠른 제보, 학원 직원 문의·답변, 플랫폼 문의 처리 |
-| [DEVELOPER-CONSOLE.md](DEVELOPER-CONSOLE.md) | 개발자 콘솔 정보 구조, 운영 상태 레저, 반응형 메뉴, 조회 실패·쓰기 안전 계약 |
+| [DEVELOPER-CONSOLE.md](DEVELOPER-CONSOLE.md) | 개발자 운영실의 문의 처리·초안, 운영 현황과 구독·실패 목록, 권한·복구 |
 | [AGENT-SESSIONS.md](AGENT-SESSIONS.md) | admin97 전용 Codex·Claude 세션·하위 에이전트 조직도와 상태·연결 복구 |
 | [LANDING-STUDIO.md](LANDING-STUDIO.md) | 홈페이지 템플릿 선택, 사진·메뉴·게시물 편집, 초안과 공개본, 검증 |
 | [TENANT-BRANDING.md](TENANT-BRANDING.md) | 신규 테넌트 로그인·역할별 공용 헤더 브랜딩 계약과 검증표 |

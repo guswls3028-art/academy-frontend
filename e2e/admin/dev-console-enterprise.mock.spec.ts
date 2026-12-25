@@ -14,7 +14,7 @@ function createE2eJwt(): string {
   return `e30.${payload}.e2e`;
 }
 
-async function stubDashboard(page: Page) {
+async function stubDashboard(page: Page, superuser = false) {
   await page.addInitScript((token) => {
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", "mock-platform-refresh");
@@ -47,7 +47,7 @@ async function stubDashboard(page: Page) {
       username: "platform-owner",
       name: "Platform Owner",
       is_staff: true,
-      is_superuser: false,
+      is_superuser: superuser,
       tenantRole: "owner",
       must_change_password: false,
       first_login_guide_required: false,
@@ -119,8 +119,11 @@ test.describe("개발자 콘솔 엔터프라이즈 운영 셸", () => {
     await expect(page.getByRole("heading", { name: "우선 확인 항목" })).toBeVisible();
     await expect(page.getByText("4개 항목을 우선 확인하세요")).toBeVisible();
     await expect(page.getByText("연체 인보이스", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("미답변 문의", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("미처리 문의", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "최근 활동" })).toBeVisible();
+
+    await expect(page.getByRole("link", { name: /연체 인보이스/ })).toHaveCount(0);
+    await expect(page.getByText(/슈퍼유저 전용/).first()).toBeVisible();
 
     const widths = await page.evaluate(() => ({
       client: document.documentElement.clientWidth,
@@ -163,7 +166,7 @@ test.describe("개발자 콘솔 엔터프라이즈 운영 셸", () => {
   });
 
   test("운영 목록 조회 실패를 빈 상태로 오인하지 않고 쓰기 기능을 잠근다", async ({ page }) => {
-    await stubDashboard(page);
+    await stubDashboard(page, true);
     const unavailable = (route: Route) => route.fulfill({
       status: 503,
       contentType: "application/json",
@@ -189,3 +192,109 @@ test.describe("개발자 콘솔 엔터프라이즈 운영 셸", () => {
     await expect(page.getByRole("alert").filter({ hasText: "실행 기능을 잠갔습니다" })).toBeVisible({ timeout: 15_000 });
   });
 });
+
+test("운영 요약에서 실제 실패 목록과 청구 대상 필터로 이동한다", async ({ page }) => {
+  await stubDashboard(page, true);
+  const queries: URL[] = [];
+  await page.route("**/api/v1/core/dev/audit/**", route => {
+    queries.push(new URL(route.request().url()));
+    return route.fulfill({ json: { count: 0, results: [] } });
+  });
+  await page.route("**/api/v1/billing/admin/**", route => {
+    const url = new URL(route.request().url());
+    queries.push(url);
+    if (url.pathname.endsWith("/tenants/")) return route.fulfill({ json: [] });
+    if (url.pathname.endsWith("/dashboard/")) return route.fulfill({ json: {
+      mrr: 0, total_tenants: 1, expiring_soon: 0, overdue_invoices: 0,
+    } });
+    return route.fulfill({ json: { count: 0, results: [] } });
+  });
+  await gotoAndSettle(page, `${BASE}/dev/dashboard`);
+  await page.getByRole("link", { name: /실패 작업/ }).click();
+  await expect(page.getByRole("heading", { name: /실패 기록/ })).toBeVisible();
+  await expect.poll(() => queries.find(q => q.searchParams.get("result") === "failed")?.searchParams.get("since")).toBeTruthy();
+  await page.goBack();
+  await page.getByRole("link", { name: /연체 인보이스/ }).click();
+  await expect(page.getByLabel("인보이스 상태")).toHaveValue("ATTENTION");
+  await expect.poll(() => queries.some(q => q.searchParams.get("status") === "ATTENTION")).toBe(true);
+  await page.goBack();
+  await page.getByRole("link", { name: /구독 만료 예정/ }).click();
+  await expect.poll(() => queries.some(q => q.searchParams.get("expiring") === "7")).toBe(true);
+});
+
+for (const width of [390, 1100, 1366]) {
+  test(`초안 분리와 재시도, 저장 후 재조회, 운영 현황 복구 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubDashboard(page);
+    let broken = true;
+    let memo = "";
+    let status = "open";
+    const ordering: string[] = [];
+    const replies: { content: string; idempotency_key: string }[] = [];
+    await page.route("**/api/v1/core/dev/dashboard/", route => broken
+      ? route.fulfill({ status: 403, json: { detail: "denied" } }) : route.fallback());
+    await page.route("**/api/v1/community/platform/inbox/**", route => {
+      const request = route.request();
+      const { pathname, searchParams } = new URL(request.url());
+      if (pathname.endsWith("/incidents/1/") && request.method() === "PATCH") {
+        memo = request.postDataJSON().admin_memo;
+        status = request.postDataJSON().status;
+        return route.fulfill({ json: { status, admin_memo: memo } });
+      }
+      if (pathname.endsWith("/1/replies/") && request.method() === "POST") {
+        replies.push(request.postDataJSON());
+        return replies.length === 1 ? route.fulfill({ status: 409, json: { detail: "retry" } })
+          : route.fulfill({ status: 201, json: { id: 13 } });
+      }
+      ordering.push(searchParams.get("ordering") ?? "latest");
+      const common = {
+        id: 1, source_label: "신고", created_at: "2026-01-01T01:01:00Z", inquiry_type: "bug",
+        content: "과제 화면", status: "open", context: {}, attachments: [], replies: [],
+      };
+      const items = [
+        { ...common, source: "support", subject: "과제 복구", status: replies.length >= 2 ? "resolved" : "open" },
+        { ...common, source: "incident", subject: "과제 입력", admin_memo: memo, status },
+      ];
+      const results = items.filter(item => item.status === searchParams.get("status"));
+      return route.fulfill({ json: { results, page: 1, count: results.length, summary: { open: items.filter(item => item.status === "open").length } } });
+    });
+    await gotoAndSettle(page, `${BASE}/dev/inbox`);
+    const support = page.getByTestId("inbox-item-support-1");
+    const incident = page.getByTestId("inbox-item-incident-1");
+    const detail = page.getByTestId("inbox-detail");
+    const close = () => detail.getByRole("button", { name: "상세 닫기" }).click();
+    await expect(support).toBeInViewport();
+    await expect(page.getByText(/운영 현황.*실패|운영 현황을 확인하지 못했습니다/).filter({ visible: true }).first()).toBeVisible();
+    broken = false;
+    await page.getByRole("button", { name: "새로고침" }).click();
+    await expect(page.getByText(/운영 현황.*실패|운영 현황을 확인하지 못했습니다/)).toHaveCount(0);
+    await page.getByLabel("문의 정렬").selectOption("oldest");
+    await expect.poll(() => ordering.at(-1)).toBe("oldest");
+    await support.click();
+    await detail.getByRole("textbox").fill("확인했습니다.");
+    await close();
+    await incident.click();
+    await expect(detail.getByRole("textbox")).toHaveValue("");
+    await detail.getByRole("textbox").fill("재현 후 확인");
+    await close();
+    await support.click();
+    await expect(detail.getByRole("textbox")).toHaveValue("확인했습니다.");
+    const send = detail.getByRole("button", { name: "답변 등록" });
+    await send.click();
+    await expect.poll(() => replies.length).toBe(1);
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(support).toHaveCount(0);
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toEqual(replies[1]);
+    await incident.click();
+    await expect(detail.getByRole("textbox")).toHaveValue("재현 후 확인");
+    await detail.getByRole("button", { name: "처리 완료" }).click();
+    await expect(page.getByText("처리할 문의가 없습니다")).toBeVisible();
+    await page.reload();
+    await page.getByLabel("처리 상태").selectOption("resolved");
+    await incident.click();
+    await expect(detail.getByRole("textbox")).toHaveValue("재현 후 확인");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

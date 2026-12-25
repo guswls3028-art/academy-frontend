@@ -1,12 +1,11 @@
 import { hakwonplus } from "@/shared/tenant/tenants/hakwonplus";
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import {
   Activity,
   BarChart3,
   Building2,
   ChevronRight,
-  Command,
   CreditCard,
   ExternalLink,
   GitBranch,
@@ -32,6 +31,7 @@ import { InstallAppButton } from "@/shared/pwa/InstallAppButton";
 import { useDevPwa } from "@dev/shared/hooks/useDevPwa";
 import useAuth from "@/auth/hooks/useAuth";
 import { canViewAgentSessions } from "@dev/domains/agentSessions/access";
+import { useInboxDraftStore } from "@dev/domains/inbox/hooks/useInboxDrafts";
 import s from "./DevLayout.module.css";
 
 type NavItem = {
@@ -44,21 +44,21 @@ type NavItem = {
 
 const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
   {
-    label: "개요",
+    label: "오늘",
     items: [
+      { to: "/dev/inbox", label: "문의함", description: "문의와 오늘의 운영 현황", icon: Inbox },
       { to: "/dev/dashboard", label: "운영 대시보드", description: "핵심 상태와 우선 조치", icon: LayoutDashboard },
     ],
   },
   {
-    label: "핵심 운영",
+    label: "학원 관리",
     items: [
       { to: "/dev/tenants", label: "테넌트", description: "계정·도메인·사용량", icon: Building2 },
       { to: "/dev/billing", label: "결제", description: "구독·인보이스·입금", icon: CreditCard },
-      { to: "/dev/inbox", label: "문의 운영함", description: "도입·버그·개선 의견", icon: Inbox },
     ],
   },
   {
-    label: "분석과 시스템",
+    label: "분석 · 시스템",
     items: [
       { to: "/dev/product-analytics", label: "기능 사용 신호", description: "방문·참여·완료", icon: BarChart3 },
       { to: "/dev/automation", label: "자동화", description: "감사 로그·크론", icon: Workflow },
@@ -70,7 +70,7 @@ const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
 export default function DevLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { program } = useProgram();
+  const { program, isLoading, error, tenantMismatch, refetch } = useProgram();
   const { user } = useAuth();
   const agentViewer = canViewAgentSessions(user, program);
   const navSections = NAV_SECTIONS.map(section => ({ ...section, items: section.items.filter(item => !item.agentViewerOnly || agentViewer) }));
@@ -81,10 +81,29 @@ export default function DevLayout() {
   useCommandPaletteHotkey(setPaletteOpen);
   useDevPwa();
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [mobileMenuOpen]);
+
   const productionConsole = isDeveloperConsoleHost();
   const operationsConsoleHref = productionConsole
     ? `${PRIMARY_APP_ORIGIN}/workspace`
     : "/workspace";
+
+  if (error || tenantMismatch || !program) {
+    if (isLoading) return <div className={s.empty} role="status">운영 권한 확인 중…</div>;
+    return (
+      <div className={s.empty} role="alert">
+        <p>운영 권한을 확인하지 못했습니다.</p>
+        <button className={`${s.btn} ${s.btnPrimary}`} type="button" onClick={() => void refetch()}>다시 시도</button>
+      </div>
+    );
+  }
 
   // 백엔드 OWNER_TENANT_ID(SSOT). isPlatformAdmin 미지원 백엔드는 tenantCode로 폴백.
   if (program) {
@@ -114,21 +133,21 @@ export default function DevLayout() {
         <div className={s.sidebarBrand}>
           <img className={s.brandMark} src={hakwonplus.branding.headerLogoUrl} alt="" />
           <div className={s.brandCopy}>
-            <strong>Academy Control</strong>
-            <span>Platform operations</span>
+            <strong>학원플러스</strong>
+            <span>개발자 운영실</span>
           </div>
-          <span className={s.brandTag}>DEV</span>
         </div>
 
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
+          aria-label="테넌트·사용자 검색"
           className={s.paletteButton}
           title="글로벌 검색 (Cmd/Ctrl+K)"
         >
           <Search size={16} strokeWidth={1.8} />
-          <span className={s.paletteLabel}>테넌트·사용자 검색</span>
-          <kbd className={s.paletteShortcut}><Command size={10} /> K</kbd>
+          <span className={s.paletteLabel}>통합 검색</span>
+          <kbd className={s.paletteShortcut}>Ctrl K</kbd>
         </button>
 
         <nav className={s.sidebarNav}>
@@ -145,7 +164,6 @@ export default function DevLayout() {
                   <item.icon className={s.navIcon} strokeWidth={1.8} />
                   <span className={s.navCopy}>
                     <strong>{item.label}</strong>
-                    <small>{item.description}</small>
                   </span>
                   {isActive(item.to) && <ChevronRight className={s.navChevron} aria-hidden />}
                 </Link>
@@ -172,14 +190,14 @@ export default function DevLayout() {
           <img className={s.brandMark} src={hakwonplus.branding.headerLogoUrl} alt="" />
           <div className={s.mobileTitle}>
             <strong>{currentItem.label}</strong>
-            <span>Academy Control</span>
+            <span>학원플러스 운영실</span>
           </div>
         </div>
         <div className={s.mobileTopActions}>
           <button
             type="button"
             className={s.mobileIconButton}
-            onClick={() => setPaletteOpen(true)}
+            onClick={() => { setMobileMenuOpen(false); setPaletteOpen(true); }}
             aria-label="테넌트·사용자 검색"
           >
             <Search size={19} />
@@ -249,11 +267,10 @@ export default function DevLayout() {
             <code>{program?.tenantCode || "확인 중"}</code>
           </div>
           <div className={s.ledgerContext}>
-            <span>{currentItem.label}</span>
-            <small>{currentItem.description}</small>
+            <span>{currentItem.description}</span>
           </div>
         </section>
-        <Outlet />
+        <SessionOutlet key={`${program?.tenantCode}:${user?.id}`} />
       </div>
 
       <nav className={s.mobileTabBar} aria-label="핵심 개발자 메뉴">
@@ -281,7 +298,12 @@ export default function DevLayout() {
         </button>
       </nav>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette destinations={navItems} open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );
+}
+
+function SessionOutlet() {
+  const drafts = useInboxDraftStore();
+  return <Outlet context={drafts} />;
 }

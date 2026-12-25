@@ -26,10 +26,14 @@ type SearchResult = {
 };
 
 const STAFF_ROLES = new Set(["owner", "admin", "staff", "teacher"]);
-type CommandItem = { kind: "tenant" | "user"; key: string; render: () => ReactNode; onSelect: () => void };
+type CommandItem = { kind: "tenant" | "user" | "menu"; key: string; render: () => ReactNode; onSelect: () => void };
 type PillTone = "tenant" | "user" | "role" | "inactive";
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandPalette({ open, onClose, destinations }: {
+  open: boolean;
+  onClose: () => void;
+  destinations: Array<{ label: string; description: string; to: string }>;
+}) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -45,7 +49,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       setQ("");
       setData(null);
       setError(null);
-      setTimeout(() => inputRef.current?.focus(), 30);
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
+      return () => window.clearTimeout(timer);
     }
   }, [open]);
 
@@ -53,25 +58,26 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   useEffect(() => {
     if (!open) return;
     const term = q.trim();
+    setLoading(!!term);
+    setError(null);
+    setData(null);
     if (!term) {
       setData(null);
       return;
     }
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
-      setLoading(true);
-      setError(null);
       try {
         const res = await api.get<SearchResult>("/core/dev/search/", {
           params: { q: term, limit: 8 },
           signal: ctrl.signal,
         });
-        setData(res.data);
+        if (!ctrl.signal.aborted) setData(res.data);
       } catch (e: unknown) {
         const isCanceled = (e as { name?: string })?.name === "CanceledError";
-        if (!isCanceled) setError("검색 실패");
+        if (!ctrl.signal.aborted && !isCanceled) setError("검색 실패");
       } finally {
-        setLoading(false);
+        if (!ctrl.signal.aborted) setLoading(false);
       }
     }, 220);
     return () => { ctrl.abort(); clearTimeout(t); };
@@ -88,7 +94,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [open, onClose]);
 
   const items = useMemo(() => {
-    if (!data) return [] as CommandItem[];
+    if (!q.trim()) return destinations.map<CommandItem>(item => ({
+      key: item.to, kind: "menu",
+      render: () => (
+        <div className={styles.resultLine}>
+          <strong className={styles.resultTitle}>{item.label}</strong>
+          <span className={styles.resultMuted}>{item.description}</span>
+        </div>
+      ),
+      onSelect: () => { navigate(item.to); onClose(); },
+    }));
+    if (!data || loading || error) return [] as CommandItem[];
     const arr: CommandItem[] = [];
     for (const t of data.tenants) {
       arr.push({
@@ -160,14 +176,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       });
     }
     return arr;
-  }, [data, navigate, onClose, impersonate, toast]);
+  }, [q, destinations, data, loading, error, navigate, onClose, impersonate, toast]);
 
   // 키보드 내비게이션
   const [activeIdx, setActiveIdx] = useState(0);
-  useEffect(() => { setActiveIdx(0); }, [data]);
+  useEffect(() => { setActiveIdx(0); }, [data, q, open]);
+  useEffect(() => {
+    if (open) document.getElementById(`dev-result-${activeIdx}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIdx]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || !items.length || e.target !== inputRef.current) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setActiveIdx((i) => Math.min(items.length - 1, i + 1));
@@ -194,21 +214,21 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <div className={styles.searchRow}>
           <Search className={styles.searchIcon} size={14} strokeWidth={1.8} />
           <input
+            aria-label="학원·사용자 검색"
+            aria-controls="dev-results"
+            aria-activedescendant={items[activeIdx] ? `dev-result-${activeIdx}` : undefined}
             ref={inputRef}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setData(null); setQ(e.target.value); }}
             placeholder="테넌트 코드/이름/도메인 또는 사용자 ID/이름/전화…"
             className={styles.searchInput}
           />
           <span className={styles.shortcut}>ESC</span>
         </div>
 
-        <div className={styles.results}>
-          {!q.trim() ? (
-            <div className={styles.stateMessage}>
-              테넌트 또는 사용자를 입력하세요. (↑↓ 이동, Enter 선택)
-            </div>
-          ) : loading ? (
+        <div id="dev-results" className={styles.results}>
+          {!q.trim() && <div className={styles.menuLabel}>바로 이동 · ↑↓ 선택 후 Enter</div>}
+          {loading ? (
             <div className={styles.stateMessage}>검색 중…</div>
           ) : error ? (
             <div className={`${styles.stateMessage} ${styles.stateMessageError}`}>{error}</div>
@@ -217,6 +237,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           ) : (
             items.map((item, idx) => (
               <div
+                id={`dev-result-${idx}`}
                 key={item.key}
                 onClick={item.onSelect}
                 onMouseEnter={() => setActiveIdx(idx)}

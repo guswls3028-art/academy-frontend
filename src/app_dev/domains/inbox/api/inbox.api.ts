@@ -68,6 +68,7 @@ export type InboxSummary = {
 };
 
 export type InboxFilters = {
+  ordering?: "oldest";
   topic?: "landing-design";
   type: InboxType | "all";
   status: InboxStatus | "all";
@@ -88,6 +89,7 @@ export async function getInboxItems(filters: InboxFilters): Promise<InboxRespons
   const res = await api.get<InboxResponse>("/community/platform/inbox/", {
     params: {
       type: filters.type,
+      ordering: filters.ordering,
       topic: filters.topic,
       status: filters.status,
       q: filters.q || undefined,

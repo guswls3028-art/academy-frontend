@@ -11,24 +11,17 @@ test.describe("/dev 운영 콘솔 V2", () => {
     await loginViaUI(page, "admin");
   });
 
-  test("대시보드 KPI 9장 + 시리즈 + 활동 패널 렌더", async ({ page }) => {
+  test("대시보드 우선 확인 + 시리즈 + 활동 패널 렌더", async ({ page }) => {
     await page.goto(`${ADMIN_BASE}/dev/dashboard`, { waitUntil: "load" });
 
     // 페이지 타이틀
     await expect(page.getByRole("heading", { name: "운영 대시보드" })).toBeVisible();
 
-    // KPI 라벨이 모두 보이는지 (백엔드가 살아있고 summary endpoint 응답)
     const kpiLabels = [
-      "MRR",
-      "만료 7일 이내",
-      "연체 인보이스",
-      "30일 결제액",
-      "활성 테넌트",
-      "신규 가입 7일",
-      "미답변 문의",
-      "실패 작업 24h",
-      "신규 사용자 7일",
+      "실패 작업", "구독 만료 예정", "연체 인보이스", "미처리 문의",
+      "30일 결제액", "활성 테넌트", "신규 사용자 7일",
     ];
+    await expect(page.getByText("월 반복 매출", { exact: false })).toBeVisible();
     for (const label of kpiLabels) {
       await expect(page.getByText(label, { exact: true }).first()).toBeVisible({ timeout: 10_000 });
     }
@@ -36,7 +29,7 @@ test.describe("/dev 운영 콘솔 V2", () => {
     // 신규 테넌트 30일 차트 카드
     await expect(page.getByRole("heading", { name: "신규 테넌트 30일" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "최근 활동" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "빠른 실행" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "빠른 실행" })).toBeVisible();
   });
 
   test("Cmd+K 글로벌 검색 — 테넌트 코드 검색 + 결과 클릭", async ({ page }) => {

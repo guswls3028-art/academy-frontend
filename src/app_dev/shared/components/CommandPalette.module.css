@@ -27,12 +27,12 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  border-bottom: 1px solid #dbe3ee;
+  border-bottom: 1px solid var(--dev-border);
   background: #fbfcfe;
 }
 
 .searchIcon {
-  color: #2563eb;
+  color: var(--dev-primary);
   flex-shrink: 0;
 }
 
@@ -44,7 +44,7 @@
   background: transparent;
   color: #0b1220;
   font-family: var(--app-font-sans, sans-serif);
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .searchInput::placeholder {
@@ -98,8 +98,8 @@
 
 .resultItem:hover,
 .resultItem[data-active="true"] {
-  background: #edf4ff;
-  box-shadow: inset 3px 0 #2563eb;
+  background: var(--dev-primary-subtle);
+  box-shadow: inset 3px 0 var(--dev-primary);
 }
 
 .resultLine {
@@ -158,7 +158,7 @@
 
 .pill[data-tone="tenant"] {
   background: #edf4ff;
-  color: #2563eb;
+  color: var(--dev-primary);
 }
 
 .pill[data-tone="user"] {
@@ -220,3 +220,10 @@
     transition: none;
   }
 }
+
+.menuLabel { padding: 16px 16px 6px; font-size: 12px; color: var(--dev-text-muted); }
+.resultLine { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel { animation: appear 140ms ease-out; }
+}
+@keyframes appear { from { opacity: 0; transform: translateY(-6px); } }
