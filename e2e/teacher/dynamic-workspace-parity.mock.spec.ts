@@ -1,4 +1,5 @@
 import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
+import type { BundleItem } from "../../src/app_admin/domains/exams/api/templateBundles";
 import fs from "node:fs";
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
@@ -321,6 +322,197 @@ test("모바일 직원 근태도 과거 월 날짜를 추측하지 않고 현재
   await page.getByRole("button", { name: "근태 추가", exact: true }).click();
   await expect(page.locator('input[type="date"]').last()).toHaveValue("");
 });
+
+for (const width of [390, 1366]) {
+  test(`${width}px 시험 묶음의 항목·개별 설정을 보존하고 실제 적용 강의를 표시한다`, async ({ page }) => {
+    await installWorkspaceMocks(page);
+    await page.setViewportSize({ width, height: 844 });
+    const bundle = {
+      id: 10, name: "중간 대비", description: "첫 설명", exam_count: 1, homework_count: 0,
+      items: [{ id: 11, item_type: "exam", exam_template: 7, homework_template: null,
+        title_override: "단원별 점검", template_title: "원본 시험", display_order: 0, config: { pass_score: 70 } }] as BundleItem[],
+    };
+    let failDetail = true;
+    const updates: unknown[] = [];
+    await page.route(/\/api\/v1\/exams\/bundles\//, route => {
+      const req = route.request();
+      if (req.method() === "PUT") {
+        const body = req.postDataJSON();
+        updates.push(body);
+        bundle.description = body.description;
+        bundle.homework_count = 1;
+        bundle.items.push({ id: 12, item_type: "homework", exam_template: null, homework_template: 7,
+          title_override: "", template_title: "정리 과제", display_order: 1, config: null });
+        return route.fulfill({ json: bundle });
+      }
+      if (new URL(req.url()).pathname.endsWith("/10/")) {
+        return route.fulfill({ json: failDetail ? { id: 10 } : bundle });
+      }
+      return route.fulfill({ json: { count: 1, next: null, results: [bundle] } });
+    });
+    await page.route(/\/api\/v1\/(exams|homeworks)\/templates\/with-usage\//, route =>
+      route.fulfill({ json: [{ id: 7, title: route.request().url().includes("/homeworks/") ? "정리 과제" : "원본 시험",
+        used_lectures: [{ lecture_id: 3, lecture_title: "수학 화요일반" }] }] }));
+    await gotoAndSettle(page, `${BASE}/workspace/mobile/exams/bundles`, { timeout: 20_000 });
+    const edit = page.getByRole("button", { name: "중간 대비 묶음 편집" });
+    await edit.click();
+    const form = page.getByRole("dialog", { name: "묶음 편집" });
+    await expect(form.getByText("묶음 정보를 불러오지 못했습니다")).toBeVisible();
+    await expect(form.getByRole("button", { name: "수정" })).toHaveCount(0);
+    failDetail = false;
+    await form.getByRole("button", { name: "다시 시도" }).click();
+    await expect(form).toContainText("단원별 점검");
+    await form.getByLabel("설명").fill("");
+    await form.getByRole("button", { name: "템플릿 추가" }).click();
+    const picker = page.getByRole("dialog", { name: "템플릿 선택" });
+    await picker.getByRole("button", { name: "과제" }).click();
+    await picker.getByRole("button", { name: "정리 과제" }).click();
+    await form.getByRole("button", { name: "수정", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    expect(updates).toEqual([{ name: "중간 대비", description: "", items: [
+      { item_type: "exam", exam_template_id: 7, display_order: 0, title_override: "단원별 점검", config: { pass_score: 70 } },
+      { item_type: "homework", homework_template_id: 7, display_order: 1 },
+    ] }]);
+    await page.reload();
+    await expect(page.getByText("항목 2개")).toBeVisible();
+    await edit.click();
+    await expect(form).toContainText("정리 과제");
+    await expect(form.getByLabel("설명")).toHaveValue("");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await gotoAndSettle(page, `${BASE}/workspace/mobile/exams/templates`, { timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "수학 화요일반" })).toBeVisible();
+  });
+}
+
+test("직원 명부 두 번째 페이지에서 전화만 지우면 역할과 재직 상태는 유지된다", async ({ page }) => {
+  await installWorkspaceMocks(page, { role: "owner" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const staff = { id: 8, name: "합성 강사", phone: "01000000000", role: "TEACHER", is_active: true };
+  let submitted: unknown;
+  await page.route(/\/api\/v1\/staffs\/(?:8\/)?(?:\?.*)?$/, route => {
+    const request = route.request();
+    if (request.method() === "PATCH") {
+      submitted = request.postDataJSON();
+      Object.assign(staff, submitted);
+      return route.fulfill({ json: staff });
+    }
+    const first = new URL(request.url()).searchParams.get("page") === "1";
+    return route.fulfill({ json: { count: 2, next: first ? "?page=2" : null,
+      results: [first ? { id: 7, name: "합성 조교" } : staff] } });
+  });
+  await gotoAndSettle(page, `${BASE}/workspace/mobile/staff`, { timeout: 20_000 });
+  await page.getByRole("button", { name: "합성 강사 직원 수정" }).click();
+  const form = page.getByRole("dialog", { name: "직원 편집" });
+  await form.getByLabel("전화").fill("");
+  await form.getByRole("button", { name: "수정", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  expect(submitted).toEqual({ phone: "" });
+  await page.reload();
+  const card = page.getByRole("button", { name: "합성 강사 직원 상세" });
+  await expect(card).toContainText("재직");
+  await expect(card).not.toContainText("01000000000");
+});
+
+for (const width of [390, 1366]) {
+  test(`${width}px 모바일 직원 근태는 전체 월을 확인하고 메모만 지워도 미퇴근·확정 시간이 유지된다`, async ({ page }) => {
+    await installWorkspaceMocks(page, { role: "admin" });
+    await page.setViewportSize({ width, height: 844 });
+    const month = await page.evaluate(() => {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    });
+    const records = [
+      { id: 91, staff: 8, date: month + "-02", work_type: 21, start_time: "09:02:37", end_time: null, memo: "기존 메모" },
+      { id: 92, staff: 8, date: month + "-01", end_date: month + "-02", work_type: 21, start_time: "23:00:12", end_time: "02:00:12",
+        work_hours: "3.00", amount: 36000, is_manually_edited: true, memo: "정산 확인" },
+    ];
+    const writes: unknown[] = [];
+    let duplicate = true;
+    await page.route(/\/api\/v1\/staffs\/work-records\//, async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (request.method() === "PATCH") {
+        const row = records.find(r => url.pathname.endsWith(`/${r.id}/`))!;
+        const patch = request.postDataJSON();
+        writes.push(patch);
+        return route.fulfill({ json: Object.assign(row, patch) });
+      }
+      const first = url.searchParams.get("page") !== "2";
+      const row = first || duplicate ? records[0] : records[1];
+      return route.fulfill({ json: { count: 2, next: first ? "?page=2" : null, results: [row] } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/mobile/staff/8`, { timeout: 20_000 });
+    await expect(page.getByText("근태 기록을 불러올 수 없습니다")).toBeVisible();
+    await expect(page.getByText("이번 달 총합")).toHaveCount(0);
+    duplicate = false;
+    await page.getByRole("button", { name: "다시 시도", exact: true }).click();
+    await expect(page.getByText("3.0시간", { exact: true })).toBeVisible();
+    for (const row of records) {
+      await page.getByRole("button", { name: `${row.date} 근태 편집` }).click();
+      const form = page.getByRole("dialog", { name: "근태 편집" });
+      await expect(form.getByLabel("종료")).toHaveValue(row.end_time?.slice(0, 5) ?? "");
+      await form.getByLabel("메모").fill("");
+      await form.getByRole("button", { name: "수정", exact: true }).click();
+      await expect(form).toHaveCount(0);
+    }
+    expect(writes).toEqual([{ memo: "" }, { memo: "" }]);
+    await page.reload();
+    await expect(page.getByText(/09:02 ~ 근무 중/)).toBeVisible();
+    await expect(page.getByText("36,000원", { exact: true })).toBeVisible();
+    await expect(page.getByText(/기존 메모|정산 확인/)).toHaveCount(0);
+    await page.getByRole("button", { name: `${month}-01 근태 편집` }).click();
+    const edit = page.getByRole("dialog", { name: "근태 편집" });
+    await edit.getByLabel("날짜 *").fill(month + "-03");
+    await expect(edit).toContainText(month + "-04");
+    await edit.getByRole("button", { name: "수정", exact: true }).click();
+    await expect(edit).toHaveCount(0);
+    expect(writes[2]).toEqual({ date: month + "-03", end_date: month + "-04" });
+    await expect(page.getByText(/23:00 ~ .*04 02:00/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+
+  test(`${width}px 모바일 직원 급여 탭에서 월 마감 직후 확정 정산을 다시 조회한다`, async ({ page }) => {
+    await installWorkspaceMocks(page, { role: "owner" });
+    await page.setViewportSize({ width, height: 844 });
+    const lock = { id: 19, staff: 8, year: 2026, month: 8, is_locked: true };
+    let closed = false;
+    await page.route(/\/api\/v1\/staffs\/(work-month-locks|payroll-snapshots)\//, async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (request.method() === "POST") {
+        expect(request.postDataJSON()).toEqual({ staff: 8, year: 2026, month: 8 });
+        closed = true;
+        return route.fulfill({ status: 201, json: lock });
+      }
+      const matches = closed && url.searchParams.get("month") === "8" && url.searchParams.get("year") === "2026";
+      const row = url.pathname.endsWith("/work-month-locks/") ? lock : {
+        id: 20, staff: 8, year: 2026, month: 8, work_hours: "3.00", work_amount: 36000,
+        approved_expense_amount: 2000, total_amount: 38000,
+      };
+      return route.fulfill({ json: { count: matches ? 1 : 0, next: null, results: matches ? [row] : [] } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/mobile/staff/8`, { timeout: 20_000 });
+    const month = page.locator('input[type="month"]');
+    await month.fill("2026-08");
+    await page.route(/\/api\/v1\/staffs\/expense-records\//, route => {
+      const first = new URL(route.request().url()).searchParams.get("page") === "1";
+      return route.fulfill({ json: { count: 2, next: first ? "?page=2" : null, results: [{
+        id: first ? 1 : 2, staff: 8, date: "2026-08-05", title: "교통비", amount: 1000, status: "APPROVED",
+      }] } });
+    });
+    await page.getByRole("button", { name: "비용", exact: true }).click();
+    await expect(page.getByText("2,000원", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "급여", exact: true }).click();
+    await expect(page.getByText("월을 마감하면 근태·환급 정산이 고정됩니다")).toBeVisible();
+    await page.getByRole("button", { name: "월 마감", exact: true }).click();
+    await page.getByRole("button", { name: "마감", exact: true }).click();
+    await expect(page.getByRole("button", { name: "마감됨" })).toBeVisible();
+    await expect(page.getByText("38,000원", { exact: true })).toBeVisible();
+    await month.fill("2026-09");
+    await expect(page.getByText("월을 마감하면 근태·환급 정산이 고정됩니다")).toBeVisible();
+    await expect(page.getByText("38,000원", { exact: true })).toHaveCount(0);
+  });
+}
 
 test("390px 선생님은 PC 학생 상세를 닫고 간편 업무로 선택한 모바일 정보 탭을 복원한다", async ({ page }) => {
   const apiRequests = await installWorkspaceMocks(page, { role: "teacher", userId: 3 });

@@ -1,10 +1,10 @@
-/* eslint-disable no-restricted-syntax, @typescript-eslint/no-explicit-any */
+/* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/staff/pages/StaffDetailPage.tsx
 // 직원 상세 — 근태/비용/급여 월별 조회 + 관리 (원장/조교 관리자용)
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { EmptyState , ICON } from "@/shared/ui/ds";
+import { EmptyState, ICON } from "@/shared/ui/ds";
 import { ChevronLeft, Plus, Pencil, Trash2, Check, X, Lock } from "@teacher/shared/ui/Icons";
 import { EmptyActionButton } from "@teacher/shared/ui/EmptyActionButton";
 import { Card, TabBar } from "@teacher/shared/ui/Card";
@@ -13,7 +13,9 @@ import BottomSheet from "@teacher/shared/ui/BottomSheet";
 import { teacherToast } from "@teacher/shared/ui/teacherToast";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { selectedMonthEntryDate } from "@/shared/utils/selectedMonthEntryDate";
+import { addDaysLocal } from "@/shared/utils/localDate";
 import { useConfirm } from "@/shared/ui/confirm";
+import { invalidatePayrollOverview } from "@/shared/staff/invalidatePayrollOverview";
 import {
   fetchStaffOne,
   fetchWorkRecords, createWorkRecord, updateWorkRecord, deleteWorkRecord,
@@ -35,11 +37,14 @@ const thisMonth = () => {
 
 export default function StaffDetailPage() {
   const { staffId } = useParams<{ staffId: string }>();
+  return <StaffDetail key={staffId} sid={Number(staffId)} />;
+}
+
+function StaffDetail({ sid }: { sid: number }) {
   const navigate = useNavigate();
-  const sid = Number(staffId);
 
   const [tab, setTab] = useState<Tab>("work");
-  const [month, setMonth] = useState(thisMonth());
+  const [month, setMonth] = useState(thisMonth);
   const [workFormOpen, setWorkFormOpen] = useState(false);
   const [editWork, setEditWork] = useState<WorkRecord | null>(null);
 
@@ -93,7 +98,8 @@ export default function StaffDetailPage() {
 
       {/* Month selector + lock status */}
       <div className="flex items-center gap-2">
-        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)}
+        <input type="month" aria-label="조회 월" value={month} disabled={workFormOpen}
+          onChange={(e) => { if (e.target.value) setMonth(e.target.value); }}
           className="text-sm flex-1"
           style={{ padding: "8px 12px", borderRadius: "var(--tc-radius-sm)", border: "1px solid var(--tc-border)", background: "var(--tc-surface)", color: "var(--tc-text)" }} />
         {isMonthly ? (
@@ -129,11 +135,11 @@ export default function StaffDetailPage() {
       />
 
       {tab === "work" && (
-        <WorkTab staffId={sid} month={month} isLocked={isLocked || locksError || locksLoading}
+        <WorkTab key={month} staffId={sid} month={month} isLocked={isLocked || locksError || locksLoading}
           onAdd={() => { setEditWork(null); setWorkFormOpen(true); }}
           onEdit={(r) => { setEditWork(r); setWorkFormOpen(true); }} />
       )}
-      {tab === "expense" && <ExpenseTab staffId={sid} month={month} isLocked={isLocked || locksError || locksLoading} />}
+      {tab === "expense" && <ExpenseTab key={month} staffId={sid} month={month} isLocked={isLocked || locksError || locksLoading} />}
       {tab === "payroll" && (
         <PayrollTab
           staffId={sid}
@@ -143,8 +149,8 @@ export default function StaffDetailPage() {
         />
       )}
 
-      <WorkFormSheet open={workFormOpen} onClose={() => { setWorkFormOpen(false); setEditWork(null); }}
-        staffId={sid} month={month} editData={editWork} />
+      {workFormOpen && <WorkFormSheet onClose={() => { setWorkFormOpen(false); setEditWork(null); }}
+        staffId={sid} month={month} editData={editWork} />}
     </div>
   );
 }
@@ -154,10 +160,21 @@ function LockButton({ staffId, month, isLocked, disabled = false }: { staffId: n
   const qc = useQueryClient();
   const confirm = useConfirm();
   const lockMut = useMutation({
-    mutationFn: () => createWorkMonthLock({ staff: staffId, month }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: teacherStaffQueryKeys.locks(staffId, month) });
-      teacherToast.success("월이 마감되었습니다.");
+    mutationFn: createWorkMonthLock,
+    onSuccess: async (_, target) => {
+      const [year, m] = target.month.split("-").map(Number);
+      const payroll = teacherStaffQueryKeys.payroll(target.staff, year, m);
+      const locks = teacherStaffQueryKeys.locks(target.staff, target.month);
+      // An initial request started before closing can still return an empty snapshot.
+      await Promise.all([qc.cancelQueries({ queryKey: payroll }), qc.cancelQueries({ queryKey: locks })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: locks }),
+        qc.invalidateQueries({ queryKey: payroll }),
+        qc.invalidateQueries({ queryKey: teacherStaffQueryKeys.work(target.staff, target.month) }),
+        qc.invalidateQueries({ queryKey: teacherStaffQueryKeys.expense(target.staff, target.month) }),
+        invalidatePayrollOverview(qc),
+      ]);
+      teacherToast.success(`${target.month} 월이 마감되었습니다.`);
     },
     onError: (error) => teacherToast.error(
       extractApiError(
@@ -177,13 +194,13 @@ function LockButton({ staffId, month, isLocked, disabled = false }: { staffId: n
     );
   }
   return (
-    <button disabled={disabled || lockMut.isPending} onClick={async () => {
+    <button type="button" disabled={disabled || lockMut.isPending} aria-busy={lockMut.isPending} onClick={async () => {
         const ok = await confirm({ title: "월 마감", message: `${month} 월을 마감하시겠습니까? 마감 후에는 내역을 수정할 수 없습니다.`, confirmText: "마감" });
-        if (ok) lockMut.mutate();
+        if (ok) lockMut.mutate({ staff: staffId, month });
       }}
-      className="flex items-center gap-1 text-xs font-semibold cursor-pointer"
+      className="flex items-center gap-1 text-xs font-semibold cursor-pointer motion-safe:transition-opacity disabled:opacity-60"
       style={{ padding: "7px 10px", borderRadius: "var(--tc-radius-sm)", border: "1px solid var(--tc-border-strong)", background: "var(--tc-surface)", color: "var(--tc-text-secondary)" }}>
-      월 마감
+      {lockMut.isPending ? "마감 중…" : "월 마감"}
     </button>
   );
 }
@@ -258,7 +275,7 @@ function WorkTab({ staffId, month, isLocked, onAdd, onEdit }: {
                     {r.date}{r.work_type_name ? ` · ${r.work_type_name}` : ""}
                   </div>
                   <div className="text-[11px]" style={{ color: "var(--tc-text-muted)" }}>
-                    {r.start_time?.slice(0, 5) ?? "--"} ~ {r.end_time?.slice(0, 5) ?? "--"}
+                    {r.start_time.slice(0, 5)} ~ {r.end_date && r.end_date !== r.date ? r.end_date + " " : ""}{r.end_time?.slice(0, 5) ?? "근무 중"}
                     {r.work_hours != null ? ` · ${Number(r.work_hours).toFixed(1)}h` : ""}
                     {r.amount != null ? ` · ${Number(r.amount).toLocaleString()}원` : ""}
                   </div>
@@ -266,7 +283,7 @@ function WorkTab({ staffId, month, isLocked, onAdd, onEdit }: {
                 </div>
                 {!isLocked && (
                   <div className="flex gap-0.5 shrink-0">
-                    <button onClick={() => onEdit(r)} className="flex p-1.5 cursor-pointer"
+                    <button aria-label={`${r.date} 근태 편집`} onClick={() => onEdit(r)} className="flex p-1.5 cursor-pointer"
                       style={{ background: "none", border: "none", color: "var(--tc-text-muted)" }}>
                       <Pencil size={ICON.md} />
                     </button>
@@ -424,8 +441,9 @@ function PayrollTab({
   payType?: "HOURLY" | "MONTHLY";
 }) {
   const [year, m] = month.split("-").map(Number);
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: teacherStaffQueryKeys.payroll(staffId, year, m),
+    enabled: payType !== "MONTHLY",
     // 백엔드는 year / month 분리 파라미터
     queryFn: () => fetchPayrollSnapshots({ staff: staffId, year, month: m }),
   });
@@ -445,7 +463,7 @@ function PayrollTab({
     );
   }
 
-  if (isLoading) return <EmptyState scope="panel" tone="loading" title="불러오는 중…" />;
+  if (isLoading || (isFetching && !snap)) return <EmptyState scope="panel" tone="loading" title="불러오는 중…" />;
   if (isError) {
     return (
       <EmptyState
@@ -522,48 +540,28 @@ function Row({ label, value, tone }: { label: string; value: string; tone?: "dan
 }
 
 /* ─── Work Form Sheet ─── */
-function WorkFormSheet({ open, onClose, staffId, month, editData }: {
-  open: boolean; onClose: () => void; staffId: number; month: string; editData: WorkRecord | null;
+function WorkFormSheet({ onClose, staffId, month, editData }: {
+  onClose: () => void; staffId: number; month: string; editData: WorkRecord | null;
 }) {
   const qc = useQueryClient();
   const isEdit = !!editData;
   const defaultDate = editData?.date || selectedMonthEntryDate(month);
   const [date, setDate] = useState(defaultDate);
-  const [startTime, setStartTime] = useState(editData?.start_time?.slice(0, 5) || "09:00");
-  const [endTime, setEndTime] = useState(editData?.end_time?.slice(0, 5) || "18:00");
+  const [startTime, setStartTime] = useState(editData?.start_time.slice(0, 5) ?? "09:00");
+  const [endTime, setEndTime] = useState(editData ? editData.end_time?.slice(0, 5) ?? "" : "18:00");
   const [breakMin, setBreakMin] = useState(String(editData?.break_minutes ?? 0));
-  const [workTypeId, setWorkTypeId] = useState<number | null>(
-    typeof editData?.work_type === "number" ? editData.work_type : null
-  );
+  const [selectedType, setWorkTypeId] = useState(editData?.work_type);
   const [memo, setMemo] = useState(editData?.memo || "");
+  // The mobile date picker moves the entire shift, including overnight work.
+  const endDate = editData?.end_date && date
+    ? addDaysLocal(date, (Date.parse(editData.end_date) - Date.parse(editData.date)) / 86_400_000)
+    : null;
 
-  useEffect(() => {
-    if (!open) return;
-    setDate(
-      editData?.date
-      || selectedMonthEntryDate(month),
-    );
-    setStartTime(editData?.start_time?.slice(0, 5) || "09:00");
-    setEndTime(editData?.end_time?.slice(0, 5) || "18:00");
-    setBreakMin(String(editData?.break_minutes ?? 0));
-    setWorkTypeId(
-      typeof editData?.work_type === "number" ? editData.work_type : null,
-    );
-    setMemo(editData?.memo || "");
-  }, [open, editData, month]);
-
-  const { data: workTypes } = useQuery({
+  const { data: workTypes, isLoading, isError, refetch } = useQuery({
     queryKey: teacherStaffQueryKeys.workTypes,
     queryFn: fetchWorkTypes,
-    enabled: open,
   });
-
-  // Auto-select first work type when loaded (only if creating new)
-  useEffect(() => {
-    if (!isEdit && workTypeId == null && workTypes && workTypes.length > 0) {
-      setWorkTypeId(workTypes[0].id);
-    }
-  }, [workTypes, isEdit, workTypeId]);
+  const workTypeId = selectedType ?? (isEdit ? undefined : workTypes?.[0]?.id);
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -572,46 +570,71 @@ function WorkFormSheet({ open, onClose, staffId, month, editData }: {
       if (!date.startsWith(`${month}-`)) {
         throw new Error("선택한 기준월 안의 날짜를 입력해 주세요.");
       }
-      if (startTime === endTime) {
+      if (!startTime || (!endTime && (!editData || editData.end_time))) {
+        throw new Error("시작 시간과 종료 시간을 확인해 주세요.");
+      }
+      if (!editData && startTime === endTime) {
         throw new Error("시작 시간과 종료 시간은 같을 수 없습니다.");
       }
-      const payload = {
+      const breakMinutes = Number(breakMin);
+      if (!Number.isInteger(breakMinutes) || breakMinutes < 0) {
+        throw new Error("휴게시간은 0분 이상의 정수로 입력해 주세요.");
+      }
+      if (editData) {
+        // Omitting unchanged fields preserves open shifts, exact seconds and manual pay.
+        const patch: Partial<WorkRecord> = {};
+        if (date !== editData.date) {
+          patch.date = date;
+          if (endDate) patch.end_date = endDate;
+        }
+        if (startTime !== editData.start_time.slice(0, 5)) patch.start_time = startTime;
+        if (endTime !== (editData.end_time?.slice(0, 5) ?? "")) patch.end_time = endTime;
+        if (breakMinutes !== (editData.break_minutes ?? 0)) patch.break_minutes = breakMinutes;
+        if (workTypeId !== editData.work_type) patch.work_type = workTypeId;
+        if (memo !== (editData.memo ?? "")) patch.memo = memo;
+        if (!Object.keys(patch).length) throw new Error("수정할 내용을 입력해 주세요.");
+        return updateWorkRecord(editData.id, patch);
+      }
+      return createWorkRecord({
         staff: staffId,
         date,
         start_time: startTime,
         end_time: endTime,
-        break_minutes: Number(breakMin) || 0,
+        break_minutes: breakMinutes,
         work_type: workTypeId,
         memo: memo || undefined,
-      };
-      return isEdit ? updateWorkRecord(editData!.id, payload) : createWorkRecord(payload);
+      });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: teacherStaffQueryKeys.work(staffId, month) });
+      void invalidatePayrollOverview(qc);
       teacherToast.success(isEdit ? "수정되었습니다." : "근태가 등록되었습니다.");
       onClose();
     },
-    onError: (e: any) => teacherToast.error(e?.message ?? "저장에 실패했습니다."),
+    onError: (e) => teacherToast.error(extractApiError(e, "저장에 실패했습니다.")),
   });
 
-  const hasWorkTypes = !!(workTypes && workTypes.length > 0);
-
   return (
-    <BottomSheet open={open} onClose={onClose} title={isEdit ? "근태 편집" : "근태 등록"}>
+    <BottomSheet open onClose={onClose} closeDisabled={mutation.isPending} title={isEdit ? "근태 편집" : "근태 등록"}>
       <div className="flex flex-col gap-2.5" style={{ padding: "var(--tc-space-3) 0" }}>
         <Fld label="날짜 *" value={date} onChange={setDate} type="date" />
         <div className="flex gap-2">
           <Fld label="시작" value={startTime} onChange={setStartTime} type="time" />
           <Fld label="종료" value={endTime} onChange={setEndTime} type="time" />
         </div>
+        {editData && !editData.end_time && <p className="text-xs">종료 시간을 비워 두면 근무 중 상태가 유지됩니다.</p>}
+        {endDate && endDate !== date && <p className="text-xs">퇴근일은 {endDate}입니다. 근무 날짜를 바꾸면 퇴근일도 함께 이동합니다.</p>}
         <Fld label="휴게(분)" value={breakMin} onChange={setBreakMin} type="number" />
 
         {/* 근무 유형 드롭다운 (FK 선택) */}
         <div>
           <label className="text-[11px] font-semibold block mb-1" style={{ color: "var(--tc-text-muted)" }}>근무 유형</label>
-          {hasWorkTypes ? (
+          {isLoading ? <p role="status">근무 유형을 불러오는 중…</p> : isError ? (
+            <EmptyState scope="panel" tone="error" title="근무 유형을 불러올 수 없습니다"
+              actions={<EmptyActionButton onClick={() => void refetch()}>다시 시도</EmptyActionButton>} />
+          ) : workTypes?.length ? (
             <div className="flex flex-wrap gap-1.5">
-              {workTypes!.map((wt) => (
+              {workTypes.map((wt) => (
                 <button key={wt.id} type="button" onClick={() => setWorkTypeId(wt.id)}
                   className="text-[12px] font-semibold cursor-pointer"
                   style={{

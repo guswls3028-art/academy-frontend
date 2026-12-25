@@ -29,6 +29,8 @@ const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).forma
 const LECTURE_TITLE = `QA 교사 성적 실사용 ${STAMP}`;
 const EXAM_A_TITLE = `QA 시험 A — 일차함수 그래프와 좌표 해석의 전체 풀이 확인 ${STAMP}`;
 const EXAM_B_TITLE = `QA 시험 B — 도형의 성질과 서술형 사고 과정 종합 점검 ${STAMP}`;
+const BUNDLE_NAME = `QA 묶음 ${STAMP}`;
+const BUNDLE_EXAM_TITLE = `QA 원본 시험 ${STAMP}`;
 
 type Enrollment = { id: number; student: { id: number } };
 type Exam = { id: number; title: string };
@@ -53,6 +55,8 @@ const owned = {
   clinicSessionId: 0,
   clinicParticipantId: 0,
   exams: [] as Exam[],
+  bundleExamId: 0,
+  bundleId: 0,
   enrollments: [] as Enrollment[],
   sessionEnrollmentIds: [] as number[],
   attendanceIds: [] as number[],
@@ -81,7 +85,7 @@ function apiResponse(page: Page, path: string, method = "GET") {
     && new URL(response.url()).pathname === `/api/v1${path}`, { timeout: 30_000 });
 }
 
-async function checkResponseScope(response: Response, expectedStatus: 200 | 204, selectedChild?: QaStudent): Promise<void> {
+async function checkResponseScope(response: Response, expectedStatus: 200 | 201 | 204, selectedChild?: QaStudent): Promise<void> {
   expect(response.status()).toBe(expectedStatus);
   const headers = await response.request().allHeaders();
   expect(headers["x-tenant-code"]).toBe(QA_TENANT);
@@ -147,6 +151,26 @@ async function cleanupFixture(request: APIRequestContext, testInfo: TestInfo): P
   if (!owned.adminAccess) return;
   const failures: string[] = [];
   const familyCleanupObservations: QaFamilyCleanupObservation[] = [];
+  // These standalone objects are never applied to a session. Remove the bundle before its template.
+  for (const [id, prefix, field, expected] of [
+    [owned.bundleId, "/exams/bundles/", "name", BUNDLE_NAME],
+    [owned.bundleExamId, "/exams/", "title", BUNDLE_EXAM_TITLE],
+  ] as const) {
+    if (!id) continue;
+    const path = `${prefix}${id}/`;
+    try {
+      const current = await api<Record<string, unknown>>(request, "GET", path, owned.adminAccess);
+      if (current.status === 404) continue;
+      if (current.status !== 200 || current.body?.id !== id || current.body[field] !== expected) {
+        failures.push(`${path}: fixture identity not verified`);
+        continue;
+      }
+      const deletion = await api(request, "DELETE", path, owned.adminAccess);
+      if (deletion.status !== 204 || (await api(request, "GET", path, owned.adminAccess)).status !== 404) {
+        failures.push(`${path}: deletion not verified`);
+      }
+    } catch { failures.push(`${path}: cleanup/readback transport failed`); }
+  }
   if (owned.clinicSessionId) {
     const path = `/clinic/sessions/${owned.clinicSessionId}/`;
     try {
@@ -265,6 +289,57 @@ async function openTeacherSessionThroughUi(page: Page): Promise<void> {
   }
   await mainButton(page, "성적").click();
   await expect(mainButton(page, "종합 조회")).toHaveAttribute("aria-pressed", "true");
+}
+
+async function verifyMobileExamBundle(page: Page, request: APIRequestContext) {
+  const template = await expectApi<Exam>(request, "POST", "/exams/", owned.adminAccess, {
+    title: BUNDLE_EXAM_TITLE, subject: "수학", exam_type: "template",
+  }, [201]);
+  expect(template).toMatchObject({ title: BUNDLE_EXAM_TITLE, exam_type: "template" });
+  owned.bundleExamId = template.id;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoAndSettle(page, `${QA_BASE}/workspace/mobile/exams/bundles`);
+  await page.getByRole("button", { name: "새 묶음", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "묶음 생성", exact: true });
+  await create.getByLabel("묶음 이름 *", { exact: true }).fill(BUNDLE_NAME);
+  await create.getByRole("button", { name: "템플릿 추가", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "템플릿 선택", exact: true });
+  await picker.getByRole("button", { name: BUNDLE_EXAM_TITLE }).click();
+  await expect(create).toContainText(BUNDLE_EXAM_TITLE);
+  const [created] = await Promise.all([
+    apiResponse(page, "/exams/bundles/", "POST"),
+    create.getByRole("button", { name: "생성", exact: true }).click(),
+  ]);
+  await checkResponseScope(created, 201);
+  const { id, name } = await created.json();
+  expect(name).toBe(BUNDLE_NAME);
+  expect(Number.isSafeInteger(id) && id > 0).toBe(true);
+  owned.bundleId = id;
+  const path = `/exams/bundles/${id}/`;
+  const edit = page.getByRole("button", { name: `${BUNDLE_NAME} 묶음 편집`, exact: true });
+  const readBack = async (description: string) => {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(edit).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    expect(await expectApi(request, "GET", path, owned.adminAccess)).toMatchObject({
+      id, name: BUNDLE_NAME, description, exam_count: 1, homework_count: 0,
+      items: [{ item_type: "exam", exam_template: template.id, homework_template: null, template_title: BUNDLE_EXAM_TITLE }],
+    });
+  };
+  await expect(create).toBeHidden();
+  await readBack("");
+  await edit.click();
+  const form = page.getByRole("dialog", { name: "묶음 편집", exact: true });
+  await expect(form).toContainText(BUNDLE_EXAM_TITLE);
+  const description = "원본 시험을 유지하고 설명만 변경";
+  await form.getByLabel("설명", { exact: true }).fill(description);
+  const [updated] = await Promise.all([
+    apiResponse(page, path, "PUT"),
+    form.getByRole("button", { name: "수정", exact: true }).click(),
+  ]);
+  await checkResponseScope(updated, 200);
+  await expect(form).toBeHidden();
+  await readBack(description);
 }
 
 async function enterScoreThroughUi(page: Page, student: QaStudent, exam: Exam, score: number): Promise<void> {
@@ -704,6 +779,7 @@ test.describe.serial("[real-use] teacher-app UI score save and student/parent pr
       await verifyTeacherOverview(page, request, testInfo);
     });
 
+    await verifyMobileExamBundle(page, request);
     const clinicScore = 42;
     const clinicContext = await browser.newContext({ viewport: { width: 1366, height: 844 } });
     try {
