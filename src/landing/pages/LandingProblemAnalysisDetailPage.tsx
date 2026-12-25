@@ -16,6 +16,7 @@ import {
   MatchupLandingShell,
 } from "./LandingMatchupBoardShell";
 import styles from "./LandingProblemAnalysis.module.css";
+import sequence from "./LandingProblemSequence.module.css";
 
 export default function LandingProblemAnalysisDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -139,15 +140,15 @@ export default function LandingProblemAnalysisDetailPage() {
             </div>
 
             <div className={styles.questionSequence} aria-label="문항 순서별 난이도 지도">
-              <div className={styles.mapTitle}><strong>문항 순서 지도</strong><span>색이 진할수록 높은 난도</span></div>
-              <div className={styles.sequenceCells}>
+              <div className={sequence.mapTitle}><strong>문항 순서 지도</strong><span>색이 진할수록 높은 난도</span></div>
+              <div className={sequence.sequenceCells}>
                 {snapshot.questions.map((question) => (
                   <div data-level={question.difficulty} key={`${question.number}-${question.unit}`} title={`${question.number}번 · ${question.unit} · ${question.difficulty}`}>
                     <b>{question.number}</b><small>{question.points || "-"}</small>
                   </div>
                 ))}
               </div>
-              <div className={styles.mapLegend}>
+              <div className={sequence.mapLegend}>
                 {["하", "중", "중상", "상", "최상"].map(level => (
                   <span key={level}><i data-level={level} />{level}</span>
                 ))}

@@ -209,6 +209,7 @@
 .table th { background: var(--color-bg-surface-hover); }
 @container (min-width: 700px) {
   .workspace { grid-template-columns: clamp(246px, 25%, 285px) minmax(0, 1fr); gap: 16px; }
+  :global(html[data-jsw-workspace]) .workspace { grid-template-columns: clamp(294px, 26%, 326px) minmax(0, 1fr); }
   .examGroups { grid-template-columns: 1fr; }
   .examGroups legend { margin: 0; font-size: 13px; line-height: 1.5; }
   .examFilter summary { padding: 10px; gap: 6px; word-break: keep-all; }
