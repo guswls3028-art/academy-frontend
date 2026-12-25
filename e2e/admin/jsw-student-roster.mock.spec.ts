@@ -262,6 +262,15 @@ for (const width of [320, 390]) {
     await page.getByRole("button", { name: "취소", exact: true }).click();
     await expect(account).toBeVisible();
 
+    const sheet = { id: 92, title: "겨울방학 고등 영어 독해 실전 모의고사 종합평가", subject: "영어", exam_type: "template" };
+    await page.route("**/api/v1/exams/**", route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/v1/exams/" && url.searchParams.get("exam_type") === "template") {
+        return route.fulfill({ json: [sheet] });
+      }
+      if (url.pathname === "/api/v1/exams/92/") return route.fulfill({ json: sheet });
+      return route.fallback();
+    });
     await open("materials/sheets");
     await (await checkButton("시험지 생성")).click();
     const dialog = page.getByRole("dialog", { name: "시험지 생성" });
@@ -272,6 +281,14 @@ for (const width of [320, 390]) {
     await expect(dialog.getByRole("button", { name: "생성", exact: true })).toBeEnabled();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "편집", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "시험지 상품 제작실" });
+    await expect(editor.getByText(sheet.title, { exact: true })).toBeVisible();
+    await expect(editor.getByRole("button", { name: "문항 자동 복구" })).toBeInViewport({ ratio: 0.99 });
+    await expect(editor.getByRole("button", { name: "OMR 생성" })).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
 
     await open("materials/reports");
     await checkButton("강의에서 성적표 열기");

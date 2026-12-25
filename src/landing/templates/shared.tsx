@@ -322,7 +322,7 @@ export function LandingNavBar({ config, sections, tokens, brandMark, topNavVaria
 
   return (
     <>
-      <nav style={{ position: "sticky", top: 0, zIndex: 50, background: tokens.bg, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", borderBottom: `1px solid ${tokens.border}`, padding: "0 20px" }}>
+      <nav className="landing-site-nav" style={{ position: "sticky", top: 0, zIndex: 50, background: tokens.bg, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", borderBottom: `1px solid ${tokens.border}`, padding: "var(--landing-nav-padding, 0 20px)" }}>
         <div data-studio-header={studio || undefined} style={{ maxWidth: 1280, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: resolvedTopNavVariant === "slab" ? 64 : 60, gap: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, maxWidth: 320, flexShrink: 1 }}>
             <button
@@ -698,7 +698,7 @@ function NavRoleAuthMenu({ cta: _cta, ctaLink: _ctaLink, tokens, preview, varian
       data-testid="landing-nav-myconsole"
       style={{
         display: "inline-flex", alignItems: "center", gap: 6,
-        padding: isFooter ? "11px 20px" : "8px 14px",
+        padding: isFooter ? "11px 20px" : "8px var(--landing-console-padding, 14px)",
         background: isFooter ? tokens.ctaGradient : "rgba(255,255,255,0.06)",
         color: isFooter ? tokens.ctaTextColor : tokens.textPrimary,
         border: isFooter ? "none" : `1px solid ${tokens.border}`,

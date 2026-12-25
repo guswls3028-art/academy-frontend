@@ -155,8 +155,8 @@ function SubmissionForm({ kind }: { kind: "bug" | "feedback" }) {
   const isBug = kind === "bug";
   const heading = isBug ? "버그 제보" : "피드백";
   const placeholder = isBug
-    ? "어떤 버그인지 간단히 (예: 출석 저장이 안 됩니다)"
-    : "제목 (예: 바로가기에 수납 추가 요청)";
+    ? "예: 출석이 저장되지 않아요"
+    : "예: 바로가기에 수납 추가";
 
   const ticketsQuery = useQuery({
     queryKey: [...teacherDeveloperQueryKeys.posts, kind],

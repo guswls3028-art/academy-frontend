@@ -379,3 +379,7 @@
   .highlightsLabel::before { flex-basis: 20px; }
   .highlights .sectionHeading h2 { font-size: clamp(30px, 8.8vw, 38px); }
 }
+
+@media (max-width: 389px) {
+  .fieldColumns { grid-template-columns: minmax(0, 1fr); }
+}

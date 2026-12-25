@@ -184,3 +184,17 @@
   font-style: italic;
   font-size: 0.875em;
 }
+
+@media (max-width: 520px) {
+  .article :is(th, td) {
+    padding: 8px;
+  }
+
+  .article td:first-child {
+    min-width: 7.5em;
+  }
+
+  .article td:not(:first-child) {
+    min-width: 10em;
+  }
+}

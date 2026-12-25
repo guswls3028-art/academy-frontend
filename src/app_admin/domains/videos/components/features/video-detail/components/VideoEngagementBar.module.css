@@ -68,3 +68,24 @@
   font-weight: 500;
   line-height: 1.2;
 }
+
+@media (max-width: 480px) {
+  .statPill {
+    gap: 5px;
+    padding: 10px 4px;
+  }
+
+  .label {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 359px) {
+  .statPill {
+    flex-direction: column;
+  }
+
+  .statText {
+    align-items: center;
+  }
+}

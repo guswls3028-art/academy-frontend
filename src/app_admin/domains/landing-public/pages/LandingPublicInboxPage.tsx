@@ -59,7 +59,7 @@ export default function LandingPublicInboxPage() {
   useEffect(() => { loadSummary(); }, [loadSummary]);
 
   return (
-    <div style={{ padding: "20px 24px", maxWidth: 1200, margin: "0 auto", fontFamily: "'Pretendard Variable', 'Pretendard', system-ui, sans-serif" }}>
+    <div style={{ padding: "20px clamp(8px, 4vw, 24px)", maxWidth: 1200, margin: "0 auto", fontFamily: "'Pretendard Variable', 'Pretendard', system-ui, sans-serif" }}>
       <header style={{ marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: "-0.025em" }}>외부 공개 모더레이션</h1>
         <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--color-text-secondary, #475569)" }}>
@@ -84,7 +84,7 @@ function TabButton({ on, onClick, label, badge, testid }: { on: boolean; onClick
   return (
     <button type="button" onClick={onClick} data-testid={testid}
       style={{
-        padding: "12px clamp(6px, 2vw, 18px)", whiteSpace: "nowrap", background: "transparent", border: "none",
+        padding: "12px clamp(4px, 1.4vw, 18px)", whiteSpace: "nowrap", background: "transparent", border: "none",
         borderBottom: `2px solid ${on ? "#2563EB" : "transparent"}`,
         color: on ? "var(--color-text-primary)" : "var(--color-text-secondary)",
         fontSize: 14, fontWeight: on ? 700 : 600, cursor: "pointer",

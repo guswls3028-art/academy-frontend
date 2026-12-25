@@ -131,6 +131,11 @@
     --tc-brand-align: center;
   }
 
+  :global(html[data-jsw-workspace]) .header :global(.teacher-topbar__brand) {
+    --tenant-header-surface-soft: var(--tenant-header-surface);
+    --tenant-header-edge: var(--tenant-header-surface);
+  }
+
   :global(html[data-jsw-workspace]) .header :global(.teacher-topbar__find span) {
     display: none;
   }

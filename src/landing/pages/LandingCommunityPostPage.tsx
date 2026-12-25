@@ -30,9 +30,11 @@ import {
   getCommunityAuthorRoleLabel,
   isLandingCommunityBoard,
   LANDING_COMMUNITY_BOARD_LABEL,
+  LANDING_COMMUNITY_TABS,
   type LandingCommunityBoard,
 } from "../utils/communityBoardPolicy";
 import { formatLandingDateTime as formatDateTime } from "../utils/dateFormat";
+import styles from "./LandingCommunity.module.css";
 
 const NAV_TOKENS: NavBarTokens = {
   bg: "rgba(10,14,26,0.85)",
@@ -351,13 +353,13 @@ export default function LandingCommunityPostPage() {
         <LandingNavBar config={cfg} sections={cfg.sections || []} tokens={NAV_TOKENS} brandMark={<BrandMark name={cfg.brand_name} />} />
         <section style={{ padding: "80px 24px", background: bgAlt, minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <div style={{ maxWidth: 460, textAlign: "center", padding: "48px 24px", background: cardBg, border: `1px solid ${border}`, borderRadius: 16 }}>
-            <LockKeyhole size={40} color={gold} strokeWidth={1.9} aria-hidden="true" style={{ marginBottom: 12 }} />
-            <p style={{ fontSize: 17, fontWeight: 700, margin: "0 0 8px", letterSpacing: "-0.01em" }}>학원 가족만 볼 수 있는 글이에요</p>
+            <LockKeyhole size={40} color={gold} strokeWidth={1.9} aria-hidden="true" className={styles.lockIcon} />
+            <p className={styles.lockTitle} style={{ fontSize: 17, fontWeight: 700, margin: "0 0 8px", letterSpacing: "-0.01em" }}>학원 가족만 볼 수 있는 글이에요</p>
             <p style={{ fontSize: 14, color: textSecondary, margin: "0 0 18px", lineHeight: 1.6 }}>
               학생·학부모·강사 계정으로 로그인하시면 본문과 댓글까지 모두 확인하실 수 있습니다.
             </p>
-            <Link to="/login" onClick={() => saveReturnPath()} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "12px 24px", borderRadius: 999, background: gold, color: "#0A0E1A", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>
-              로그인하고 보기 →
+            <Link to="/login" onClick={() => saveReturnPath()} className={styles.loginLink} style={{ background: gold }}>
+              로그인하고 보기&nbsp;→
             </Link>
             <div style={{ marginTop: 18 }}>
               <Link to={`/landing/community/${board}`} style={{ fontSize: 13, color: textSecondary, textDecoration: "none" }}>← 게시판 목록으로</Link>
@@ -392,14 +394,9 @@ export default function LandingCommunityPostPage() {
       <LandingNavBar config={cfg} sections={cfg.sections || []} tokens={NAV_TOKENS} brandMark={<BrandMark name={cfg.brand_name} />} />
 
       {/* 게시판 탭 — sticky. 카페 스타일(2026-05-12 nexon dnfm 차용): 게시판 사이를 탭으로 자유 이동. */}
-      <section style={{ padding: "0 24px", background: bg, borderBottom: `1px solid ${border}`, position: "sticky", top: 64, zIndex: 30, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", gap: 0, overflowX: "auto" }}>
-          {[
-            { key: "board", label: "자유게시판" },
-            { key: "qna", label: "질문게시판" },
-            { key: "notice", label: "공지사항" },
-            { key: "materials", label: "자료실" },
-          ].map((t) => {
+      <nav aria-label="커뮤니티 게시판" className={styles.tabBar} style={{ background: bg, borderBottom: `1px solid ${border}` }}>
+        <div className={styles.tabs}>
+          {LANDING_COMMUNITY_TABS.map((t) => {
             const on = t.key === board;
             return (
               <button
@@ -407,19 +404,14 @@ export default function LandingCommunityPostPage() {
                 type="button"
                 onClick={() => navigate(`/landing/community/${t.key}`)}
                 data-testid={`landing-community-post-tab-${t.key}`}
-                style={{
-                  padding: "14px 18px", border: "none", background: "transparent",
-                  color: on ? textPrimary : textSecondary,
-                  fontSize: 14.5, fontWeight: on ? 700 : 600, cursor: "pointer",
-                  letterSpacing: "-0.01em", whiteSpace: "nowrap",
-                  borderBottom: `2px solid ${on ? gold : "transparent"}`,
-                  marginBottom: -1,
-                }}
+                className={styles.tab}
+                aria-current={on ? "page" : undefined}
+                style={{ color: on ? textPrimary : textSecondary, borderBottomColor: on ? gold : "transparent" }}
               >{t.label}</button>
             );
           })}
         </div>
-      </section>
+      </nav>
 
       {/* 헤더 — 카테고리/제목/메타 */}
       <section style={{ padding: "40px 24px 24px", borderBottom: `1px solid ${border}` }}>
@@ -675,7 +667,9 @@ export default function LandingCommunityPostPage() {
           {replies === null ? (
             <ReplySkeleton border={border} cardBg={cardBg} />
           ) : replies.length === 0 ? (
-            <div style={{ padding: 32, color: textMuted, textAlign: "center", fontSize: 13 }}>아직 등록된 댓글이 없습니다. 가장 먼저 의견을 남겨주세요.</div>
+            canReply && (
+              <div style={{ padding: 32, color: textMuted, textAlign: "center", fontSize: 13 }}>아직 등록된 댓글이 없습니다. 가장 먼저 의견을 남겨주세요.</div>
+            )
           ) : (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1, borderRadius: 12, overflow: "hidden", border: `1px solid ${border}`, background: cardBg }}>
               {replies

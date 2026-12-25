@@ -928,9 +928,10 @@
 }
 
 @media (max-width: 360px) {
-  .monthCalendar {
-    width: calc(100% + 14px);
-    margin-inline: -7px;
+  .monthOverviewHeader {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
   }
 
   .headerActions {
@@ -943,7 +944,7 @@
   }
 
   .monthPanel {
-    padding-inline: 0;
+    padding-inline: 8px;
   }
 
   .monthWeekdays,

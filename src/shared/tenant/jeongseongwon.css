@@ -178,3 +178,30 @@ html[data-jsw-workspace] :is([data-app="admin"], [data-app="teacher"]) .ds-badge
     text-wrap: pretty;
   }
 }
+
+html[data-jsw-workspace] [data-app="admin"] .qna-inbox__card-meta-dot + span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  html[data-jsw-workspace] [data-app="admin"] .domain-list-toolbar:has([aria-label="출결 상태 필터"]) .ds-button {
+    padding-inline: 6px;
+  }
+}
+
+/* Leave photo and comment controls unobstructed on signed-in mobile pages. */
+@media (max-width: 640px) {
+  html[data-jsw-workspace] [data-landing-root]:has(.landing-site-nav) .landing-role-actions {
+    --role-actions-right: 8px;
+    --role-actions-top: 9px;
+    --role-actions-bottom: auto;
+    --role-actions-layer: 51;
+    --role-toggle-order: -1;
+  }
+
+  html[data-jsw-workspace] [data-landing-root]:has(.landing-role-actions) .landing-site-nav {
+    --landing-nav-padding: 0 58px 0 10px;
+    --landing-console-padding: 8px;
+  }
+}

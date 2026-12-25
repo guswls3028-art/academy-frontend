@@ -230,7 +230,7 @@ export function StaffPayrollOverview({ year, month }: Props) {
         <div className={styles.headlineMetric} data-testid="payroll-headline-metric">
           <span>공제 후 급여</span>
           <strong>{totals.reference_net_work_amount.toLocaleString()}<small>원</small></strong>
-          <p>기본 공제 −{totals.reference_deduction_total.toLocaleString()}원 (3.3%)</p>
+          <p>기본 공제 <span className="inline-block">−{totals.reference_deduction_total.toLocaleString()}원</span> (3.3%)</p>
         </div>
         <div className={styles.headlineMetric} data-testid="payroll-headline-metric">
           <span>이체 예정 총액</span>

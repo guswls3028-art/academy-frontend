@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { EmptyState } from "@/shared/ui/ds";
+import { Button, EmptyState } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import {
@@ -144,33 +144,37 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
   const problem = assets.find((a) => a.asset_type === "problem_pdf");
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-3 sm:p-6 space-y-5 break-keep [overflow-wrap:anywhere]">
       {/* TOP HEADER */}
-      <div className="flex items-start justify-between gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="text-lg font-bold">{sheetQ.data?.title}</div>
-          <div className="text-xs text-gray-500">과목: {sheetQ.data?.subject}</div>
+          <div className="text-xs text-[var(--color-text-muted)]">과목: {sheetQ.data?.subject}</div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">OMR 문항수</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-[var(--color-text-muted)]">OMR 문항 수</span>
             <div className="flex gap-2">
               {QUESTION_COUNTS.map((qc2) => (
-                <button
+                <Button
                   key={qc2}
                   type="button"
-                  className={`btn ${omrQuestionCount === qc2 ? "bg-black text-white" : ""}`}
+                  intent={omrQuestionCount === qc2 ? "primary" : "secondary"}
+                  size="sm"
+                  aria-pressed={omrQuestionCount === qc2}
                   onClick={() => setOmrQuestionCount(qc2)}
                 >
                   {qc2}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
 
-          <button
-            className="btn"
+          <Button
+            intent="secondary"
+            size="sm"
+            type="button"
             disabled={autoGenMut.isPending}
             onClick={() =>
               autoGenMut.mutate({
@@ -180,10 +184,10 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
             }
           >
             {autoGenMut.isPending ? "복구 중..." : "문항 자동 복구"}
-          </button>
+          </Button>
 
-          <button
-            className="btn-primary"
+          <Button
+            type="button" intent="primary" size="sm"
             disabled={genOmrMut.isPending}
             onClick={() =>
               genOmrMut.mutate({
@@ -193,26 +197,30 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
             }
           >
             {genOmrMut.isPending ? "생성 중..." : "OMR 생성"}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* LOCAL TABS */}
       <div className="flex items-center gap-2 border-b pb-2">
-        <button
+        <Button
           type="button"
-          className={`btn ${tab === "editor" ? "bg-black text-white" : ""}`}
+          intent={tab === "editor" ? "primary" : "secondary"}
+          size="sm"
+          aria-pressed={tab === "editor"}
           onClick={() => setTab("editor")}
         >
           편집
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className={`btn ${tab === "submissions" ? "bg-black text-white" : ""}`}
+          intent={tab === "submissions" ? "primary" : "secondary"}
+          size="sm"
+          aria-pressed={tab === "submissions"}
           onClick={() => setTab("submissions")}
         >
           제출
-        </button>
+        </Button>
       </div>
 
       {/* TAB: SUBMISSIONS */}
@@ -234,7 +242,7 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
             <div className="text-sm font-semibold">문항 / 배점 / 정답</div>
 
             {questions.length === 0 && (
-              <div className="text-xs text-gray-500">
+              <div className="text-xs text-[var(--color-text-muted)]">
                 문항이 없습니다. 상단의 “문항 자동 복구”로 question ROI 기반 문항을 생성하세요.
               </div>
             )}
@@ -242,7 +250,7 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
             {questions.map((q: SheetQuestionEntity) => {
               const key = String(q.id);
               return (
-                <div key={q.id} className="flex items-center gap-3 border rounded px-3 py-2">
+                <div key={q.id} className="flex flex-wrap items-center gap-2 border rounded px-3 py-2">
                   <div className="w-12 text-sm font-semibold">#{q.number}</div>
 
                   <SheetScoreInput
@@ -256,16 +264,19 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
                     }
                   />
 
-                  <div className="flex gap-1">
+                  <div className="flex flex-wrap gap-1">
                     {CHOICES.map((c) => (
-                      <button
+                      <Button
                         key={c}
                         type="button"
-                        className={`px-2 py-1 border rounded ${answers[key] === c ? "bg-black text-white" : ""}`}
+                        size="sm"
+                        intent={answers[key] === c ? "primary" : "secondary"}
+                        aria-pressed={answers[key] === c}
+                        aria-label={`${q.number}번 정답 ${c}`}
                         onClick={() => setAnswers((prev) => ({ ...prev, [key]: c }))}
                       >
                         {c}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
@@ -275,8 +286,8 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
 
           {/* ANSWER KEY */}
           <div className="flex justify-end">
-            <button
-              className="btn-primary"
+            <Button
+              type="button" intent="primary" size="sm"
               disabled={answerKeyMut.isPending}
               onClick={() =>
                 answerKeyMut.mutate({
@@ -287,17 +298,17 @@ export default function SheetsEditorBody({ sheetId }: { sheetId: number }) {
               }
             >
               {answerKeyMut.isPending ? "저장 중..." : "정답 저장"}
-            </button>
+            </Button>
           </div>
 
           {/* ASSETS */}
           <div className="space-y-2">
             <div className="text-sm font-semibold">생성된 자산</div>
 
-            {assetsQ.isLoading && <div className="text-xs text-gray-500">불러오는 중...</div>}
+            {assetsQ.isLoading && <div className="text-xs text-[var(--color-text-muted)]">불러오는 중...</div>}
 
             {!assetsQ.isLoading && assets.length === 0 && (
-              <div className="text-xs text-gray-500">아직 생성된 자산이 없습니다.</div>
+              <div className="text-xs text-[var(--color-text-muted)]">아직 생성된 자산이 없습니다.</div>
             )}
 
             {omr?.download_url && (
@@ -360,7 +371,8 @@ function SheetScoreInput({
       type="number"
       min={0}
       step={0.5}
-      className="w-20 input"
+      aria-label={`${question.number}번 배점`}
+      className="ds-input max-w-20"
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onBlur={handleBlur}

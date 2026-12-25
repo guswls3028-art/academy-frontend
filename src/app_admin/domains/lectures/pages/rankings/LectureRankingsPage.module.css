@@ -463,3 +463,13 @@
     transition: none;
   }
 }
+
+@media (max-width: 359px) {
+  .filterPanel { padding: 9px; }
+  .field select {
+    font-weight: 500;
+    padding-inline: 4px;
+    letter-spacing: -0.02em;
+    font-size: 13px;
+  }
+}

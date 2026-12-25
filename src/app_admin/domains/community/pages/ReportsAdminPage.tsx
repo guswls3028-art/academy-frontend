@@ -128,7 +128,7 @@ export default function ReportsAdminPage() {
             Community · 신고함
           </div>
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: "-0.02em" }}>커뮤니티 신고 관리</h1>
-          <p style={{ fontSize: 13, color: "#64748B", marginTop: 4 }}>부적절한 글/댓글을 검토하고 처리·기각하세요.</p>
+          <p style={{ fontSize: 13, color: "#64748B", marginTop: 4 }}>신고된 글과 댓글을 검토한 뒤 처리하거나 기각하세요.</p>
         </div>
         <Link to="/workspace/community/board" style={{ fontSize: 12, color: "#475569", textDecoration: "none", fontWeight: 600 }}>← 게시판 관리로</Link>
       </header>
