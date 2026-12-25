@@ -180,7 +180,9 @@ test.describe("개발자 문의 운영함의 홈페이지 디자인 요청", () 
       await attachment.close();
 
       await detail.getByRole("button", { name: "답변 등록" }).click();
-      await expect(detail.getByText(answer, { exact: true })).toBeVisible();
+      const savedAnswer = detail.getByRole("article").getByText(answer, { exact: true });
+      await expect(savedAnswer).toBeVisible();
+      await expect(detail.getByRole("textbox")).toHaveValue("");
       await expect(detail.getByText("완료", { exact: true })).toBeVisible();
       expect(replyBodies).toEqual([{ content: answer, idempotency_key: expect.stringMatching(/^[\w-]{16,80}$/) }]);
       await backToList();
@@ -189,7 +191,8 @@ test.describe("개발자 문의 운영함의 홈페이지 디자인 요청", () 
       await status.selectOption("resolved");
       await expect(request).toBeVisible();
       await request.click();
-      await expect(detail).toContainText(answer);
+      await expect(savedAnswer).toBeVisible();
+      await expect(detail.getByRole("textbox")).toHaveValue("");
 
       await backToList();
       await search.fill("메뉴 변경");

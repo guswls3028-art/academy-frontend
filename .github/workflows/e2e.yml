@@ -173,9 +173,9 @@ jobs:
     # Keep native WebKit download behavior on the validated platform;
     # ubuntu-latest image rollouts can change filenames without a source change.
     runs-on: ubuntu-24.04
-    # The serial WebKit suite previously left too little time on shard 3
-    # for the required production build, runtime smoke and theme checks.
-    timeout-minutes: ${{ matrix.shard == 3 && 90 || 75 }}
+    # Allow all three Chromium shards to finish under normal runner variance.
+    # Individual test, action and navigation limits stay in Playwright.
+    timeout-minutes: ${{ matrix.shard == 'webkit' && 75 || 90 }}
     strategy:
       fail-fast: false
       matrix:
