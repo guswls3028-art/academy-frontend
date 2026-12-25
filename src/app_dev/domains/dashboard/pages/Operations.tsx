@@ -8,10 +8,10 @@ import s from "./DashboardPage.module.css";
 
 type SummaryQuery = ReturnType<typeof useDashboardSummary>;
 
-export function updatedAt(timestamp: number) {
-  return new Date(timestamp).toLocaleTimeString("ko-KR", {
+export function UpdatedAt({ timestamp }: { timestamp: number }) {
+  return <time>{new Date(timestamp).toLocaleTimeString("ko-KR", {
     timeZone: "Asia/Seoul", hourCycle: "h23", hour: "2-digit", minute: "2-digit",
-  });
+  })} 기준</time>;
 }
 
 export function CheckReport({ check }: { check: DashboardSummary["latest_check"] }) {
@@ -86,7 +86,7 @@ export function Operations({ query, compact = false }: { query: SummaryQuery; co
         <span data-active={maintenance.enabled_for_all || maintenance.enabled_count > 0}>
           {maintenance.enabled_for_all ? "전체 점검 모드" : `점검 모드 ${maintenance.enabled_count} / ${maintenance.total}곳`}
         </span>
-        <span>운영 현황 {updatedAt(query.dataUpdatedAt)} 기준</span>
+        <span>운영 현황 <UpdatedAt timestamp={query.dataUpdatedAt} /></span>
       </div>
     </section>
   );

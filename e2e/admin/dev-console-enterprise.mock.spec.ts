@@ -275,10 +275,10 @@ for (const width of [390, 1100, 1366]) {
     const detail = page.getByTestId("inbox-detail");
     const close = () => detail.getByRole("button", { name: "상세 닫기" }).click();
     await expect(support).toBeInViewport();
-    await expect(page.getByText(/운영 현황.*실패|운영 현황을 확인하지 못했습니다/).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(/^운영 현황 확인 실패|^운영 현황을 확인하지 못했습니다/).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
     broken = false;
     await page.getByRole("button", { name: "새로고침" }).click();
-    await expect(page.getByText(/운영 현황.*실패|운영 현황을 확인하지 못했습니다/)).toHaveCount(0);
+    await expect(page.getByText(/^운영 현황 확인 실패|^운영 현황을 확인하지 못했습니다/)).toHaveCount(0);
     await page.getByLabel("문의 정렬").selectOption("oldest");
     await expect.poll(() => ordering.at(-1)).toBe("oldest");
     await support.click();

@@ -59,12 +59,14 @@ function Signups({ summary }: { summary: DashboardSummary }) {
     <section className={s.trend}>
       <header className={s.sectionHead}><h2>신규 테넌트 30일</h2><strong>{total}곳</strong></header>
       <p>최근 7일 가입 {summary.tenants.new_7d}곳</p>
-      <div className={s.bars} role="img" aria-label={`최근 30일 신규 테넌트 ${total}곳`}>
-        {days.map(row => (
-          <span key={row.date} title={`${row.date} · ${row.count}곳`} data-empty={!row.count}
-            style={{ height: `${100 * row.count / max}%` }} />
-        ))}
-      </div>
+      <svg className={s.bars} role="img" aria-label={`최근 30일 신규 테넌트 ${total}곳`}
+        viewBox="0 0 360 100" preserveAspectRatio="none">
+        {days.map((row, index) => {
+          const height = Math.max(4, 100 * row.count / max);
+          return <rect key={row.date} x={index * 12} y={100 - height} width={9} height={height}
+            rx={2} data-empty={!row.count}><title>{row.date} · {row.count}곳</title></rect>;
+        })}
+      </svg>
       <div className={s.foot}><span>{days[0].date.slice(5)}</span><span>{today.slice(5)}</span></div>
       {total > 0 && <details><summary>가입한 날짜별로 보기</summary>
         {days.filter(row => row.count > 0).map(row => <p key={row.date}>{row.date} · {row.count}곳</p>)}

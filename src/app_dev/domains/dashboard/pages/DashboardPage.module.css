@@ -97,9 +97,9 @@ a.line:hover, .event summary:hover { background: var(--dev-bg); }
 .metrics dl > div:first-child dd { width: 100%; font-size: clamp(22px, 2.2vw, 32px); letter-spacing: -0.035em; }
 .metrics a { color: #baf0db; }
 .metrics small { font-size: 12px; }
-.bars { display: flex; align-items: end; gap: 4px; height: 96px; margin: 18px 0 8px; }
-.bars span { flex: 1; min-height: 4px; background: var(--dev-primary); border-radius: 3px 3px 0 0; }
-.bars span[data-empty="true"] { background: #d4e5df; }
+.bars { display: block; width: 100%; height: 96px; margin: 18px 0 8px; }
+.bars rect { fill: var(--dev-primary); }
+.bars rect[data-empty="true"] { fill: #d4e5df; }
 .trend details { margin-top: 16px; font-size: 13px; }
 .trend summary { cursor: pointer; color: var(--dev-primary); }
 .notice { justify-content: flex-start; font-size: 13px; }

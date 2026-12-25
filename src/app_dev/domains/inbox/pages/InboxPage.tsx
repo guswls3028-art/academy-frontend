@@ -14,7 +14,7 @@ import {
 import { Badge, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { useInboxDrafts } from "../hooks/useInboxDrafts";
 import { useDashboardSummary } from "@dev/domains/dashboard/hooks/useDashboard";
-import { CheckReport, Operations, RecentActivity, RefreshButton, updatedAt } from "@dev/domains/dashboard/pages/Operations";
+import { CheckReport, Operations, RecentActivity, RefreshButton, UpdatedAt } from "@dev/domains/dashboard/pages/Operations";
 import { designReference, isDesignRequest } from "@/shared/api/contracts/landingDesign";
 import { numericDateText, numericDateTimeText } from "@/shared/utils/displayText";
 import {
@@ -188,7 +188,7 @@ export default function InboxPage() {
           <span data-testid="inbox-summary-open" className={styles.count}>
             {summary ? `미처리 ${summary.open}건` : inboxQuery.isLoading ? "확인 중" : "확인 실패"}
           </span>
-          {summary && <span className={styles.timestamp}>{updatedAt(inboxQuery.dataUpdatedAt)} 기준</span>}
+          {summary && <span className={styles.timestamp}><UpdatedAt timestamp={inboxQuery.dataUpdatedAt} /></span>}
         </div>
         <div className={styles.pageActions}>
           <DevPushControl />
@@ -199,7 +199,11 @@ export default function InboxPage() {
       {stats?.latest_check && <div className={styles.mobileReport}><CheckReport check={stats.latest_check} /></div>}
       <Link className={styles.mobileBrief} to="/dev/dashboard">
         {stats?.audit && stats.billing ? (
-          <span>실패 24시간 <b>{stats.audit.failed_24h}</b>　연체·결제 실패 <b>{stats.billing.overdue_invoices}</b>　만료 예정 <b>{stats.billing.expiring_7d}</b></span>
+          <>
+            <span>실패 24시간 <b>{stats.audit.failed_24h}</b></span>
+            <span>연체·결제 실패 <b>{stats.billing.overdue_invoices}</b></span>
+            <span>만료 예정 <b>{stats.billing.expiring_7d}</b></span>
+          </>
         ) : dashboard.isLoading ? "운영 현황 확인 중" : "운영 현황 확인 실패 · 다시 확인"}
         <span aria-hidden>→</span>
       </Link>
