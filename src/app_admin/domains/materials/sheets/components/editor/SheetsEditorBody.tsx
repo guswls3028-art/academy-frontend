@@ -371,7 +371,6 @@ function SheetScoreInput({
       type="number"
       min={0}
       step={0.5}
-      aria-label={`${question.number}번 배점`}
       className="ds-input max-w-20"
       value={value}
       onChange={(e) => setValue(e.target.value)}
