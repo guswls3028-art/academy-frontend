@@ -1,5 +1,24 @@
 # 선생님 차시 성적 조회
 
+## 간편 업무의 시험·과제 묶음
+
+학원 내 시험 관리 권한이 있는 교직원은 `/workspace/mobile/exams/bundles`에서
+시험·과제 템플릿을 함께 선택해 저장한다. PC 시험 묶음과 같은 API와 목록 캐시를
+사용한다. 묶음 목록은 로그인 세션과 학원을 고정한 채 전체 페이지를 확인한다.
+조회 중에는 로딩 상태를 표시하고 빈 목록과 조회 실패를 구분한다. 오류가 나면
+다시 조회할 수 있다. 상세 조회에 실패했을 때는 빈 양식으로 기존 항목을 덮어쓰지 않는다.
+
+`/exams/bundles/`에 생성하고 상세 주소에 PUT으로 수정한다. 항목마다 유형과 그에 맞는
+시험 또는 과제 템플릿 ID, 표시 순서를 전달한다. 수정 시 기존 별도 제목과 설정을
+보존한다. 연결이 끊긴 항목은 사용자가 직접 빼고 다시 선택할 수 있으며 저장 실패 시
+입력값은 유지된다. 저장 후 새로고침과 PC 차시의 묶음 선택에서 같은 명세를 사용한다.
+묶음 저장만으로 차시에 평가가 생기지는 않는다. 기존 데이터 이관은 필요 없다.
+
+`/workspace/mobile/exams/templates`는 두 종류의 템플릿에서 서버의 `used_lectures`를
+우선 표시한다. 이전 응답의 `usages`와 `applied_lectures`도 읽을 수 있다.
+390px·1366px 재조회와 실패 복구는 `dynamic-workspace-parity.mock.spec.ts`에서,
+격리 환경의 생성·수정·조회·정리는 `teacher-score-parent-realuse.spec.ts`에서 확인한다.
+
 ## 목적과 진입
 
 선생님 워크스페이스의 `/workspace/mobile/classes/:lectureId/sessions/:sessionId`

@@ -11,7 +11,6 @@ export const teacherExamsQueryKeys = {
   homework: (homeworkId: number) => ["teacher-homework", homeworkId] as const,
   homeworkSubmissions: assessmentQueryKeys.teacherHomeworkSubmissions,
   homeworkSubmissionPreview: (homeworkId: number, mediaId: string | null) => ["teacher-homework-submission-preview", homeworkId, mediaId] as const,
-  bundles: ["teacher-exam-bundles"] as const,
   bundle: (bundleId?: number) => ["teacher-exam-bundle", bundleId] as const,
   examTemplatesUsage: ["teacher-exam-templates-usage"] as const,
   homeworkTemplatesUsage: ["teacher-homework-templates-usage"] as const,

@@ -14,18 +14,21 @@ type AssessmentListItem = {
 };
 
 /** Read a complete, session-bound list before displaying or copying an assessment. */
-export async function fetchAssessmentPages(path: "/exams/" | "/homeworks/", params: Record<string, unknown> = {}) {
+export async function fetchAssessmentPages<T extends { id: number } = AssessmentListItem>(
+  path: "/exams/" | "/homeworks/" | "/exams/bundles/",
+  params: Record<string, unknown> = {},
+) {
   const session = readAuthTokenEnvelopeSafely();
   const tenant = getTenantCodeForApiRequest();
   if (!session || !tenant) throw new Error("로그인과 학원 정보를 확인한 뒤 다시 조회해 주세요.");
   const config = createAuthSessionBoundConfig(session.generation, undefined, tenant);
-  const rows: AssessmentListItem[] = [];
+  const rows: T[] = [];
   const ids = new Set<number>();
   let expectedCount: number | undefined;
   for (let page = 1; ; page += 1) {
-    const { data } = await api.get<AssessmentListItem[] | { results: AssessmentListItem[]; count?: number; next?: string | null }>(path, {
+    const { data } = await api.get<T[] | { results: T[]; count?: number; next?: string | null }>(path, {
       ...config,
-      params: { ...params, page, page_size: 500, ordering: "-created_at,-id" },
+      params: { ...params, page, page_size: 500, ordering: path === "/exams/bundles/" ? "-updated_at,-id" : "-created_at,-id" },
     });
     const items = Array.isArray(data) ? data : data?.results;
     const count = Array.isArray(data) ? undefined : data?.count;

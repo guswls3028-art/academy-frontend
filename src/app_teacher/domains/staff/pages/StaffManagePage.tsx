@@ -1,4 +1,4 @@
-/* eslint-disable no-restricted-syntax, @typescript-eslint/no-explicit-any */
+/* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/staff/pages/StaffManagePage.tsx
 // 직원 관리 — 목록 + 등록 + 편집/퇴사 처리 + 시급태그 + 비밀번호
 import { useState } from "react";
@@ -11,6 +11,8 @@ import { Card } from "@teacher/shared/ui/Card";
 import { Badge } from "@teacher/shared/ui/Badge";
 import BottomSheet from "@teacher/shared/ui/BottomSheet";
 import api from "@/shared/api/axios";
+import { fetchStaffPages } from "@/shared/staff/fetchStaffPages";
+import type { StaffMember } from "../api";
 import { teacherToast } from "@teacher/shared/ui/teacherToast";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { useConfirm } from "@/shared/ui/confirm";
@@ -23,9 +25,8 @@ import { PasswordChecklist, PasswordInput } from "@/shared/ui/password";
 
 /* ─── API (복수형 /staffs/ — 백엔드 실제 엔드포인트) ─── */
 async function fetchStaff(search?: string) {
-  const res = await api.get("/staffs/", { params: { page_size: 500, search: search || undefined } });
-  const raw = res.data;
-  return Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
+  const { rows } = await fetchStaffPages<StaffMember>("/staffs/", { search: search || undefined });
+  return rows;
 }
 
 async function createStaff(payload: { name: string; phone?: string; role?: string; username: string; password: string }) {
@@ -50,7 +51,7 @@ export default function StaffManagePage() {
   const confirm = useConfirm();
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState<any>(null);
+  const [editTarget, setEditTarget] = useState<StaffMember | null>(null);
 
   const { data: staff, isLoading, isError, error, refetch } = useQuery({
     queryKey: teacherStaffQueryKeys.staffList(search),
@@ -106,7 +107,7 @@ export default function StaffManagePage() {
         ) :
         staff && staff.length > 0 ? (
           <div className="flex flex-col gap-2">
-            {staff.map((s: any) => (
+            {staff.map((s) => (
               <Card key={s.id} style={{ padding: "var(--tc-space-3) var(--tc-space-4)" }}>
                 <div className="flex items-center gap-3">
                   <button
@@ -180,7 +181,7 @@ export default function StaffManagePage() {
 }
 
 /* ─── Staff Form Sheet ─── */
-function StaffFormSheet({ open, onClose, editData }: { open: boolean; onClose: () => void; editData?: any }) {
+function StaffFormSheet({ open, onClose, editData }: { open: boolean; onClose: () => void; editData?: StaffMember }) {
   const qc = useQueryClient();
   const isEdit = !!editData;
   const [name, setName] = useState(editData?.name || "");
@@ -219,13 +220,15 @@ function StaffFormSheet({ open, onClose, editData }: { open: boolean; onClose: (
 
   const createMut = useMutation({
     mutationFn: () => {
-      if (isEdit) {
-        const payload: Record<string, unknown> = {
-          name: name.trim(),
-          phone: phone.trim() || undefined,
-          is_active: isActive,
-        };
-        if (isActive) payload.role = role;
+      if (editData) {
+        const payload: Partial<StaffMember> = {};
+        if (name.trim() !== editData.name) payload.name = name.trim();
+        if (phone.trim() !== (editData.phone ?? "")) payload.phone = phone.trim();
+        if (isActive !== (editData.is_active !== false)) payload.is_active = isActive;
+        if (isActive && (editData.is_active === false || role !== (editData.role || "ASSISTANT"))) {
+          payload.role = role;
+        }
+        if (!Object.keys(payload).length) throw new Error("수정할 내용을 입력해 주세요.");
         return updateStaff(editData.id, payload);
       }
       return createStaff({
@@ -238,6 +241,7 @@ function StaffFormSheet({ open, onClose, editData }: { open: boolean; onClose: (
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: teacherStaffQueryKeys.staff });
+      if (editData) qc.invalidateQueries({ queryKey: teacherStaffQueryKeys.staffOne(editData.id) });
       teacherToast.success(isEdit ? "직원 정보가 수정되었습니다." : `${name} 직원이 등록되었습니다.`);
       onClose();
     },
@@ -245,7 +249,10 @@ function StaffFormSheet({ open, onClose, editData }: { open: boolean; onClose: (
   });
 
   const pwResetMut = useMutation({
-    mutationFn: () => resetStaffPassword(editData?.id, password.trim()),
+    mutationFn: () => {
+      if (!editData) throw new Error("비밀번호를 변경할 직원을 확인해 주세요.");
+      return resetStaffPassword(editData.id, password.trim());
+    },
     onSuccess: () => {
       setPassword("");
       setPasswordConfirmation("");
@@ -422,7 +429,7 @@ function Fld({ label, value, onChange, placeholder, type = "text" }: {
   return (
     <div>
       <label className="text-[11px] font-semibold block mb-1" style={{ color: "var(--tc-text-muted)" }}>{label}</label>
-      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label}
         className="w-full text-sm"
         style={{ padding: "8px 10px", borderRadius: "var(--tc-radius-sm)", border: "1px solid var(--tc-border-strong)", background: "var(--tc-surface-soft)", color: "var(--tc-text)", outline: "none" }} />
     </div>

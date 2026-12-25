@@ -139,6 +139,28 @@ test.describe("[real-use] 직원 계정·근태·급여", () => {
         const current = await api<{ status: string; work_record_id: number }>(request, "GET", `/staffs/${first.body.id}/work-records/current/`, staffToken);
         expect(current.status).toBe(200);
         expect(current.body).toMatchObject({ status: "WORKING", work_record_id: started.body.id });
+        const openPath = `/staffs/work-records/${started.body.id}/`;
+        expect((await api(request, "PATCH", openPath, admin, { memo: "QA 근무 중 메모" })).status).toBe(200);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await gotoAndSettle(page, `${QA_BASE}/workspace/mobile/staff/${first.body.id}`);
+        const clockMonth = started.body.date.slice(0, 7);
+        await page.locator('input[type="month"]').fill(clockMonth);
+        await page.getByRole("button", { name: `${started.body.date} 근태 편집` }).click();
+        const openForm = page.getByRole("dialog", { name: "근태 편집" });
+        await expect(openForm.getByLabel("종료", { exact: true })).toHaveValue("");
+        await expect(openForm.getByLabel("메모")).toHaveValue("QA 근무 중 메모");
+        await openForm.getByLabel("메모").fill("");
+        await openForm.getByRole("button", { name: "수정", exact: true }).click();
+        await expect(openForm).toBeHidden();
+        await page.reload();
+        await page.locator('input[type="month"]').fill(clockMonth);
+        await expect(page.getByText(/~ 근무 중/)).toBeVisible();
+        await assertNoHorizontalOverflow(page);
+        const afterEdit = await api(request, "GET", openPath, admin);
+        expect(afterEdit.status).toBe(200);
+        expect(afterEdit.body).toMatchObject({ memo: "", start_time: started.body.start_time, end_time: null });
+        await staffPage.reload();
+        await page.setViewportSize({ width: 1366, height: 900 });
         const endResponse = staffPage.waitForResponse((response) => response.request().method() === "POST"
           && new URL(response.url()).pathname === `/api/v1/staffs/work-records/${started.body.id}/end_work/`);
         await staffPage.getByRole("button", { name: "퇴근", exact: true }).click();
@@ -264,6 +286,29 @@ test.describe("[real-use] 직원 계정·근태·급여", () => {
       .toEqual([308625, 10185, 298440, 2500, 300940]);
     await assertNoHorizontalOverflow(page);
     expect((await api(request, "PATCH", `/staffs/work-records/${record.body.id}/`, admin, { end_date: "2026-08-20" })).status).toBe(400);
+    // A separate QA employee closes a different period directly from mobile payroll.
+    const mobileShift = await api(request, "POST", "/staffs/work-records/", admin, {
+      staff: second.body.id, work_type: workType.body.id, date: "2026-07-10",
+      start_time: "09:00", end_time: "11:00", break_minutes: 0,
+    });
+    expect(mobileShift.status).toBe(201);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoAndSettle(page, `${QA_BASE}/workspace/mobile/staff/${second.body.id}`);
+    await page.locator('input[type="month"]').fill("2026-07");
+    await page.getByRole("button", { name: "급여", exact: true }).click();
+    await expect(page.getByText("월을 마감하면 근태·환급 정산이 고정됩니다")).toBeVisible();
+    await page.getByRole("button", { name: "월 마감", exact: true }).click();
+    await page.getByRole("button", { name: "마감", exact: true }).click();
+    for (const reload of [false, true]) {
+      if (reload) {
+        await page.reload();
+        await page.locator('input[type="month"]').fill("2026-07");
+        await page.getByRole("button", { name: "급여", exact: true }).click();
+      }
+      await expect(page.getByRole("button", { name: "마감됨" })).toBeVisible();
+      await expect(page.getByText("정산 합계(공제 전)").locator("..")).toContainText("24,690원");
+      await assertNoHorizontalOverflow(page);
+    }
     const selfContext = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
     const selfPage = await selfContext.newPage();
     const selfBoundary = await installQaStudentParentBoundary(selfPage, request);
