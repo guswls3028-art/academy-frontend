@@ -99,6 +99,7 @@
 }
 
 [data-tenant="jeongseongwon-lab"] [data-auth-part="login-panel"] {
+  min-width: 0;
   padding: clamp(2rem, 4.5vw, 4rem) clamp(1.5rem, 3.7vw, 3.25rem);
   text-align: left;
 }
@@ -149,6 +150,27 @@
   position: static;
   margin-bottom: auto;
   padding: 1rem 0 0;
+}
+
+[data-tenant="jeongseongwon-lab"] :is([role="alert"], [role="dialog"] p) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+@media (max-width: 359px) {
+  [data-tenant="jeongseongwon-lab"] [data-auth-part="account-links"] {
+    column-gap: 4px;
+  }
+
+  [data-tenant="jeongseongwon-lab"] [data-auth-part="account-links"] button {
+    padding-inline: 3px;
+    word-break: keep-all;
+  }
+
+  [data-app="auth"][data-tenant="jeongseongwon-lab"] > footer > span {
+    display: none;
+  }
 }
 
 @media (max-width: 700px) {

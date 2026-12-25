@@ -1,4 +1,4 @@
-.launch, .suggestions button, .retry {
+.launch, .suggestions button, .dialog .retry {
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -8,6 +8,9 @@
 }
 
 .card {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   width: min(100%, 380px);
   padding: 28px;
   border: 1px solid var(--color-border, #e5e7eb);

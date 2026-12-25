@@ -88,6 +88,28 @@ for (const width of [1366, 1100, 390]) {
     const account = first.locator('[data-student-column="account"]');
     expect(await account.evaluate(cell => cell.scrollWidth <= cell.clientWidth + 1)).toBe(true);
     await snap("roster");
+    const add = page.getByRole("button", { name: "학생 추가", exact: true });
+    await add.click();
+    const registration = page.getByRole("dialog", { name: "학생 등록", exact: true });
+    for (const name of ["1명만 등록", "엑셀 업로드"]) {
+      const choice = registration.getByRole("button", { name, exact: true });
+      await expect(choice).toBeVisible();
+      expect(await choice.evaluate(button => {
+        const card = button.getBoundingClientRect();
+        const title = button.querySelector(".session-block__title")!;
+        const desc = button.querySelector(".session-block__desc")!;
+        return title.getBoundingClientRect().height <= parseFloat(getComputedStyle(title).lineHeight) + 1
+          && title.getBoundingClientRect().top >= card.top && desc.getBoundingClientRect().bottom <= card.bottom;
+      })).toBe(true);
+    }
+    await registration.getByRole("button", { name: "1명만 등록" }).click();
+    const login = registration.getByRole("textbox", { name: "로그인 아이디 (선택)" });
+    await login.fill("qa-test");
+    await expect(login).toHaveAccessibleDescription(/비우면 학생 전화번호를 아이디로 사용/);
+    await expect(registration.getByRole("textbox", { name: "학교명", exact: true })).toHaveAccessibleDescription(/학교급/);
+    await login.clear();
+    await page.keyboard.press("Escape");
+    await expect(registration).toBeHidden();
     if (width < 1366) {
       await page.getByRole("button", { name: "표 오른쪽 보기" }).click();
       await expect(first.locator('[data-student-column="active"]')).toBeInViewport({ ratio: 0.98 });
