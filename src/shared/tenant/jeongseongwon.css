@@ -213,3 +213,11 @@ html[data-jsw-workspace] [data-app="admin"] .qna-inbox__card-meta-dot + span {
     --landing-console-padding: 6px;
   }
 }
+
+html[data-jsw-workspace] [data-app="admin"] .ds-badge--teal {
+  --badge-text: #0f6861;
+}
+
+html[data-jsw-workspace][data-theme="focus-dark"] [data-app="admin"] .ds-badge--teal {
+  --badge-text: #5eead4;
+}

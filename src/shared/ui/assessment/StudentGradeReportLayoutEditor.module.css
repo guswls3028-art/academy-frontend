@@ -54,6 +54,7 @@
 }
 
 .sectionList {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -332,4 +333,39 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
   line-height: 1.45;
+}
+@container (max-width: 290px) {
+  .sectionRow {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .sectionCopy {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+
+  .sectionCopy span {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+
+  .order {
+    align-self: start;
+    line-height: 20px;
+  }
+
+  .visibilityButton {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    width: 44px;
+    height: 44px;
+  }
+
+  .orderButtons {
+    grid-column: 3;
+    grid-row: 2;
+  }
 }
