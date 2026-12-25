@@ -14,7 +14,7 @@
 .pageIntro h1 { font-size: 25px; font-weight: 750; letter-spacing: -0.045em; margin: 0; }
 .count { font-weight: 700; color: var(--dev-primary); font-size: 14px; }
 .timestamp { color: var(--dev-text-muted); font-size: 12px; }
-.mobileBrief { display: none; }
+.mobileBrief, .mobileReport { display: none; }
 .workspace {
   display: grid;
   grid-template-columns: minmax(370px, 39%) minmax(0, 1fr);
@@ -670,6 +670,7 @@
   .pageIntro > div { gap: 6px; }
   .count { font-size: 12px; }
   .workspace { height: auto; min-height: 0; display: block; }
+  .mobileReport { display: block; }
   .mobileBrief {
     margin: 0 0 12px;
     padding: 13px 14px;
@@ -692,7 +693,7 @@
   .typeFilter { min-height: 38px; padding: 5px 8px; }
   .designSearch { min-height: 38px; padding-inline: 7px; }
   .desk[data-detail="false"] .detailPane,
-  .desk[data-detail="true"] :is(.pageIntro, .queuePane, .mobileBrief) { display: none; }
+  .desk[data-detail="true"] :is(.pageIntro, .queuePane, .mobileBrief, .mobileReport) { display: none; }
   .desk[data-detail="true"] { padding: 0; }
   .desk[data-detail="true"] .workspace { border: 0; border-radius: 0; }
   .detailPane {
@@ -715,3 +716,7 @@
     scroll-margin-top: calc(var(--dev-mobile-topbar-h) + 28px);
   }
 }
+
+.operationPanel { max-height: 58%; overflow: auto; }
+.operationPanel aside p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.operationPanel aside button { margin: 4px 5px 2px 0; }

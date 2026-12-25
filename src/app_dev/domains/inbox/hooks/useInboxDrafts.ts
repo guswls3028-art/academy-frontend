@@ -2,18 +2,22 @@ import { useState } from "react";
 import { useOutletContext } from "react-router";
 import { createClientRequestKey } from "@/shared/api/contracts/community";
 
-type Draft = { text: string; requestKey: string; originalMemo?: string };
+import type { InboxItem } from "../api/inbox.api";
+
+type Original = Pick<InboxItem, "status" | "admin_memo">;
+type Draft = { text: string; requestKey: string; original?: Original };
 
 // Scoped to the authenticated developer outlet. No customer text in browser storage.
 export function useInboxDraftStore() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  function edit(key: string, text: string, originalMemo?: string) {
+  function edit(key: string, text: string, item?: Original, acceptLatest = false) {
     const requestKey = createClientRequestKey();
     setDrafts(previous => {
       const next = { ...previous };
-      const original = previous[key]?.originalMemo ?? originalMemo;
-      if (text === (original ?? "")) delete next[key];
-      else next[key] = { text, requestKey, originalMemo: original };
+      const current = item && { status: item.status, admin_memo: item.admin_memo ?? "" };
+      const original = acceptLatest ? current : previous[key]?.original ?? current;
+      if (text === (current?.admin_memo ?? "")) delete next[key];
+      else next[key] = { text, requestKey, original };
       return next;
     });
   }

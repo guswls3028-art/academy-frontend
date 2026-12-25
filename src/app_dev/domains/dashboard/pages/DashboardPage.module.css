@@ -122,3 +122,30 @@ a.line:hover, .event summary:hover { background: var(--dev-bg); }
   .refresh { padding: 9px 11px; }
   .refresh span { display: none; }
 }
+
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  position: relative;
+  margin-top: 15px;
+  gap: 5px 10px;
+  padding: 14px 36px 14px 15px;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  background: var(--dev-primary-subtle);
+  color: #10564f;
+  text-decoration: none;
+}
+.check[data-tone="watch"] { background: #fff3df; color: #8a490c; }
+.check[data-tone="danger"] { background: #ffebe9; color: #9c3429; }
+.check:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.check span { width: 100%; }
+.check time { font-size: 12px; }
+.check svg { position: absolute; right: 14px; }
+@media (max-width: 900px) {
+  .check { margin: 0 0 10px; padding-block: 10px; }
+  .signals .check { margin-top: 12px; }
+}

@@ -50,7 +50,7 @@ export default function AutomationPage() {
           </button>
         </div>
 
-        {tab === "audit" && <AuditTab failures={view === "failures"} />}
+        {tab === "audit" && <AuditTab view={view} />}
         {tab === "cron" && <CronTab />}
       </div>
     </>
@@ -58,8 +58,10 @@ export default function AutomationPage() {
 }
 
 /* ===== 감사 로그 ===== */
-function AuditTab({ failures }: { failures: boolean }) {
-  const [filters, setFilters] = useState<AuditFilters>(() => failures
+function AuditTab({ view }: { view: string | null }) {
+  const [filters, setFilters] = useState<AuditFilters>(() => view === "checks"
+    ? { action: "cron.check_dev_alerts", limit: 200 }
+    : view === "failures"
     ? { result: "failed", since: new Date(Date.now() - 86_400_000).toISOString(), limit: 200 }
     : { limit: 200 });
   const [draft, setDraft] = useState<AuditFilters>(filters);
@@ -69,7 +71,7 @@ function AuditTab({ failures }: { failures: boolean }) {
     <>
       <div className={`${s.card} ${page.filterCard}`}>
         <div className={s.cardHeader}>
-          <h3 className={s.cardTitle}>{filters.result === "failed" && filters.since
+          <h3 className={s.cardTitle}>{filters.action === "cron.check_dev_alerts" ? "운영 점검 이력 · 부분 점검 포함" : filters.result === "failed" && filters.since
             ? `실패 기록 · ${new Date(filters.since).toLocaleString("ko-KR")} 이후` : "필터"}</h3>
           <button type="button" className={`${s.btn} ${s.btnGhost} ${s.btnSm}`} onClick={() => refetch()}>새로고침</button>
         </div>

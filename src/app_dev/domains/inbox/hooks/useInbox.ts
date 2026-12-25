@@ -45,10 +45,18 @@ export function useUpdateInboxItem() {
       status,
       adminMemo,
     }: {
-      item: Pick<InboxItem, "source" | "id">;
+      item: Pick<InboxItem, "source" | "id" | "status" | "admin_memo">;
       status: InboxStatus;
       adminMemo: string;
     }) => updateInboxItem(item, { status, admin_memo: adminMemo }),
+    onError: async (error) => {
+      if ((error as { response?: { status?: number } }).response?.status === 409) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: devQueryKeys.inbox }),
+          queryClient.invalidateQueries({ queryKey: devQueryKeys.dashboardSummary }),
+        ]);
+      }
+    },
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: devQueryKeys.inbox }),
       queryClient.invalidateQueries({ queryKey: devQueryKeys.dashboardSummary }),

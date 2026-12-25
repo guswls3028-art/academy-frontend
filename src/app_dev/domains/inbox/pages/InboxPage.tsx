@@ -14,7 +14,7 @@ import {
 import { Badge, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { useInboxDrafts } from "../hooks/useInboxDrafts";
 import { useDashboardSummary } from "@dev/domains/dashboard/hooks/useDashboard";
-import { Operations, RecentActivity, RefreshButton, updatedAt } from "@dev/domains/dashboard/pages/Operations";
+import { CheckReport, Operations, RecentActivity, RefreshButton, updatedAt } from "@dev/domains/dashboard/pages/Operations";
 import { designReference, isDesignRequest } from "@/shared/api/contracts/landingDesign";
 import { numericDateText, numericDateTimeText } from "@/shared/utils/displayText";
 import {
@@ -34,6 +34,7 @@ import { useDevToast } from "@dev/shared/components/useDevToast";
 import styles from "./InboxPage.module.css";
 
 const PAGE_SIZE = 30;
+const MEMO_LIMIT = 2000;
 type TypeFilter = InboxType | "all";
 type StatusFilter = InboxStatus | "all";
 
@@ -96,7 +97,9 @@ export default function InboxPage() {
 
   const draft = selectedKey ? drafts[selectedKey] : undefined;
   const adminMemo = draft?.text ?? selected?.admin_memo ?? "";
-  const memoChanged = draft?.originalMemo !== undefined && draft.originalMemo !== (selected?.admin_memo ?? "");
+  const memoChanged = !!draft?.original && (
+    draft.original.admin_memo !== (selected?.admin_memo ?? "") || draft.original.status !== selected?.status
+  );
 
   function closeDetail() {
     setSelectedKey(null);
@@ -158,7 +161,7 @@ export default function InboxPage() {
   }
 
   async function handleOperationalUpdate(nextStatus: InboxStatus) {
-    if (!selected || selected.source === "support" || memoChanged || updateItemMutation.isPending) return;
+    if (!selected || selected.source === "support" || memoChanged || Array.from(adminMemo).length > MEMO_LIMIT || updateItemMutation.isPending) return;
     try {
       await updateItemMutation.mutateAsync({
         item: selected,
@@ -168,8 +171,9 @@ export default function InboxPage() {
       discard(itemKey(selected), draft);
       if (nextStatus === selected.status) toast("메모를 저장했습니다.");
       else toast(nextStatus === "resolved" ? "처리 완료로 변경했습니다." : "미처리로 되돌렸습니다.");
-    } catch {
-      toast("처리 상태를 저장하지 못했습니다.", "error");
+    } catch (error) {
+      const conflict = (error as { response?: { status?: number } }).response?.status === 409;
+      toast(conflict ? "다른 곳에서 변경했습니다. 전체 상태에서 최신 문의와 초안을 확인하세요." : "처리 상태를 저장하지 못했습니다.", "error");
     }
   }
 
@@ -192,6 +196,7 @@ export default function InboxPage() {
         </div>
       </header>
 
+      {stats?.latest_check && <div className={styles.mobileReport}><CheckReport check={stats.latest_check} /></div>}
       <Link className={styles.mobileBrief} to="/dev/dashboard">
         {stats?.audit && stats.billing ? (
           <span>실패 24시간 <b>{stats.audit.failed_24h}</b>　연체·결제 실패 <b>{stats.billing.overdue_invoices}</b>　만료 예정 <b>{stats.billing.expiring_7d}</b></span>
@@ -240,8 +245,8 @@ export default function InboxPage() {
                   key={value}
                   type="button"
                   className={styles.typeFilter}
-                  data-active={activeType === value ? "true" : undefined}
-                  aria-pressed={activeType === value}
+                  data-active={!designView && activeType === value ? "true" : undefined}
+                  aria-pressed={!designView && activeType === value}
                   onClick={() => chooseType(value)}
                 >
                   {label}
@@ -345,7 +350,8 @@ export default function InboxPage() {
                 onDiscardMemo={() => discard(itemKey(selected), draft)}
                 isSaving={updateItemMutation.isPending}
                 isReplying={replyMutation.isPending}
-                onAdminMemoChange={text => edit(itemKey(selected), text, selected.admin_memo ?? "")}
+                onAdminMemoChange={text => edit(itemKey(selected), text, selected)}
+                onAcceptLatest={() => edit(itemKey(selected), adminMemo, selected, true)}
                 onReplyTextChange={text => edit(itemKey(selected), text)}
                 onReply={handleReply}
                 onOperationalUpdate={handleOperationalUpdate}
@@ -384,6 +390,7 @@ function InboxDetail({
   replyText,
   memoChanged,
   onDiscardMemo,
+  onAcceptLatest,
   isSaving,
   isReplying,
   onAdminMemoChange,
@@ -398,6 +405,7 @@ function InboxDetail({
   replyText: string;
   memoChanged: boolean;
   onDiscardMemo: () => void;
+  onAcceptLatest: () => void;
   isSaving: boolean;
   isReplying: boolean;
   onAdminMemoChange: (value: string) => void;
@@ -407,6 +415,8 @@ function InboxDetail({
   onClose: () => void;
   onAttachment: (attachmentId: number) => void;
 }) {
+  const memoLength = Array.from(adminMemo).length;
+  const tooLong = memoLength > MEMO_LIMIT;
   const reference = isDesignRequest(item) ? designReference(item.content) : undefined;
   return (
     <div className={styles.detailShell} data-testid="inbox-detail">
@@ -514,23 +524,30 @@ function InboxDetail({
       ) : (
         <footer className={styles.operationPanel}>
           <label>
-            <span>내부 처리 메모</span>
+            <span>내부 처리 메모 · {memoLength.toLocaleString("ko-KR")} / 2,000자</span>
             <textarea
               disabled={isSaving}
+              aria-invalid={tooLong}
               value={adminMemo}
               onChange={(event) => onAdminMemoChange(event.target.value)}
               placeholder="연락 결과나 후속 조치를 기록하세요. 외부에는 공개되지 않습니다."
               rows={2}
             />
           </label>
-          {memoChanged && <aside role="alert">저장된 메모가 변경되었습니다. 작성한 내용을 복사한 뒤 최신 메모를 확인하세요.
-            <button type="button" className={styles.secondaryAction} onClick={onDiscardMemo}>작성 취소하고 최신 메모 보기</button>
-          </aside>}
+          {tooLong && <aside role="alert">메모는 2,000자까지 저장할 수 있습니다. {memoLength - MEMO_LIMIT}자를 줄여 주세요.</aside>}
+          {memoChanged && (
+            <aside role="alert">
+              <strong>다른 곳에서 처리 상태나 메모를 변경했습니다.</strong>
+              <p>최신 메모 · {item.admin_memo || "비어 있음"}</p>
+              <button type="button" className={styles.secondaryAction} onClick={onAcceptLatest}>내 초안으로 계속 편집</button>
+              <button type="button" className={styles.secondaryAction} onClick={onDiscardMemo}>초안 버리고 최신 메모 사용</button>
+            </aside>
+          )}
           <div>
             <button
               type="button"
               className={styles.secondaryAction}
-              disabled={isSaving || memoChanged}
+              disabled={isSaving || memoChanged || tooLong}
               onClick={() => onOperationalUpdate(item.status)}
             >
               메모 저장
@@ -538,7 +555,7 @@ function InboxDetail({
             <button
               type="button"
               className={item.status === "open" ? styles.resolveAction : styles.reopenAction}
-              disabled={isSaving || memoChanged}
+              disabled={isSaving || memoChanged || tooLong}
               onClick={() => onOperationalUpdate(item.status === "open" ? "resolved" : "open")}
             >
               {item.status === "open" ? "처리 완료" : "미처리로 전환"}

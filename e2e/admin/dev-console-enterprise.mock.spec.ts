@@ -57,6 +57,10 @@ async function stubDashboard(page: Page, superuser = false) {
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({
+      latest_check: {
+        created_at: new Date().toISOString(), result: "success", triggered_rule_count: 2,
+        summary: "운영 점검 완료 · 메시지 전달 1건 · 24시간 이상 대기 2건",
+      },
       tenants: {
         total: 42,
         active: 38,
@@ -118,6 +122,7 @@ test.describe("개발자 콘솔 엔터프라이즈 운영 셸", () => {
     await expect(page.getByRole("region", { name: "운영 환경 상태" })).toContainText("LOCAL PREVIEW");
     await expect(page.getByRole("heading", { name: "우선 확인 항목" })).toBeVisible();
     await expect(page.getByText("4개 항목을 우선 확인하세요")).toBeVisible();
+    await expect(page.getByRole("link", { name: /감지된 항목 2종/ })).toHaveAttribute("href", "/dev/automation?view=checks");
     await expect(page.getByText("연체 인보이스", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("미처리 문의", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "최근 활동" })).toBeVisible();
@@ -230,6 +235,7 @@ for (const width of [390, 1100, 1366]) {
     let memo = "";
     let status = "open";
     const ordering: string[] = [];
+    const changes: Record<string, string>[] = [];
     const replies: { content: string; idempotency_key: string }[] = [];
     await page.route("**/api/v1/core/dev/dashboard/", route => broken
       ? route.fulfill({ status: 403, json: { detail: "denied" } }) : route.fallback());
@@ -237,6 +243,11 @@ for (const width of [390, 1100, 1366]) {
       const request = route.request();
       const { pathname, searchParams } = new URL(request.url());
       if (pathname.endsWith("/incidents/1/") && request.method() === "PATCH") {
+        changes.push(request.postDataJSON());
+        if (changes.length === 1) {
+          memo = "다른 탭에서 남긴 메모";
+          return route.fulfill({ status: 409, json: { detail: "conflict" } });
+        }
         memo = request.postDataJSON().admin_memo;
         status = request.postDataJSON().status;
         return route.fulfill({ json: { status, admin_memo: memo } });
@@ -289,8 +300,23 @@ for (const width of [390, 1100, 1366]) {
     expect(replies[0]).toEqual(replies[1]);
     await incident.click();
     await expect(detail.getByRole("textbox")).toHaveValue("재현 후 확인");
-    await detail.getByRole("button", { name: "처리 완료" }).click();
+    const resolve = detail.getByRole("button", { name: "처리 완료" });
+    await resolve.click();
+    await expect(detail.getByRole("alert")).toContainText("다른 탭에서 남긴 메모");
+    await expect(detail.getByRole("textbox")).toHaveValue("재현 후 확인");
+    await expect(resolve).toBeDisabled();
+    await detail.getByRole("button", { name: "내 초안으로 계속 편집" }).click();
+    await detail.getByRole("textbox").fill("가".repeat(2001));
+    await expect(detail.getByRole("alert")).toContainText("1자를 줄여");
+    await expect(resolve).toBeDisabled();
+    await detail.getByRole("textbox").fill("가".repeat(1999) + "🌿");
+    await expect(resolve).toBeEnabled();
+    await detail.getByRole("textbox").fill("재현 후 확인");
+    await resolve.click();
     await expect(page.getByText("처리할 문의가 없습니다")).toBeVisible();
+    expect(changes).toEqual(["", "다른 탭에서 남긴 메모"].map(expected_admin_memo => ({
+      expected_status: "open", expected_admin_memo, status: "resolved", admin_memo: "재현 후 확인",
+    })));
     await page.reload();
     await page.getByLabel("처리 상태").selectOption("resolved");
     await incident.click();
@@ -298,3 +324,21 @@ for (const width of [390, 1100, 1366]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test("소유자는 통합 검색으로 허용된 메뉴만 열고 입금 신고만 조회한다", async ({ page }) => {
+  await stubDashboard(page);
+  const paths = new Set<string>();
+  await page.route("**/api/v1/billing/admin/**", route => {
+    paths.add(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { results: [], count: 0 } });
+  });
+  await gotoAndSettle(page, `${BASE}/dev/dashboard`);
+  await page.getByTitle("글로벌 검색 (Cmd/Ctrl+K)").click();
+  await expect(page.getByText("바로 이동 · ↑↓ 선택 후 Enter")).toBeVisible();
+  await expect(page.locator("#dev-results")).not.toContainText("AI 작업 상황판");
+  await page.locator("#dev-results").getByText("결제", { exact: true }).click();
+  await expect(page.getByText("구독과 인보이스 상세는", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "테넌트 구독" })).toHaveCount(0);
+  await expect.poll(() => paths.size).toBe(1);
+  expect([...paths][0]).toMatch(/bank-transfer/);
+});

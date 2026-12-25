@@ -14,6 +14,26 @@ export function updatedAt(timestamp: number) {
   });
 }
 
+export function CheckReport({ check }: { check: DashboardSummary["latest_check"] }) {
+  const at = check ? Date.parse(check.created_at) : NaN;
+  const stale = Number.isFinite(at) && Date.now() - at > 2 * 60 * 60_000;
+  const failed = check?.result === "failed";
+  const flagged = check?.triggered_rule_count;
+  const label = !check ? "기록 없음" : failed ? "점검 실패" : flagged == null
+    ? "결과 확인 필요" : flagged === 0 ? "발견 사항 없음" : `감지된 항목 ${flagged}종`;
+  return (
+    <Link to="/dev/automation?view=checks" className={s.check}
+      data-tone={failed ? "danger" : stale || flagged || flagged == null ? "watch" : "clear"}>
+      <strong>최근 전체 점검 · {label}</strong>
+      {Number.isFinite(at) && <time>{stale && "2시간 이상 경과 · "}{new Date(at).toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      })}</time>}
+      {check && (failed || flagged !== 0) && <span>{check.summary}</span>}
+      <ArrowRight aria-hidden size={ICON.sm} />
+    </Link>
+  );
+}
+
 export function Operations({ query, compact = false }: { query: SummaryQuery; compact?: boolean }) {
   const { user } = useAuth();
   const summary = query.data;
@@ -44,6 +64,7 @@ export function Operations({ query, compact = false }: { query: SummaryQuery; co
           ? <Link to="/dev/dashboard">대시보드 <ArrowRight size={ICON.sm} /></Link>
           : <span>{count ? `${count}개 항목을 우선 확인하세요` : "네 항목 모두 대기 건 없음"}</span>}
       </header>
+      <CheckReport check={summary.latest_check} />
       <div className={s.lines}>
         {items.map(item => {
           const restricted = item.billing && !user?.is_superuser;

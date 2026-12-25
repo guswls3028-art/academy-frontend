@@ -20,11 +20,13 @@ import {
 
 import { devQueryKeys } from "@dev/shared/queryKeys";
 
+const TENANT_ROOT = ["dev", "billing", "tenants"] as const;
 const INVOICE_ROOT = ["dev", "billing", "invoices"] as const;
 const BANK_TRANSFER_ROOT = ["dev", "billing", "bank-transfers"] as const;
 
 const KEYS = {
-  tenants: ["dev", "billing", "tenants"] as const,
+  tenants: TENANT_ROOT,
+  subscriptions: (expiringOnly: boolean) => [...TENANT_ROOT, expiringOnly] as const,
   invoiceRoot: INVOICE_ROOT,
   invoices: (params?: Record<string, string>) =>
     [...INVOICE_ROOT, params] as const,
@@ -37,7 +39,7 @@ const KEYS = {
 export function useBillingTenants(enabled: boolean, expiringOnly: boolean) {
   return useQuery({
     enabled,
-    queryKey: [...KEYS.tenants, expiringOnly],
+    queryKey: KEYS.subscriptions(expiringOnly),
     queryFn: () => getTenantSubscriptions(expiringOnly),
     staleTime: 15_000,
   });
