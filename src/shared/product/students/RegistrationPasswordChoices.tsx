@@ -79,7 +79,7 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
     }),
   }));
   return (
-    <div className="my-3 min-w-0 space-y-3">
+    <div className="my-3 min-w-0 space-y-3" data-registration-passwords="">
       <p className="text-sm">{roles.length ? "초기 비밀번호 방식을 선택해 주세요. 기본 설정은 자동 선택되지 않습니다." : "가입 신청에서 선택한 비밀번호를 유지합니다."}</p>
       {options.studentAlreadySelected && <p className="text-sm">학생 비밀번호는 유지합니다.</p>}
       {options.parentAlreadySelected && <p className="text-sm">학부모의 가입 신청 비밀번호 선택도 유지합니다.</p>}
