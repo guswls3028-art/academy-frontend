@@ -1,8 +1,8 @@
 // PATH: src/app_teacher/domains/exams/api.ts
 // 시험/과제 API — 기존 admin API 재사용
-import api, { isApiErrorStatus } from "@/shared/api/axios";
+import api from "@/shared/api/axios";
 import { expectedUpdatedAtHeaders } from "@/shared/api/optimisticConcurrency";
-import { listFromApiResponse } from "@/shared/api/response";
+import { isApiRecord } from "@/shared/api/response";
 import { fetchAssessmentPages } from "@/shared/api/contracts/assessmentPages";
 import { fetchHomeworkSubmissionRecords } from "@admin/domains/submissions/api/adminHomeworkSubmissions.api";
 
@@ -90,13 +90,14 @@ export async function fetchTemplates() {
   return Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
 }
 
-/** 템플릿 + 적용 강의 사용 현황. 백엔드 미배포(404) 시 빈 배열 — graceful. */
+/** 템플릿과 적용 강의 사용 현황. */
 export type TeacherTemplateWithUsage = {
   id: number;
   title?: string | null;
   name?: string | null;
   subject?: string | null;
   category?: string | null;
+  used_lectures?: TeacherTemplateUsage[];
   usages?: TeacherTemplateUsage[];
   applied_lectures?: TeacherTemplateUsage[];
 };
@@ -110,64 +111,17 @@ export type TeacherTemplateUsage = {
   lecture_chip_label?: string | null;
 };
 
-export async function fetchTemplatesWithUsage(): Promise<TeacherTemplateWithUsage[]> {
-  try {
-    const res = await api.get("/exams/templates/with-usage/", { params: { page_size: 200 } });
-    return listFromApiResponse<TeacherTemplateWithUsage>(res.data);
-  } catch (e: unknown) {
-    if (isApiErrorStatus(e, 404)) return [];
-    throw e;
+async function readTemplateUsage(domain: "exams" | "homeworks"): Promise<TeacherTemplateWithUsage[]> {
+  const { data } = await api.get<unknown>(`/${domain}/templates/with-usage/`);
+  const rows = isApiRecord(data) ? data.results ?? data.items : data;
+  if (!Array.isArray(rows) || rows.some(row => !isApiRecord(row) || !Number.isSafeInteger(row.id))) {
+    throw new Error("템플릿 목록을 확인할 수 없습니다. 다시 조회해 주세요.");
   }
+  return rows;
 }
 
-export async function fetchHomeworkTemplatesWithUsage(): Promise<TeacherTemplateWithUsage[]> {
-  try {
-    const res = await api.get("/homeworks/templates/with-usage/", { params: { page_size: 200 } });
-    return listFromApiResponse<TeacherTemplateWithUsage>(res.data);
-  } catch (e: unknown) {
-    if (isApiErrorStatus(e, 404)) return [];
-    throw e;
-  }
-}
-
-/* ─── Bundles ─── */
-export interface ExamBundle {
-  id: number;
-  name: string;
-  description?: string;
-  items?: Array<{ id?: number; kind: "exam" | "homework"; template_id: number; title?: string; order?: number }>;
-  item_count?: number;
-}
-
-export async function fetchBundles(): Promise<ExamBundle[]> {
-  try {
-    const res = await api.get("/exams/bundles/", { params: { page_size: 100 } });
-    const raw = res.data;
-    return Array.isArray(raw?.results) ? raw.results : Array.isArray(raw) ? raw : [];
-  } catch (e: unknown) {
-    if (isApiErrorStatus(e, 404)) return [];
-    throw e;
-  }
-}
-
-export async function fetchBundle(id: number): Promise<ExamBundle> {
-  const res = await api.get(`/exams/bundles/${id}/`);
-  return res.data;
-}
-
-export async function createBundle(payload: { name: string; description?: string; items?: ExamBundle["items"] }): Promise<ExamBundle> {
-  const res = await api.post("/exams/bundles/", payload);
-  return res.data;
-}
-
-export async function updateBundle(id: number, payload: Partial<ExamBundle>): Promise<ExamBundle> {
-  const res = await api.put(`/exams/bundles/${id}/`, payload);
-  return res.data;
-}
-
-export async function deleteBundle(id: number): Promise<void> {
-  await api.delete(`/exams/bundles/${id}/`);
-}
+export const fetchTemplatesWithUsage = () => readTemplateUsage("exams");
+export const fetchHomeworkTemplatesWithUsage = () => readTemplateUsage("homeworks");
 
 /* ─── Score entry (결과 등록/수정) ─── */
 export async function updateResult(resultId: number, payload: { score?: number; is_pass?: boolean }) {

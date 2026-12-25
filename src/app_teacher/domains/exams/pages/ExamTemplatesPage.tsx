@@ -101,7 +101,7 @@ export default function ExamTemplatesPage() {
 
 function TemplateCard({ template, kind }: { template: TeacherTemplateWithUsage; kind: Tab }) {
   const navigate = useNavigate();
-  const usages = Array.isArray(template.usages) ? template.usages : Array.isArray(template.applied_lectures) ? template.applied_lectures : [];
+  const usages = template.used_lectures ?? template.usages ?? template.applied_lectures ?? [];
   const title = template.title ?? template.name ?? "제목 없음";
   const subject = template.subject ?? template.category;
 

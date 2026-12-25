@@ -1,4 +1,5 @@
 import { verifyStudentPushSchedule } from "../helpers/studentPushScheduleMock";
+import type { BundleItem } from "../../src/app_admin/domains/exams/api/templateBundles";
 import fs from "node:fs";
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
@@ -321,6 +322,67 @@ test("모바일 직원 근태도 과거 월 날짜를 추측하지 않고 현재
   await page.getByRole("button", { name: "근태 추가", exact: true }).click();
   await expect(page.locator('input[type="date"]').last()).toHaveValue("");
 });
+
+for (const width of [390, 1366]) {
+  test(`${width}px 시험 묶음의 항목·개별 설정을 보존하고 실제 적용 강의를 표시한다`, async ({ page }) => {
+    await installWorkspaceMocks(page);
+    await page.setViewportSize({ width, height: 844 });
+    const bundle = {
+      id: 10, name: "중간 대비", description: "첫 설명", exam_count: 1, homework_count: 0,
+      items: [{ id: 11, item_type: "exam", exam_template: 7, homework_template: null,
+        title_override: "단원별 점검", template_title: "원본 시험", display_order: 0, config: { pass_score: 70 } }] as BundleItem[],
+    };
+    let failDetail = true;
+    const updates: unknown[] = [];
+    await page.route(/\/api\/v1\/exams\/bundles\//, route => {
+      const req = route.request();
+      if (req.method() === "PUT") {
+        const body = req.postDataJSON();
+        updates.push(body);
+        bundle.description = body.description;
+        bundle.homework_count = 1;
+        bundle.items.push({ id: 12, item_type: "homework", exam_template: null, homework_template: 7,
+          title_override: "", template_title: "정리 과제", display_order: 1, config: null });
+        return route.fulfill({ json: bundle });
+      }
+      if (new URL(req.url()).pathname.endsWith("/10/")) {
+        return route.fulfill({ json: failDetail ? { id: 10 } : bundle });
+      }
+      return route.fulfill({ json: { count: 1, next: null, results: [bundle] } });
+    });
+    await page.route(/\/api\/v1\/(exams|homeworks)\/templates\/with-usage\//, route =>
+      route.fulfill({ json: [{ id: 7, title: route.request().url().includes("/homeworks/") ? "정리 과제" : "원본 시험",
+        used_lectures: [{ lecture_id: 3, lecture_title: "수학 화요일반" }] }] }));
+    await gotoAndSettle(page, `${BASE}/workspace/mobile/exams/bundles`, { timeout: 20_000 });
+    const edit = page.getByRole("button", { name: "중간 대비 묶음 편집" });
+    await edit.click();
+    const form = page.getByRole("dialog", { name: "묶음 편집" });
+    await expect(form.getByText("묶음 정보를 불러오지 못했습니다")).toBeVisible();
+    await expect(form.getByRole("button", { name: "수정" })).toHaveCount(0);
+    failDetail = false;
+    await form.getByRole("button", { name: "다시 시도" }).click();
+    await expect(form).toContainText("단원별 점검");
+    await form.getByLabel("설명").fill("");
+    await form.getByRole("button", { name: "템플릿 추가" }).click();
+    const picker = page.getByRole("dialog", { name: "템플릿 선택" });
+    await picker.getByRole("button", { name: "과제" }).click();
+    await picker.getByRole("button", { name: "정리 과제" }).click();
+    await form.getByRole("button", { name: "수정", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    expect(updates).toEqual([{ name: "중간 대비", description: "", items: [
+      { item_type: "exam", exam_template_id: 7, display_order: 0, title_override: "단원별 점검", config: { pass_score: 70 } },
+      { item_type: "homework", homework_template_id: 7, display_order: 1 },
+    ] }]);
+    await page.reload();
+    await expect(page.getByText("항목 2개")).toBeVisible();
+    await edit.click();
+    await expect(form).toContainText("정리 과제");
+    await expect(form.getByLabel("설명")).toHaveValue("");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await gotoAndSettle(page, `${BASE}/workspace/mobile/exams/templates`, { timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "수학 화요일반" })).toBeVisible();
+  });
+}
 
 test("직원 명부 두 번째 페이지에서 전화만 지우면 역할과 재직 상태는 유지된다", async ({ page }) => {
   await installWorkspaceMocks(page, { role: "owner" });

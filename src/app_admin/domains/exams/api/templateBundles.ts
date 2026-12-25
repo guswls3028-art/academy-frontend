@@ -2,6 +2,7 @@
 // Template Bundle (시험/과제 묶음) API
 
 import api from "@/shared/api/axios";
+import { fetchAssessmentPages } from "@/shared/api/contracts/assessmentPages";
 
 export type BundleItem = {
   id: number;
@@ -101,7 +102,10 @@ function normalizeBundleItem(value: unknown): BundleItem {
 }
 
 function normalizeBundle(value: unknown): TemplateBundle {
-  const row = isRecord(value) ? value : {};
+  if (!isRecord(value) || !Array.isArray(value.items) || !toNumber(value.id)) {
+    throw new Error("묶음 정보를 확인할 수 없습니다. 목록을 다시 조회해 주세요.");
+  }
+  const row = value;
   return {
     id: toNumber(row.id),
     name: toStringValue(row.name),
@@ -143,8 +147,7 @@ function normalizeApplyBundleResult(value: unknown): ApplyBundleResult {
 }
 
 export async function fetchBundles(): Promise<TemplateBundle[]> {
-  const res = await api.get("/exams/bundles/");
-  return listPayload(res.data).map(normalizeBundle);
+  return (await fetchAssessmentPages<TemplateBundle>("/exams/bundles/")).map(normalizeBundle);
 }
 
 export async function fetchBundle(id: number): Promise<TemplateBundle> {
