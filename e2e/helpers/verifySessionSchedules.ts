@@ -36,6 +36,10 @@ async function verifyInitialSchedules(page: Page, request: APIRequestContext, ad
     const editor = page.getByRole('dialog', { name: '강의 수정', exact: true });
     await editor.getByLabel('수업 운영 방식').selectOption('SPLIT');
     await editor.getByRole('button', { name: '반 추가', exact: true }).click();
+    const addedName = editor.getByLabel('3번째 반 이름', { exact: true });
+    await expect(addedName).toBeFocused();
+    await expect(addedName).toBeInViewport({ ratio: 1 });
+    await expect(editor.getByText('3 / 20개 반', { exact: true })).toBeVisible();
     for (const [index, row] of defaults.entries()) {
       await editor.getByLabel(`${index + 1}번째 반 이름`).fill(row.label);
       await editor.getByLabel(`${index + 1}번째 반 기본 요일`).selectOption(String(row.weekday));
