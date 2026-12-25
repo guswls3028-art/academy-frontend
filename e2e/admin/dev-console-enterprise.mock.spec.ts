@@ -342,3 +342,29 @@ test("소유자는 통합 검색으로 허용된 메뉴만 열고 입금 신고�
   await expect.poll(() => paths.size).toBe(1);
   expect([...paths][0]).toMatch(/bank-transfer/);
 });
+
+test("브라우저가 알림 준비를 차단해도 문의함을 쓰고 권한 요청 없이 복구한다", async ({ page }) => {
+  await stubDashboard(page);
+  await page.route("**/api/v1/community/platform/inbox/**", route => route.fulfill({
+    json: { results: [], count: 0, page: 1, page_size: 30, summary: { open: 0 } },
+  }));
+  await page.addInitScript(() => {
+    const blocked = new Promise<never>(() => {});
+    Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "default" } });
+    Object.defineProperty(window, "PushManager", { configurable: true, value: class {} });
+    Object.defineProperty(navigator.serviceWorker, "ready", {
+      configurable: true,
+      get: () => document.documentElement.hasAttribute("data-qa-ready")
+        ? Promise.resolve({ pushManager: { getSubscription: async () => null } }) : blocked,
+    });
+  });
+  await gotoAndSettle(page, `${BASE}/dev/inbox`);
+  await expect(page.getByText("처리할 문의가 없습니다")).toBeVisible();
+  const guide = page.getByRole("button", { name: "알림 설정 안내" });
+  await expect(guide).toBeVisible({ timeout: 12_000 });
+  await guide.click();
+  await expect(page.getByText(/사이트 데이터 차단/)).toBeVisible();
+  await page.evaluate(() => document.documentElement.setAttribute("data-qa-ready", ""));
+  await page.getByRole("button", { name: "알림 상태 다시 확인" }).click();
+  await expect(page.getByRole("button", { name: "알림 켜기" })).toBeVisible();
+});

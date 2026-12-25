@@ -105,3 +105,14 @@
     top: 78px;
   }
 }
+
+.retry {
+  border: 1px solid var(--dev-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--dev-primary);
+  font-size: 13px;
+  font-weight: 650;
+  background: white;
+  cursor: pointer;
+}

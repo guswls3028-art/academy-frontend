@@ -142,7 +142,7 @@ a.line:hover, .event summary:hover { background: var(--dev-bg); }
 .check[data-tone="watch"] { background: #fff3df; color: #8a490c; }
 .check[data-tone="danger"] { background: #ffebe9; color: #9c3429; }
 .check:hover { box-shadow: inset 0 0 0 1px currentColor; }
-.check span { width: 100%; }
+.check span { width: 100%; word-break: keep-all; text-wrap: pretty; }
 .check time { font-size: 12px; }
 .check svg { position: absolute; right: 14px; }
 @media (max-width: 900px) {
