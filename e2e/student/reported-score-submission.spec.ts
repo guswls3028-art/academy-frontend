@@ -212,6 +212,7 @@ test.describe("학생 성적표 자발 제출", () => {
     };
     const items = page.getByTestId("score-item");
     const schoolRank = page.getByLabel("전교 석차");
+    await expect(page.getByRole("button", { name: "성적표 선택" })).toBeEnabled();
     await select("Math: 88/90");
     await apply();
     await expect(items).toHaveCount(3);
@@ -298,6 +299,26 @@ test.describe("학생 성적표 자발 제출", () => {
     expect(uploads[0]).not.toContain("old.png");
     expect(uploads[0]).toContain('name="exam_round"\r\n\r\nsecond');
     expect(uploads[0]).toContain('name="score"\r\n\r\n93');
+  });
+
+  test("같은 원본에서 일부 과목만 반영된 경우 과목별 상태와 사유를 구분한다", async ({ page }) => {
+    await installApi(page);
+    await page.route(/\/storage\/inventory\/\?/, route => route.fulfill({ json: {
+      folders: [], files: [{
+        id: "801", name: "report.jpg", contentType: "image/jpeg", createdAt: "2026-07-19T14:00:00+09:00",
+        scoreSubmissions: [
+          { id: 1, subject: "수학", label: "중간고사", status: "verified" },
+          { id: 2, subject: "영어", label: "중간고사", status: "rejected", review_note: "점수 재확인" },
+        ],
+      }],
+    } }));
+    await page.goto(`${BASE}/student/submit/score`, { waitUntil: "domcontentloaded" });
+    const recent = page.getByRole("region", { name: "최근 제출" });
+    await recent.getByText("과목별 반영 상태").click();
+    await expect(recent.getByText("수학 · 반영 완료")).toBeVisible();
+    await expect(recent.getByText("영어 · 반영 보류")).toBeVisible();
+    await expect(recent.getByText("점수 재확인")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
   test("학교 내신 정보와 원본을 함께 제출하고 확인 대기 상태를 본다", async ({ page }) => {

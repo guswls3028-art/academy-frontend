@@ -411,7 +411,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
           </div>
         )}
 
-        <fieldset className={styles.submission} disabled={uploadMut.isPending} aria-label="제출할 성적표">
+        <fieldset className={styles.submission} disabled={profileLoading || !ps || uploadMut.isPending} aria-label="제출할 성적표">
             <section className={styles.formSection} aria-labelledby="score-file-title">
               <header className={styles.formHeader}>
                 <span>01</span>
@@ -559,6 +559,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
                     : [];
                 const submission = submissions[0];
                 const status = submission ? STATUS_COPY[submission.status] : null;
+                const mixed = submissions.some(row => row.status !== submission.status);
                 return (
                   <article key={file.id} className={styles.recentItem}>
                     <FileIcon file={file} />
@@ -570,7 +571,16 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
                           : `${submission.subject} · ${submission.score}/${submission.max_score}점`
                         : file.displayName || file.name}</small>
                     </span>
-                    {status && <span className={styles.statusBadge} data-status={submission?.status}><strong>{status.label}</strong><small>{richHtmlToPlainText(submission?.review_note) || status.description}</small></span>}
+                    {mixed ? (
+                      <details className={styles.subjectStates}>
+                        <summary>과목별 반영 상태</summary>
+                        {submissions.map(row => (
+                          <div key={row.id}>{row.subject} · {STATUS_COPY[row.status].label}
+                            {row.review_note && <small>{richHtmlToPlainText(row.review_note)}</small>}
+                          </div>
+                        ))}
+                      </details>
+                    ) : status && <span className={styles.statusBadge} data-status={submission?.status}><strong>{status.label}</strong><small>{richHtmlToPlainText(submission?.review_note) || status.description}</small></span>}
                     <span className={styles.fileMeta}>{formatDate(file.createdAt)}</span>
                     <button type="button" className={`stu-btn stu-btn--ghost stu-btn--sm ${styles.iconButton}`} onClick={() => handleDownload(file)} title="성적표 원본 보기" aria-label="성적표 원본 보기">
                       <IconDownload className={styles.downloadIcon} />

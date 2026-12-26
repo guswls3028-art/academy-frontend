@@ -195,6 +195,17 @@
 .fileName small, .fileMeta { color: var(--stu-text-muted); font-size: 9px; }
 .statusBadge { display: grid; gap: 1px; min-width: 0; padding: 5px 7px; border-radius: 7px; color: var(--stu-text-muted); background: var(--stu-surface-soft); }
 .statusBadge strong { font-size: 10px; }
+.subjectStates { min-width: 0; max-width: 190px; font-size: 12px; overflow-wrap: anywhere; }
+.subjectStates summary { padding: 6px 0; cursor: pointer; color: var(--stu-text); }
+.subjectStates div { padding-block: 3px; }
+.subjectStates small { display: block; color: var(--stu-text-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .subjectStates[open] div { animation: revealResult 140ms ease-out; }
+}
+@keyframes revealResult {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .statusBadge small { max-width: 165px; overflow: hidden; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .statusBadge[data-status="verified"] { color: var(--stu-success-text); background: var(--stu-success-bg); }
 .statusBadge[data-status="rejected"] { color: var(--stu-danger-text); background: var(--stu-danger-bg); }
@@ -208,7 +219,7 @@
   .sourceGrid button { min-height: 58px; padding: 8px; text-align: center; }
   .sourceGrid span { display: none; }
   .recentItem { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .statusBadge { grid-column: 2; }
+  .statusBadge, .subjectStates { grid-column: 2; }
   .fileMeta { display: none; }
   .iconButton { grid-column: 3; grid-row: 1 / span 2; }
   .submitButton { width: 100%; }
