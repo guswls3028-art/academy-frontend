@@ -137,6 +137,7 @@ export function assetAccessPlugin() {
     apply: "build",
     enforce: "post",
     configResolved(config) {
+      if (config.build.sourcemap) throw new Error("Source maps disabled for Pages builds");
       root = config.root;
       outDir = path.resolve(root, config.build.outDir);
     },

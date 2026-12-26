@@ -343,14 +343,9 @@ ${primaryEntries}
 function generateRobots(host: string): string {
   const seo = TENANT_SEO[host];
   const domain = seo?.domain ?? host;
-  return [
-    "User-agent: *",
-    "Allow: /login",
-    "Allow: /login/",
-    "Allow: /promo",
-    "Allow: /promo/",
-    "Allow: /terms",
-    "Allow: /privacy",
+  // A named crawler group replaces the wildcard group. Keep the application
+  // paths in both, while allowing general search to render the public site.
+  const privatePaths = [
     "Disallow: /workspace",
     "Disallow: /workspace/",
     "Disallow: /admin",
@@ -361,6 +356,30 @@ function generateRobots(host: string): string {
     "Disallow: /dev/",
     "Disallow: /api",
     "Disallow: /api/",
+  ];
+  return [
+    "User-agent: GPTBot",
+    "User-agent: ClaudeBot",
+    "User-agent: Google-Extended",
+    ...privatePaths,
+    "Disallow: /teacher",
+    "Disallow: /assets/",
+    "Disallow: /feature-guides/",
+    "Disallow: /guide-media/",
+    "Disallow: /omr-sheet",
+    "Disallow: /pwa-navigation.js",
+    "Disallow: /sw.js",
+    "Disallow: /promo/guide",
+    "Disallow: /promo/features/tour",
+    "",
+    "User-agent: *",
+    "Allow: /login",
+    "Allow: /login/",
+    "Allow: /promo",
+    "Allow: /promo/",
+    "Allow: /terms",
+    "Allow: /privacy",
+    ...privatePaths,
     "",
     `Sitemap: https://${domain}/sitemap.xml`,
     "",

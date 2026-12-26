@@ -50,18 +50,23 @@ async function submitSchoolReportPhoto(page: Page, primary: QaFamily["students"]
   const reportUrl = page.url();
   await page.getByRole("link", { name: "성적표 사진·PDF 제출" }).click();
   await expect(page).toHaveURL(/\/student\/submit\/score\?academic_year=\d{4}&semester=2&exam_round=first/);
-  const photo = Buffer.from(await page.evaluate(() => {
+  const renderPhoto = async (final: boolean) => Buffer.from(await page.evaluate((complete) => {
     const canvas = document.createElement("canvas");
     canvas.width = 480;
-    canvas.height = 112;
+    canvas.height = complete ? 190 : 112;
     const context = canvas.getContext("2d")!;
     context.fillStyle = "white";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = "black";
     context.font = "32px Arial, sans-serif";
-    context.fillText("Math: 88/100", 48, 68);
+    context.fillText(complete ? "Math: 89/100" : "Math: 88/100", 48, 68);
+    if (complete) {
+      context.fillText("English: 90/100", 48, 114);
+      context.font = "18px Arial, sans-serif";
+      context.fillText("Math rank: 2, avg: 76.5 / School rank: 3", 48, 157);
+    }
     return canvas.toDataURL("image/png").split(",")[1];
-  }), "base64");
+  }, final), "base64");
   const isUpload = (request: Request) => request.method() === "POST"
     && new URL(request.url()).pathname.endsWith("/api/v1/storage/inventory/upload/");
   let uploads = 0;
@@ -71,7 +76,7 @@ async function submitSchoolReportPhoto(page: Page, primary: QaFamily["students"]
   await page.getByRole("button", { name: "사진 촬영", exact: true }).click();
   const chooser = await choosing;
   expect(await chooser.element().getAttribute("capture")).toBe("environment");
-  await chooser.setFiles({ name: evidencePhoto, mimeType: "image/png", buffer: photo });
+  await chooser.setFiles({ name: evidencePhoto, mimeType: "image/png", buffer: await renderPhoto(false) });
   await page.getByRole("button", { name: "사진에서 읽기 · OCR" }).click();
   const proposal = page.getByRole("region", { name: "인식한 내용 확인" });
   await expect(proposal).toContainText("88", { timeout: 50_000 });
@@ -80,9 +85,25 @@ async function submitSchoolReportPhoto(page: Page, primary: QaFamily["students"]
   await proposal.getByRole("button", { name: "입력란에 반영" }).click();
   await expect(score).toHaveValue("88");
   await expect(page.getByLabel("만점", { exact: true })).toHaveValue("100");
-  await score.fill("89");
   await page.getByLabel("전교 석차").fill("3");
   await page.getByLabel("과목 석차").fill("2");
+  // Reject the replacement locally. The old OCR score must not survive or be sent.
+  const input = page.getByLabel("성적표 원본", { exact: true });
+  await input.setInputFiles({ name: evidencePhoto, mimeType: "image/png", buffer: Buffer.alloc(0) });
+  await expect(page.getByText(/내용이 있는 JPG/)).toBeVisible();
+  await expect(score).toHaveValue("");
+  await expect(page.getByRole("button", { name: "성적표 보내기" })).toBeDisabled();
+  const photo = await renderPhoto(true);
+  await input.setInputFiles({ name: evidencePhoto, mimeType: "image/png", buffer: photo });
+  await expect(page.getByLabel("전교 석차")).toHaveValue("3");
+  await expect(page.getByLabel("과목 석차")).toHaveValue("2");
+  await score.fill("89");
+  await page.locator("summary").filter({ hasText: "성적표의 상세 지표 입력" }).click();
+  await page.getByLabel("과목 평균 선택", { exact: true }).fill("76.5");
+  await page.getByRole("button", { name: /같은 성적표의 과목 추가/ }).click();
+  const english = page.getByTestId("score-item").nth(1);
+  await english.getByPlaceholder("예: 수학").fill("영어");
+  await english.getByLabel("받은 점수").fill("90");
   await assertNoHorizontalOverflow(page);
   expect(uploads).toBe(0);
   const uploading = page.waitForResponse(response => isUpload(response.request()));
@@ -99,6 +120,10 @@ async function submitSchoolReportPhoto(page: Page, primary: QaFamily["students"]
     subject_rank: 2, school_rank: 3, status: "pending",
     evidence_file_id: fileId, evidence_r2_key: file.r2Key,
   });
+  expect(file.scoreSubmissions).toMatchObject([
+    { subject: "수학", subject_average: 76.5, subject_rank: 2 },
+    { subject: "영어", score: 90, subject_average: null, subject_rank: null, school_rank: 3, evidence_file_id: fileId },
+  ]);
   await expect(page.getByText("성적표를 보냈습니다.", { exact: true })).toBeVisible();
   await expect(notice).toHaveCount(0);
   page.off("request", track);
@@ -341,6 +366,28 @@ async function verifySchoolReportFlow(
   expect(files[0].name).toBe(`${primary.name}-${primary.id}/${original.fileId}-${evidencePhoto}`);
   expect(await files[0].async("nodebuffer")).toEqual(original.bytes);
   await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-bundle-1100.png") });
+  await gotoAndSettle(teacherPage, QA_BASE + "/workspace/results", { timeout: 30_000 });
+  const review = teacherPage.getByTestId("reported-score-review-queue").getByRole("article")
+    .filter({ hasText: primary.name }).filter({ hasText: "89/100점" }).filter({ hasText: "90/100점" });
+  await expect(review).toHaveCount(1);
+  await expect(review).toContainText("2과목");
+  const reviewing = teacherPage.waitForResponse(response => response.request().method() === "PATCH"
+    && /\/results\/admin\/reported-scores\/\d+\/review\/$/.test(new URL(response.url()).pathname));
+  await review.getByRole("button", { name: "전체 확인·반영" }).click();
+  const reviewed = await reviewing;
+  expect(reviewed.ok()).toBe(true);
+  expect(reviewed.request().postDataJSON()).toMatchObject({ action: "verify", review_all_evidence: true });
+  expect((await reviewed.json()).score_submissions).toMatchObject([
+    { student_id: primary.id, evidence_file_id: original.fileId, subject: "수학", status: "verified" },
+    { student_id: primary.id, evidence_file_id: original.fileId, subject: "영어", status: "verified" },
+  ]);
+  await expect(review).toHaveCount(0);
+  await reloadStudentApp(studentPage);
+  const results = studentPage.getByRole("table", { name: "제출한 과목별 성적" });
+  await expect(results.getByText("확인 완료", { exact: true })).toHaveCount(2);
+  await expect(results.getByText("직접 입력", { exact: true })).toHaveCount(1);
+  await assertNoHorizontalOverflow(studentPage);
+  await studentPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-approved-390.png") });
   return { id: String(original.fileId), sizeBytes: original.bytes.length };
 }
 
@@ -692,20 +739,22 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
       adminAccess,
     );
     expect(protectedDelete.status).toBe(409);
-    // The student's two reports are already pending. They must not satisfy the
-    // parent's assertion while the new inventory response is still in flight.
+    // Distinguish the student's approved photo and pending mock report from
+    // the parent's new submission while the inventory response is in flight.
     const recent = page.getByRole("region", { name: "최근 제출", exact: true });
-    const expectPendingReports = async () => {
-      for (const points of [87.5, 89, 91]) {
+    const expectReportStates = async () => {
+      const approved = recent.getByRole("article").filter({ hasText: "수학 · 영어 · 2과목" });
+      await expect(approved.getByText("반영 완료", { exact: true })).toBeVisible();
+      for (const points of [87.5, 91]) {
         const report = recent.getByRole("article").filter({
           has: page.getByText(`수학 · ${points}/100점`, { exact: true }),
         });
         await expect(report.getByText("확인 대기", { exact: true })).toBeVisible();
       }
     };
-    await expectPendingReports();
+    await expectReportStates();
     await reloadStudentApp(page);
-    await expectPendingReports();
+    await expectReportStates();
 
     await selectParentStudentThroughUi(page, sibling);
     await gotoAndSettle(page, `${QA_BASE}/student/inventory`, { timeout: 30_000 });

@@ -116,14 +116,28 @@ async function installApi(page: Page, parent = false): Promise<{ uploads: string
   return { uploads, studentIds };
 }
 
+const tsv = (...lines: string[][]) => lines.map((words, line) => words.map((word, i) => [
+  5, 1, 1, 1, line + 1, i + 1, i * 150, 0, 60, 32, 96, word,
+].join("\t")).join("\n")).join("\n");
+
+async function scorePhoto(page: Page, text: string) {
+  const photo = await page.evaluate((label) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480; canvas.height = 112;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "white"; context.fillRect(0, 0, 480, 112);
+    context.fillStyle = "black"; context.font = "32px Arial, sans-serif";
+    context.fillText(label, 48, 68);
+    return canvas.toDataURL().split(",")[1];
+  }, text);
+  return Buffer.from(photo, "base64");
+}
+
 test.describe("학생 성적표 자발 제출", () => {
   test.skip(!isLocalBase(BASE), "Local route-mock contract spec.");
   test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
   test("한글 성적표의 점수·등급·석차를 구분하고 중복과 모호한 숫자는 제외한다", () => {
-    const tsv = (...lines: string[][]) => lines.map((words, line) => words.map((word, i) => [
-      5, 1, 1, 1, line + 1, i + 1, i * 150, 0, 60, 32, 96, word,
-    ].join("\t")).join("\n")).join("\n");
     expect(scoreProposals(tsv(["국어", "95/100", "2", "등", "급"], ["전교", "석차", "5", "등"]))).toEqual({
       schoolRank: "5", subjects: [{ subject: "국어", score: "95", maxScore: "100", gradeRank: "2", subjectRank: "" }],
     });
@@ -142,18 +156,10 @@ test.describe("학생 성적표 자발 제출", () => {
     test.setTimeout(90_000);
     const { uploads } = await installApi(page);
     await page.goto(`${BASE}/student/submit/score`, { waitUntil: "domcontentloaded" });
-    const photo = await page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 480; canvas.height = 112;
-      const context = canvas.getContext("2d")!;
-      context.fillStyle = "white"; context.fillRect(0, 0, 480, 112);
-      context.fillStyle = "black"; context.font = "32px Arial, sans-serif";
-      context.fillText("Math: 88/100", 48, 68);
-      return canvas.toDataURL().split(",")[1];
-    });
+    const photo = await scorePhoto(page, "Math: 88/100");
     const input = page.locator('input[type="file"]');
     await expect(page.getByRole("button", { name: "사진 촬영" })).toBeEnabled();
-    await input.setInputFiles({ name: "report.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64") });
+    await input.setInputFiles({ name: "report.png", mimeType: "image/png", buffer: photo });
     const score = page.getByLabel("받은 점수");
     const read = page.getByRole("button", { name: /사진에서 읽기/ });
     await read.click();
@@ -169,13 +175,149 @@ test.describe("학생 성적표 자발 제출", () => {
     await read.click();
     await expect(page.getByText(/원본을 읽지 못했어요/)).toBeVisible();
     await expect(score).toHaveValue("89");
-    await input.setInputFiles({ name: "correct.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64") });
+    await input.setInputFiles({ name: "correct.png", mimeType: "image/png", buffer: photo });
     expect(uploads).toHaveLength(0);
     await page.getByRole("button", { name: "성적표 보내기" }).click();
     await expect(page.getByText("성적표를 보냈습니다.")).toBeVisible();
     expect(uploads).toHaveLength(1);
     expect(uploads[0]).toContain("correct.png");
     expect(uploads[0]).toContain("89");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test("같은 이름의 새 원본을 읽으면 이전 인식값만 지우고 직접 고친 항목은 해당 과목에 남긴다", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { uploads } = await installApi(page);
+    const header = ["과목", "점수", "만점", "등급", "과목석차"];
+    const readings = [
+      tsv(header, ["수학", "88", "90", "2", "4"], ["영어", "73", "80", "4", "8"], ["과학", "79", "100", "3", "6"], ["전교석차", "5"]),
+      tsv(header, ["수학", "92", "100", "1", "2"], ["영어", "70", "100", "3", "6"], ["전교석차", "3"]),
+    ];
+    // Isolate field ownership from recognition variability. The preceding test runs the real engine.
+    await page.route(/\/schoolReportOcr\.worker(?:-[\w-]+)?\.(?:ts|js)(?:\?.*)?$/, route => route.fulfill({
+      contentType: "application/javascript",
+      body: `self.onmessage = () => self.postMessage({ result: ${JSON.stringify(readings.shift())} });`,
+    }));
+    await page.goto(`${BASE}/student/submit/score`, { waitUntil: "domcontentloaded" });
+    const input = page.locator('input[type="file"]');
+    const select = async (label: string) => input.setInputFiles({
+      name: "report.png", mimeType: "image/png", buffer: await scorePhoto(page, label),
+    });
+    const apply = async () => {
+      await page.getByRole("button", { name: /사진에서 읽기/ }).click();
+      const preview = page.getByRole("region", { name: "인식한 내용 확인" });
+      await expect(preview).toBeVisible({ timeout: 50_000 });
+      await preview.getByLabel("원본의 등급 체계").selectOption("nine");
+      await preview.getByRole("button", { name: "입력란에 반영" }).click();
+    };
+    const items = page.getByTestId("score-item");
+    const schoolRank = page.getByLabel("전교 석차");
+    await expect(page.getByRole("button", { name: "성적표 선택" })).toBeEnabled();
+    await select("Math: 88/90");
+    await apply();
+    await expect(items).toHaveCount(3);
+    await expect(schoolRank).toHaveValue("5");
+    await items.first().getByLabel("과목 석차").fill("7");
+    await items.nth(1).getByLabel("받은 점수").fill("74");
+    await items.nth(1).getByTestId("score-grade-rank").selectOption("2");
+    await select("Math: 92/100");
+    await expect(items).toHaveCount(2);
+    await expect(schoolRank).toHaveValue("");
+    await expect(items.first().getByLabel("받은 점수")).toHaveValue("");
+    await expect(items.first().getByLabel("만점")).toHaveValue("100");
+    await expect(items.first().getByTestId("score-grade-scale")).toHaveValue("");
+    await expect(items.nth(1).getByLabel("만점")).toHaveValue("");
+    await expect(items.nth(1).getByLabel("과목 석차")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "성적표 보내기" })).toBeDisabled();
+    await apply();
+    await expect(schoolRank).toHaveValue("3");
+    await expect(items.first().getByLabel("받은 점수")).toHaveValue("92");
+    await expect(items.first().getByLabel("과목 석차")).toHaveValue("7");
+    await expect(items.nth(1).getByLabel("받은 점수")).toHaveValue("74");
+    await expect(items.nth(1).getByLabel("만점")).toHaveValue("100");
+    await expect(items.nth(1).getByTestId("score-grade-scale")).toHaveValue("nine");
+    await expect(items.nth(1).getByTestId("score-grade-rank")).toHaveValue("2");
+    await schoolRank.fill("6");
+    await page.getByRole("button", { name: "파일 빼기" }).click();
+    await expect(schoolRank).toHaveValue("6");
+    await expect(items.first().getByLabel("받은 점수")).toHaveValue("");
+    await expect(items.nth(1).getByLabel("받은 점수")).toHaveValue("74");
+    expect(uploads).toHaveLength(0);
+  });
+
+  test("유효하지 않은 교체 파일은 기존 원본을 해제하고 전송 실패 후에는 같은 입력으로 재시도한다", async ({ page }) => {
+    const { uploads } = await installApi(page);
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    let attempts = 0;
+    await page.route("**/storage/inventory/upload/", async route => {
+      if (route.request().method() !== "POST") return route.fallback();
+      attempts += 1;
+      if (attempts > 1) return route.fallback();
+      await waiting;
+      await route.fulfill({ status: 400, json: { detail: "다시 제출해 주세요." } });
+    });
+    await page.goto(`${BASE}/student/submit/score?academic_year=2026&semester=2&exam_round=second`, { waitUntil: "domcontentloaded" });
+    const score = page.getByLabel("받은 점수");
+    const submit = page.getByRole("button", { name: "성적표 보내기" });
+    const input = page.locator('input[type="file"]');
+    await expect(page.getByRole("button", { name: "성적표 선택" })).toBeEnabled();
+    await score.fill("93");
+    await input.setInputFiles({ name: "old.png", mimeType: "image/png", buffer: await scorePhoto(page, "Old") });
+    await expect(submit).toBeEnabled();
+    await input.setInputFiles({ name: "empty.png", mimeType: "image/png", buffer: Buffer.alloc(0) });
+    await expect(page.getByRole("alert")).toContainText("내용이 있는");
+    await expect(page.getByText("old.png")).toHaveCount(0);
+    await expect(submit).toBeDisabled();
+    await expect(score).toHaveValue("93");
+    await input.setInputFiles({ name: "new.png", mimeType: "image/png", buffer: await scorePhoto(page, "New") });
+    await score.fill("93.001");
+    await submit.click();
+    await expect(page.getByRole("alert")).toContainText("소수점 둘째 자리");
+    expect(attempts).toBe(0);
+    await score.fill("93");
+    try {
+      await submit.click();
+      await expect.poll(() => attempts).toBe(1);
+      await expect(score).toBeDisabled();
+      await expect(page.getByLabel("학기")).toBeDisabled();
+      await expect(page.getByRole("button", { name: /전국연합/ })).toBeDisabled();
+      await expect(page.getByRole("button", { name: /같은 성적표의 과목 추가/ })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "파일 빼기" })).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(page.getByRole("alert")).toContainText("다시 제출해 주세요.");
+    await expect(page.getByText("new.png")).toBeVisible();
+    await expect(score).toBeEnabled();
+    await expect(score).toHaveValue("93");
+    await submit.click();
+    await expect(page.getByText("성적표를 보냈습니다.")).toBeVisible();
+    expect(attempts).toBe(2);
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toContain("new.png");
+    expect(uploads[0]).not.toContain("old.png");
+    expect(uploads[0]).toContain('name="exam_round"\r\n\r\nsecond');
+    expect(uploads[0]).toContain('name="score"\r\n\r\n93');
+  });
+
+  test("같은 원본에서 일부 과목만 반영된 경우 과목별 상태와 사유를 구분한다", async ({ page }) => {
+    await installApi(page);
+    await page.route(/\/storage\/inventory\/\?/, route => route.fulfill({ json: {
+      folders: [], files: [{
+        id: "801", name: "report.jpg", contentType: "image/jpeg", createdAt: "2026-07-19T14:00:00+09:00",
+        scoreSubmissions: [
+          { id: 1, subject: "수학", label: "중간고사", status: "verified" },
+          { id: 2, subject: "영어", label: "중간고사", status: "rejected", review_note: "점수 재확인" },
+        ],
+      }],
+    } }));
+    await page.goto(`${BASE}/student/submit/score`, { waitUntil: "domcontentloaded" });
+    const recent = page.getByRole("region", { name: "최근 제출" });
+    await recent.getByText("과목별 반영 상태").click();
+    await expect(recent.getByText("수학 · 반영 완료")).toBeVisible();
+    await expect(recent.getByText("영어 · 반영 보류")).toBeVisible();
+    await expect(recent.getByText("점수 재확인")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 

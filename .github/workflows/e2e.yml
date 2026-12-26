@@ -34,6 +34,8 @@ on:
       - "generated/**"
       - "scripts/asset-access.mjs"
       - "scripts/tests/build-asset-access.test.mjs"
+      - "scripts/check-publish-files.mjs"
+      - "scripts/tests/check-publish-files.test.mjs"
       - "e2e/**"
       - "e2e-wrong-note-harness.html"
       - "index.html"

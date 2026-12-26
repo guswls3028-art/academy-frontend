@@ -36,6 +36,30 @@ function documentRequest(host: string, pathname: string) {
   } as never);
 }
 
+test("AI training preferences keep app paths excluded and tenant search sitemaps intact", async () => {
+  const fallback = readFileSync(resolve(process.cwd(), "public/robots.txt"), "utf8").replaceAll("\r\n", "\n");
+  const [training, search] = fallback.split("\n\n");
+  expect(training.split("\n").filter(line => line.startsWith("User-agent:"))).toEqual([
+    "User-agent: GPTBot", "User-agent: ClaudeBot", "User-agent: Google-Extended",
+  ]);
+  const common = search.split("\n").filter(line => line.startsWith("Disallow:"));
+  expect(common).toEqual(expect.arrayContaining(["Disallow: /workspace", "Disallow: /student", "Disallow: /api"]));
+  expect(training.split("\n")).toEqual(expect.arrayContaining(common));
+  for (const path of ["/assets/", "/guide-media/", "/feature-guides/", "/promo/features/tour"]) {
+    expect(training.split("\n")).toContain("Disallow: " + path);
+    expect(search).not.toContain("Disallow: " + path);
+  }
+  expect(search).toContain("User-agent: *\nAllow: /login");
+  expect(search).toContain("Allow: /promo");
+
+  for (const host of ["hakwonplus.com", "ymath.co.kr"]) {
+    const response = await manifestRequest(host, "/robots.txt");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/plain");
+    expect(await response.text()).toBe(`${training}\n\n${search}\n\nSitemap: https://${host}/sitemap.xml\n`);
+  }
+});
+
 test("HakwonPlus browser defaults and crawler HTML use the published logo before JavaScript", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(null, { status: 503 });

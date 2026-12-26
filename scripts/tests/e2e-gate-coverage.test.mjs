@@ -208,6 +208,7 @@ test("runtime assets, lockfile and development gate inputs trigger PR E2E", () =
   for (const input of [
     "public/**", "functions/**", "edge/**", "generated/**", "pnpm-lock.yaml",
     "scripts/asset-access.mjs", "scripts/tests/build-asset-access.test.mjs",
+    "scripts/check-publish-files.mjs", "scripts/tests/check-publish-files.test.mjs",
     "playwright.development-release.config.ts", "scripts/run-development-release-canary.mjs",
   ]) {
     assert.ok(paths.includes(`- "${input}"`), `PR E2E must cover ${input}`);
