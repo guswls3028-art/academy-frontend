@@ -197,6 +197,7 @@ for (const [path, width, role] of [
     if (role === "owner") await toggle.press("Enter");
     else await toggle.click();
     const items = panel.getByRole("listitem");
+    await expect(panel.getByText("이미 이체했다면 다시 입금하지 마세요.")).toBeVisible();
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText("입금 확인 대기");
     await expect(items.nth(0)).toContainText("2026. 09. 01. ~ 2026. 09. 30.");

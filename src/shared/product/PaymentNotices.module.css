@@ -13,7 +13,12 @@
   overflow-wrap: anywhere;
 }
 .loading { font-size: 13px; color: inherit; }
-.error, .toggle, .title, .preview, .action, .pages, .footer {
+.panel .state {
+  --badge-text: var(--ink);
+  --bg-surface: var(--paper);
+  white-space: nowrap;
+}
+.error, .toggle, .title, .preview, .action, .pages, .guidance {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -52,9 +57,9 @@
 .details li > div { display: grid; gap: 4px; }
 .details li > b, .details li > :last-child { justify-self: end; }
 .pages { justify-content: center; padding: 6px 0 12px; }
-.footer { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 8px; }
-.footer p { margin: 0; font-size: 13px; line-height: 1.6; word-break: keep-all; }
-.footer a { padding-block: 8px; color: inherit; text-decoration: underline; text-underline-offset: 3px; font-weight: 650; }
+.guidance { justify-content: space-between; padding-block: 4px 10px; }
+.guidance p { margin: 0; font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.guidance a { padding-block: 8px; color: inherit; text-decoration: underline; text-underline-offset: 3px; font-weight: 650; }
 @container (max-width: 760px) {
   .toggle, .details { padding-inline: 12px; }
   .preview { order: 1; flex-basis: 100%; margin: 0; font-size: 13px; gap: 6px 10px; }
