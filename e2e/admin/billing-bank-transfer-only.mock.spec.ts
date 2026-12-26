@@ -16,7 +16,7 @@ function localJwt(): string {
   })}.sig`;
 }
 
-async function installApi(page: Page) {
+async function installApi(page: Page, role = "owner") {
   let cardEndpointRequests = 0;
   let popbillEnabled = false;
   let submittedReceipt: Record<string, unknown> | null = null;
@@ -51,10 +51,14 @@ async function installApi(page: Page) {
         name: "결제 담당자",
         is_staff: true,
         is_superuser: false,
-        tenantRole: "owner",
+        tenantRole: role,
         must_change_password: false,
         first_login_guide_required: false,
       });
+    }
+    if (path === "/staffs/currently-working/") return json([]);
+    if (path === "/lectures/attendance/arrival-overview/") {
+      return json({ summary: {}, items: [], range_days: 7 });
     }
     if (path === "/core/subscription/") {
       return json({
@@ -144,12 +148,87 @@ test.skip(
   "결제 route-mock 검증은 로컬 dev 서버 전용",
 );
 
-test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출하지 않는다", async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   await installTenantOneInitScript(page);
   await page.addInitScript((jwt) => {
     localStorage.setItem("access", jwt);
     localStorage.setItem("refresh", `${jwt}-refresh`);
   }, localJwt());
+});
+
+for (const [path, width, role] of [
+  ["/workspace/dashboard", 1366, "owner"],
+  ["/workspace/dashboard", 1100, "admin"],
+  ["/workspace/dashboard", 390, "staff"],
+  ["/workspace/mobile", 390, "teacher"],
+] as const) {
+  test(`${path} ${width}px · ${role} 이용료 입금 내역과 결제 설정 권한`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await installApi(page, role);
+    let unavailable = role === "owner";
+    let paid = false;
+    const requests: URL[] = [];
+    const rows = ["SUBMITTED", "UNPAID", "REJECTED"].map((state, index) => ({
+      tenant_name: "테스트 학원", state, total_amount: 198_000,
+      period_start: `2026-0${9 - index}-01`, period_end: `2026-0${9 - index}-30`,
+      due_date: `2026-0${9 - index}-15`,
+    }));
+    const endpoint = "**/api/v1/billing/payment-notices/**";
+    await page.route(endpoint, route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+      requests.push(new URL(route.request().url()));
+      if (unavailable) return route.fulfill({ status: 503, json: { detail: "temporary_failure" } });
+      const results = paid ? [] : rows;
+      return route.fulfill({ json: { count: results.length, next: null, results } });
+    });
+    await gotoAndSettle(page, BASE + path);
+    if (unavailable) {
+      const error = page.getByRole("alert").filter({ hasText: "이용료 입금 내역을 불러오지 못했습니다." });
+      await expect(error).toBeVisible();
+      unavailable = false;
+      await error.getByRole("button", { name: "다시 조회" }).click();
+    }
+    const panel = page.getByRole("region", { name: "이용료 입금 내역" });
+    const toggle = panel.getByRole("button", { name: "이용료 입금 내역 펼치기" });
+    await expect(toggle).toContainText("입금 확인 대기");
+    await expect(toggle).not.toContainText("입금 미확인");
+    expect(requests[0].searchParams.get("page")).toBe("1");
+    expect(requests[0].searchParams.get("page_size")).toBe("5");
+    if (role === "owner") await toggle.press("Enter");
+    else await toggle.click();
+    const items = panel.getByRole("listitem");
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toContainText("입금 확인 대기");
+    await expect(items.nth(0)).toContainText("2026. 09. 01. ~ 2026. 09. 30.");
+    await expect(items.nth(0)).toContainText("납부 기한 2026. 09. 15.");
+    await expect(items.nth(0)).toContainText("198,000원");
+    await expect(items.nth(1)).toContainText("입금 미확인");
+    await expect(items.nth(2)).toContainText("신고 반려");
+    const billing = panel.getByRole("link", { name: "결제 설정" });
+    if (role === "owner") await expect(billing).toHaveAttribute("href", "/workspace/settings/billing");
+    else await expect(billing).toHaveCount(0);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await test.info().attach(`payment-notices-${role}-${width}`, {
+      body: await panel.screenshot({ animations: "disabled" }), contentType: "image/png",
+    });
+    await panel.getByRole("button", { name: "이용료 입금 내역 접기" }).click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    if (role === "owner") {
+      paid = true;
+      const response = page.waitForResponse(res =>
+        res.request().method() === "GET" && new URL(res.url()).pathname === "/api/v1/billing/payment-notices/",
+      );
+      await page.reload();
+      const settled = await response;
+      expect(await settled.json()).toMatchObject({ count: 0 });
+      await expect(page.getByText("이용료 입금 내역 확인 중…")).toHaveCount(0);
+      await expect(panel).toHaveCount(0);
+      await expect(page.getByRole("alert").filter({ hasText: "이용료 입금 내역" })).toHaveCount(0);
+    }
+  });
+}
+
+test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출하지 않는다", async ({ page }) => {
   const apiState = await installApi(page);
 
   await gotoAndSettle(page, `${BASE}/workspace/settings/billing`);

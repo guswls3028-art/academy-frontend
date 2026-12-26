@@ -1,4 +1,7 @@
 import { Link } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { paymentNoticeRoot } from "@/shared/api/contracts/paymentNotices";
+import PaymentNotices from "@/shared/product/PaymentNotices";
 import { useDashboardSummary } from "../hooks/useDashboard";
 import type { DashboardSummary } from "../api/dashboard.api";
 import { Operations, RecentActivity, RefreshButton } from "./Operations";
@@ -6,14 +9,19 @@ import s from "./DashboardPage.module.css";
 
 export default function DashboardPage() {
   const query = useDashboardSummary();
+  const client = useQueryClient();
   const data = query.isSuccess ? query.data : undefined;
   const ready = data?.tenants && data?.users && data.billing && data.audit?.recent;
   return (
     <main className={s.dashboard}>
       <header className={s.heading}>
         <h1>운영 대시보드</h1>
-        <RefreshButton busy={query.isFetching} refresh={() => void query.refetch()} />
+        <RefreshButton busy={query.isFetching} refresh={() => {
+          void query.refetch();
+          void client.invalidateQueries({ queryKey: paymentNoticeRoot });
+        }} />
       </header>
+      <PaymentNotices platform />
       <div className={s.columns}>
         <div>
           <Operations query={query} />

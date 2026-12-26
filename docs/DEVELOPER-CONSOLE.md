@@ -63,6 +63,13 @@
   업무 상태는 목록을 열어도 변경되지 않는다. 금액 확인과 쓰기 절차는 그대로다.
 - 서버 기준은 백엔드 [운영함](../../backend/docs/operations/dev-console-inbox.md) 및
   [결제](../../backend/docs/operations/billing-go-live-checklist.md)에서 관리한다.
+- 운영 학원의 슈퍼유저는 `/dev/dashboard` 상단에서 **이용료 입금 내역**을 펼쳐
+  학원명·청구 기간·기한·금액·입금 상태를 확인하고 **결제 관리**로 이동할 수 있다.
+  `GET /api/v1/billing/admin/payment-notices/`의 청구 건수에는 입금 신고 확인 대기와
+  반려도 포함된다. 기존 연체·결제 실패 집계와 구독 기간은 그대로 유지한다.
+  조회 중·내역 없음·오류 복구 및 390px 동작은 [교직원 대시보드](WORKSPACE-NAVIGATION.md#대시보드의-이용료-입금-내역)와
+  같다. 운영실 새로고침도 내역을 갱신한다. `dev-console-enterprise.mock.spec.ts`에서
+  권한, 긴 학원명과 페이지 이동을 검증한다.
 
 ## 시각·반응형 계약
 
