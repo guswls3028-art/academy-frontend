@@ -65,6 +65,8 @@ test("처음 사용하는 조교가 별도 지정 없이 두 학생의 학부모
       await acknowledgeInitialAccountPromptsIfVisible(assistant);
       await assistant.getByRole("button", { name: "수업 알림", exact: true }).click();
       await expect(assistant).toHaveURL(url);
+      // The workspace can also announce overdue invoices outside the class guide.
+      const guideStatus = assistant.getByRole("main").getByRole("status");
       let attendanceReads = 0;
       assistant.on("request", req => {
         if (req.method() === "GET" && new URL(req.url()).pathname === `/api/v1/lectures/weekly-guide/${session.id}/attendance/`) attendanceReads++;
@@ -75,10 +77,10 @@ test("처음 사용하는 조교가 별도 지정 없이 두 학생의 학부모
       await expect(assistant.getByLabel("기본 수업 시작 시각")).toBeVisible();
       await assistant.getByLabel("기본 수업 시작 시각").fill("23:58");
       await assistant.getByRole("button", { name: "이 강의 자동 발송 켜기" }).click();
-      await expect(assistant.getByRole("status")).toHaveText("이 강의 출결 알림 시간을 저장했습니다.");
+      await expect(guideStatus).toHaveText("이 강의 출결 알림 시간을 저장했습니다.");
       await expect(assistant.getByText("이 강의 자동 발송 켜짐", { exact: true })).toBeVisible();
       await assistant.getByRole("button", { name: "자동 발송 끄기", exact: true }).click();
-      await expect(assistant.getByRole("status")).toHaveText("이 강의의 자동 발송을 껐습니다.");
+      await expect(guideStatus).toHaveText("이 강의의 자동 발송을 껐습니다.");
       await expect(assistant.getByText("이 강의 자동 발송 꺼짐", { exact: true })).toBeVisible();
       expect(attendanceReads).toBe(1);
       await assistant.getByRole("button", { name: "주간 리포트", exact: true }).click();
@@ -95,7 +97,7 @@ test("처음 사용하는 조교가 별도 지정 없이 두 학생의 학부모
         await row.getByLabel("과제에서 보완할 점").fill(homework);
       }
       await assistant.getByRole("button", { name: "작성 내용 저장" }).click();
-      await expect(assistant.getByRole("status")).toHaveText("작성한 내용을 저장했습니다.");
+      await expect(guideStatus).toHaveText("작성한 내용을 저장했습니다.");
       await assistant.getByRole("button", { name: "출결 안내", exact: true }).click();
       await assistant.reload();
       await expect(assistant.getByText("이 강의 자동 발송 꺼짐", { exact: true })).toBeVisible();
@@ -131,7 +133,7 @@ test("처음 사용하는 조교가 별도 지정 없이 두 학생의 학부모
       await assistant.screenshot({path: info.outputPath("weekly-preview-1366.png")});
       awaitingReceipts = true;
       await assistant.getByRole("button", { name: "학부모에게 2건 발송" }).click();
-      await expect(assistant.getByRole("status")).toContainText("2건이 접수되었습니다");
+      await expect(guideStatus).toContainText("2건이 접수되었습니다");
       staffBoundary.assertClean();
     } finally { await assistantContext.close(); }
     const expectedRecipients = family.students.map(s => String(s.id)).sort();
