@@ -23,6 +23,7 @@ import type {
   StudentScoreSubmissionPayload,
 } from "@/shared/api/contracts/storage";
 import { formatCompactFileSize as formatBytes } from "@/shared/utils/fileSize";
+import { extractApiError } from "@/shared/utils/extractApiError";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
 import styles from "./SubmitScorePage.module.css";
 import type { SurveyScoreDefaults } from "@/shared/api/surveys";
@@ -54,6 +55,7 @@ const STATUS_COPY = {
 
 type ScoreItemDraft = {
   id: number;
+  fromOcr?: boolean;
   subject: string;
   score: string;
   maxScore: string;
@@ -135,7 +137,8 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileRevision, setFileRevision] = useState(0);
   const [schoolRank, setSchoolRank] = useState("");
-  const userFields = useRef(new Set<string>());
+  const manualSchoolRank = useRef(false);
+  const userFields = useRef(new Map<number, Set<keyof ScoreItemDraft>>());
   const [source, setSource] = useState<StudentScoreSource>(defaults.source ?? "school_exam");
   const [academicYear, setAcademicYear] = useState(defaults.academic_year ?? CURRENT_YEAR);
   const [semester, setSemester] = useState<1 | 2>(defaults.semester ?? 1);
@@ -169,14 +172,10 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
     [inventory?.files],
   );
 
-  const clearSelectedFile = () => {
-    setSelectedFile(null);
-    setError(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
   const updateScoreItem = <K extends keyof ScoreItemDraft>(id: number, key: K, value: ScoreItemDraft[K]) => {
-    userFields.current.add(id + ":" + key);
+    const fields = userFields.current.get(id) ?? new Set<keyof ScoreItemDraft>();
+    fields.add(key);
+    userFields.current.set(id, fields);
     setScoreItems((items) => items.map((item) => item.id === id ? { ...item, [key]: value } : item));
   };
 
@@ -186,13 +185,40 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
   };
 
   const removeScoreItem = (id: number) => {
+    userFields.current.delete(id);
     setScoreItems((items) => items.length === 1 ? items : items.filter((item) => item.id !== id));
   };
 
+  function replaceOriginal(file: File | null) {
+    uploadMut.reset();
+    setError(null);
+    setSelectedFile(file);
+    if (file) setFileRevision(rev => rev + 1);
+    if (!selectedFile) return;
+
+    // An edited value stays with its subject. Never carry readings across originals.
+    if (!manualSchoolRank.current) setSchoolRank("");
+    const retained = scoreItems.flatMap<ScoreItemDraft>(item => {
+      if (!item.fromOcr) return [item];
+      const fields = userFields.current.get(item.id);
+      if (!fields?.size) return [];
+      // A manually corrected 18/20 must not turn into 18/100 when the photo is removed.
+      const defaultMax = fields.has("score") && item.maxScore !== "100" ? "" : "100";
+      return [{
+        ...item, fromOcr: false,
+        score: fields.has("score") ? item.score : "",
+        maxScore: fields.has("maxScore") ? item.maxScore : defaultMax,
+        subjectRank: fields.has("subjectRank") ? item.subjectRank : "",
+        gradeRank: fields.has("gradeRank") ? item.gradeRank : "",
+        gradeScale: fields.has("gradeScale") || fields.has("gradeRank") ? item.gradeScale : "",
+      }];
+    });
+    setScoreItems(retained.length ? retained : [newScoreItem(nextItemId.current++, defaults.subject ?? "수학")]);
+  }
+
   function applyProposal(values: ScoreProposal, scale: ScoreItemDraft["gradeScale"]) {
     const next = [...scoreItems];
-    const untouched = next.length === 1 && !defaults.subject && !next[0].score &&
-      ![...userFields.current].some(key => key.startsWith(next[0].id + ":"));
+    const untouched = next.length === 1 && !defaults.subject && !next[0].score && !userFields.current.has(next[0].id);
     let used = 0;
     for (const row of values.subjects) {
       if (defaults.subject && defaults.subject !== row.subject) continue;
@@ -201,10 +227,19 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
       if (index < 0 && next.length === 20) break;
       if (index < 0) index = next.length;
       const item = next[index] ?? newScoreItem(nextItemId.current++);
+      const fields = userFields.current.get(item.id);
       const canAddGrade = row.gradeRank && scale && !item.gradeRank && (!item.gradeScale || item.gradeScale === scale);
+      if (!item.score) fields?.delete("score");
+      if (!item.subjectRank && row.subjectRank) fields?.delete("subjectRank");
+      if (canAddGrade) {
+        fields?.delete("gradeRank");
+        if (!item.gradeScale) fields?.delete("gradeScale");
+      }
       next[index] = {
-        ...item, subject: row.subject, score: item.score || row.score,
-        maxScore: userFields.current.has(item.id + ":maxScore") || item.score ? item.maxScore : row.maxScore || item.maxScore,
+        ...item, fromOcr: true,
+        subject: item.subject.trim() === row.subject ? item.subject : row.subject,
+        score: item.score || row.score,
+        maxScore: fields?.has("maxScore") || (item.score && item.maxScore) ? item.maxScore : row.maxScore || item.maxScore,
         subjectRank: item.subjectRank || row.subjectRank,
         ...(canAddGrade ? { gradeScale: scale, gradeRank: row.gradeRank } : {}),
       };
@@ -218,7 +253,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
   }
 
   const uploadMut = useMutation({
-    onMutate: () => onBusyChange?.(true),
+    onMutate: () => { setError(null); onBusyChange?.(true); },
     onSettled: () => onBusyChange?.(false),
     mutationFn: async () => {
       if (!ps) throw new Error("프로필을 불러오는 중입니다.");
@@ -245,6 +280,16 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
         }
         if (!Number.isFinite(maxScoreNumber) || maxScoreNumber <= 0) throw new Error(`${prefix}만점을 확인해 주세요.`);
         if (scoreNumber > maxScoreNumber) throw new Error(`${prefix}받은 점수는 만점보다 클 수 없습니다.`);
+        if (source === "school_exam" && item.cohortSize && !validRank(item.cohortSize)) {
+          throw new Error(prefix + "수강자 수는 1~100000 사이 정수로 입력해 주세요.");
+        }
+        const metrics = source === "school_exam"
+          ? [item.subjectAverage, item.standardDeviation]
+          : [item.standardScore, item.percentile];
+        if ([item.score, item.maxScore, ...metrics].some(value => value !== "" && (
+          !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 99999.99
+          || Number(value) !== Number(Number(value).toFixed(2))
+        ))) throw new Error(prefix + "점수와 성적 지표는 0~99999.99 사이로 소수점 둘째 자리까지 입력해 주세요.");
         if (item.gradeRank && !item.gradeScale) throw new Error(`${prefix}성적표에 적힌 등급 체계를 선택해 주세요.`);
         return {
           source,
@@ -284,16 +329,18 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
       });
     },
     onSuccess: (file) => {
-      clearSelectedFile();
+      setSelectedFile(null);
+      setError(null);
       setScoreItems([newScoreItem(nextItemId.current++, defaults.subject ?? "수학")]);
       setSchoolRank("");
+      manualSchoolRank.current = false;
       userFields.current.clear();
       void qc.invalidateQueries({ queryKey: inventoryQueryKey });
       void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
       onSubmitted?.(file);
       studentToast.success(onSubmitted ? "성적표를 등록했습니다. 설문 응답을 마무리해 주세요." : "성적표를 선생님께 보냈습니다.");
     },
-    onError: (e: Error) => setError(e.message || "제출에 실패했습니다."),
+    onError: (e: Error) => setError(extractApiError(e, "성적표를 보내지 못했어요. 연결을 확인하고 다시 시도해 주세요.")),
   });
 
   const handleDownload = async (file: InventoryFile) => {
@@ -308,18 +355,18 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
   const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    setError(null);
     if (!file) return;
     if (!file.size || !["image/jpeg", "image/png", "application/pdf"].includes(file.type)) {
+      replaceOriginal(null);
       setError("내용이 있는 JPG·PNG 사진이나 PDF를 선택해 주세요.");
       return;
     }
     if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+      replaceOriginal(null);
       setError(`파일 크기는 ${MAX_SIZE_MB}MB 이하여야 합니다.`);
       return;
     }
-    setFileRevision(rev => rev + 1);
-    setSelectedFile(file);
+    replaceOriginal(file);
   };
 
   function chooseFile(camera: boolean) {
@@ -364,7 +411,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
           </div>
         )}
 
-        <>
+        <fieldset className={styles.submission} disabled={profileLoading || !ps || uploadMut.isPending} aria-label="제출할 성적표">
             <section className={styles.formSection} aria-labelledby="score-file-title">
               <header className={styles.formHeader}>
                 <span>01</span>
@@ -385,7 +432,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
               {selectedFile && <>
                 <div className={styles.selectedFile}>
                   <span className={styles.selectedFileName}>{selectedFile.name}<small>{formatBytes(selectedFile.size)}</small></span>
-                  <button type="button" disabled={uploadMut.isPending} className="stu-btn stu-btn--ghost stu-btn--sm" onClick={clearSelectedFile}>파일 빼기</button>
+                  <button type="button" className="stu-btn stu-btn--ghost stu-btn--sm" onClick={() => replaceOriginal(null)}>파일 빼기</button>
                 </div>
                 <EvidenceReader key={fileRevision} file={selectedFile} disabled={uploadMut.isPending} onApply={applyProposal} />
               </>}
@@ -448,7 +495,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
               <div className={styles.fieldGrid}>
                 <label><span>전교 석차 <em>선택</em></span>
                   <input className="stu-input" inputMode="numeric" maxLength={6} value={schoolRank}
-                    onChange={event => setSchoolRank(event.target.value)} placeholder="표시된 경우만" />
+                    onChange={event => { manualSchoolRank.current = !!event.target.value; setSchoolRank(event.target.value); }} placeholder="표시된 경우만" />
                 </label>
               </div>
               <datalist id="score-subjects">{SUBJECTS.map((item) => <option key={item} value={item} />)}</datalist>
@@ -492,7 +539,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
             <button type="button" disabled={!canSubmit || uploadMut.isPending} onClick={() => uploadMut.mutate()} className={`stu-btn stu-btn--primary ${styles.submitButton}`}>
               {uploadMut.isPending ? "성적표 보내는 중…" : "성적표 보내기"}
             </button>
-        </>
+        </fieldset>
 
         {!embedded && <section className={styles.recent} aria-labelledby="recent-score-title">
           <div className={styles.recentTitle}><h2 id="recent-score-title">최근 제출</h2><span>확인된 성적만 통계에 반영됩니다.</span></div>
@@ -512,6 +559,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
                     : [];
                 const submission = submissions[0];
                 const status = submission ? STATUS_COPY[submission.status] : null;
+                const mixed = submissions.some(row => row.status !== submission.status);
                 return (
                   <article key={file.id} className={styles.recentItem}>
                     <FileIcon file={file} />
@@ -523,7 +571,16 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
                           : `${submission.subject} · ${submission.score}/${submission.max_score}점`
                         : file.displayName || file.name}</small>
                     </span>
-                    {status && <span className={styles.statusBadge} data-status={submission?.status}><strong>{status.label}</strong><small>{richHtmlToPlainText(submission?.review_note) || status.description}</small></span>}
+                    {mixed ? (
+                      <details className={styles.subjectStates}>
+                        <summary>과목별 반영 상태</summary>
+                        {submissions.map(row => (
+                          <div key={row.id}>{row.subject} · {STATUS_COPY[row.status].label}
+                            {row.review_note && <small>{richHtmlToPlainText(row.review_note)}</small>}
+                          </div>
+                        ))}
+                      </details>
+                    ) : status && <span className={styles.statusBadge} data-status={submission?.status}><strong>{status.label}</strong><small>{richHtmlToPlainText(submission?.review_note) || status.description}</small></span>}
                     <span className={styles.fileMeta}>{formatDate(file.createdAt)}</span>
                     <button type="button" className={`stu-btn stu-btn--ghost stu-btn--sm ${styles.iconButton}`} onClick={() => handleDownload(file)} title="성적표 원본 보기" aria-label="성적표 원본 보기">
                       <IconDownload className={styles.downloadIcon} />
