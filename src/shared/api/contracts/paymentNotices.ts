@@ -13,10 +13,14 @@ type NoticePage = { count: number; next: string | null; results: PaymentNotice[]
 
 export const paymentNoticeRoot = ["billing", "payment-notices"] as const;
 
+function noticePageKey(path: string, tenant: string, userId: number, page: number) {
+  return [...paymentNoticeRoot, path, tenant, userId, page] as const;
+}
+
 export function paymentNoticeQuery(platform: boolean, tenant: string, userId: number, page: number) {
   const path = platform ? "/billing/admin/payment-notices/" : "/billing/payment-notices/";
   return {
-    queryKey: [...paymentNoticeRoot, path, tenant, userId, page] as const,
+    queryKey: noticePageKey(path, tenant, userId, page),
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const { data } = await api.get<NoticePage>(path, { signal, params: { page, page_size: 5 } });
       if (!Number.isInteger(data?.count) || !Array.isArray(data.results)
