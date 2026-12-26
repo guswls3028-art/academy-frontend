@@ -1,10 +1,13 @@
-import type { Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
 import { installTenantOneInitScript } from "../helpers/localAuthApiStubs";
-import { gotoAndSettle } from "../helpers/wait";
+import { gotoAndSettle, waitForRenderSettled } from "../helpers/wait";
 
 const BASE = (process.env.E2E_BASE_URL || "http://127.0.0.1:5174").replace(/\/+$/, "");
+const emptySummary = {
+  overdue_count: 0, overdue_amount: 0, review_count: 0, review_amount: 0, paid_amount: 0, refunded_amount: 0,
+};
 
 function localJwt(): string {
   const encode = (value: unknown) =>
@@ -57,6 +60,8 @@ async function installApi(page: Page, role = "owner") {
       });
     }
     if (path === "/staffs/currently-working/") return json([]);
+    if (path === "/billing/overdue-notices/") return json({ count: 0, next: null, results: [] });
+    if (path === "/billing/statement/") return json({ count: 0, next: null, summary: emptySummary, results: [] });
     if (path === "/lectures/attendance/arrival-overview/") {
       return json({ summary: {}, items: [], range_days: 7 });
     }
@@ -142,6 +147,90 @@ async function installApi(page: Page, role = "owner") {
   };
 }
 
+const overdueBill = {
+  tenant_name: "테스트 학원", state: "UNPAID", days_overdue: 12, total_amount: 198_000,
+  period_start: "2026-09-01", period_end: "2026-09-30", due_date: "2026-09-15",
+};
+
+async function captureLedger(page: Page, surface: Locator, step: string) {
+  const name = `board-layout-staff-board-payment-ledger-${step}-${page.viewportSize()?.width}`;
+  const path = test.info().outputPath(`${name}.png`);
+  await surface.scrollIntoViewIfNeeded();
+  await page.screenshot({ path, animations: "disabled" });
+  await test.info().attach(name, { path, contentType: "image/png" });
+  expect(await surface.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+}
+
+async function installReminders(page: Page, role: "staff" | "owner") {
+  await installApi(page, role);
+  const state = { failed: role === "staff", items: [overdueBill], statements: 0, billingWrites: 0 };
+  page.on("request", request => {
+    if (!request.url().includes("/api/v1/billing/") || request.method() === "OPTIONS") return;
+    if (request.method() !== "GET") state.billingWrites++;
+    if (request.url().includes("/statement/")) state.statements++;
+  });
+  await page.route("**/api/v1/billing/overdue-notices/**", route => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (state.failed) return route.fulfill({ status: 503, json: { detail: "temporary_failure" } });
+    return route.fulfill({ json: { count: state.items.length, next: null, results: state.items } });
+  });
+  return state;
+}
+
+async function installStatement(page: Page) {
+  const state = { failed: true, queries: [] as URLSearchParams[] };
+  const bills = Array.from({ length: 9 }, (_, index) => {
+    const month = `2026-0${9 - index}`;
+    const refund = index === 2;
+    const review = index === 1;
+    const paidAt = refund ? "2026-07-08T11:43:00+09:00" : null;
+    return {
+      id: 91 - index, invoice_number: `INV-TEST-00${index + 1}`, tenant_name: "테스트 학원",
+      period_start: `${month}-01`, period_end: `${month}-28`, due_date: `${month}-15`,
+      total_amount: 198_000, supply_amount: 180_000, tax_amount: 18_000,
+      billing_mode: refund ? "AUTO_CARD" : "INVOICE_REQUEST",
+      status: refund ? "PAID" : index < 2 ? "PENDING" : "VOID",
+      created_at: `${month}-01T09:00:00+09:00`, paid_at: paidAt,
+      paid_amount: refund ? 198_000 : 0, refunded_amount: refund ? 33_000 : 0,
+      notice_status: review ? "SUBMITTED" : null, days_overdue: index === 0 ? 12 : 0,
+      deposited_at: review ? "2026-08-09T10:21:00+09:00" : null,
+      submitted_at: review ? "2026-08-09T10:36:00+09:00" : null, reviewed_at: null,
+      transactions: refund ? [{
+        status: "PARTIALLY_REFUNDED", amount: 198_000, processed_at: paidAt,
+        refunded_amount: 33_000, refunded_at: "2026-07-09T11:46:00+09:00",
+      }] : [],
+    };
+  });
+  await page.route("**/api/v1/billing/statement/**", route => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    const params = new URL(route.request().url()).searchParams;
+    state.queries.push(params);
+    if (state.failed) return route.fulfill({ status: 503, json: { detail: "temporary_failure" } });
+    const status = params.get("status");
+    const filtered = bills.filter(row => {
+      if (status === "overdue" && !row.days_overdue) return false;
+      if (status === "review" && !row.notice_status) return false;
+      if (status === "refunded" && !row.refunded_amount) return false;
+      return row.invoice_number.includes(params.get("q") || "")
+        && row.period_start >= (params.get("from") || "") && row.period_start <= (params.get("to") || "9999");
+    });
+    const start = (Number(params.get("page")) - 1) * 8;
+    const summary = { ...emptySummary };
+    for (const row of filtered) {
+      if (row.days_overdue) { summary.overdue_count++; summary.overdue_amount += row.total_amount; }
+      if (row.notice_status) { summary.review_count++; summary.review_amount += row.total_amount; }
+      summary.paid_amount += row.paid_amount;
+      summary.refunded_amount += row.refunded_amount;
+    }
+    return route.fulfill({ json: {
+      count: filtered.length, next: filtered.length > start + 8 ? "?page=2" : null, summary,
+      results: filtered.slice(start, start + 8),
+    } });
+  });
+  return state;
+}
+
 test.use({ serviceWorkers: "block" });
 test.skip(
   !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE),
@@ -155,6 +244,134 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("refresh", `${jwt}-refresh`);
   }, localJwt());
 });
+
+for (const width of [1366, 390]) {
+  test(`직원 이용료 알림은 조회 실패를 복구하고 숨긴 내역이 바뀌면 다시 알린다 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = await installReminders(page, "staff");
+    await gotoAndSettle(page, `${BASE}/workspace/settings/appearance`);
+    const error = page.getByRole("status").filter({ hasText: "이용료 기한을 확인하지 못했습니다." });
+    await expect(error).toBeVisible();
+    state.failed = false;
+    await error.getByRole("button", { name: "다시 확인" }).click();
+    const bar = page.getByRole("complementary", { name: "이용료 기한 알림" });
+    await expect(bar).toContainText("이용료 납부 기한 경과 1건");
+    await captureLedger(page, bar, "staff-reminder");
+    await bar.getByRole("button", { name: /내역 확인/ }).click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "이용료 납부 기한 경과" });
+    await expect(dialog).toContainText("입금 미확인");
+    await expect(dialog).toContainText("198,000원");
+    await expect(dialog).toContainText("12일 경과");
+    await expect(dialog).toContainText("원장 계정");
+    await expect(dialog.getByRole("link", { name: "기한 경과 청구서 보기" })).toHaveCount(0);
+    await captureLedger(page, dialog, "staff-details");
+    await dialog.getByRole("button", { name: "대화상자 종료" }).click();
+    await bar.getByRole("button", { name: "오늘 숨기기" }).click();
+    await expect(bar).toHaveCount(0);
+    const refreshed = page.waitForResponse(res =>
+      res.request().method() === "GET" && res.url().includes("/billing/overdue-notices/"),
+    );
+    await page.reload();
+    const response = await refreshed;
+    expect(await response.json()).toMatchObject({ count: 1 });
+    await waitForRenderSettled(page);
+    await expect(bar).toHaveCount(0);
+    state.items = [{ ...overdueBill, state: "REJECTED" }];
+    await page.reload();
+    await bar.getByRole("button", { name: /내역 확인/ }).click();
+    await expect(dialog).toContainText("신고 반려");
+    expect(state.statements).toBe(0);
+    expect(state.billingWrites).toBe(0);
+  });
+
+  test(`원장은 기한 알림에서 청구·수납 내역을 조회하고 명세서를 인쇄한다 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = await installReminders(page, "owner");
+    const statement = await installStatement(page);
+    await page.addInitScript(() => {
+      window.print = () => { document.documentElement.dataset.printRequested = "yes"; };
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/settings/appearance`);
+    await page.getByRole("complementary", { name: "이용료 기한 알림" })
+      .getByRole("button", { name: /내역 확인/ }).click();
+    await page.getByRole("link", { name: "기한 경과 청구서 보기" }).click();
+    await expect(page).toHaveURL(`${BASE}/workspace/settings/billing?view=overdue`);
+    const ledger = page.getByRole("region", { name: "청구·수납 내역" });
+    const retry = ledger.getByRole("button", { name: "다시 조회", exact: true });
+    await expect(retry).toBeVisible();
+    expect(statement.queries[0].get("status")).toBe("overdue");
+    statement.failed = false;
+    await retry.click();
+    const status = ledger.getByRole("combobox", { name: "청구 상태" });
+    const bill = (number: number) => ledger.getByRole("button", {
+      name: `청구서 INV-TEST-00${number} 상세 보기`, exact: true,
+    });
+    await expect(bill(1)).toBeVisible();
+    await expect(status).toHaveValue("overdue");
+    await expect(status.locator("option")).toHaveText(["전체", "기한 경과", "미납", "확인 대기", "납부 완료", "환불", "취소"]);
+    await expect(ledger).toContainText("198,000원");
+    await expect(ledger).toContainText("12일");
+    await captureLedger(page, ledger, "owner-overdue");
+    await status.selectOption("review");
+    await expect(bill(2)).toBeVisible();
+    await expect(bill(1)).toHaveCount(0);
+    await bill(2).click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "청구·수납 명세서" });
+    await expect(dialog.getByRole("heading", { name: "청구·수납 명세서" })).toBeVisible();
+    await expect(dialog).toContainText("확인 대기");
+    await expect(dialog).toContainText("신고한 입금일시");
+    await expect(dialog).toContainText("10:21");
+    await expect(dialog).toContainText("신고일시");
+    await expect(dialog).toContainText("10:36");
+    await captureLedger(page, dialog, "owner-transfer");
+    await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await status.selectOption("all");
+    await expect(bill(1)).toBeVisible();
+    await ledger.getByLabel("청구번호", { exact: true }).fill("TEST-003");
+    await ledger.getByLabel("시작일 이후").fill("2026-07-01");
+    await ledger.getByLabel("시작일 이전").fill("2026-06-30");
+    await expect(ledger.getByRole("alert")).toContainText("조회 종료일");
+    await expect(ledger.getByRole("button", { name: "조회", exact: true })).toBeDisabled();
+    await ledger.getByLabel("시작일 이전").fill("2026-07-31");
+    await ledger.getByRole("button", { name: "조회", exact: true }).click();
+    await expect.poll(() => Object.fromEntries(statement.queries.at(-1)!)).toMatchObject({
+      q: "TEST-003", from: "2026-07-01", to: "2026-07-31", page: "1", page_size: "8",
+    });
+    await expect(bill(1)).toHaveCount(0);
+    await bill(3).click();
+    await expect(dialog).toContainText(/부분\s*환불/);
+    await expect(dialog).toContainText("최초 수납");
+    await expect(dialog).toContainText("33,000원");
+    await expect(dialog).toContainText("실수납액");
+    await expect(dialog).toContainText("165,000원");
+    await captureLedger(page, dialog, "owner-refund");
+    await dialog.getByRole("button", { name: "인쇄 및 PDF 저장" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-print-requested", "yes");
+    await page.emulateMedia({ media: "print" });
+    const printable = page.locator("body > div").filter({ has: page.locator("h1").filter({ hasText: "학원플러스 청구·수납 명세서" }) });
+    await expect(printable).toBeVisible();
+    await expect(printable).toContainText("INV-TEST-003");
+    await expect(printable).not.toContainText("0000-00-0000000");
+    await expect(ledger).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    await expect(printable).toBeHidden();
+    await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+    await ledger.getByRole("button", { name: "초기화", exact: true }).click();
+    await expect(ledger.getByLabel("청구번호", { exact: true })).toHaveValue("");
+    await expect(status).toHaveValue("all");
+    await expect(bill(1)).toBeVisible();
+    await expect(ledger).toContainText("검색 결과 9건");
+    await captureLedger(page, ledger, "owner-all");
+    await ledger.getByRole("button", { name: "다음", exact: true }).click();
+    await expect(bill(9)).toBeVisible();
+    await expect(ledger).toContainText("확인 대기 · 1건");
+    await expect(ledger).toContainText("33,000원");
+    await ledger.getByRole("button", { name: "이전", exact: true }).click();
+    await expect(bill(1)).toBeVisible();
+    expect(state.billingWrites).toBe(0);
+  });
+}
 
 for (const [path, width, role] of [
   ["/workspace/dashboard", 1366, "owner"],
@@ -197,7 +414,7 @@ for (const [path, width, role] of [
     if (role === "owner") await toggle.press("Enter");
     else await toggle.click();
     const items = panel.getByRole("listitem");
-    await expect(panel.getByText("이미 이체했다면 다시 입금하지 마세요.")).toBeVisible();
+    await expect(panel.getByText("입금 완료 건은 추가 이체가 필요 없습니다.")).toBeVisible();
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText("입금 확인 대기");
     await expect(items.nth(0)).toContainText("2026. 09. 01. ~ 2026. 09. 30.");
@@ -231,6 +448,11 @@ for (const [path, width, role] of [
 
 test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출하지 않는다", async ({ page }) => {
   const apiState = await installApi(page);
+  await page.route("**/api/v1/billing/overdue-notices/**", route => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    const results = apiState.receivedKind() ? [] : [overdueBill];
+    return route.fulfill({ json: { count: results.length, next: null, results } });
+  });
 
   await gotoAndSettle(page, `${BASE}/workspace/settings/billing`);
 
@@ -238,9 +460,10 @@ test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출�
     page.getByRole("heading", { name: "계좌이체로 이용료 납부", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("테스트은행", { exact: true })).toBeVisible();
+  await expect(page.getByText("신고 대상 INV-TEST-001 · 198,000원", { exact: true })).toBeVisible();
   await expect(page.getByText("0000-00-0000000", { exact: true })).toBeVisible();
   await expect(page.getByText("테스트예금주", { exact: true })).toBeVisible();
-  await expect(page.getByText("전자세금계산서가 필요해요")).toBeVisible();
+  await expect(page.getByText("전자세금계산서 신청", { exact: true })).toBeVisible();
   await expect(page.getByLabel("구독료 결제 증빙")).toHaveCount(0);
   apiState.enablePopbill();
   await page.reload();
@@ -272,8 +495,14 @@ test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출�
   await test.info().attach("mobile-cash-receipt", { body: await page.screenshot(), contentType: "image/png" });
   await page.getByLabel("현금영수증용 휴대전화번호").fill("01000000000");
   await page.getByLabel("입금자명 (통장 표시 이름)").fill("QA");
+  const bar = page.getByRole("complementary", { name: "이용료 기한 알림" });
+  await expect(bar).toBeVisible();
+  const ledgerRefreshed = page.waitForResponse(response => response.request().method() === "GET"
+    && response.url().includes("/billing/statement/"));
   await page.getByRole("button", { name: "입금 확인 요청하기" }).click();
   await expect.poll(() => apiState.receivedKind()).toBe("CASH");
+  expect((await ledgerRefreshed).ok()).toBe(true);
+  await expect(bar).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("입금 확인 요청이 접수되었습니다", { exact: true })).toBeVisible();
   await page.getByText("지난 구독료 증빙 조회").click();

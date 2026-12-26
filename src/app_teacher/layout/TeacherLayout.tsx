@@ -4,6 +4,7 @@
  */
 import { useState, useCallback, useMemo, useLayoutEffect, useRef, Suspense } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
+import OverdueReminder from "@/shared/product/OverdueReminder";
 import { setPreferFullWorkspace } from "@/core/router/MobileWorkspaceRedirect";
 import { App as AntdApp } from "antd";
 import { FeedbackBridge } from "@/shared/ui/feedback";
@@ -111,6 +112,7 @@ export default function TeacherLayout() {
       </header>
 
       {/* Main content */}
+      <OverdueReminder />
       <main ref={mainRef} className={styles.main}>
         <div className={styles.content}>
           <Suspense fallback={<TeacherRouteFallback />}>

@@ -81,6 +81,9 @@ async function installRoutes(page: Page, options: ScoreRouteOptions = {}) {
     const fulfill = (body: unknown, status = 200) => route.fulfill({ status, json: body });
 
     if (method === "OPTIONS") return route.fulfill({ status: 204 });
+    if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
+      return fulfill({ count: 0, next: null, results: [] });
+    }
     if (path.endsWith(`/lectures/sessions/${SESSION_ID}/schedules/`) && method === "GET") return fulfill([]);
     const exam = exams.find(item => path === `/api/v1/exams/${item.exam_id}/`);
     if (exam && method === "GET") return fulfill({ ...exam, id: exam.exam_id, max_score: 100, pass_score: 60 });

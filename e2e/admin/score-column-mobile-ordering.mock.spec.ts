@@ -67,6 +67,9 @@ async function installOrderingRoutes(page: Page, supplement = false): Promise<Or
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
+      return route.fulfill({ json: { count: 0, next: null, results: [] } });
+    }
 
     if (path.endsWith(`/exams/${EXAM_IDS[0]}/`)) {
       if (method === "PATCH") {
