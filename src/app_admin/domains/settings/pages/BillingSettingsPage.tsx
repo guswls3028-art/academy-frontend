@@ -1,12 +1,14 @@
 // PATH: src/app_admin/domains/settings/pages/BillingSettingsPage.tsx
 // 결제/구독 설정 페이지 — 요금제, 구독 상태, 남은 일수, 프로모션 할인, 해지 예약
 
+import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import { formatBillingDate as formatDate, formatKRW as formatPrice } from "@/shared/product/fees/feesFormat";
 import { resolveBillingAmounts } from "@/shared/product/billingAmounts";
 import useAuth from "@/auth/hooks/useAuth";
 import BankTransferSection from "../components/BankTransferSection";
+import BillingStatement from "../components/BillingStatement";
 import { adminSettingsQueryKeys } from "../queryKeys";
 import styles from "./BillingSettingsPage.module.css";
 
@@ -57,6 +59,7 @@ const BILLING_MODE_LABELS: Record<string, string> = {
 export default function BillingSettingsPage() {
   const { user } = useAuth();
   const canManageBilling = user?.tenantRole === "owner";
+  const bank = useRef<HTMLDivElement>(null);
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: adminSettingsQueryKeys.subscriptionInfo,
     queryFn: fetchSubscription,
@@ -95,9 +98,6 @@ export default function BillingSettingsPage() {
   return (
     <div className={styles.root}>
       <h2 className={styles.title}>결제 / 구독</h2>
-      <p className={styles.subtitle}>
-        월 이용료와 구독 상태를 확인하고 계좌이체로 납부할 수 있습니다.
-      </p>
 
       {/* Plan Badge */}
       <div className={styles.planSection}>
@@ -130,10 +130,18 @@ export default function BillingSettingsPage() {
             <>월 {formatPrice(amounts.totalAmount)}</>
           )}
         </span>
+        <span className={styles.statusBadge} data-status={data.subscription_status}
+          aria-label={`구독 상태: ${data.subscription_status_display}`}>
+          {data.subscription_status_display}
+        </span>
+        <span className={styles.expiry}>구독 만료일 {formatDate(data.subscription_expires_at)}</span>
       </div>
 
-      {/* Status Card */}
-      <div className={styles.card}>
+      {data.cancel_at_period_end && !isExpired && (
+        <p className={styles.cancelNotice}>현재 기간 종료 후 자동 해지 예정</p>
+      )}
+      <details className={styles.card} open={isGrace || isExpired}>
+        <summary>요금제 및 구독 상세</summary>
         <div className={styles.cardRow}>
           <span className={styles.cardLabel}>월 공급가</span>
           <span className={styles.cardValue}>{formatPrice(amounts.supplyAmount)}</span>
@@ -150,33 +158,8 @@ export default function BillingSettingsPage() {
         </div>
 
         <div className={styles.cardRow}>
-          <span className={styles.cardLabel}>구독 상태</span>
-          <span
-            className={styles.statusBadge}
-            data-status={data.subscription_status}
-            aria-label={`구독 상태: ${data.subscription_status_display}`}
-          >
-            {data.subscription_status_display}
-          </span>
-        </div>
-
-        {data.cancel_at_period_end && !isExpired && (
-          <div className={styles.cardRow}>
-            <span className={styles.cardLabel} />
-            <span className={styles.cancelNotice}>
-              현재 기간 종료 후 자동 해지 예정
-            </span>
-          </div>
-        )}
-
-        <div className={styles.cardRow}>
           <span className={styles.cardLabel}>구독 시작일</span>
           <span className={styles.cardValue}>{formatDate(data.subscription_started_at)}</span>
-        </div>
-
-        <div className={styles.cardRow}>
-          <span className={styles.cardLabel}>구독 만료일</span>
-          <span className={styles.cardValue}>{formatDate(data.subscription_expires_at)}</span>
         </div>
 
         {isGrace && (
@@ -223,14 +206,21 @@ export default function BillingSettingsPage() {
             <span className={styles.cardValue}>{data.billing_email}</span>
           </div>
         )}
-      </div>
+      </details>
 
       {canManageBilling ? (
-        <BankTransferSection />
+        <>
+          <BillingStatement onTransfer={() => {
+            bank.current?.focus({ preventScroll: true });
+            bank.current?.scrollIntoView({ block: "start" });
+          }} />
+          <div ref={bank} tabIndex={-1} className={styles.bank}>
+            <BankTransferSection />
+          </div>
+        </>
       ) : (
         <div className={styles.ownerOnlyNotice}>
-          결제 방식 변경과 결제 정보 관리는 학원 소유자 계정에서 할 수
-          있습니다.
+          결제 정보 관리는 원장 계정 전용입니다.
         </div>
       )}
 
@@ -238,14 +228,14 @@ export default function BillingSettingsPage() {
       {isExpired && (
         <div className={styles.expiredBanner}>
           <strong>구독이 만료되었습니다.</strong>
-          <p>서비스 이용을 계속하시려면 학원플러스 운영팀에 문의하거나 구독을 갱신해 주세요.</p>
+          <p>계속 이용하려면 구독 갱신이 필요합니다.</p>
         </div>
       )}
 
       {/* Info */}
       <div className={styles.infoSection}>
         <p className={styles.infoText}>
-          결제 및 구독 관련 문의는 학원플러스 운영팀에 연락해 주세요.
+          결제 및 구독 문의는 학원플러스 운영팀에서 담당합니다.
         </p>
       </div>
     </div>

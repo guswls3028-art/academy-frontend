@@ -259,6 +259,9 @@ async function stubAuthenticatedApp(
   }, { code: tenantCode, token: access });
 
   await page.route("**/api/v1/**", async (route) => {
+    if (route.request().method() === "GET" && new URL(route.request().url()).pathname === "/api/v1/billing/overdue-notices/") {
+      return route.fulfill({ json: { count: 0, next: null, results: [] } });
+    }
     await route.fulfill({
       status: 200,
       contentType: "application/json",

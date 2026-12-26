@@ -1,0 +1,58 @@
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 44px;
+  gap: 16px;
+  padding: 0 14px;
+  background: color-mix(in srgb, var(--color-status-warning, #df9415) 13%, var(--tc-surface, var(--color-bg-surface, white)));
+  color: var(--tc-text, var(--color-text-primary, #242c38));
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.bar button {
+  font: inherit;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+}
+.bar button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.bar .open, .inspect, .manage, .pages, .body li > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.bar .open { font-weight: 680; }
+.open svg { flex-shrink: 0; }
+.hint { font-size: 13px; font-weight: 500; margin-inline: 10px; }
+.inspect { font-size: 13px; gap: 2px; }
+.open:hover .inspect, .bar .dismiss { text-decoration: underline; text-underline-offset: 3px; }
+.bar .dismiss { flex: none; font-size: 12px; }
+.body { color: var(--color-text-primary); font-size: 14px; word-break: keep-all; }
+.body p { margin: 0 0 14px; line-height: 1.65; }
+.body ul { list-style: none; margin: 0; padding: 0; }
+.body li { border-top: 1px solid var(--color-border-divider); padding: 14px 0; display: grid; gap: 6px; }
+.body li > div { justify-content: space-between; flex-wrap: wrap; }
+.body b { font-size: 17px; }
+.body li > span { color: var(--color-text-secondary); font-size: 13px; }
+.pages { justify-content: center; }
+.manage { padding: 14px 0 4px; font-weight: 650; color: var(--color-primary); justify-content: flex-end; }
+@media (max-width: 730px) {
+  .bar { justify-content: space-between; padding: 0 12px; font-size: 13px; gap: 6px; }
+  .hint { display: none; }
+  .bar .open { gap: 5px; }
+}
+@media (max-width: 360px) {
+  .bar .open > svg { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar { animation: appear 150ms ease-out; }
+  @keyframes appear { from { opacity: 0; transform: translateY(-4px); } }
+}

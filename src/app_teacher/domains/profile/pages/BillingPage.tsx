@@ -115,7 +115,7 @@ export default function BillingPage() {
       </div>
 
       <button type="button" className="text-left underline" onClick={() => navigate("/workspace/settings/billing")}>
-        계좌이체 · 구독료 증빙 신청 및 조회
+        청구·수납 내역 및 증빙 관리
       </button>
 
       {/* Expiry alert */}

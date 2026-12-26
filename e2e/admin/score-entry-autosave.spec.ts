@@ -34,6 +34,7 @@ type ScoreRouteOptions = {
   scoreSummaryColumnDefault?: "exam_wrong";
   assessmentStatusDisplay?: "wrong_completion";
   scoreOutputMode?: "anonymous_billboard";
+  withOverdueReminder?: boolean;
   nullScoresPassedFalse?: boolean;
   nullHomeworkScoresPassedFalse?: boolean;
   examAssignedRows?: boolean[];
@@ -216,6 +217,13 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
+    if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
+      const results = options.withOverdueReminder ? [{
+        tenant_name: "테스트 학원", state: "UNPAID", total_amount: 198000, days_overdue: 12,
+        period_start: "2026-09-01", period_end: "2026-09-30", due_date: "2026-09-15",
+      }] : [];
+      return route.fulfill({ json: { count: results.length, next: null, results } });
+    }
 
     if (/\/api\/v1\/results\/admin\/sessions\/\d+\/scores\/$/.test(path) && method === "GET") {
       const readState = options.scoreSheetReadSequence?.[
@@ -3367,7 +3375,9 @@ for (const width of [1366, 390]) {
       initialScores: [50, 40], includeSecondExam: true,
       examMaxScore: 61.1, secondExamMaxScore: 52.2, examTotalMaxScore: 113.3,
       scoreOutputMode: "anonymous_billboard",
+      withOverdueReminder: true,
     });
+    await expect(page.getByRole("complementary", { name: "이용료 기한 알림" })).toBeVisible();
     const open = async () => {
       await revealScoreManagement(page);
       await page.getByRole("button", { name: "성적 도구", exact: true }).click();

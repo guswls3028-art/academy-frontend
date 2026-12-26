@@ -74,8 +74,8 @@ function NoticePanel({ platform, tenant, userId, owner }: {
       <div id={detailsId} hidden={!open}>
         {open && <div className={styles.details}>
           <div className={styles.guidance}>
-            <p>{platform ? "구독 기간을 연장해도 입금 확인 전까지 내역이 남습니다."
-              : <><strong>이미 이체했다면 다시 입금하지 마세요.</strong> 입금 신고는 원장 계정의 결제 설정에서 확인할 수 있습니다.</>}</p>
+            <p>{platform ? "구독 연장 후에도 미수납 내역은 유지됩니다."
+              : <><strong>입금 완료 건은 추가 이체가 필요 없습니다.</strong> 입금 신고는 원장 계정 전용입니다.</>}</p>
             {platform ? <Link to="/dev/billing">결제 관리</Link>
               : owner && <Link to="/workspace/settings/billing">결제 설정</Link>}
           </div>

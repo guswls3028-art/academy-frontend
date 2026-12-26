@@ -8,6 +8,7 @@ export const emptyArrivalOverview = {
 };
 
 const readFixtures: Record<string, unknown> = {
+  "/api/v1/billing/overdue-notices/": { count: 0, next: null, results: [] },
   "/api/v1/staffs/me/": { is_authenticated: true, is_staff: true, is_superuser: true, is_payroll_manager: false },
   "/api/v1/staffs/currently-working/": [],
   "/api/v1/clinic/participants/": { count: 0, next: null, previous: null, results: [] },
