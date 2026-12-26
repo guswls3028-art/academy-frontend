@@ -11,6 +11,7 @@ import {
 import { useAcademyDay } from "@/shared/hooks/useAcademyDay";
 import { useOperationalNotificationCounts } from "@/shared/hooks/useOperationalNotificationCounts";
 import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSummary";
+import PaymentNotices from "@/shared/product/PaymentNotices";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
 import { Badge, Button, ICON } from "@/shared/ui/ds";
@@ -64,6 +65,7 @@ export default function DashboardPage() {
     <DomainLayout title="대시보드" density="compact" headerActions={<DashboardAttendanceQr />}
       help={<p>학원 운영 현황을 한눈에 확인하세요. 수업과 등원은 오늘 일정이며, 성적 취합은 선택한 시험의 누적 현황입니다.</p>}>
       <div className={styles.dashboard}>
+        <PaymentNotices />
         <section className={styles.brief} aria-label="오늘 일과">
           <div>
             <h2>오늘 일과</h2>

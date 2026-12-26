@@ -113,9 +113,57 @@ test.use({ serviceWorkers: "block" });
 test.skip(!isLocalBase(BASE), "Local route-mock spec. Set E2E_BASE_URL to localhost to run.");
 
 test.describe("개발자 콘솔 엔터프라이즈 운영 셸", () => {
+  test("슈퍼유저는 운영 대시보드에서 학원별 입금 상태와 다음 청구 내역을 확인한다", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await stubDashboard(page, true);
+    const rows = Array.from({ length: 6 }, (_, index) => ({
+      tenant_name: index === 0 ? "긴 이름을 가진 테스트 수학전문학원 본원" : `테스트 학원 ${index + 1}`,
+      period_start: "2026-09-01", period_end: "2026-09-30", due_date: "2026-09-15",
+      total_amount: 198_000, state: index === 0 ? "SUBMITTED" : "UNPAID",
+    }));
+    await page.route("**/api/v1/billing/admin/payment-notices/**", route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+      const url = new URL(route.request().url());
+      const second = url.searchParams.get("page") === "2";
+      url.searchParams.set("page", "2");
+      return route.fulfill({ json: {
+        count: rows.length, next: second ? null : url.href,
+        results: second ? rows.slice(5) : rows.slice(0, 5),
+      } });
+    });
+    await gotoAndSettle(page, `${BASE}/dev/dashboard`);
+    const panel = page.getByRole("region", { name: "이용료 입금 내역" });
+    const toggle = panel.getByRole("button", { name: "이용료 입금 내역 펼치기" });
+    await expect(toggle).toContainText("입금 확인 대기");
+    await toggle.click();
+    const items = panel.getByRole("listitem");
+    await expect(items).toHaveCount(5);
+    await expect(items.first()).toContainText(rows[0].tenant_name);
+    await expect(items.first()).toContainText("입금 확인 대기");
+    await expect(items.nth(1)).toContainText("입금 미확인");
+    await expect(panel.getByRole("link", { name: "결제 관리" })).toHaveAttribute("href", "/dev/billing");
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(panel).toBeVisible();
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await test.info().attach(`dev-payment-notices-${width}`, {
+        body: await panel.screenshot({ animations: "disabled" }), contentType: "image/png",
+      });
+    }
+    await panel.getByRole("button", { name: "다음", exact: true }).click();
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toContainText(rows[5].tenant_name);
+    await panel.getByRole("button", { name: "이전", exact: true }).click();
+    await expect(items).toHaveCount(5);
+  });
+
   test("데스크톱에서 운영 상태와 우선 조치를 한 화면에 제공한다", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await stubDashboard(page);
+    const noticeRequests: string[] = [];
+    page.on("request", request => {
+      if (request.url().includes("/payment-notices/")) noticeRequests.push(request.url());
+    });
     await gotoAndSettle(page, `${BASE}/dev/dashboard`);
 
     await expect(page.getByRole("heading", { name: "운영 대시보드", level: 1 })).toBeVisible();
@@ -129,6 +177,8 @@ test.describe("개발자 콘솔 엔터프라이즈 운영 셸", () => {
 
     await expect(page.getByRole("link", { name: /연체 인보이스/ })).toHaveCount(0);
     await expect(page.getByText(/슈퍼유저 전용/).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "이용료 입금 내역" })).toHaveCount(0);
+    expect(noticeRequests).toEqual([]);
 
     const widths = await page.evaluate(() => ({
       client: document.documentElement.clientWidth,

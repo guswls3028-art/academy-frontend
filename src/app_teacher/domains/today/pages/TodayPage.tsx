@@ -3,6 +3,7 @@
 // 오늘 홈 — 우선순위 업무 + 오늘 수업 + 빠른 처리
 import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSummary";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
+import PaymentNotices from "@/shared/product/PaymentNotices";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import { mobileBoardRoot } from "@/core/router/workspaceRoutes";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
@@ -191,6 +192,7 @@ export default function TodayPage() {
   if (sessionsQ.isError) {
     return (
       <div className={styles.page}>
+        <PaymentNotices />
         <SchoolReportSummary key={today} mobile />
         <StaffNoticePanel root={mobileBoardRoot} />
         <DashboardAttendanceQr />
@@ -207,6 +209,7 @@ export default function TodayPage() {
 
   return (
     <div className={styles.page}>
+      <PaymentNotices />
       <section className={styles.hero}>
         <div className={styles.heroMeta}>
           <span>{dateStr}</span>
