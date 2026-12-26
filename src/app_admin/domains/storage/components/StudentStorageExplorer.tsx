@@ -261,7 +261,7 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
     const confirmedInventoryFence = inventoryGuardRef.current.fence;
     const ok = await confirm({
       title: "선택 항목 삭제",
-      message: `${parts.join(", ")}를 삭제하시겠습니까?`,
+      message: `${parts.join(", ")}를 삭제하시겠습니까?${selectedMoveSource ? `\n「${selectedMoveSource.name}」` : ""}`,
       confirmText: "삭제",
       danger: true,
     });
@@ -297,7 +297,7 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
     clearSelection();
     setIsDeleting(false);
     if (errorCount === 0) feedback.success(`${parts.join(", ")} 삭제 완료`);
-  }, [movingId, isDeleting, selectedFolderIds, selectedFileIds, studentPs, qc, confirm, clearSelection, QK]);
+  }, [movingId, isDeleting, selectedMoveSource, selectedFolderIds, selectedFileIds, studentPs, qc, confirm, clearSelection, QK]);
 
   function startRename(type: "folder" | "file", id: string, name: string) {
     setNameTarget({ type, id, name, parentId: currentFolderId });
@@ -399,9 +399,14 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
         <div className={panelStyles.actions}>
           {inventoryReady && hasSelection && (
             <>
-              <span className={styles.selectionCount}>
-                {selectionCount}개 선택
-              </span>
+              <div className={styles.selectionSummary} role="group" aria-label="선택한 항목" aria-live="polite">
+                <span className={styles.selectionCount}>{selectionCount}개 선택</span>
+                {selectedMoveSource && (
+                  <span className={styles.selectionName} title={selectedMoveSource.name}>
+                    {selectedMoveSource.name}
+                  </span>
+                )}
+              </div>
               <Button type="button" intent="ghost" size="sm" onClick={clearSelection}>
                 선택 해제
               </Button>
@@ -575,7 +580,7 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
               <button type="button" className={styles.fileActionBtnDanger} onClick={async () => {
                 const id = fileActionTarget.id; setMenuFileId(null);
                 const confirmedInventoryFence = inventoryGuardRef.current.fence;
-                const ok = await confirm({ title: "파일 삭제", message: "정말 삭제하시겠습니까?", confirmText: "삭제", danger: true });
+                const ok = await confirm({ title: "파일 삭제", message: `「${fileActionTarget.displayName}」 파일을 삭제하시겠습니까?`, confirmText: "삭제", danger: true });
                 const currentInventory = inventoryGuardRef.current;
                 if (!ok || !currentInventory.ready || currentInventory.fence !== confirmedInventoryFence) return;
                 try {

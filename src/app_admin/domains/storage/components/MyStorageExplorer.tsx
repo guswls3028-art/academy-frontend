@@ -411,6 +411,7 @@ export default function MyStorageExplorer() {
     );
 
     const lines = [`${parts.join(", ")}를 삭제합니다.`];
+    if (selectedMoveSource) lines.push(`「${selectedMoveSource.name}」`);
     if (recursiveNeeded) {
       const sizeMb = (descBytes / (1024 * 1024)).toFixed(1);
       lines.push("");
@@ -486,7 +487,7 @@ export default function MyStorageExplorer() {
     if (errorCount === 0) {
       feedback.success(`${parts.join(", ")} 삭제 완료`);
     }
-  }, [movingId, isDeleting, selectedFolderIds, selectedFileIds, subFiles, computeFolderStats, qc, confirm, clearSelection]);
+  }, [movingId, isDeleting, selectedMoveSource, selectedFolderIds, selectedFileIds, subFiles, computeFolderStats, qc, confirm, clearSelection]);
 
   function startRename(type: "folder" | "file", id: string, name: string) {
     setNameTarget({ type, id, name, parentId: currentFolderId });
@@ -710,9 +711,14 @@ export default function MyStorageExplorer() {
         <div className={panelStyles.actions}>
           {inventoryReady && hasSelection && (
             <>
-              <span className={styles.selectionCount}>
-                {selectionCount}개 선택
-              </span>
+              <div className={styles.selectionSummary} role="group" aria-label="선택한 항목" aria-live="polite">
+                <span className={styles.selectionCount}>{selectionCount}개 선택</span>
+                {selectedMoveSource && (
+                  <span className={styles.selectionName} title={selectedMoveSource.name}>
+                    {selectedMoveSource.name}
+                  </span>
+                )}
+              </div>
               <Button type="button" intent="ghost" size="sm" onClick={clearSelection}>
                 선택 해제
               </Button>
@@ -1074,7 +1080,7 @@ export default function MyStorageExplorer() {
                   const confirmedInventoryFence = inventoryGuardRef.current.fence;
                   const ok = await confirm({
                     title: "파일 삭제",
-                    message: `정말 삭제하시겠습니까?${matchupWarning}`,
+                    message: `「${target.displayName}」 파일을 삭제하시겠습니까?${matchupWarning}`,
                     confirmText: "삭제",
                     danger: true,
                   });

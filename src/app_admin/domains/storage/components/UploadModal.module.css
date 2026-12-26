@@ -12,7 +12,7 @@
 
 .fileError, .uncertain, .refresh {
   display: block;
-  color: var(--color-status-danger);
+  color: var(--color-danger-text);
   overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.5;

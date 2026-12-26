@@ -118,6 +118,7 @@ async function installStorageMocks(
     deleteReply?: "success" | "partial";
     deleteTarget?: "file" | "folder";
     withSiblingInventory?: boolean;
+    extraFile?: boolean;
     upload?: (form: FormData, inventory: InventoryState, route: Route) => Promise<void>;
     rename?: (scope: string | null, studentPs: string | null, name: string) => boolean;
   } = {},
@@ -127,6 +128,13 @@ async function installStorageMocks(
   const adminInventory = createInventory("관리자", options.includeTarget ?? true);
   const studentInventory = createInventory("학생", options.includeTarget ?? true);
   const siblingInventory = createInventory("다른 학생", options.includeTarget ?? true);
+  if (options.extraFile) {
+    for (const inventory of [adminInventory, studentInventory]) {
+      inventory.files.push({
+        ...inventory.files[0], id: "302", name: "move.pdf", displayName: "옮길 학습지.pdf", r2Key: "e2e/move.pdf",
+      });
+    }
+  }
   if (options.deleteTarget === "folder") adminInventory.files[0].folderId = "101";
   const moveRequests: MoveBody[] = [];
   const deleteRequests: StorageHarness["deleteRequests"] = [];
@@ -265,7 +273,7 @@ async function installStorageMocks(
       const body = request.postDataJSON() as MoveBody;
       moveRequests.push(body);
       const reply = moveReplies.shift() ?? "success";
-      if (reply !== "success" && holdNextMoveReply) {
+      if ((reply !== "success" || options.holdFirstMoveReply) && holdNextMoveReply) {
         holdNextMoveReply = false;
         await heldMove;
       }
@@ -1130,6 +1138,49 @@ test.describe("저장소 모바일 파일·폴더 이동", () => {
 test.describe("저장소 데스크톱 drag 계약", () => {
   test.use({ viewport: { width: 1366, height: 900 }, serviceWorkers: "block" });
 
+  for (const scope of ["admin", "student"] as const) {
+    test(`${scope} 여러 파일 선택 후 이동하면 남은 파일만 확인하고 삭제한다`, async ({ page }) => {
+      const harness = await installStorageMocks(page, {
+        extraFile: true, deleteReply: "success", holdFirstMoveReply: true,
+      });
+      const route = scope === "admin" ? "/workspace/storage/files" : "/workspace/storage/students/PS-001";
+      const label = scope === "admin" ? "관리자" : "학생";
+      await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded" });
+      const retained = page.getByRole("button", { name: `파일 ${label} 모바일 파일.pdf 선택` });
+      const moving = page.getByRole("button", { name: "파일 옮길 학습지.pdf 선택" });
+      const destination = page.getByRole("button", { name: `폴더 ${label} 이동 대상 선택` });
+      await retained.press("Space");
+      await moving.click({ modifiers: ["Control"] });
+      await expect(page.getByText("2개 선택", { exact: true })).toBeVisible();
+      const remove = page.getByRole("button", { name: "삭제", exact: true });
+      try {
+        await moving.dragTo(destination);
+        await expect.poll(() => harness.moveRequests.length).toBe(1);
+        await expect(remove).toBeDisabled();
+        expect(harness.deleteRequests).toEqual([]);
+      } finally {
+        harness.releaseHeldMove();
+      }
+      await expect(remove).toBeEnabled();
+      await expect(retained).toHaveAttribute("aria-pressed", "true");
+      await expect(moving).toHaveCount(0);
+      await remove.click();
+      const dialog = page.getByRole("alertdialog", { name: "선택 항목 삭제" });
+      await expect(dialog).toContainText("파일 1개");
+      await expect(dialog).toContainText(`${label} 모바일 파일.pdf`);
+      await expect(dialog).not.toContainText("옮길 학습지.pdf");
+      await dialog.getByRole("button", { name: "삭제", exact: true }).click();
+      await expect(retained).toHaveCount(0);
+      expect(harness.deleteRequests).toEqual([{
+        scope, type: "file", id: "301", recursive: false, studentPs: scope === "student" ? "PS-001" : null,
+      }]);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator("aside").getByTitle(`${label} 이동 대상`, { exact: true }).click();
+      await expect(moving).toHaveAttribute("aria-pressed", "false");
+      expect(harness.unexpectedMutations).toEqual([]);
+    });
+  }
+
   test("1366px staff: 기존 draggable과 drag payload를 그대로 유지한다", async ({ page }) => {
     const harness = await installStorageMocks(page, { role: "staff" });
     await page.goto(`${BASE}/workspace/storage/files`, { waitUntil: "domcontentloaded", timeout: 45_000 });
@@ -1178,6 +1229,7 @@ for (const width of [1366, 1100, 390]) {
       const other = tree.getByTitle("관리자 이동 대상", { exact: true });
       const file = page.getByRole("button", { name: "파일 관리자 모바일 파일.pdf 선택" });
       await file.press("Space");
+      await expect(page.getByRole("group", { name: "선택한 항목", exact: true })).toContainText("관리자 모바일 파일.pdf");
       await info.attach(`storage-selected-${width}.png`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
       const toggle = tree.getByRole("button", { name: "관리자 원본 폴더 접기" });
       const parent = tree.getByTitle("관리자 원본 폴더", { exact: true });
@@ -1261,7 +1313,9 @@ for (const width of [1366, 390]) {
           }
           const readsBefore = harness.inventoryReads.length;
           const response = page.waitForResponse((item) => item.request().method() === "DELETE" && new URL(item.url()).pathname.endsWith("/files/301/"));
-          await page.getByRole("alertdialog", { name: entry === "menu" ? "파일 삭제" : "선택 항목 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
+          const confirmation = page.getByRole("alertdialog", { name: entry === "menu" ? "파일 삭제" : "선택 항목 삭제" });
+          await expect(confirmation).toContainText(scope === "admin" ? "관리자 모바일 파일.pdf" : "학생 모바일 파일.pdf");
+          await confirmation.getByRole("button", { name: "삭제", exact: true }).click();
           expect((await response).status()).toBe(reply === "partial" ? 502 : 204);
           if (reply === "partial") {
             const notice = page.locator(".ant-message-notice").filter({ hasText: "목록에서 삭제되었습니다. 원본 파일 정리는 재시도 대기 중입니다." });
@@ -1430,6 +1484,7 @@ for (const [width, scope] of [[1366, "admin"], [390, "student"]] as const) {
       await actions.press("Enter");
       const menu = page.getByRole("dialog", { name: "파일 작업", exact: true });
       await expect(menu.getByRole("button", { name: "저장하기" })).toBeVisible();
+      await expect(menu).toHaveCSS("opacity", "1");
       await info.attach(`storage-actions-${width}.png`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
       await menu.getByRole("button", { name: "이름 수정", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "파일 이름 수정" });
