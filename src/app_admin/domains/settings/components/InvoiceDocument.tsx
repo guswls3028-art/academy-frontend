@@ -8,7 +8,7 @@ import styles from "./BillingStatement.module.css";
 
 const transactionLabels: Record<string, string> = {
   PENDING: "처리 중", PROCESSING: "처리 중", FAILED: "결제 실패", SUCCESS: "수납 완료",
-  REFUNDED: "전액 환불", PARTIALLY_REFUNDED: "부분 환불",
+  REFUNDED: "최초 수납", PARTIALLY_REFUNDED: "최초 수납",
 };
 const seoul = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",

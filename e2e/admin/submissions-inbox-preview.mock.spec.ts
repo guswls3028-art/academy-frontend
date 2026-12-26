@@ -77,6 +77,9 @@ async function installSubmissionApi(page: Page, options: {
       await route.fulfill({ status: 204 });
       return;
     }
+    if (path === "/billing/overdue-notices/" && request.method() === "GET") {
+      return route.fulfill({ json: { count: 0, next: null, results: [] } });
+    }
     if (path === "/mock-files/answer-sheet.png" && request.method() === "GET") {
       imageCalls += 1;
       if (options.brokenImage || (options.breakImageOnReopen && imageCalls >= 2)) {

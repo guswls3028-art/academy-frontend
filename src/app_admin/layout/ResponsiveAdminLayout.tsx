@@ -47,12 +47,12 @@ export default function ResponsiveAdminLayout({ onOpenQuickNavigation }: { onOpe
   }, [isMobile, sidebarCollapsed]);
   return (
     <div data-app="admin" className={styles.root} data-icon-rail={iconRail || undefined}>
-      <OverdueReminder />
       <div className={styles.layout}>
         <header className={styles.header}>
           <Header onOpenQuickNavigation={onOpenQuickNavigation} sidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed(value => !value)} />
         </header>
+        <OverdueReminder />
         <div className={styles.sidebar}>
           {!isMobile && <Sidebar iconRail={iconRail} collapsed={sidebarCollapsed} onExpand={() => setSidebarCollapsed(false)} />}
         </div>

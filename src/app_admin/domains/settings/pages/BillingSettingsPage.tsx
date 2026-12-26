@@ -215,7 +215,6 @@ export default function BillingSettingsPage() {
             bank.current?.scrollIntoView({ block: "start" });
           }} />
           <div ref={bank} tabIndex={-1} className={styles.bank}>
-            <p>계좌이체 신고는 가장 오래된 미납 청구서부터 진행합니다. 이미 입금했다면 다시 이체하지 마세요.</p>
             <BankTransferSection />
           </div>
         </>

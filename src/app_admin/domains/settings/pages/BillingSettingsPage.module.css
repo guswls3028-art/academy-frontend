@@ -19,12 +19,6 @@
 }
 
 .bank { scroll-margin-top: 66px; }
-.bank > p {
-  margin-bottom: 12px;
-  color: var(--color-text-secondary);
-  font-size: 14px;
-  word-break: keep-all;
-}
 .card summary {
   cursor: pointer;
   padding: 11px 0;

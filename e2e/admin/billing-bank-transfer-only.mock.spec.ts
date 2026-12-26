@@ -341,6 +341,7 @@ for (const width of [1366, 390]) {
     await expect(bill(1)).toHaveCount(0);
     await bill(3).click();
     await expect(dialog).toContainText(/부분\s*환불/);
+    await expect(dialog).toContainText("최초 수납");
     await expect(dialog).toContainText("33,000원");
     await expect(dialog).toContainText("실수납액");
     await expect(dialog).toContainText("165,000원");
@@ -459,6 +460,7 @@ test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출�
     page.getByRole("heading", { name: "계좌이체로 이용료 납부", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("테스트은행", { exact: true })).toBeVisible();
+  await expect(page.getByText("신고 대상 INV-TEST-001 · 198,000원", { exact: true })).toBeVisible();
   await expect(page.getByText("0000-00-0000000", { exact: true })).toBeVisible();
   await expect(page.getByText("테스트예금주", { exact: true })).toBeVisible();
   await expect(page.getByText("전자세금계산서가 필요해요")).toBeVisible();

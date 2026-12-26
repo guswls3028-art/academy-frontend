@@ -46,6 +46,7 @@ async function installApp(page: Page, role: "admin" | "teacher") {
     const method = request.method();
     const json = (data: unknown, status = 200) => route.fulfill({ status, json: data });
     if (method === "OPTIONS") return route.fulfill({ status: 204 });
+    if (method === "GET" && path === "/billing/overdue-notices/") return json({ count: 0, next: null, results: [] });
     if (path === "/core/program/") return json({ tenantCode: "hakwonplus", display_name: "학원플러스", feature_flags: {}, is_active: true });
     if (path === "/core/me/") return json({ id: 12, username: role, name: "검증 선생님", is_staff: true, is_superuser: false, tenantRole: role, must_change_password: false });
     if (path === "/media/videos/public-session/") {

@@ -99,7 +99,7 @@
 .amount { grid-area: amount; text-align: right; }
 .amount b { font-size: 16px; }
 .period span, .amount span, .due, .rows svg { font-size: 13px; color: var(--secondary); }
-.rows svg { grid-area: arrow; }
+.rows svg { grid-area: arrow; justify-self: start; }
 .message, .pages { padding: 16px 0; justify-content: center; }
 .sheet header { padding: 8px 0 16px; }
 .sheet header strong { display: block; font-size: 19px; }
@@ -132,7 +132,7 @@
 }
 @container (max-width: 679px) {
   .rows button {
-    grid-template-columns: minmax(0, 1fr) auto 18px;
+    grid-template-columns: minmax(0, 1fr) auto 22px;
     grid-template-areas: "period amount arrow" "due state arrow";
     gap: 6px 8px;
     padding-inline: 0;
@@ -146,7 +146,7 @@
   .actions button { min-height: 42px; flex: 1; }
   .ledger :is(input, select) { height: 42px; padding-inline: 4px; }
   .rows button {
-    grid-template-columns: minmax(0, 1fr) auto 16px;
+    grid-template-columns: minmax(0, 1fr) auto 22px;
     grid-template-areas: "period period arrow" "due due arrow" "state amount arrow";
   }
   .state { justify-self: start; }

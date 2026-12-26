@@ -291,9 +291,16 @@ export default function BankTransferSection() {
         <div>
           <span className={styles.eyebrow}>BANK TRANSFER</span>
           <h3 id="bank-transfer-title">계좌이체로 이용료 납부</h3>
-          <p>
-            안내 계좌로 보내고, 입금 정보를 알려주시면 됩니다.
-          </p>
+          {payableInvoice && data.billing_mode === "INVOICE_REQUEST" && data.bank_account.enabled ? (
+            <p>
+              <strong>{notice?.status === "SUBMITTED" ? "신고 접수" : "신고 대상"} {payableInvoice.invoice_number} · {formatWon(payableInvoice.total_amount)}</strong><br />
+              {notice?.status === "SUBMITTED"
+                ? "입금 확인 중입니다. 결과가 나올 때까지 다른 청구서도 이체하지 마세요."
+                : notice?.status === "REJECTED"
+                  ? "다시 이체하지 말고 반려 사유와 기존 입금 정보를 확인해 주세요."
+                  : "가장 오래된 청구서부터 신고합니다. 이미 입금했다면 다시 이체하지 말고 입금 정보만 제출하세요."}
+            </p>
+          ) : <p>납부 대상 청구서와 입금 신고 상태를 먼저 확인하세요.</p>}
         </div>
         <span className={styles.secureBadge}>
           <Landmark size={15} aria-hidden />
