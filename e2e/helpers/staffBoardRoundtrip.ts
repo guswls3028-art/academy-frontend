@@ -12,6 +12,19 @@ async function captureBoard(page: Page, surface: string) {
   await page.screenshot({ path: test.info().outputPath(`board-layout-staff-board-${surface}.png`) });
 }
 
+async function checkPaymentNotice(page: Page, surface: string) {
+  if (!/^qa-ymath-realuse-fe-\d+-\d+-[a-f0-9]{12}$/.test(QA_TENANT)) return;
+  const panel = page.getByRole("region", { name: "이용료 입금 내역" });
+  await panel.getByRole("button", { name: "이용료 입금 내역 펼치기" }).click();
+  const bill = panel.getByRole("listitem");
+  await expect(bill).toHaveCount(1);
+  await expect(bill).toContainText("입금 미확인");
+  await expect(bill).toContainText("198,000원");
+  await expect(panel.getByRole("link", { name: "결제 설정" })).toHaveCount(0);
+  await captureBoard(page, `payment-${surface}`);
+  await panel.getByRole("button", { name: "이용료 입금 내역 접기" }).click();
+}
+
 async function searchBoard(page: Page, value: string) {
   await page.getByRole("searchbox", { name: "게시글 검색어" }).fill(value);
   await page.getByRole("button", { name: "검색", exact: true }).click();
@@ -94,6 +107,7 @@ export async function verifyStaffBoard(page: Page, request: APIRequestContext, a
     await seedBrowserAuth(mobile, assistantTokens);
     await mobile.goto(`${QA_BASE}/workspace/mobile`);
     await acknowledgeInitialAccountPromptsIfVisible(mobile);
+    await checkPaymentNotice(mobile, "assistant-390");
     const bottom = mobile.getByRole("navigation", { name: "하단 메뉴" });
     const home = bottom.getByRole("link", { name: "대시보드" });
     await expect(home).toHaveAttribute("href", "/workspace/mobile");
@@ -162,6 +176,7 @@ export async function verifyStaffBoard(page: Page, request: APIRequestContext, a
   for (const width of [1366, 1100, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${QA_BASE}/workspace/dashboard`);
+    await checkPaymentNotice(page, `admin-${width}`);
     const panel = page.getByRole("region", { name: "학원 내부 공지" });
     await expect(panel.getByRole("link", { name: updated, exact: false })).toBeVisible();
     await captureBoard(page, `dashboard-${width}`);
