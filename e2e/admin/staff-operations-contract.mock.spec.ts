@@ -262,6 +262,9 @@ async function mockStaffApi(
         body: JSON.stringify(body),
       });
 
+    if (path === "/billing/overdue-notices/" && request.method() === "GET") {
+      return json({ count: 0, next: null, results: [] });
+    }
     if (path === "/core/program/" && request.method() === "GET") {
       return json({
         tenantCode: "hakwonplus",

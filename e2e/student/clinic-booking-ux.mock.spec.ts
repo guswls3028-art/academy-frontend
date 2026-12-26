@@ -303,6 +303,7 @@ async function installApi(
     });
 
     if (method === "OPTIONS") return route.fulfill({ status: 204 });
+    if (path === "/core/landing/has-published/") return json({ has_published: false });
     if (path === "/core/program/") {
       const tenantCode = programOptions.tenantCode ?? "hakwonplus";
       return json({
@@ -679,9 +680,16 @@ test.describe("학생 클리닉 예약 UX", () => {
       // Wait for the actual logout destination before starting another document
       // navigation, which would otherwise abort its imports in WebKit.
       await expect(page.getByRole("heading", { name: /학원의 모든 기록을,\s*하나로\./ })).toBeVisible();
+      // The login form renders before its home-link request completes. Reloading
+      // mid-response makes WebKit report an access-control failure on navigation.
+      const homeLink = page.waitForResponse(response =>
+        response.request().method() === "GET"
+        && new URL(response.url()).pathname === "/api/v1/core/landing/has-published/",
+      );
       await page.goto(`${BASE}/student/clinic`, { waitUntil: "domcontentloaded" });
       await expect(page).toHaveURL(/\/login(?:\?|$)/);
       await expect(page.getByRole("form", { name: "로그인 폼" })).toBeVisible();
+      expect(await (await homeLink).json()).toEqual({ has_published: false });
       await page.reload();
       await expect(page).toHaveURL(/\/login(?:\?|$)/);
       await expect(page.getByRole("form", { name: "로그인 폼" })).toBeVisible();

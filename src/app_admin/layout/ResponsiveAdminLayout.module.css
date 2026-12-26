@@ -8,6 +8,14 @@
   flex-direction: column;
 }
 
+.layout:has(> [data-overdue-strip]) {
+  --notice-banner-height: 45px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.layout > [data-overdue-strip] { grid-column: 1 / -1; grid-row: 2; }
+.layout:has(> [data-overdue-strip]) :is(.sidebar, .main) { grid-row: 3; }
+.layout:has(> [data-overdue-strip]) .sidebar { height: auto; min-height: 0; top: 0; }
+
 .layout {
   display: grid;
   grid-template-columns: var(--sidebar-width) 1fr;

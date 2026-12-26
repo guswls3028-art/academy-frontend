@@ -9,6 +9,7 @@ import Sidebar from "./Sidebar";
 import AdminNavDrawer from "./AdminNavDrawer";
 import TeacherBottomBar from "./TeacherBottomBar";
 import { AsyncStatusBar } from "@/shared/ui/asyncStatus";
+import OverdueReminder from "@/shared/product/OverdueReminder";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { getLocalItem, setLocalItem } from "@/shared/utils/safeLocalStorage";
@@ -51,6 +52,7 @@ export default function ResponsiveAdminLayout({ onOpenQuickNavigation }: { onOpe
           <Header onOpenQuickNavigation={onOpenQuickNavigation} sidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed(value => !value)} />
         </header>
+        <OverdueReminder />
         <div className={styles.sidebar}>
           {!isMobile && <Sidebar iconRail={iconRail} collapsed={sidebarCollapsed} onExpand={() => setSidebarCollapsed(false)} />}
         </div>

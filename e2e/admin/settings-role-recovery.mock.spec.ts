@@ -133,7 +133,7 @@ for (const width of [1366, 390]) {
       await expect(page.getByRole("heading", { name: "결제 / 구독", exact: true })).toBeVisible();
       if (role === "owner") await expect.poll(() => state.bankReads).toBeGreaterThan(0);
       else {
-        await expect(page.getByText("결제 방식 변경과 결제 정보 관리는 학원 소유자 계정에서 할 수 있습니다.")).toBeVisible();
+        await expect(page.getByText("결제 정보 관리는 원장 계정 전용입니다.")).toBeVisible();
         expect(state.bankReads).toBe(0);
       }
       expect(state.patches).toBe(0);
