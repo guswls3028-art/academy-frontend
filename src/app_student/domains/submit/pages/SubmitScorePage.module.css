@@ -40,6 +40,16 @@
 }
 .successBanner strong { font-size: 14px; }
 
+.submission {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .formSection {
   display: grid;
   gap: 14px;

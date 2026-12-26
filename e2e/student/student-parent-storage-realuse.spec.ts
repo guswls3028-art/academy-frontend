@@ -80,9 +80,18 @@ async function submitSchoolReportPhoto(page: Page, primary: QaFamily["students"]
   await proposal.getByRole("button", { name: "입력란에 반영" }).click();
   await expect(score).toHaveValue("88");
   await expect(page.getByLabel("만점", { exact: true })).toHaveValue("100");
-  await score.fill("89");
   await page.getByLabel("전교 석차").fill("3");
   await page.getByLabel("과목 석차").fill("2");
+  // Reject the replacement locally. The old OCR score must not survive or be sent.
+  const input = page.getByLabel("성적표 원본", { exact: true });
+  await input.setInputFiles({ name: evidencePhoto, mimeType: "image/png", buffer: Buffer.alloc(0) });
+  await expect(page.getByText(/내용이 있는 JPG/)).toBeVisible();
+  await expect(score).toHaveValue("");
+  await expect(page.getByRole("button", { name: "성적표 보내기" })).toBeDisabled();
+  await input.setInputFiles({ name: evidencePhoto, mimeType: "image/png", buffer: photo });
+  await expect(page.getByLabel("전교 석차")).toHaveValue("3");
+  await expect(page.getByLabel("과목 석차")).toHaveValue("2");
+  await score.fill("89");
   await assertNoHorizontalOverflow(page);
   expect(uploads).toBe(0);
   const uploading = page.waitForResponse(response => isUpload(response.request()));
