@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page, APIRequestContext } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
-import { api, expectApi, installQaStudentParentBoundary, loginApi, seedBrowserAuth, QA_API, QA_BASE, QA_STUDENT_PASSWORD, QA_TENANT } from "./qaStudentParentScenario";
+import { api, expectApi, installQaStudentParentBoundary, loginApi, seedBrowserAuth, QA_API, QA_BASE, QA_ADMIN_PASSWORD, QA_STUDENT_PASSWORD, QA_TENANT } from "./qaStudentParentScenario";
 import { acknowledgeInitialAccountPromptsIfVisible } from "./firstLoginGuide";
 
 const staffBoardQaFile = { name: "qa-staff-board.txt", text: "Private staff board QA document.\n" };
@@ -9,11 +9,22 @@ const path = "/staffs/board/posts/";
 
 async function captureBoard(page: Page, surface: string) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: test.info().outputPath(`board-layout-staff-board-${surface}.png`) });
+  await page.screenshot({ path: test.info().outputPath(`board-layout-staff-board-${surface}.png`), animations: "disabled" });
 }
 
+const isBillingScenario = /^qa-ymath-realuse-fe-\d+-\d+-[a-f0-9]{12}$/.test(QA_TENANT);
+
 async function checkPaymentNotice(page: Page, surface: string) {
-  if (!/^qa-ymath-realuse-fe-\d+-\d+-[a-f0-9]{12}$/.test(QA_TENANT)) return;
+  if (!isBillingScenario) return;
+  const bar = page.getByRole("complementary", { name: "이용료 기한 알림" });
+  await expect(bar).toContainText("기한 경과 1건");
+  await bar.getByRole("button", { name: /내역 확인/ }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "기한이 지난 이용료" });
+  await expect(dialog).toContainText("198,000원");
+  await expect(dialog.getByRole("link", { name: "기한 경과 청구서 보기" })).toHaveCount(0);
+  await captureBoard(page, `payment-reminder-${surface}`);
+  await dialog.getByRole("button", { name: "대화상자 종료" }).click();
+  await expect(dialog).toHaveCount(0);
   const panel = page.getByRole("region", { name: "이용료 입금 내역" });
   await panel.getByRole("button", { name: "이용료 입금 내역 펼치기" }).click();
   const bill = panel.getByRole("listitem");
@@ -23,6 +34,45 @@ async function checkPaymentNotice(page: Page, surface: string) {
   await expect(panel.getByRole("link", { name: "결제 설정" })).toHaveCount(0);
   await captureBoard(page, `payment-${surface}`);
   await panel.getByRole("button", { name: "이용료 입금 내역 접기" }).click();
+}
+
+async function verifyOwnerStatement(page: Page, request: APIRequestContext) {
+  if (!isBillingScenario) return;
+  const owner = await loginApi(request, "ymath-qa-organization-owner", QA_ADMIN_PASSWORD);
+  const context = await page.context().browser()!.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: "block" });
+  try {
+    const view = await context.newPage();
+    const boundary = await installQaStudentParentBoundary(view, request);
+    await seedBrowserAuth(view, owner);
+    await view.goto(`${QA_BASE}/workspace/settings/appearance`);
+    await acknowledgeInitialAccountPromptsIfVisible(view);
+    const reminder = view.getByRole("complementary", { name: "이용료 기한 알림" });
+    await reminder.getByRole("button", { name: /내역 확인/ }).click();
+    await view.getByRole("link", { name: "기한 경과 청구서 보기" }).click();
+    const ledger = view.getByRole("region", { name: "청구·수납 내역" });
+    for (const width of [1366, 390]) {
+      if (width === 390) {
+        await view.setViewportSize({ width, height: 844 });
+        await view.reload();
+      }
+      await expect(ledger.getByRole("combobox", { name: "청구 상태" })).toHaveValue("overdue");
+      const bill = ledger.getByRole("button", { name: /^청구서 QA-FE-\d+ 상세 보기$/ });
+      await expect(bill).toContainText("198,000원");
+      await expect(ledger).toContainText("검색 결과 1건");
+      await captureBoard(view, `payment-statement-${width}`);
+      await bill.click();
+      const dialog = view.getByRole("dialog").filter({ hasText: "청구·수납 명세서" });
+      await expect(dialog).toContainText("180,000원");
+      await expect(dialog).toContainText("18,000원");
+      await expect(dialog.getByRole("button", { name: "인쇄 및 PDF 저장" })).toBeEnabled();
+      await captureBoard(view, `payment-document-${width}`);
+      await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    boundary.assertClean();
+  } finally {
+    await context.close();
+  }
 }
 
 async function searchBoard(page: Page, value: string) {
@@ -274,4 +324,5 @@ export async function verifyStaffBoard(page: Page, request: APIRequestContext, a
   await searchBoard(page, `수업 인수인계 ${stamp}`);
   await expect(page.getByText("검색 결과가 없습니다.", { exact: true })).toBeVisible();
   expect((await api(request, "GET", `${path}${free}/`, assistant)).status).toBe(404);
+  await verifyOwnerStatement(page, request);
 }

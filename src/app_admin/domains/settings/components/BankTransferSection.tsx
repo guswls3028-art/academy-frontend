@@ -6,6 +6,8 @@ import {
   type FormEvent,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { billingStatementRoot } from "@/shared/api/contracts/billingStatement";
+import { paymentNoticeRoot } from "@/shared/api/contracts/paymentNotices";
 import { Check, Clock3, Copy, Landmark, ReceiptText } from "lucide-react";
 import {
   activateBankTransfer,
@@ -152,10 +154,16 @@ export default function BankTransferSection() {
     chooseReceipt(notice.receipt_kind ?? (notice.tax_invoice_requested ? "BUSINESS_TAX" : "NONE"));
   }, [notice]);
 
+  function refreshBilling() {
+    void queryClient.invalidateQueries({ queryKey: billingStatementRoot });
+    void queryClient.invalidateQueries({ queryKey: paymentNoticeRoot });
+  }
+
   const activateMutation = useMutation({
     mutationFn: activateBankTransfer,
     onSuccess: (summary) => {
       queryClient.setQueryData(adminSettingsQueryKeys.bankTransfer, summary);
+      refreshBilling();
       queryClient.invalidateQueries({
         queryKey: adminSettingsQueryKeys.subscriptionInfo,
       });
@@ -192,6 +200,7 @@ export default function BankTransferSection() {
     },
     onSuccess: async () => {
       chooseReceipt(receiptKind);
+      refreshBilling();
       await queryClient.invalidateQueries({
         queryKey: adminSettingsQueryKeys.bankTransfer,
       });

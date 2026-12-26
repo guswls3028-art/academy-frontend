@@ -1,0 +1,174 @@
+.ledger, .sheet {
+  --line: var(--color-border-divider);
+  --secondary: var(--color-text-secondary);
+  --primary: var(--color-text-primary);
+  color: var(--primary);
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.ledger {
+  container-type: inline-size;
+  margin: 24px 0;
+}
+.heading, .actions, .caption, .pages, .message, .sheet header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.heading, .sheet header { justify-content: space-between; }
+.heading h3, .sheet h3 { font-weight: 740; font-size: 17px; margin: 0; scroll-margin-top: 72px; }
+.ledger form {
+  display: grid;
+  grid-template-columns: 0.9fr 1.2fr 1fr 1fr auto;
+  align-items: end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.ledger label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.ledger :is(select, input) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-primary, var(--line));
+  border-radius: 7px;
+  background: var(--color-bg-surface);
+  color: var(--primary);
+  font: inherit;
+}
+.ledger :is(input, select, .rows button):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.actions button { min-height: 38px; }
+.caption, .ledger p, .sheet p { margin: 8px 0; color: var(--secondary); font-size: 13px; }
+.ledger p[role="alert"] { color: var(--color-semantic-danger); }
+.caption { margin-top: 20px; gap: 4px 10px; }
+.caption strong { font-size: 14px; color: var(--primary); }
+.summary {
+  margin: 0 0 8px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 0;
+  padding: 16px 0;
+  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-bg-surface));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.summary div { min-width: 0; padding: 0 14px; border-inline-start: 1px solid var(--line); }
+.summary div:first-child { border: 0; }
+.summary dt { color: var(--secondary); font-size: 13px; }
+.summary dd { margin: 3px 0 0; font-size: clamp(16px, 2.35cqi, 21px); font-weight: 730; }
+.summary [data-late="true"] dd { color: var(--color-semantic-danger); }
+.rows { margin: 0; list-style: none; padding: 0; }
+.rows li { border-bottom: 1px solid var(--line); }
+.rows button {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) auto 120px minmax(88px, auto) 18px;
+  grid-template-areas: "period due state amount arrow";
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  padding: 14px 8px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  border-radius: 6px;
+}
+.rows button:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+.period, .amount { display: grid; gap: 2px; min-width: 0; }
+.period { grid-area: period; }
+.due { grid-area: due; }
+.state { grid-area: state; justify-self: center; }
+.amount { grid-area: amount; text-align: right; }
+.amount b { font-size: 16px; }
+.period span, .amount span, .due, .rows svg { font-size: 13px; color: var(--secondary); }
+.rows svg { grid-area: arrow; }
+.message, .pages { padding: 16px 0; justify-content: center; }
+.sheet header { padding: 8px 0 16px; }
+.sheet header strong { display: block; font-size: 19px; }
+.sheet header span { font-size: 13px; }
+.sheet section, .sheet > dl {
+  padding: 16px 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.sheet dl, .transaction {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+}
+.sheet section dl { margin: 10px 0 0; }
+.sheet dt { color: var(--secondary); }
+.sheet dd { margin: 0; text-align: right; font-weight: 600; }
+.sheet .total { color: inherit; font-size: 18px; font-weight: 750; }
+.transaction {
+  grid-template-columns: 1fr auto;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.transaction b { text-align: right; }
+.printSheet { display: none; }
+@container (max-width: 759px) {
+  .ledger form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@container (max-width: 679px) {
+  .rows button {
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+    grid-template-areas: "period amount arrow" "due state arrow";
+    gap: 6px 8px;
+    padding-inline: 0;
+  }
+  .state { justify-self: end; }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary div:nth-child(3) { border: 0; }
+  .ledger form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 440px) {
+  .actions button { min-height: 42px; flex: 1; }
+  .ledger :is(input, select) { height: 42px; padding-inline: 4px; }
+  .rows button {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    grid-template-areas: "period period arrow" "due due arrow" "state amount arrow";
+  }
+  .state { justify-self: start; }
+  .summary div { padding: 0 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rows button { transition: background-color 140ms ease; }
+  .rows svg { transition: transform 140ms ease; }
+  .rows button:hover svg { transform: translateX(3px); }
+}
+@media print {
+  :global(html):has(.printSheet), :global(body):has(> .printSheet) {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: auto !important;
+    background: white !important;
+  }
+  :global(body):has(> .printSheet) > :not(.printSheet) { display: none !important; }
+  .printSheet { display: block; color: black; padding: 8mm; }
+  .printSheet h1 { font-size: 18pt; border-bottom: 2px solid black; margin-bottom: 12pt; }
+  .printSheet .sheet { --primary: black; --line: #aaa; --secondary: #333; font-size: 11pt; }
+  .sheet header, .sheet dl, .sheet h3, .transaction { break-inside: avoid; }
+}
