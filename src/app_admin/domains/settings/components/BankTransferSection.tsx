@@ -57,7 +57,7 @@ function errorMessage(error: unknown): string {
   if (Array.isArray(fieldError) && typeof fieldError[0] === "string") {
     return fieldError[0];
   }
-  return "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  return "요청 처리에 실패했습니다. 잠시 후 다시 시도하십시오.";
 }
 
 export default function BankTransferSection() {
@@ -169,7 +169,7 @@ export default function BankTransferSection() {
       });
       setMessage({
         tone: "success",
-        text: "계좌이체 청구서가 준비되었습니다. 금액을 확인하고 아래 계좌로 이체해 주세요.",
+        text: "청구서가 발행되었습니다. 이체 전 청구액을 확인하십시오.",
       });
     },
     onError: (error) => {
@@ -206,7 +206,7 @@ export default function BankTransferSection() {
       });
       setMessage({
         tone: "success",
-        text: "입금 확인 요청이 접수되었습니다. 확인 결과는 이 화면에 표시됩니다.",
+        text: "입금 확인 요청이 접수되었습니다.",
       });
     },
     onError: (error) => {
@@ -232,7 +232,7 @@ export default function BankTransferSection() {
     } catch {
       setMessage({
         tone: "error",
-        text: "계좌번호를 복사하지 못했습니다. 번호를 직접 선택해 주세요.",
+        text: "복사 실패. 계좌번호를 직접 선택하십시오.",
       });
     }
   }
@@ -247,7 +247,7 @@ export default function BankTransferSection() {
     const accepted = await confirm({
       title: "계좌이체로 변경",
       message:
-        "앞으로 이용료 청구 방식이 계좌이체로 변경됩니다. 청구서를 만든 뒤 안내 계좌로 납부해 주세요.",
+        "이용료 납부 방식을 계좌이체로 변경합니다. 자동 출금은 없습니다.",
       confirmText: "계좌이체로 변경",
       cancelText: "취소",
     });
@@ -271,7 +271,7 @@ export default function BankTransferSection() {
         <h3>계좌이체 결제</h3>
         <div className={styles.errorBox} role="alert">
           <strong>계좌이체 정보를 불러오지 못했습니다.</strong>
-          <span>잠시 후 다시 시도해 주세요.</span>
+          <span>잠시 후 다시 시도하십시오.</span>
           <button
             type="button"
             className={styles.retryButton}
@@ -295,12 +295,12 @@ export default function BankTransferSection() {
             <p>
               <strong>{notice?.status === "SUBMITTED" ? "신고 접수" : "신고 대상"} {payableInvoice.invoice_number} · {formatWon(payableInvoice.total_amount)}</strong><br />
               {notice?.status === "SUBMITTED"
-                ? "입금 확인 중입니다. 결과가 나올 때까지 다른 청구서도 이체하지 마세요."
+                ? "입금 확인 중입니다. 확인 전까지 추가 이체를 보류하십시오."
                 : notice?.status === "REJECTED"
-                  ? "다시 이체하지 말고 반려 사유와 기존 입금 정보를 확인해 주세요."
-                  : "가장 오래된 청구서부터 신고합니다. 이미 입금했다면 다시 이체하지 말고 입금 정보만 제출하세요."}
+                  ? "재이체 없이 반려 사유와 입금 정보를 확인하십시오."
+                  : "청구일 순으로 신고합니다. 입금 완료 건은 추가 이체가 필요 없습니다."}
             </p>
-          ) : <p>납부 대상 청구서와 입금 신고 상태를 먼저 확인하세요.</p>}
+          ) : <p>이체 전 청구서와 신고 상태를 확인하십시오.</p>}
         </div>
         <span className={styles.secureBadge}>
           <Landmark size={15} aria-hidden />
@@ -310,15 +310,15 @@ export default function BankTransferSection() {
 
       {!data.bank_account.enabled ? (
         <div className={styles.unavailable}>
-          운영 계좌를 준비 중입니다. 학원플러스 운영팀에 문의해 주세요.
+          운영 계좌 준비 중입니다. 현재 이체는 불가합니다.
         </div>
       ) : (
         <>
           <ol className={styles.paymentGuide} aria-label="계좌이체 납부 순서">
             {[
-              ["계좌이체 선택", "납부할 청구서를 먼저 준비합니다."],
-              ["정확한 금액 이체", "안내 계좌로 이용료를 보냅니다."],
-              ["입금 정보 제출", "입금자명과 이체 시각을 알려주세요."],
+              ["계좌이체 선택", "납부 대상 청구서 확인"],
+              ["이용료 이체", "지정 계좌로 청구액 이체"],
+              ["입금 신고", "입금자명 및 이체 시각 제출"],
             ].map(([title, description], index) => {
               const step = index + 1;
               const state = guideComplete
@@ -349,10 +349,9 @@ export default function BankTransferSection() {
           {data.billing_mode !== "INVOICE_REQUEST" && (
             <div className={styles.activation}>
               <div>
-                <strong>앞으로 계좌이체로 납부할게요</strong>
+                <strong>계좌이체 납부 신청</strong>
                 <p>
-                  선택하면 이번 납부 대상 금액이 표시됩니다. 이 단계에서
-                  돈이 빠져나가지는 않습니다.
+                  신청 후 청구액이 표시됩니다. 자동 출금은 없습니다.
                 </p>
               </div>
               <button
@@ -370,7 +369,7 @@ export default function BankTransferSection() {
           {payableInvoice && data.billing_mode === "INVOICE_REQUEST" && (
             <div className={styles.invoiceBand}>
               <div>
-                <span>이번 납부 대상 금액</span>
+                <span>납부 대상 금액</span>
                 <strong>{formatWon(payableInvoice.total_amount)}</strong>
                 <small>
                   공급가 {formatWon(payableInvoice.supply_amount)} · 부가세{" "}
@@ -389,7 +388,7 @@ export default function BankTransferSection() {
                   <dd>{payableInvoice.invoice_number}</dd>
                 </div>
                 <div>
-                  <dt>납부기한</dt>
+                  <dt>납부 기한</dt>
                   <dd>{payableInvoice.due_date}</dd>
                 </div>
               </dl>
@@ -430,8 +429,7 @@ export default function BankTransferSection() {
 
           {!payableInvoice && data.billing_mode === "INVOICE_REQUEST" && (
             <div className={styles.unavailable}>
-              현재 납부할 청구서가 없습니다. 계좌로 송금하지 마시고, 다음
-              청구서가 표시된 뒤 이체해 주세요.
+              납부 대상이 없습니다. 다음 청구서 발행 후 이체하십시오.
             </div>
           )}
 
@@ -454,10 +452,9 @@ export default function BankTransferSection() {
               <div className={styles.formHeading}>
                 <div className={styles.stepNumber}>3</div>
                 <div>
-                  <h4>이체를 마쳤다면 입금 정보를 알려주세요</h4>
+                  <h4>입금 정보 제출</h4>
                   <p>
-                    통장에 실제로 표시된 내용과 같아야 빠르게 확인할 수
-                    있습니다.
+                    은행 이체 내역과 동일하게 입력하십시오.
                   </p>
                 </div>
               </div>
@@ -465,22 +462,18 @@ export default function BankTransferSection() {
               <div className={styles.transferReminder}>
                 {notice?.status === "REJECTED" ? (
                   <>
-                    <strong>추가로 이체하지 말고 입금 정보만 고쳐 주세요.</strong>
+                    <strong>재이체 없이 입금 정보만 수정하십시오.</strong>
                     <span>
-                      반려 사유를 확인해 실제 입금자명과 이체 시각을 다시
-                      입력해 주세요. 실제 송금하지 않았다면 운영팀에 먼저
-                      문의해 주세요.
+                      반려 사유에 따라 입금 정보를 정정하십시오. 미송금 시 운영팀 확인이 필요합니다.
                     </span>
                   </>
                 ) : (
                   <>
                     <strong>
-                      {formatWon(payableInvoice.total_amount)}을 먼저 이체해
-                      주세요.
+                      신고 대상 금액 {formatWon(payableInvoice.total_amount)}
                     </strong>
                     <span>
-                      금액을 다르게 보내셨다면 입금 확인을 요청하기 전에
-                      운영팀에 문의해 주세요.
+                      이체 완료 후 신고하십시오. 금액 불일치 시 운영팀 확인이 필요합니다.
                     </span>
                   </>
                 )}
@@ -498,7 +491,7 @@ export default function BankTransferSection() {
                     placeholder="예: 홍길동 또는 OO학원"
                   />
                   <small className={styles.fieldHint}>
-                    보낸 계좌의 출금 내역에 표시된 이름을 입력해 주세요.
+                    출금 내역에 표시된 입금자명
                   </small>
                 </label>
                 <label>
@@ -511,7 +504,7 @@ export default function BankTransferSection() {
                     required
                   />
                   <small className={styles.fieldHint}>
-                    은행 앱의 이체 완료 시각을 확인해 주세요.
+                    은행 이체 완료 시각 기준
                   </small>
                 </label>
               </div>
@@ -555,10 +548,9 @@ export default function BankTransferSection() {
                 />
                 <span>
                   <ReceiptText size={18} aria-hidden />
-                  <strong>전자세금계산서가 필요해요</strong>
+                  <strong>전자세금계산서 신청</strong>
                   <small>
-                    입금 확인 후 발행을 준비합니다. 필요하지 않으면 체크를
-                    해제하세요.
+                    입금 확인 후 발행합니다. 미신청 시 선택을 해제하십시오.
                   </small>
                 </span>
               </label>
@@ -572,10 +564,9 @@ export default function BankTransferSection() {
                       <ReceiptText size={15} aria-hidden />
                     </div>
                     <div>
-                      <h4>세금계산서 받을 사업자 정보</h4>
+                      <h4>세금계산서 발급 정보</h4>
                       <p>
-                        필수 항목은 사업자등록증과 같게 입력해 주세요. 나머지는
-                        선택 사항입니다.
+                        필수 항목은 사업자등록증과 동일하게 입력하십시오.
                       </p>
                     </div>
                   </div>
@@ -711,8 +702,7 @@ export default function BankTransferSection() {
                   : "입금 확인 요청하기"}
               </button>
               <p className={styles.submitHelp}>
-                운영팀이 실제 입금 내역을 확인하면 수납 및 증빙 발급 상태가
-                이 화면에 반영됩니다.
+                입금 확인 후 수납 및 증빙 발급 상태가 갱신됩니다.
               </p>
             </form>
           )}
@@ -787,23 +777,23 @@ function NoticeStatus({
       <div>
         <strong>
           {isRejected
-            ? "입금 내역을 다시 확인해 주세요"
+            ? "입금 신고 반려"
             : isConfirmed
               ? "입금이 확인되었습니다"
               : "입금 확인 요청이 접수되었습니다"}
         </strong>
         <p>
           {isRejected
-            ? `${rejectionReason || "입금 내역을 찾지 못했습니다."} 사유를 확인한 뒤 입금자명과 이체 시각을 다시 입력해 주세요.`
+            ? `${rejectionReason || "입금 내역이 확인되지 않습니다."} 입금자명과 이체 시각을 확인하십시오.`
             : isConfirmed
               ? taxRequested
                 ? taxIssued
-                  ? `입금 수납과 ${label} 발행이 모두 완료되었습니다. 승인번호 ${notice.tax_invoice_issue_number}`
+                  ? `${label} 발급 완료 · 승인번호 ${notice.tax_invoice_issue_number}`
                   : taxFailed
-                    ? `입금이 확인되었습니다. 운영팀이 ${label} 발급 결과를 다시 확인합니다.`
-                    : `입금이 확인되었습니다. ${label} 발급을 준비하고 있습니다.`
-                : "입금이 수납 처리되었습니다."
-              : "운영팀이 계좌 내역을 확인 중입니다. 결과는 이 화면에 표시됩니다."}
+                    ? `${label} 발급 결과 재확인 중`
+                    : `${label} 발급 대기`
+                : "수납 완료"
+              : "입금 내역 확인 중입니다."}
         </p>
       </div>
     </div>

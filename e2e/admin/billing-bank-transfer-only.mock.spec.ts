@@ -258,7 +258,7 @@ for (const width of [1366, 390]) {
     await expect(bar).toContainText("이용료 납부 기한 경과 1건");
     await captureLedger(page, bar, "staff-reminder");
     await bar.getByRole("button", { name: /내역 확인/ }).click();
-    const dialog = page.getByRole("dialog").filter({ hasText: "기한이 지난 이용료" });
+    const dialog = page.getByRole("dialog").filter({ hasText: "이용료 납부 기한 경과" });
     await expect(dialog).toContainText("입금 미확인");
     await expect(dialog).toContainText("198,000원");
     await expect(dialog).toContainText("12일 경과");
@@ -414,7 +414,7 @@ for (const [path, width, role] of [
     if (role === "owner") await toggle.press("Enter");
     else await toggle.click();
     const items = panel.getByRole("listitem");
-    await expect(panel.getByText("이미 이체했다면 다시 입금하지 마세요.")).toBeVisible();
+    await expect(panel.getByText("입금 완료 건은 추가 이체가 필요 없습니다.")).toBeVisible();
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText("입금 확인 대기");
     await expect(items.nth(0)).toContainText("2026. 09. 01. ~ 2026. 09. 30.");
@@ -463,7 +463,7 @@ test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출�
   await expect(page.getByText("신고 대상 INV-TEST-001 · 198,000원", { exact: true })).toBeVisible();
   await expect(page.getByText("0000-00-0000000", { exact: true })).toBeVisible();
   await expect(page.getByText("테스트예금주", { exact: true })).toBeVisible();
-  await expect(page.getByText("전자세금계산서가 필요해요")).toBeVisible();
+  await expect(page.getByText("전자세금계산서 신청", { exact: true })).toBeVisible();
   await expect(page.getByLabel("구독료 결제 증빙")).toHaveCount(0);
   apiState.enablePopbill();
   await page.reload();

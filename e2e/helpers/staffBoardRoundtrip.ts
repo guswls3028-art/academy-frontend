@@ -19,7 +19,7 @@ async function checkPaymentNotice(page: Page, surface: string) {
   const bar = page.getByRole("complementary", { name: "이용료 기한 알림" });
   await expect(bar).toContainText("기한 경과 1건");
   await bar.getByRole("button", { name: /내역 확인/ }).click();
-  const dialog = page.getByRole("dialog").filter({ hasText: "기한이 지난 이용료" });
+  const dialog = page.getByRole("dialog").filter({ hasText: "이용료 납부 기한 경과" });
   await expect(dialog).toContainText("198,000원");
   await expect(dialog.getByRole("link", { name: "기한 경과 청구서 보기" })).toHaveCount(0);
   await captureBoard(page, `payment-reminder-${surface}`);

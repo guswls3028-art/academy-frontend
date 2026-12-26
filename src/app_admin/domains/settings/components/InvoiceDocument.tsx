@@ -71,7 +71,7 @@ function Sheet({ row }: { row: StatementInvoice }) {
       <h3>수납 및 환불</h3>
       {row.paid_at && <p>납부 처리일시 {timestamp(row.paid_at)}</p>}
       {row.transactions.length === 0
-        ? <p>연결된 결제 거래 기록이 없습니다.</p>
+        ? <p>결제 거래 내역이 없습니다.</p>
         : <>
           {row.transactions.map((tx, index) => <div className={styles.transaction} key={index}>
             <div><strong>{transactionLabels[tx.status] ?? "거래"}</strong> · {timestamp(tx.processed_at)}</div>
@@ -87,7 +87,7 @@ function Sheet({ row }: { row: StatementInvoice }) {
           </dl>
         </>}
     </section>
-    <p>한국 시간 기준 · 학원플러스 이용료 조회용 명세입니다. 세금계산서와 현금영수증은 증빙 내역에서 확인하세요.</p>
+    <p>한국 시간 기준 · 조회용 명세서입니다. 세금계산서 및 현금영수증은 별도 증빙입니다.</p>
   </article>;
 }
 

@@ -220,8 +220,7 @@ export default function BillingSettingsPage() {
         </>
       ) : (
         <div className={styles.ownerOnlyNotice}>
-          결제 방식 변경과 결제 정보 관리는 학원 소유자 계정에서 할 수
-          있습니다.
+          결제 정보 관리는 원장 계정 전용입니다.
         </div>
       )}
 
@@ -229,14 +228,14 @@ export default function BillingSettingsPage() {
       {isExpired && (
         <div className={styles.expiredBanner}>
           <strong>구독이 만료되었습니다.</strong>
-          <p>서비스 이용을 계속하시려면 학원플러스 운영팀에 문의하거나 구독을 갱신해 주세요.</p>
+          <p>계속 이용하려면 구독 갱신이 필요합니다.</p>
         </div>
       )}
 
       {/* Info */}
       <div className={styles.infoSection}>
         <p className={styles.infoText}>
-          결제 및 구독 관련 문의는 학원플러스 운영팀에 연락해 주세요.
+          결제 및 구독 문의는 학원플러스 운영팀에서 담당합니다.
         </p>
       </div>
     </div>

@@ -48,7 +48,7 @@ function Reminder({ scope, tenant, userId, owner }: {
         <button className={styles.open} type="button" aria-haspopup="dialog" onClick={() => setPage(1)}>
           <CalendarClock size={ICON.md} aria-hidden />
           <span role="status">이용료 납부 기한 경과 <strong>{total}건</strong></span>
-          <span className={styles.hint}>가장 오래된 기한 {dottedDateText(first.due_date)} · {first.days_overdue}일 경과</span>
+          <span className={styles.hint}>최초 납부 기한 {dottedDateText(first.due_date)} · {first.days_overdue}일 경과</span>
           <span className={styles.inspect}>내역 확인 <ChevronRight size={ICON.sm} aria-hidden /></span>
         </button>
         <button className={styles.dismiss} type="button" onClick={() => {
@@ -57,12 +57,12 @@ function Reminder({ scope, tenant, userId, owner }: {
         }}>오늘 숨기기</button>
       </aside>
       {page > 0 && <AdminModal open onClose={close} noMinimize trapFocus size="md">
-        <ModalHeader title="기한이 지난 이용료" description="입금 확인 대기 중인 신고는 제외했습니다." />
+        <ModalHeader title="이용료 납부 기한 경과" description="입금 확인 대기 건 제외" />
         <ModalBody>
           <div className={styles.body}>
-            <p>이미 이체했다면 다시 입금하지 마세요. {owner
-              ? "결제 설정에서 청구번호와 입금 신고 상태를 확인해 주세요."
-              : "입금 신고와 증빙 확인은 원장 계정에서 할 수 있습니다."}</p>
+            <p>입금 완료 건은 추가 이체가 필요 없습니다. {owner
+              ? "신고 상태는 결제 설정에서 확인 가능합니다."
+              : "입금 신고 및 증빙 조회는 원장 계정 전용입니다."}</p>
             <OverdueRows page={page} tenant={tenant} userId={userId} change={setPage} />
             {owner && <Link className={styles.manage} onClick={close} to="/workspace/settings/billing?view=overdue">
               기한 경과 청구서 보기 <ChevronRight size={ICON.sm} aria-hidden />

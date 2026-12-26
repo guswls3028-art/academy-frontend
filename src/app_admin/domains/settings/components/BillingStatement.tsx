@@ -93,8 +93,8 @@ function Ledger({ tenant, userId, initial, onTransfer }: {
         <Button onClick={() => { setDraft(empty); apply({ ...empty, status: "all" }); }}>초기화</Button>
       </div>
     </form>
-    {invalid ? <p role="alert">조회 종료일을 시작일과 같거나 이후로 선택해 주세요.</p>
-      : <p>{edited ? "조회 버튼을 눌러 입력한 조건을 적용하세요." : "청구 기간의 시작일을 기준으로 양쪽 날짜를 포함합니다."}</p>}
+    {invalid ? <p role="alert">조회 종료일은 시작일보다 빠를 수 없습니다.</p>
+      : <p>{edited ? "조회 시 변경된 조건이 적용됩니다." : "청구 시작일 기준 · 양 끝 날짜 포함"}</p>}
     {query.isPending ? <div role="status" className={styles.message}>청구 내역을 불러오는 중…</div>
       : query.isError ? <div className={styles.message} role="alert">청구·수납 내역을 불러오지 못했습니다.
         <Button onClick={() => void query.refetch()} loading={query.isFetching}>다시 조회</Button>
@@ -102,7 +102,7 @@ function Ledger({ tenant, userId, initial, onTransfer }: {
       </div>
       : <>
         <div className={styles.caption} role="status">
-          <strong>검색 결과 {query.data.count}건</strong> 전체 합계 · 수납과 환불은 거래 기록 기준
+          <strong>검색 결과 {query.data.count}건</strong> 전체 합계 · 수납 및 환불은 거래 기록 기준
         </div>
         <Summary totals={query.data.summary} />
         {query.data.count === 0 ? <div className={styles.message}>해당하는 청구서가 없습니다.</div>
