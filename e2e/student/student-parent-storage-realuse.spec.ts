@@ -1,8 +1,9 @@
-/** Student baseline and parent selected-child inventory/score writes in isolated qa-* development. */
+/** Admin storage and student/parent selected-child inventory/score writes in isolated qa-* development. */
 import { expect, test } from "../fixtures/strictTest";
-import type { Page, Request, TestInfo } from "@playwright/test";
+import type { Page, Request, Response, TestInfo } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
+import type { InventoryFile, InventoryFolder, InventoryListResponse } from "../../src/shared/api/contracts/storage";
 import {
   api,
   assertNoHorizontalOverflow,
@@ -31,6 +32,7 @@ let family: QaFamily | null = null;
 let adminAccess = "";
 const fileIds: string[] = [];
 const folderIds: string[] = [];
+const adminItems: { kind: "files" | "folders"; id: string }[] = [];
 const runStamp = Date.now();
 const studentFile = `qa-student-inventory-${runStamp}.pdf`;
 const parentFile = `qa-parent-inventory-${runStamp}.pdf`;
@@ -339,12 +341,177 @@ async function verifySchoolReportFlow(
   expect(files[0].name).toBe(`${primary.name}-${primary.id}/${original.fileId}-${evidencePhoto}`);
   expect(await files[0].async("nodebuffer")).toEqual(original.bytes);
   await teacherPage.screenshot({ path: testInfo.outputPath("real-exam-school-report-bundle-1100.png") });
+  return { id: String(original.fileId), sizeBytes: original.bytes.length };
+}
+
+function waitForInventory(page: Page, studentPs?: string) {
+  return page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === "GET" && url.pathname === "/api/v1/storage/inventory/"
+      && url.searchParams.get("scope") === (studentPs ? "student" : "admin")
+      && url.searchParams.get("student_ps") === (studentPs ?? null);
+  });
+}
+
+async function createAdminFolder(page: Page, name: string, parentId: string | null) {
+  await page.getByTestId("storage-add").click();
+  await page.getByRole("button", { name: /^폴더 생성/ }).click();
+  await page.getByPlaceholder("이름 입력", { exact: true }).fill(name);
+  const creating = page.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname === "/api/v1/storage/inventory/folders/");
+  await page.getByRole("button", { name: "생성", exact: true }).click();
+  const created = await creating;
+  expect(created.ok()).toBe(true);
+  const folder = await created.json() as InventoryFolder;
+  expect(folder).toMatchObject({ id: expect.stringMatching(/^[1-9]\d*$/), name, parentId });
+  adminItems.push({ kind: "folders", id: folder.id });
+  await expect(page.getByRole("button", { name: `폴더 ${name} 선택`, exact: true })).toBeVisible();
+  return folder.id;
+}
+
+async function verifyAdminStorage(page: Page, primary: QaFamily["students"][number], photo: { id: string; sizeBytes: number }) {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await gotoAndSettle(page, `${QA_BASE}/workspace/storage/files`, { timeout: 30_000 });
+  const tree = page.getByRole("navigation", { name: "저장소 폴더", exact: true });
+  const parentName = `qa-admin-${runStamp}`;
+  const childName = `qa-moved-${runStamp}`;
+  const parent = tree.getByTitle(parentName, { exact: true });
+  const child = tree.getByTitle(childName, { exact: true });
+  const parentId = await createAdminFolder(page, parentName, null);
+  await parent.click();
+  await expect(parent).toHaveAttribute("aria-current", "page");
+  const childId = await createAdminFolder(page, childName, parentId);
+
+  // The admin grid requests external thumbnails for images. Use local documents
+  // here and check the already submitted PNG through the student's inventory below.
+  const originals = [
+    { name: `qa-paper-${runStamp}.pdf`, mimeType: "application/pdf",
+      buffer: await readFile(new URL("../fixtures/test-matchup.pdf", import.meta.url)) },
+    { name: `qa-note-${runStamp}.txt`, mimeType: "text/plain", buffer: Buffer.from(`수업 자료 ${runStamp}`) },
+  ];
+  await page.getByTestId("storage-add").click();
+  await page.getByRole("button", { name: /^파일 업로드/ }).click();
+  const dialog = page.getByRole("dialog", { name: "파일 업로드", exact: true });
+  await dialog.locator('input[type="file"]').setInputFiles(originals);
+  const promote = dialog.getByTestId("upload-modal-promote-matchup");
+  await expect(promote).toBeVisible();
+  await expect(promote).not.toBeChecked();
+  const uploads: Response[] = [];
+  const capture = (response: Response) => {
+    if (response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/storage/inventory/upload/") {
+      uploads.push(response);
+    }
+  };
+  const saved: InventoryFile[] = [];
+  page.on("response", capture);
+  try {
+    await dialog.getByRole("button", { name: "2개 업로드", exact: true }).click();
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    page.off("response", capture);
+    // Keep successful writes available to afterAll even when the second upload fails.
+    for (const response of uploads) {
+      if (!response.ok()) continue;
+      const file = await response.json() as InventoryFile;
+      if (file.folderId === parentId && originals.some(item => item.name === file.name) && /^[1-9]\d*$/.test(file.id)) {
+        adminItems.push({ kind: "files", id: file.id });
+        saved.push(file);
+      }
+    }
+  }
+  expect(uploads).toHaveLength(2);
+  expect(saved).toHaveLength(2);
+  const [moved, retained] = originals.map(original => {
+    const matches = saved.filter(file => file.name === original.name);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({ contentType: original.mimeType, sizeBytes: original.buffer.length });
+    return matches[0];
+  });
+  const row = (file: InventoryFile) => page.getByRole("button", { name: `파일 ${file.displayName} 선택`, exact: true });
+  await expect(row(retained)).toBeVisible();
+  await row(moved).press("Space");
+  await tree.getByRole("button", { name: `${parentName} 접기`, exact: true }).click();
+  await expect(child).toHaveCount(0);
+  await expect(parent).toHaveAttribute("aria-current", "page");
+  await expect(row(moved)).toHaveAttribute("aria-pressed", "true");
+  await tree.getByRole("button", { name: `${parentName} 펼치기`, exact: true }).click();
+  await expect(child).toBeVisible();
+  await expect(page.getByTestId("storage-selection-move")).toBeVisible();
+
+  const [move, refreshed] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "POST"
+      && new URL(response.url()).pathname === "/api/v1/storage/inventory/move/"),
+    waitForInventory(page),
+    row(moved).dragTo(page.getByRole("button", { name: `폴더 ${childName} 선택`, exact: true })),
+  ]);
+  expect(move.request().postDataJSON()).toEqual({ scope: "admin", type: "file", source_id: moved.id, target_folder_id: childId });
+  expect(move.ok()).toBe(true);
+  expect(refreshed.ok()).toBe(true);
+  await expect(page.getByTestId("storage-add")).toBeEnabled();
+  await expect(row(moved)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "선택 해제", exact: true })).toHaveCount(0);
+
+  const [reloaded] = await Promise.all([waitForInventory(page), page.reload({ waitUntil: "domcontentloaded" })]);
+  expect(reloaded.status()).toBe(200);
+  const inventory = await reloaded.json() as InventoryListResponse;
+  for (const file of [moved, retained]) {
+    const matches = inventory.files.filter(item => item.name === file.name);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({ id: file.id, contentType: file.contentType, sizeBytes: file.sizeBytes,
+      folderId: file === moved ? childId : parentId });
+    expect(matches[0].matchup).toBeUndefined();
+  }
+  await parent.click();
+  await expect(row(retained)).toBeVisible();
+  await expect(row(moved)).toHaveCount(0);
+  await child.click();
+  await expect(row(moved)).toBeVisible();
+  await expect(row(retained)).toHaveCount(0);
+  await assertNoHorizontalOverflow(page);
+
+  await gotoAndSettle(page, `${QA_BASE}/workspace/storage/students`, { timeout: 30_000 });
+  // The unfiltered roster can already contain this student before the debounced search runs.
+  const [roster] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === "GET" && url.pathname === "/api/v1/students/"
+        && url.searchParams.get("search") === primary.name;
+    }),
+    page.getByPlaceholder("이름 검색", { exact: true }).fill(primary.name),
+  ]);
+  expect(roster.status()).toBe(200);
+  const [reading] = await Promise.all([
+    waitForInventory(page, primary.ps_number),
+    page.getByRole("button", { name: `${primary.name} ${primary.ps_number}`, exact: true }).click(),
+  ]);
+  expect(reading.status()).toBe(200);
+  const student = await reading.json() as InventoryListResponse;
+  const evidence = student.files.find(file => file.id === photo.id);
+  expect(evidence).toMatchObject({ ...photo, name: evidencePhoto, displayName: evidencePhoto, folderId: null, contentType: "image/png" });
+  await expect(row(evidence!)).toBeVisible();
+  expect(student.files.filter(file => saved.some(item => item.id === file.id))).toHaveLength(0);
+  await assertNoHorizontalOverflow(page);
 }
 
 async function cleanup(request: Parameters<typeof api>[0]): Promise<void> {
   if (!adminAccess) return;
   const failures: string[] = [];
   const studentPs = family?.students[0]?.ps_number;
+  // Delete only acknowledged synthetic IDs, files first, then child and parent.
+  // Nonrecursive folder deletion protects unexpected entries.
+  for (const { kind, id } of [...adminItems].reverse()) {
+    const result = await api(request, "DELETE", `/storage/inventory/${kind}/${id}/?scope=admin`, adminAccess).catch(() => null);
+    if (!result || ![200, 204, 404].includes(result.status)) {
+      failures.push(`DELETE admin ${kind} ${id} -> ${result?.status ?? "transport failure"}`);
+    }
+  }
+  if (adminItems.length) {
+    const inventory = await api<InventoryListResponse>(request, "GET", "/storage/inventory/?scope=admin", adminAccess).catch(() => null);
+    if (inventory?.status !== 200 || adminItems.some(({ kind, id }) => !Array.isArray(inventory.body?.[kind])
+      || inventory.body[kind].some(item => item.id === id))) {
+      failures.push("admin inventory cleanup could not confirm zero residue");
+    }
+  }
   for (const id of fileIds) {
     const result = await api(
       request,
@@ -418,7 +585,8 @@ test.describe.serial("[real-use] 학생·학부모 선택 자녀 자료함·성�
       const teacherPage = await teacherContext.newPage();
       const teacherBrowser = attachStrictBrowserGuards(teacherPage);
       await seedBrowserAuth(teacherPage, admin);
-      await verifySchoolReportFlow(page, teacherPage, primary, testInfo, teacherBoundary);
+      const photo = await verifySchoolReportFlow(page, teacherPage, primary, testInfo, teacherBoundary);
+      await verifyAdminStorage(teacherPage, primary, photo);
       teacherBoundary.assertClean();
       teacherBrowser.assertZeroDefects();
     } finally {

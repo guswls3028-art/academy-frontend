@@ -5,18 +5,15 @@
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, FileText, Image, FilePlus, FolderPlus, X, Download, Trash2, Pencil, MoveRight } from "lucide-react";
-import { Button, CloseButton, ICON_FOR_BUTTON } from "@/shared/ui/ds";
+import { Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
 import { useConfirm } from "@/shared/ui/confirm";
 import {
   fetchInventoryList,
-  createFolder,
   uploadFile,
   deleteFolder,
   deleteFile,
-  renameFolder,
-  renameFile,
   getPresignedUrl,
   moveInventoryItem,
   type InventoryFolder,
@@ -27,6 +24,9 @@ import { storageQueryKeys } from "../queryKeys";
 import Breadcrumb from "@/shared/ui/navigation/PathBreadcrumb";
 import FolderTree from "./FolderTree";
 import { useStorageFolders } from "./useStorageFolders";
+import { useInventorySelection } from "./useInventorySelection";
+import { AdminModal, ModalBody, ModalHeader } from "@/shared/ui/modal";
+import InventoryNameDialog, { type NameTarget } from "./InventoryNameDialog";
 import UploadModal from "./UploadModal";
 import MoveDuplicateModal from "./MoveDuplicateModal";
 import InventoryMoveDialog, {
@@ -69,12 +69,8 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
   } | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [addChoiceOpen, setAddChoiceOpen] = useState(false);
-  const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
+  const [nameTarget, setNameTarget] = useState<NameTarget | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
-  const [selectedFolderIds, setSelectedFolderIds] = useState<Set<string>>(new Set());
-  const [fileActionTarget, setFileActionTarget] = useState<InventoryFile | null>(null);
   const [moveDialogTarget, setMoveDialogTarget] = useState<InventoryMoveSource | null>(null);
   const [moveDialogNotice, setMoveDialogNotice] = useState("");
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -87,8 +83,6 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
     inventoryFence: string;
   } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [renamingId, setRenamingId] = useState<{ type: "folder" | "file"; id: string } | null>(null);
-  const [renameValue, setRenameValue] = useState("");
 
   const QK = useMemo(
     () => storageQueryKeys.storageStudentInventory(studentPs),
@@ -117,23 +111,14 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
   const files = useMemo(() => data?.files ?? [], [data?.files]);
   const folderTree = useStorageFolders(folders, currentFolderId, "인벤토리");
   const { subFolders } = folderTree;
-  const subFiles = files.filter((f) => (f.folderId ?? null) === currentFolderId);
-
-  const handleCreateFolder = useCallback(async () => {
-    if (!newFolderName.trim()) return;
-    try {
-      await createFolder(SCOPE, currentFolderId, newFolderName.trim(), studentPs);
-      qc.invalidateQueries({ queryKey: QK });
-      setNewFolderName("");
-      setNewFolderOpen(false);
-    } catch (e) {
-      feedback.error((e as Error).message);
-    }
-  }, [currentFolderId, newFolderName, studentPs, qc, QK]);
+  const subFiles = useMemo(
+    () => files.filter((f) => (f.folderId ?? null) === currentFolderId),
+    [files, currentFolderId],
+  );
 
   const handleUpload = useCallback(
     async (payload: { displayName: string; description: string; icon: string; file: File }) => {
-      await uploadFile({
+      const res = await uploadFile({
         scope: SCOPE,
         folderId: currentFolderId,
         displayName: payload.displayName,
@@ -142,13 +127,16 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
         file: payload.file,
         studentPs,
       });
-      qc.invalidateQueries({ queryKey: QK });
-      // 모달 close는 UploadModal이 batch 전체 완료 후 직접 호출 (다중 업로드 진행률 보존).
+      if (!res?.id) throw new Error("파일 저장 결과를 확인하지 못했습니다.");
     },
-    [currentFolderId, studentPs, qc, QK]
+    [currentFolderId, studentPs]
   );
 
-  const selectionCount = selectedFolderIds.size + selectedFileIds.size;
+  const {
+    selectedFolderIds, selectedFileIds, selectionCount, singleFile,
+    fileActionTarget, setMenuFileId, clearSelection,
+    toggleFolderSelect, toggleFileSelect, handleSelectAll,
+  } = useInventorySelection(subFolders, subFiles, movingId !== null);
   const hasSelection = selectionCount > 0;
   const selectedMoveSource = useMemo<InventoryMoveSource | null>(() => {
     if (selectionCount !== 1) return null;
@@ -212,39 +200,6 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
     || moveDialogFenceRef.current === inventoryFence
     || isAcceptedMoveSource(moveDialogTarget);
 
-  const toggleFolderSelect = useCallback((folderId: string, multi: boolean) => {
-    if (multi) {
-      setSelectedFolderIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(folderId)) next.delete(folderId);
-        else next.add(folderId);
-        return next;
-      });
-    } else {
-      setSelectedFolderIds(new Set([folderId]));
-      setSelectedFileIds(new Set());
-    }
-  }, []);
-
-  const toggleFileSelect = useCallback((fileId: string, multi: boolean) => {
-    if (multi) {
-      setSelectedFileIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(fileId)) next.delete(fileId);
-        else next.add(fileId);
-        return next;
-      });
-    } else {
-      setSelectedFileIds(new Set([fileId]));
-      setSelectedFolderIds(new Set());
-    }
-  }, []);
-
-  const clearSelection = useCallback(() => {
-    setSelectedFolderIds(new Set());
-    setSelectedFileIds(new Set());
-  }, []);
-
   function openFolder(folderId: string | null) {
     if (currentFolderId === folderId) return;
     clearSelection();
@@ -291,21 +246,13 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
     if (!inventoryQ.isError) return;
     clearSelection();
     setAddChoiceOpen(false);
-    setNewFolderOpen(false);
-    setUploadModalOpen(false);
-    setFileActionTarget(null);
     closeMoveDialog();
     setDropTargetFolderId(null);
     setConflict(null);
-    setRenamingId(null);
   }, [clearSelection, closeMoveDialog, inventoryQ.isError]);
 
-  const handleSelectAll = useCallback(() => {
-    setSelectedFolderIds(new Set(subFolders.map((f) => f.id)));
-    setSelectedFileIds(new Set(subFiles.map((f) => f.id)));
-  }, [subFolders, subFiles]);
-
   const handleDeleteSelected = useCallback(async () => {
+    if (movingId !== null || isDeleting) return;
     const folderCount = selectedFolderIds.size;
     const fileCount = selectedFileIds.size;
     const parts: string[] = [];
@@ -347,31 +294,14 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
       setIsDeleting(false);
       return;
     }
-    setFileActionTarget(null);
     clearSelection();
     setIsDeleting(false);
     if (errorCount === 0) feedback.success(`${parts.join(", ")} 삭제 완료`);
-  }, [selectedFolderIds, selectedFileIds, studentPs, qc, confirm, clearSelection, QK]);
+  }, [movingId, isDeleting, selectedFolderIds, selectedFileIds, studentPs, qc, confirm, clearSelection, QK]);
 
-  const startRename = useCallback((type: "folder" | "file", id: string, currentName: string) => {
-    setRenamingId({ type, id });
-    setRenameValue(currentName);
-  }, []);
-
-  const submitRename = useCallback(async () => {
-    if (!renamingId || !renameValue.trim()) { setRenamingId(null); return; }
-    try {
-      if (renamingId.type === "folder") {
-        await renameFolder(SCOPE, renamingId.id, renameValue.trim(), studentPs);
-      } else {
-        await renameFile(SCOPE, renamingId.id, renameValue.trim(), studentPs);
-      }
-      qc.invalidateQueries({ queryKey: QK });
-    } catch (e) {
-      feedback.error((e as Error).message);
-    }
-    setRenamingId(null);
-  }, [renamingId, renameValue, studentPs, qc, QK]);
+  function startRename(type: "folder" | "file", id: string, name: string) {
+    setNameTarget({ type, id, name, parentId: currentFolderId });
+  }
 
   const handleMove = useCallback(
     async (
@@ -380,7 +310,11 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
       sourceId: string,
       onDuplicate?: "overwrite" | "rename"
     ): Promise<InventoryMoveOutcome> => {
-      if (!readInventoryGuard().ready) return "error";
+      if (movingId !== null || isDeleting || !readInventoryGuard().ready) return "error";
+      const source = type === "file"
+        ? subFiles.find((file) => file.id === sourceId)
+        : subFolders.find((folder) => folder.id === sourceId);
+      if (!source || currentFolderId === targetFolderId) return "error";
       setMovingId(sourceId);
       const prev = qc.getQueryData<{ folders: InventoryFolder[]; files: InventoryFile[] }>(QK);
       const applyOptimistic = () => {
@@ -428,7 +362,7 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
         setMovingId(null);
       }
     },
-    [closeMoveDialog, qc, studentPs, QK, readInventoryGuard]
+    [closeMoveDialog, qc, studentPs, QK, readInventoryGuard, movingId, isDeleting, subFiles, subFolders, currentFolderId]
   );
 
   const resolveConflict = useCallback(
@@ -471,6 +405,18 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
               <Button type="button" intent="ghost" size="sm" onClick={clearSelection}>
                 선택 해제
               </Button>
+              {selectedMoveSource?.type === "folder" && (
+                <Button type="button" intent="secondary" size="sm" disabled={movingId !== null || isDeleting}
+                  onClick={() => setNameTarget(selectedMoveSource)}>
+                  이름 수정
+                </Button>
+              )}
+              {singleFile && (
+                <Button type="button" intent="secondary" size="sm" disabled={movingId !== null || isDeleting}
+                  onClick={() => setMenuFileId(singleFile.id)}>
+                  파일 작업
+                </Button>
+              )}
               {selectedMoveSource && (
                 <Button
                   type="button"
@@ -479,13 +425,13 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
                   className="!min-h-12"
                   leftIcon={<MoveRight size={ICON_FOR_BUTTON.xl} />}
                   onClick={() => openMoveDialog(selectedMoveSource)}
-                  disabled={movingId !== null}
+                  disabled={movingId !== null || isDeleting}
                   data-testid="storage-selection-move"
                 >
                   이동
                 </Button>
               )}
-              <Button type="button" intent="danger" size="sm" onClick={handleDeleteSelected} disabled={isDeleting}>
+              <Button type="button" intent="danger" size="sm" onClick={handleDeleteSelected} disabled={isDeleting || movingId !== null}>
                 {isDeleting ? "삭제 중…" : "삭제"}
               </Button>
             </>
@@ -552,14 +498,10 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ type: "folder" as const, sourceId: f.id })); e.dataTransfer.effectAllowed = "move"; }}
                   onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropTargetFolderId(f.id); }}
                   onDragLeave={() => setDropTargetFolderId((id) => (id === f.id ? null : id))}
-                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDropTargetFolderId(null); const p = getDragPayload(e); if (p?.sourceId && p.sourceId !== f.id) handleMove(f.id, p.type, p.sourceId); }}
+                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDropTargetFolderId(null); const p = getDragPayload(e); if (p?.sourceId && (p.type !== "folder" || p.sourceId !== f.id)) handleMove(f.id, p.type, p.sourceId); }}
                 >
                   <FolderOpen size={36} />
-                  {renamingId?.type === "folder" && renamingId.id === f.id ? (
-                    <input className={styles.renameInput} value={renameValue} onChange={(e) => setRenameValue(e.target.value)} onBlur={submitRename} onKeyDown={(e) => { if (e.key === "Enter") submitRename(); if (e.key === "Escape") setRenamingId(null); }} autoFocus onClick={(e) => e.stopPropagation()} />
-                  ) : (
-                    <span onDoubleClick={(e) => { e.stopPropagation(); startRename("folder", f.id, f.name); }}>{f.name}</span>
-                  )}
+                  <span onDoubleClick={(e) => { e.stopPropagation(); startRename("folder", f.id, f.name); }}>{f.name}</span>
                   {movingId === f.id && <span className={styles.movingLabel}>이동 중...</span>}
                 </div>
               ))}
@@ -572,7 +514,7 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
                   aria-label={`파일 ${file.displayName} 선택`}
                   aria-pressed={selectedFileIds.has(file.id)}
                   className={styles.item + (selectedFileIds.has(file.id) ? " " + styles.itemSelected : "") + (movingId === file.id ? " " + styles.itemMoving : "")}
-                  onClick={(e) => { e.stopPropagation(); if (e.ctrlKey || e.metaKey) { toggleFileSelect(file.id, true); } else { toggleFileSelect(file.id, false); setFileActionTarget(file); } }}
+                  onClick={(e) => { e.stopPropagation(); toggleFileSelect(file.id, e.ctrlKey || e.metaKey); }}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
@@ -584,11 +526,7 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ type: "file" as const, sourceId: file.id })); e.dataTransfer.effectAllowed = "move"; }}
                 >
                   {file.contentType?.startsWith("image/") ? <Image size={36} /> : <FileText size={36} />}
-                  {renamingId?.type === "file" && renamingId.id === file.id ? (
-                    <input className={styles.renameInput} value={renameValue} onChange={(e) => setRenameValue(e.target.value)} onBlur={submitRename} onKeyDown={(e) => { if (e.key === "Enter") submitRename(); if (e.key === "Escape") setRenamingId(null); }} autoFocus onClick={(e) => e.stopPropagation()} />
-                  ) : (
-                    <span>{file.displayName}</span>
-                  )}
+                  <span>{file.displayName}</span>
                   {movingId === file.id && <span className={styles.movingLabel}>이동 중...</span>}
                 </div>
               ))}
@@ -609,7 +547,7 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
               <button type="button" className={styles.popupCloseBtn} onClick={() => setAddChoiceOpen(false)}><X size={18} /></button>
             </div>
             <div className={styles.addPopupBody}>
-              <button type="button" className={styles.addPopupBtn} onClick={() => { setAddChoiceOpen(false); setNewFolderOpen(true); }}>
+              <button type="button" className={styles.addPopupBtn} onClick={() => { setAddChoiceOpen(false); setNameTarget({ type: "create", parentId: currentFolderId }); }}>
                 <div className={styles.addPopupBtnIcon}><FolderPlus size={20} className={styles.brandIcon} /></div>
                 <div className={styles.addPopupBtnText}><span className={styles.addPopupBtnLabel}>폴더 생성</span><span className={styles.addPopupBtnDesc}>새 폴더를 만듭니다</span></div>
               </button>
@@ -622,23 +560,20 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
         </div>
       )}
 
-      {inventoryReady && fileActionTarget && !selectedFileIds.has(fileActionTarget.id) && (
-        <div className={styles.addPopupBackdrop} onClick={() => setFileActionTarget(null)}>
-          <div className={styles.addPopup} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.addPopupHeader}>
-              <span>파일</span>
-              <button type="button" className={styles.popupCloseBtn} onClick={() => setFileActionTarget(null)}><X size={18} /></button>
-            </div>
+      {inventoryReady && fileActionTarget && (
+        <AdminModal open noMinimize trapFocus onClose={() => setMenuFileId(null)}>
+          <ModalHeader title="파일 작업" />
+          <ModalBody>
             <div className={styles.fileActionFileName}>{fileActionTarget.displayName}</div>
             <div className={styles.addPopupBody}>
-              <button type="button" className={styles.fileActionBtn} onClick={() => { openFileUrl(fileActionTarget.r2Key); setFileActionTarget(null); }}>
+              <button type="button" className={styles.fileActionBtn} onClick={() => { openFileUrl(fileActionTarget.r2Key); setMenuFileId(null); }}>
                 <Download size={18} className={styles.brandIcon} />저장하기
               </button>
-              <button type="button" className={styles.fileActionBtn} onClick={() => { startRename("file", fileActionTarget.id, fileActionTarget.displayName); setFileActionTarget(null); }}>
+              <button type="button" className={styles.fileActionBtn} onClick={() => { startRename("file", fileActionTarget.id, fileActionTarget.displayName); setMenuFileId(null); }}>
                 <Pencil size={18} className={styles.brandIcon} />이름 수정
               </button>
               <button type="button" className={styles.fileActionBtnDanger} onClick={async () => {
-                const id = fileActionTarget.id; setFileActionTarget(null);
+                const id = fileActionTarget.id; setMenuFileId(null);
                 const confirmedInventoryFence = inventoryGuardRef.current.fence;
                 const ok = await confirm({ title: "파일 삭제", message: "정말 삭제하시겠습니까?", confirmText: "삭제", danger: true });
                 const currentInventory = inventoryGuardRef.current;
@@ -654,27 +589,49 @@ function StudentStorageContent({ studentPs }: StudentStorageExplorerProps) {
                 <Trash2 size={18} className={styles.dangerIcon} />삭제하기
               </button>
             </div>
-          </div>
-        </div>
+          </ModalBody>
+        </AdminModal>
       )}
 
-      {newFolderOpen && inventoryReady && (
-        <div className={styles.modalBackdrop} onClick={() => setNewFolderOpen(false)}>
-          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.modalHeader}><span>폴더 생성</span><CloseButton onClick={() => setNewFolderOpen(false)} /></div>
-            <div className={styles.modalBody}>
-              <label>폴더 이름</label>
-              <input type="text" value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newFolderName.trim()) handleCreateFolder(); }} placeholder="이름 입력" />
-            </div>
-            <div className={styles.modalFooter}>
-              <Button size="sm" intent="secondary" onClick={() => setNewFolderOpen(false)}>취소</Button>
-              <Button size="sm" intent="primary" onClick={handleCreateFolder}>생성</Button>
-            </div>
-          </div>
-        </div>
+      {nameTarget && (
+        <InventoryNameDialog
+          target={nameTarget}
+          scope={SCOPE}
+          studentPs={studentPs}
+          ready={inventoryReady}
+          stale={nameTarget.type === "create"
+            ? currentFolderId !== null && !folders.some(({ id }) => id === currentFolderId)
+            : !isCurrentMoveSource(nameTarget)}
+          readFailed={inventoryQ.isError}
+          onRefresh={() => void inventoryQ.refetch()}
+          onClose={() => setNameTarget(null)}
+          onSaved={() => {
+            setNameTarget(null);
+            void qc.invalidateQueries({ queryKey: QK });
+          }}
+        />
       )}
 
-      {uploadModalOpen && inventoryReady && <UploadModal onClose={() => setUploadModalOpen(false)} onUpload={handleUpload} />}
+      {uploadModalOpen && (
+        <UploadModal
+          onClose={() => setUploadModalOpen(false)}
+          onUpload={handleUpload}
+          inventoryReady={inventoryReady}
+          inventoryError={inventoryQ.isError}
+          currentFiles={subFiles}
+          folderMissing={currentFolderId !== null && !folders.some(({ id }) => id === currentFolderId)}
+          onRefresh={() => void inventoryQ.refetch()}
+          canUpload={() => {
+            const inventory = qc.getQueryData<{ folders: InventoryFolder[] }>(QK);
+            return readInventoryGuard().ready && (currentFolderId === null ||
+              !!inventory?.folders.some(({ id }) => id === currentFolderId));
+          }}
+          onBatchComplete={() => {
+            void qc.invalidateQueries({ queryKey: QK });
+            void qc.invalidateQueries({ queryKey: storageQueryKeys.storageQuota });
+          }}
+        />
+      )}
 
       {moveDialogTarget && inventoryReady && moveDialogSourceValid && (
         <InventoryMoveDialog

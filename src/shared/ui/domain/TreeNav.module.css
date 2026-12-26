@@ -100,15 +100,13 @@
 }
 
 .toolbarButton:disabled { opacity: 0.35; cursor: default; }
-.split { position: relative; }
-
-.disclosure {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 0;
-  transform: translateY(-50%);
+.split {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
+.disclosure { flex: none; }
+.split .row { flex: 1; padding-left: 2px; }
 
 .row, .staticRow {
   display: flex;
@@ -136,9 +134,9 @@
 .row[data-tone="muted"], .staticRow[data-tone="muted"] { color: var(--color-text-muted); }
 .row[data-density="compact"], .staticRow[data-density="compact"] { min-height: 32px; font-weight: 500; }
 .row[data-variant="hero"] { font-weight: 700; margin-bottom: 3px; }
-.chevronSlot { width: 14px; color: var(--color-text-muted); }
-.children .chevronSlot:empty { display: none; }
-.split .chevronSlot:empty { display: inline-flex; }
+.chevronSlot { width: var(--tree-slot-width, 14px); color: var(--color-text-muted); }
+.children .chevronSlot:empty { display: var(--tree-child-slot, none); }
+.split .chevronSlot:empty { display: none; }
 .chevron { transition: transform 150ms ease; }
 .chevronOpen { transform: rotate(90deg); }
 .icon { width: 20px; color: var(--color-text-muted); }
@@ -175,8 +173,8 @@
 
 @media (max-width: 639px), (pointer: coarse) {
   .row, .row[data-density="compact"], .search { min-height: 42px; }
-  .toolbarButton, .disclosure { width: 36px; height: 36px; }
-  .split .row { padding-left: 11px; }
+  .toolbarButton { width: 36px; height: 36px; }
+  .disclosure { width: 44px; height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

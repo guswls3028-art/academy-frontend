@@ -118,6 +118,8 @@ async function installStorageMocks(
     deleteReply?: "success" | "partial";
     deleteTarget?: "file" | "folder";
     withSiblingInventory?: boolean;
+    upload?: (form: FormData, inventory: InventoryState, route: Route) => Promise<void>;
+    rename?: (scope: string | null, studentPs: string | null, name: string) => boolean;
   } = {},
 ): Promise<StorageHarness> {
   const role = options.role ?? "owner";
@@ -280,7 +282,26 @@ async function installStorageMocks(
       applyMove(body.scope === "student" ? studentInventory : adminInventory, body);
       return json(route, { ok: true });
     }
+    if (options.upload && path === "/storage/inventory/presign/" && method === "POST") {
+      return json(route, { url: "data:image/png;base64," + png.toString("base64") });
+    }
+    if (options.rename && path === "/storage/inventory/files/301/" && method === "PATCH") {
+      const scope = url.searchParams.get("scope");
+      const name = request.postDataJSON().displayName;
+      if (!options.rename(scope, url.searchParams.get("student_ps"), name)) {
+        return json(route, { detail: "다른 파일 이름을 입력해 주세요." }, 400);
+      }
+      const inventory = scope === "student" ? studentInventory : adminInventory;
+      inventory.files[0].displayName = name;
+      return json(route, inventory.files[0]);
+    }
     if (path === "/storage/inventory/upload/" && method === "POST") {
+      if (options.upload) {
+        const form = await new Response(new Uint8Array(request.postDataBuffer()!), {
+          headers: { "content-type": request.headers()["content-type"] },
+        }).formData();
+        return options.upload(form, form.get("scope") === "student" ? studentInventory : adminInventory, route);
+      }
       if (role === "parent") studentWriteHeaders.push(request.headers()["x-student-id"] || "");
       const uploaded = {
         id: "901",
@@ -1117,6 +1138,8 @@ test.describe("저장소 데스크톱 drag 계약", () => {
     const target = page.getByRole("button", { name: "폴더 관리자 이동 대상 선택" });
     await expect(source).toHaveAttribute("draggable", "true");
     await expect(target).toHaveAttribute("draggable", "true");
+    await source.click({ modifiers: ["Control"] });
+    await expect(source).toHaveAttribute("aria-pressed", "true");
     await source.dragTo(target);
 
     await expect.poll(() => harness.moveRequests).toEqual([{
@@ -1125,12 +1148,24 @@ test.describe("저장소 데스크톱 drag 계약", () => {
       source_id: "301",
       target_folder_id: "201",
     }]);
+    await expect(source).toHaveCount(0);
+    await expect(page.getByTestId("storage-add")).toBeEnabled();
+    await expect(page.getByRole("button", { name: "선택 해제", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "삭제", exact: true })).toHaveCount(0);
+    await target.press("Space");
+    await expect(page.getByText("1개 선택", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "선택 해제", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "파일 작업" })).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("navigation", { name: "저장소 폴더" }).getByTitle("관리자 이동 대상").click();
+    await expect(source).toHaveAttribute("aria-pressed", "false");
+    expect(harness.deleteRequests).toEqual([]);
     expect(harness.unexpectedMutations).toEqual([]);
     await expectNoDocumentOverflow(page);
   });
 });
 
-for (const width of [1366, 390]) {
+for (const width of [1366, 1100, 390]) {
   test.describe(`저장소 폴더 탐색 ${width}px @storage-folder-tree`, () => {
     test.use({ viewport: { width, height: 900 }, serviceWorkers: "block" });
 
@@ -1143,8 +1178,17 @@ for (const width of [1366, 390]) {
       const other = tree.getByTitle("관리자 이동 대상", { exact: true });
       const file = page.getByRole("button", { name: "파일 관리자 모바일 파일.pdf 선택" });
       await file.press("Space");
-      await tree.getByRole("button", { name: "관리자 원본 폴더 접기" }).press("Enter");
+      await info.attach(`storage-selected-${width}.png`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+      const toggle = tree.getByRole("button", { name: "관리자 원본 폴더 접기" });
+      const parent = tree.getByTitle("관리자 원본 폴더", { exact: true });
+      await expect(toggle).toBeVisible();
+      const arrow = await toggle.boundingBox();
+      const label = await parent.boundingBox();
+      expect(arrow!.x + arrow!.width).toBeLessThanOrEqual(label!.x);
+      expect(arrow!.width).toBeGreaterThanOrEqual(width === 390 ? 44 : 30);
+      await toggle.press("Enter");
       await expect(child).toHaveCount(0);
+      await expect(parent).not.toHaveAttribute("aria-current", "page");
       await search.fill("원본 하위");
       await expect(tree.getByTitle("관리자 원본 폴더", { exact: true })).toBeVisible();
       await expect(child).toBeVisible();
@@ -1193,7 +1237,9 @@ for (const width of [1366, 390]) {
       expect(harness.unexpectedMutations).toEqual([]);
     });
   });
+}
 
+for (const width of [1366, 390]) {
   test.describe(`inventory deletion ${width}px @inventory-delete-durability`, () => {
     test.use({ viewport: { width, height: 900 }, serviceWorkers: "block" });
     for (const scope of ["admin", "student"] as const) {
@@ -1207,9 +1253,8 @@ for (const width of [1366, 390]) {
           await expect(file).toBeVisible();
           await file.click();
           if (entry === "menu") {
-            // Existing menu route; do not mistake this unusual deselection step
-            // for the ordinary toolbar deletion journey covered separately.
-            await page.getByRole("button", { name: "선택 해제", exact: true }).click();
+            await page.getByRole("button", { name: "파일 작업", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "파일 작업" })).toBeVisible();
             await page.getByRole("button", { name: "삭제하기", exact: true }).click();
           } else {
             await page.getByRole("button", { name: "삭제", exact: true }).click();
@@ -1278,6 +1323,162 @@ for (const width of [1366, 390]) {
     }
   });
 }
+
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+
+async function openUpload(page: Page) {
+  await page.getByTestId("storage-add").click();
+  await page.getByRole("button", { name: /^파일 업로드/ }).click();
+  const dialog = page.getByRole("dialog", { name: "파일 업로드", exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+for (const [width, scope] of [[1366, "admin"], [390, "student"]] as const) {
+  const route = scope === "admin" ? "/workspace/storage/files" : "/workspace/storage/students/PS-001";
+  const studentPs = scope === "admin" ? null : "PS-001";
+  test.describe(`저장소 저장과 복구 ${width}px ${scope}`, () => {
+    test.use({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+
+    test("부분 실패 때 원본과 제목을 보존하고 남은 파일만 재시도한다", async ({ page }, info) => {
+      const attempts: string[] = [];
+      const harness = await installStorageMocks(page, {
+        upload: async (form, inventory, request) => {
+          expect(form.get("scope")).toBe(scope);
+          expect(form.get("student_ps")).toBe(studentPs);
+          expect(form.get("promote_to_matchup")).toBeNull();
+          const file = form.get("file") as File;
+          attempts.push(file.name);
+          if (file.name === "original.png") {
+            expect(file.type).toBe("image/png");
+            expect(Buffer.from(await file.arrayBuffer()).equals(png)).toBe(true);
+            if (attempts.length === 2) {
+              harness.setInventoryAvailable(false);
+              return json(request, { detail: "일시적으로 저장하지 못했습니다." }, 400);
+            }
+            expect(form.get("display_name")).toBe("수업 사진");
+            expect(form.get("description")).toBe("다시 올리는 자료");
+          }
+          const saved = {
+            ...inventory.files[0], id: String(900 + attempts.length), name: file.name,
+            displayName: String(form.get("display_name")), contentType: file.type,
+            r2Key: `e2e/${file.name}`, sizeBytes: file.size,
+          };
+          inventory.files.push(saved);
+          return json(request, saved);
+        },
+      });
+      await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded" });
+      const dialog = await openUpload(page);
+      const reads = harness.inventoryReads.length;
+      await dialog.locator('input[type="file"]').setInputFiles([
+        { name: "saved.txt", mimeType: "text/plain", buffer: Buffer.from("qa") },
+        { name: "original.png", mimeType: "image/png", buffer: png },
+      ]);
+      await expect(dialog.getByTestId("upload-modal-promote-matchup")).toHaveCount(scope === "admin" ? 1 : 0);
+      await dialog.getByRole("button", { name: "2개 업로드" }).click();
+      const remaining = dialog.getByTestId("upload-modal-file-list");
+      await expect(remaining).toContainText("일시적으로 저장하지 못했습니다.");
+      await expect(remaining).toContainText("original.png");
+      await expect(remaining).not.toContainText("saved.txt");
+      const retry = dialog.getByRole("button", { name: "1개 다시 시도" });
+      await expect(retry).toBeDisabled();
+      const title = dialog.getByRole("textbox", { name: "제목" });
+      await expect(title).toHaveValue("original");
+      await title.fill("수업 사진");
+      await dialog.getByRole("textbox", { name: "설명" }).fill("다시 올리는 자료");
+      const refresh = dialog.getByRole("button", { name: "목록 다시 불러오기" });
+      await expect(refresh).toBeVisible();
+      expect(attempts).toEqual(["saved.txt", "original.png"]);
+      expect(harness.inventoryReads.length).toBeGreaterThan(reads);
+      await info.attach(`upload-recovery-${width}.png`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+      harness.setInventoryAvailable(true);
+      await refresh.click();
+      await expect(retry).toBeEnabled();
+      await expect(title).toHaveValue("수업 사진");
+      const readsBeforeRetry = harness.inventoryReads.length;
+      await retry.click();
+      await expect(dialog).toHaveCount(0);
+      const photo = page.getByRole("button", { name: "파일 수업 사진 선택", exact: true });
+      await expect(photo).toBeVisible();
+      expect(harness.inventoryReads.length).toBe(readsBeforeRetry + 1);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(photo).toHaveCount(1);
+      await expect(page.getByRole("button", { name: "파일 saved 선택", exact: true })).toHaveCount(1);
+      expect(attempts).toEqual(["saved.txt", "original.png", "original.png"]);
+      await expectNoDocumentOverflow(page);
+      expect(harness.unexpectedMutations).toEqual([]);
+    });
+
+    test("파일 메뉴는 명시적으로 열고 이름 변경 실패 뒤 입력으로 복귀한다", async ({ page }, info) => {
+      const attempts: string[] = [];
+      const harness = await installStorageMocks(page, {
+        rename: (target, ps, name) => {
+          expect(target).toBe(scope);
+          expect(ps).toBe(studentPs);
+          attempts.push(name);
+          return attempts.length > 1;
+        },
+      });
+      await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded" });
+      const row = page.getByRole("button", { name: /파일 .* 모바일 파일\.pdf 선택/ });
+      await row.click();
+      await page.getByRole("button", { name: "선택 해제", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await row.press("Space");
+      const actions = page.getByRole("button", { name: "파일 작업", exact: true });
+      await actions.press("Enter");
+      const menu = page.getByRole("dialog", { name: "파일 작업", exact: true });
+      await expect(menu.getByRole("button", { name: "저장하기" })).toBeVisible();
+      await info.attach(`storage-actions-${width}.png`, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+      await menu.getByRole("button", { name: "이름 수정", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "파일 이름 수정" });
+      const name = dialog.getByRole("textbox", { name: "파일 이름" });
+      await name.fill("고등 수학 수업자료");
+      await name.press("Enter");
+      await expect(dialog.getByRole("alert")).toBeVisible();
+      await expect(name).toHaveValue("고등 수학 수업자료");
+      await name.fill("수학 수업자료 2");
+      await dialog.getByRole("button", { name: "저장", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      const renamed = page.getByRole("button", { name: "파일 수학 수업자료 2 선택", exact: true });
+      await expect(renamed).toBeVisible();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(renamed).toBeVisible();
+      await expect(row).toHaveCount(0);
+      expect(attempts).toEqual(["고등 수학 수업자료", "수학 수업자료 2"]);
+      expect(harness.unexpectedMutations).toEqual([]);
+    });
+  });
+}
+
+test.describe("저장 여부가 불명확한 파일", () => {
+  test.use({ viewport: { width: 390, height: 700 }, serviceWorkers: "block" });
+
+  test("저장 직후 504 응답이 와도 자동으로 중복 전송하지 않는다", async ({ page }) => {
+    let count = 0;
+    const harness = await installStorageMocks(page, {
+      upload: async (_form, inventory, request) => {
+        count++;
+        inventory.files.push({ ...inventory.files[0], id: "902", name: "late.pdf", displayName: "late", sizeBytes: 2 });
+        return json(request, {}, 504);
+      },
+    });
+    await page.goto(`${BASE}/workspace/storage/files`, { waitUntil: "domcontentloaded" });
+    const dialog = await openUpload(page);
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "late.pdf", mimeType: "application/pdf", buffer: Buffer.from("qa"),
+    });
+    await dialog.getByRole("button", { name: "업로드", exact: true }).click();
+    await expect(dialog.getByRole("checkbox", { name: /중복/ })).toBeVisible();
+    await expect(dialog.getByText(/같은 이름과 크기의 파일/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "1개 다시 시도" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await expect(page.getByRole("button", { name: "파일 late 선택", exact: true })).toHaveCount(1);
+    expect(count).toBe(1);
+    expect(harness.unexpectedMutations).toEqual([]);
+  });
+});
 
 for (const width of [390, 768, 1366]) {
   test.describe(`student inventory ${width}px @inventory-responsive`, () => {

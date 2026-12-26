@@ -7,18 +7,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { FolderOpen, FilePlus, FolderPlus, X, Download, Trash2, Pencil, Sparkles, MoveRight } from "lucide-react";
 import StorageFileThumbnail from "./StorageFileThumbnail";
-import { Button, CloseButton, ICON_FOR_BUTTON } from "@/shared/ui/ds";
+import { Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
 import { useConfirm } from "@/shared/ui/confirm";
 import {
   fetchInventoryList,
-  createFolder,
   uploadFile,
   deleteFolder,
   deleteFile,
-  renameFolder,
-  renameFile,
   getPresignedUrl,
   moveInventoryItem,
   type InventoryFolder,
@@ -42,6 +39,9 @@ function isMatchupSupported(file: InventoryFile): boolean {
 import Breadcrumb from "@/shared/ui/navigation/PathBreadcrumb";
 import FolderTree from "./FolderTree";
 import { useStorageFolders } from "./useStorageFolders";
+import { useInventorySelection } from "./useInventorySelection";
+import { AdminModal, ModalBody, ModalHeader } from "@/shared/ui/modal";
+import InventoryNameDialog, { type NameTarget } from "./InventoryNameDialog";
 import UploadModal from "./UploadModal";
 import MoveDuplicateModal from "./MoveDuplicateModal";
 import InventoryMoveDialog, {
@@ -77,13 +77,9 @@ export default function MyStorageExplorer() {
   } | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [addChoiceOpen, setAddChoiceOpen] = useState(false);
-  const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
+  const [nameTarget, setNameTarget] = useState<NameTarget | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   // 다중 선택: 파일 ID Set + 폴더 ID Set (동시 선택 가능)
-  const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
-  const [selectedFolderIds, setSelectedFolderIds] = useState<Set<string>>(new Set());
-  const [fileActionTarget, setFileActionTarget] = useState<InventoryFile | null>(null);
   const [moveDialogTarget, setMoveDialogTarget] = useState<InventoryMoveSource | null>(null);
   const [moveDialogNotice, setMoveDialogNotice] = useState("");
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -96,8 +92,6 @@ export default function MyStorageExplorer() {
     inventoryFence: string;
   } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [renamingId, setRenamingId] = useState<{ type: "folder" | "file"; id: string } | null>(null);
-  const [renameValue, setRenameValue] = useState("");
 
   const inventoryQ = useQuery({
     queryKey: storageQueryKeys.storageInventory(SCOPE),
@@ -120,24 +114,15 @@ export default function MyStorageExplorer() {
   const files = useMemo(() => data?.files ?? [], [data?.files]);
   const folderTree = useStorageFolders(folders, currentFolderId, "내 저장소");
   const { subFolders } = folderTree;
-  const subFiles = files.filter((f) => (f.folderId ?? null) === currentFolderId);
+  const subFiles = useMemo(
+    () => files.filter((f) => (f.folderId ?? null) === currentFolderId),
+    [files, currentFolderId],
+  );
 
   // 매치업 자동등록/업로드 폴더 안에 있는지 — banner 노출 조건
   const isInMatchupFolder = folderTree.path.some(
     (p) => p.name === "매치업-자동등록" || p.name === "매치업-업로드",
   );
-
-  const handleCreateFolder = useCallback(async () => {
-    if (!newFolderName.trim()) return;
-    try {
-      await createFolder(SCOPE, currentFolderId, newFolderName.trim());
-      qc.invalidateQueries({ queryKey: storageQueryKeys.storageInventory(SCOPE) });
-      setNewFolderName("");
-      setNewFolderOpen(false);
-    } catch (e) {
-      feedback.error((e as Error).message);
-    }
-  }, [currentFolderId, newFolderName, qc]);
 
   const handleUpload = useCallback(
     async (payload: {
@@ -156,13 +141,7 @@ export default function MyStorageExplorer() {
         file: payload.file,
         promoteToMatchup: payload.promoteToMatchup,
       });
-      qc.invalidateQueries({ queryKey: storageQueryKeys.storageInventory(SCOPE) });
-      if (payload.promoteToMatchup) {
-        qc.invalidateQueries({ queryKey: storageQueryKeys.matchupDocuments });
-      }
-      // 모달 close는 UploadModal이 batch 전체 완료 후 직접 호출.
-      // (이전엔 매 파일 업로드 후 close 호출 → 다중 업로드 첫 파일 성공 시 모달이 사라져
-      //  나머지 파일 진행률을 사용자가 못 봄.)
+      if (!res?.id) throw new Error("파일 저장 결과를 확인하지 못했습니다.");
       if (payload.promoteToMatchup) {
         if (res.matchupPromoteFailed) {
           feedback.warning(
@@ -188,10 +167,14 @@ export default function MyStorageExplorer() {
         }
       }
     },
-    [currentFolderId, qc]
+    [currentFolderId]
   );
 
-  const selectionCount = selectedFolderIds.size + selectedFileIds.size;
+  const {
+    selectedFolderIds, selectedFileIds, selectionCount, singleFile,
+    fileActionTarget, setMenuFileId, clearSelection,
+    toggleFolderSelect, toggleFileSelect, handleSelectAll,
+  } = useInventorySelection(subFolders, subFiles, movingId !== null);
   const hasSelection = selectionCount > 0;
   const selectedMoveSource = useMemo<InventoryMoveSource | null>(() => {
     if (selectionCount !== 1) return null;
@@ -255,40 +238,6 @@ export default function MyStorageExplorer() {
     || moveDialogFenceRef.current === inventoryFence
     || isAcceptedMoveSource(moveDialogTarget);
 
-  // 선택 토글 (Ctrl/Cmd+Click = 추가/제거, 일반 Click = 단일 선택)
-  const toggleFolderSelect = useCallback((folderId: string, multi: boolean) => {
-    if (multi) {
-      setSelectedFolderIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(folderId)) next.delete(folderId);
-        else next.add(folderId);
-        return next;
-      });
-    } else {
-      setSelectedFolderIds(new Set([folderId]));
-      setSelectedFileIds(new Set());
-    }
-  }, []);
-
-  const toggleFileSelect = useCallback((fileId: string, multi: boolean) => {
-    if (multi) {
-      setSelectedFileIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(fileId)) next.delete(fileId);
-        else next.add(fileId);
-        return next;
-      });
-    } else {
-      setSelectedFileIds(new Set([fileId]));
-      setSelectedFolderIds(new Set());
-    }
-  }, []);
-
-  const clearSelection = useCallback(() => {
-    setSelectedFolderIds(new Set());
-    setSelectedFileIds(new Set());
-  }, []);
-
   function openFolder(folderId: string | null) {
     if (currentFolderId === folderId) return;
     clearSelection();
@@ -335,20 +284,10 @@ export default function MyStorageExplorer() {
     if (!inventoryQ.isError) return;
     clearSelection();
     setAddChoiceOpen(false);
-    setNewFolderOpen(false);
-    setUploadModalOpen(false);
-    setFileActionTarget(null);
     closeMoveDialog();
     setDropTargetFolderId(null);
     setConflict(null);
-    setRenamingId(null);
   }, [clearSelection, closeMoveDialog, inventoryQ.isError]);
-
-  // 전체 선택
-  const handleSelectAll = useCallback(() => {
-    setSelectedFolderIds(new Set(subFolders.map((f) => f.id)));
-    setSelectedFileIds(new Set(subFiles.map((f) => f.id)));
-  }, [subFolders, subFiles]);
 
   // 폴더 통계 — 폴더와 그 하위 모든 폴더/파일 카운트, 매치업 doc 수, 총 사이즈.
   // recursive 삭제 confirm에 표시 + 결정 정보로 사용.
@@ -426,7 +365,6 @@ export default function MyStorageExplorer() {
         if (currentFolderId === folderId) {
           setCurrentFolderId(null);
         }
-        setFileActionTarget(null);
         clearSelection();
       } catch (e) {
         feedback.error(getApiErrorMessage(e, "폴더 삭제 실패"));
@@ -436,7 +374,6 @@ export default function MyStorageExplorer() {
         if (currentFolderId && refreshed?.status === "success" && refreshed.error == null && refreshed.data &&
             !refreshed.data.folders.some((folder) => folder.id === currentFolderId)) {
           setCurrentFolderId(null);
-          setFileActionTarget(null);
         }
         if (deletedMatchup > 0) qc.invalidateQueries({ queryKey: storageQueryKeys.matchupDocuments });
         setIsDeleting(false);
@@ -447,6 +384,7 @@ export default function MyStorageExplorer() {
 
   // 일괄 삭제 — 선택에 비어있지 않은 폴더가 포함되어 있으면 자동으로 recursive 옵션 안내.
   const handleDeleteSelected = useCallback(async () => {
+    if (movingId !== null || isDeleting) return;
     const folderCount = selectedFolderIds.size;
     const fileCount = selectedFileIds.size;
     const parts: string[] = [];
@@ -543,33 +481,16 @@ export default function MyStorageExplorer() {
       setIsDeleting(false);
       return;
     }
-    setFileActionTarget(null);
     clearSelection();
     setIsDeleting(false);
     if (errorCount === 0) {
       feedback.success(`${parts.join(", ")} 삭제 완료`);
     }
-  }, [selectedFolderIds, selectedFileIds, subFiles, computeFolderStats, qc, confirm, clearSelection]);
+  }, [movingId, isDeleting, selectedFolderIds, selectedFileIds, subFiles, computeFolderStats, qc, confirm, clearSelection]);
 
-  const startRename = useCallback((type: "folder" | "file", id: string, currentName: string) => {
-    setRenamingId({ type, id });
-    setRenameValue(currentName);
-  }, []);
-
-  const submitRename = useCallback(async () => {
-    if (!renamingId || !renameValue.trim()) { setRenamingId(null); return; }
-    try {
-      if (renamingId.type === "folder") {
-        await renameFolder(SCOPE, renamingId.id, renameValue.trim());
-      } else {
-        await renameFile(SCOPE, renamingId.id, renameValue.trim());
-      }
-      qc.invalidateQueries({ queryKey: storageQueryKeys.storageInventory(SCOPE) });
-    } catch (e) {
-      feedback.error((e as Error).message);
-    }
-    setRenamingId(null);
-  }, [renamingId, renameValue, qc]);
+  function startRename(type: "folder" | "file", id: string, name: string) {
+    setNameTarget({ type, id, name, parentId: currentFolderId });
+  }
 
   const handleMove = useCallback(
     async (
@@ -578,7 +499,11 @@ export default function MyStorageExplorer() {
       sourceId: string,
       onDuplicate?: "overwrite" | "rename"
     ): Promise<InventoryMoveOutcome> => {
-      if (!readInventoryGuard().ready) return "error";
+      if (movingId !== null || isDeleting || !readInventoryGuard().ready) return "error";
+      const source = type === "file"
+        ? subFiles.find((file) => file.id === sourceId)
+        : subFolders.find((folder) => folder.id === sourceId);
+      if (!source || currentFolderId === targetFolderId) return "error";
       setMovingId(sourceId);
       const prev = qc.getQueryData<{ folders: InventoryFolder[]; files: InventoryFile[] }>(
         storageQueryKeys.storageInventory(SCOPE),
@@ -638,7 +563,7 @@ export default function MyStorageExplorer() {
         setMovingId(null);
       }
     },
-    [closeMoveDialog, qc, readInventoryGuard]
+    [closeMoveDialog, qc, readInventoryGuard, movingId, isDeleting, subFiles, subFolders, currentFolderId]
   );
 
   const resolveConflict = useCallback(
@@ -791,6 +716,18 @@ export default function MyStorageExplorer() {
               <Button type="button" intent="ghost" size="sm" onClick={clearSelection}>
                 선택 해제
               </Button>
+              {selectedMoveSource?.type === "folder" && (
+                <Button type="button" intent="secondary" size="sm" disabled={movingId !== null || isDeleting}
+                  onClick={() => setNameTarget(selectedMoveSource)}>
+                  이름 수정
+                </Button>
+              )}
+              {singleFile && (
+                <Button type="button" intent="secondary" size="sm" disabled={movingId !== null || isDeleting}
+                  onClick={() => setMenuFileId(singleFile.id)}>
+                  파일 작업
+                </Button>
+              )}
               {selectedMoveSource && (
                 <Button
                   type="button"
@@ -799,7 +736,7 @@ export default function MyStorageExplorer() {
                   className="!min-h-12"
                   leftIcon={<MoveRight size={ICON_FOR_BUTTON.xl} />}
                   onClick={() => openMoveDialog(selectedMoveSource)}
-                  disabled={movingId !== null}
+                  disabled={movingId !== null || isDeleting}
                   data-testid="storage-selection-move"
                 >
                   이동
@@ -811,7 +748,7 @@ export default function MyStorageExplorer() {
                   intent="primary"
                   size="sm"
                   onClick={handleBulkPromote}
-                  disabled={bulkPromoting}
+                  disabled={bulkPromoting || movingId !== null || isDeleting}
                   data-testid="storage-bulk-promote-matchup"
                   leftIcon={<Sparkles size={14} />}
                   title="선택한 PDF/PNG/JPG를 매치업 자료로 일괄 등록"
@@ -821,7 +758,7 @@ export default function MyStorageExplorer() {
                     : `매치업 자료로 등록 (${selectedMatchupCandidates.length})`}
                 </Button>
               )}
-              <Button type="button" intent="danger" size="sm" onClick={handleDeleteSelected} disabled={isDeleting}>
+              <Button type="button" intent="danger" size="sm" onClick={handleDeleteSelected} disabled={isDeleting || movingId !== null}>
                 {isDeleting ? "삭제 중…" : "삭제"}
               </Button>
             </>
@@ -857,7 +794,7 @@ export default function MyStorageExplorer() {
             <FolderTree
               tree={folderTree}
               onSelect={openFolder}
-              onDelete={inventoryReady ? handleDeleteFolderRecursive : undefined}
+              onDelete={inventoryReady && !movingId && !isDeleting ? handleDeleteFolderRecursive : undefined}
             />
           </div>
         </aside>
@@ -950,25 +887,13 @@ export default function MyStorageExplorer() {
                     e.stopPropagation();
                     setDropTargetFolderId(null);
                     const payload = getDragPayload(e);
-                    if (payload && payload.sourceId && payload.sourceId !== f.id) {
+                    if (payload && payload.sourceId && (payload.type !== "folder" || payload.sourceId !== f.id)) {
                       handleMove(f.id, payload.type, payload.sourceId);
                     }
                   }}
                 >
                   <FolderOpen size={36} />
-                  {renamingId?.type === "folder" && renamingId.id === f.id ? (
-                    <input
-                      className={styles.renameInput}
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onBlur={submitRename}
-                      onKeyDown={(e) => { if (e.key === "Enter") submitRename(); if (e.key === "Escape") setRenamingId(null); }}
-                      autoFocus
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  ) : (
-                    <span onDoubleClick={(e) => { e.stopPropagation(); startRename("folder", f.id, f.name); }}>{f.name}</span>
-                  )}
+                  <span onDoubleClick={(e) => { e.stopPropagation(); startRename("folder", f.id, f.name); }}>{f.name}</span>
                   {movingId === f.id && <span className={styles.movingLabel}>이동 중...</span>}
                 </div>
               ))}
@@ -990,12 +915,7 @@ export default function MyStorageExplorer() {
                   }
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (e.ctrlKey || e.metaKey) {
-                      toggleFileSelect(file.id, true);
-                    } else {
-                      toggleFileSelect(file.id, false);
-                      setFileActionTarget(file);
-                    }
+                    toggleFileSelect(file.id, e.ctrlKey || e.metaKey);
                   }}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget) return;
@@ -1027,19 +947,7 @@ export default function MyStorageExplorer() {
                       </span>
                     )}
                   </div>
-                  {renamingId?.type === "file" && renamingId.id === file.id ? (
-                    <input
-                      className={styles.renameInput}
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onBlur={submitRename}
-                      onKeyDown={(e) => { if (e.key === "Enter") submitRename(); if (e.key === "Escape") setRenamingId(null); }}
-                      autoFocus
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  ) : (
-                    <span>{file.displayName}</span>
-                  )}
+                  <span>{file.displayName}</span>
                   {movingId === file.id && <span className={styles.movingLabel}>이동 중...</span>}
                 </div>
               ))}
@@ -1069,7 +977,7 @@ export default function MyStorageExplorer() {
               <button
                 type="button"
                 className={styles.addPopupBtn}
-                onClick={() => { setAddChoiceOpen(false); setNewFolderOpen(true); }}
+                onClick={() => { setAddChoiceOpen(false); setNameTarget({ type: "create", parentId: currentFolderId }); }}
               >
                 <div className={styles.addPopupBtnIcon}>
                   <FolderPlus size={20} className={styles.brandIcon} />
@@ -1097,15 +1005,10 @@ export default function MyStorageExplorer() {
         </div>
       )}
 
-      {inventoryReady && fileActionTarget && !selectedFileIds.has(fileActionTarget.id) && (
-        <div className={styles.addPopupBackdrop} onClick={() => setFileActionTarget(null)}>
-          <div className={styles.addPopup} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.addPopupHeader}>
-              <span>파일</span>
-              <button type="button" className={styles.popupCloseBtn} onClick={() => setFileActionTarget(null)}>
-                <X size={18} />
-              </button>
-            </div>
+      {inventoryReady && fileActionTarget && (
+        <AdminModal open noMinimize trapFocus onClose={() => setMenuFileId(null)}>
+          <ModalHeader title="파일 작업" />
+          <ModalBody>
             <div className={styles.fileActionFileName}>{fileActionTarget.displayName}</div>
             <div className={styles.addPopupBody}>
               <button
@@ -1113,7 +1016,7 @@ export default function MyStorageExplorer() {
                 className={styles.fileActionBtn}
                 onClick={() => {
                   openFileUrl(fileActionTarget.r2Key);
-                  setFileActionTarget(null);
+                  setMenuFileId(null);
                 }}
               >
                 <Download size={18} className={styles.brandIcon} />
@@ -1126,7 +1029,7 @@ export default function MyStorageExplorer() {
                   data-testid="storage-file-action-matchup-open"
                   onClick={() => {
                     const docId = fileActionTarget.matchup?.documentId;
-                    setFileActionTarget(null);
+                    setMenuFileId(null);
                     if (docId) navigate(`/workspace/storage/matchup?docId=${docId}`);
                   }}
                 >
@@ -1140,7 +1043,7 @@ export default function MyStorageExplorer() {
                   data-testid="storage-file-action-matchup-promote"
                   onClick={() => {
                     const target = fileActionTarget;
-                    setFileActionTarget(null);
+                    setMenuFileId(null);
                     handlePromoteToMatchup(target);
                   }}
                 >
@@ -1153,7 +1056,7 @@ export default function MyStorageExplorer() {
                 className={styles.fileActionBtn}
                 onClick={() => {
                   startRename("file", fileActionTarget.id, fileActionTarget.displayName);
-                  setFileActionTarget(null);
+                  setMenuFileId(null);
                 }}
               >
                 <Pencil size={18} className={styles.brandIcon} />
@@ -1164,7 +1067,7 @@ export default function MyStorageExplorer() {
                 className={styles.fileActionBtnDanger}
                 onClick={async () => {
                   const target = fileActionTarget;
-                  setFileActionTarget(null);
+                  setMenuFileId(null);
                   const matchupWarning = target.matchup
                     ? "\n\n⚠ 이 파일은 매치업 자료로 등록되어 있습니다. 삭제하면 매치업 분석 결과(추출 문제·유사 검색)도 함께 사라집니다."
                     : "";
@@ -1191,43 +1094,48 @@ export default function MyStorageExplorer() {
                 삭제하기
               </button>
             </div>
-          </div>
-        </div>
+          </ModalBody>
+        </AdminModal>
       )}
 
-      {newFolderOpen && inventoryReady && (
-        <div className={styles.modalBackdrop} onClick={() => setNewFolderOpen(false)}>
-          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <span>폴더 생성</span>
-              <CloseButton onClick={() => setNewFolderOpen(false)} />
-            </div>
-            <div className={styles.modalBody}>
-              <label>폴더 이름</label>
-              <input
-                type="text"
-                value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && newFolderName.trim()) handleCreateFolder(); }}
-                placeholder="이름 입력"
-              />
-            </div>
-            <div className={styles.modalFooter}>
-              <Button size="sm" intent="secondary" onClick={() => setNewFolderOpen(false)}>
-                취소
-              </Button>
-              <Button size="sm" intent="primary" onClick={handleCreateFolder}>
-                생성
-              </Button>
-            </div>
-          </div>
-        </div>
+      {nameTarget && (
+        <InventoryNameDialog
+          target={nameTarget}
+          scope={SCOPE}
+          ready={inventoryReady}
+          stale={nameTarget.type === "create"
+            ? currentFolderId !== null && !folders.some(({ id }) => id === currentFolderId)
+            : !isCurrentMoveSource(nameTarget)}
+          readFailed={inventoryQ.isError}
+          onRefresh={() => void inventoryQ.refetch()}
+          onClose={() => setNameTarget(null)}
+          onSaved={() => {
+            setNameTarget(null);
+            void qc.invalidateQueries({ queryKey: storageQueryKeys.storageInventory(SCOPE) });
+          }}
+        />
       )}
 
-      {uploadModalOpen && inventoryReady && (
+      {uploadModalOpen && (
         <UploadModal
           onClose={() => setUploadModalOpen(false)}
           onUpload={handleUpload}
+          inventoryReady={inventoryReady}
+          inventoryError={inventoryQ.isError}
+          currentFiles={subFiles}
+          folderMissing={currentFolderId !== null && !folders.some(({ id }) => id === currentFolderId)}
+          onRefresh={() => void inventoryQ.refetch()}
+          canUpload={() => {
+            const inventory = qc.getQueryData<{ folders: InventoryFolder[] }>(storageQueryKeys.storageInventory(SCOPE));
+            return readInventoryGuard().ready && (currentFolderId === null ||
+              !!inventory?.folders.some(({ id }) => id === currentFolderId));
+          }}
+          onBatchComplete={(promoted) => {
+            void qc.invalidateQueries({ queryKey: storageQueryKeys.storageInventory(SCOPE) });
+            void qc.invalidateQueries({ queryKey: storageQueryKeys.storageQuota });
+            if (promoted) void qc.invalidateQueries({ queryKey: storageQueryKeys.matchupDocuments });
+          }}
+          allowMatchup
         />
       )}
 

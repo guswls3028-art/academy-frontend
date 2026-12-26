@@ -342,25 +342,10 @@
   border-color: color-mix(in srgb, var(--color-danger-text, #dc2626) 30%, var(--color-border-divider));
 }
 
-.renameInput {
-  width: 100%;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 4px;
-  border: 1px solid var(--color-brand-primary);
-  border-radius: 4px;
-  outline: none;
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-}
-
 .fileActionFileName {
   font-size: 13px;
   font-weight: 500;
   color: var(--color-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   padding: 0 var(--space-4) var(--space-1);
 }
