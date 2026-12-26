@@ -108,6 +108,7 @@ test.describe("storage-as-canonical 통합", () => {
     await expect(promotedRow.locator("[data-testid^='storage-file-matchup-badge-']")).toBeVisible();
 
     await promotedRow.click();
+    await page.getByRole("button", { name: "파일 작업", exact: true }).click();
 
     // "매치업 보기" 액션 노출, "매치업으로 등록"은 아님
     await expect(page.locator("[data-testid='storage-file-action-matchup-open']")).toBeVisible({ timeout: 3000 });

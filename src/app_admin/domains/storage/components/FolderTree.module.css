@@ -1,8 +1,14 @@
 .itemRow {
+  --tree-child-slot: inline-flex;
+  --tree-slot-width: 18px;
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 2px;
+}
+
+@media (max-width: 639px), (pointer: coarse) {
+  .itemRow { --tree-slot-width: 32px; }
 }
 
 .itemRow > :first-child {

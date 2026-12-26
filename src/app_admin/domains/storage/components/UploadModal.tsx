@@ -1,13 +1,14 @@
 // PATH: src/app_admin/domains/storage/components/UploadModal.tsx
 // 파일 업로드 모달 — 단일/다중 파일 지원, 매치업 토글
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, Image, File, Sparkles, X } from "lucide-react";
-import { Button, CloseButton } from "@/shared/ui/ds";
+import { Button, ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import FileUploadZone from "@/shared/ui/upload/FileUploadZone";
 import { formatCompactFileSize as formatBytes } from "@/shared/utils/fileSize";
-import { compressImageToWebP } from "../utils/imageCompress";
+import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
+import type { InventoryFile } from "../api/storage.api";
 import styles from "./UploadModal.module.css";
 
 const ICON_OPTIONS = [
@@ -31,7 +32,17 @@ type UploadPayload = {
   promoteToMatchup?: boolean;
 };
 
+type PendingUpload = UploadPayload & { error?: string; uncertain?: boolean };
+
 type UploadModalProps = {
+  inventoryReady: boolean;
+  inventoryError: boolean;
+  currentFiles: InventoryFile[];
+  folderMissing: boolean;
+  canUpload: () => boolean;
+  onRefresh: () => void;
+  onBatchComplete: (promoted: boolean) => void;
+  allowMatchup?: boolean;
   onClose: () => void;
   onUpload: (payload: UploadPayload) => Promise<void>;
 };
@@ -50,111 +61,101 @@ function describeUploadError(err: unknown): string {
   } | null | undefined;
   if (!e) return "업로드에 실패했습니다";
   const detail = e.response?.data?.detail;
-  if (detail) return detail;
+  if (typeof detail === "string" && detail) return detail;
   if (e.code === "ECONNABORTED" || /timeout/i.test(e.message ?? "")) {
     return "5분 이상 걸려 중단됐습니다. 파일이 크거나 네트워크가 느릴 수 있어요.";
   }
   if (e.code === "ERR_NETWORK" || /network/i.test(e.message ?? "")) {
     return "네트워크가 끊겨 업로드에 실패했습니다.";
   }
-  return e.message || "업로드에 실패했습니다";
+  return "업로드에 실패했습니다.";
 }
 
-export default function UploadModal({ onClose, onUpload }: UploadModalProps) {
-  const [displayName, setDisplayName] = useState("");
-  const [description, setDescription] = useState("");
-  const [icon, setIcon] = useState<string>("file-text");
-  const [files, setFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
+export default function UploadModal({
+  onClose, onUpload, onBatchComplete, allowMatchup = false,
+  inventoryReady, inventoryError, currentFiles, folderMissing, canUpload, onRefresh,
+}: UploadModalProps) {
+  const [files, setFiles] = useState<PendingUpload[]>([]);
+  const [progress, setProgress] = useState<number | null>(null);
   const [promoteToMatchup, setPromoteToMatchup] = useState(false);
+  const [retryConfirmed, setRetryConfirmed] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
+  const uploading = progress !== null;
   const isMulti = files.length > 1;
-  const matchupEligibleCount = files.filter((f) => MATCHUP_SUPPORTED_TYPES.has(f.type)).length;
-  const hasMatchupEligible = matchupEligibleCount > 0;
-  const totalSize = files.reduce((s, f) => s + f.size, 0);
+  const single = files.length === 1 ? files[0] : undefined;
+  const matchupEligibleCount = files.filter(({ file }) => MATCHUP_SUPPORTED_TYPES.has(file.type)).length;
+  const totalSize = files.reduce((sum, { file }) => sum + file.size, 0);
+  const uncertain = files.some((item) => item.uncertain);
+  const retry = files.some((item) => item.error);
+  const canSubmit = files.length > 0 && !uploading && inventoryReady && !folderMissing && (!uncertain || retryConfirmed);
 
-  // FileUploadZone callback — 드래그&드롭 또는 클릭 선택
-  const handleFilesSelect = async (fs: File[]) => {
-    if (!fs.length) return;
-    // 이미지는 WebP 압축 (저장소는 일반 파일도 받지만 이미지면 압축)
-    const processed: File[] = [];
-    for (const f of fs) {
-      if (f.type.startsWith("image/")) {
-        try {
-          processed.push(await compressImageToWebP(f));
-        } catch {
-          processed.push(f);
-        }
-      } else {
-        processed.push(f);
-      }
-    }
-    // 기존 선택에 추가 (드래그로 여러 번 가능)
-    setFiles((prev) => [...prev, ...processed]);
-    // 단일이고 displayName 비었을 때만 자동 채움
-    if (processed.length === 1 && files.length === 0 && !displayName) {
-      setDisplayName(defaultDisplayName(processed[0].name));
-    }
-  };
+  // 원본 형식과 파일별 입력을 유지한다. 이름이 같은 두 파일도 별개로 처리한다.
+  function handleFilesSelect(selected: File[]) {
+    setFiles((previous) => [...previous, ...selected.map((file) => ({
+      file, displayName: defaultDisplayName(file.name), description: "", icon: "file-text",
+    }))]);
+  }
 
-  const removeFile = (idx: number) => {
-    setFiles((prev) => prev.filter((_, i) => i !== idx));
-  };
+  function updateSingle(changes: Partial<Pick<UploadPayload, "displayName" | "description" | "icon">>) {
+    setFiles((previous) => previous.map((item) => ({ ...item, ...changes })));
+  }
 
   const handleSubmit = async () => {
-    if (files.length === 0) {
-      feedback.warning("파일을 선택해 주세요.");
-      return;
-    }
-    setUploading(true);
-    setProgress({ current: 0, total: files.length });
+    if (!canSubmit || !canUpload()) return;
+    const pending: PendingUpload[] = [];
     let succeeded = 0;
+    let promoted = false;
+    let refresh = false;
+    setRetryConfirmed(false);
     try {
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i];
-        setProgress({ current: i, total: files.length });
-        const filePromote = promoteToMatchup && MATCHUP_SUPPORTED_TYPES.has(f.type);
+      for (const [index, item] of files.entries()) {
+        if (!active.current) break;
+        if (!canUpload()) {
+          pending.push(...files.slice(index));
+          break;
+        }
+        setProgress(index + 1);
+        const { file, displayName, description, icon } = item;
+        const promote = allowMatchup && promoteToMatchup && MATCHUP_SUPPORTED_TYPES.has(file.type);
         try {
           await onUpload({
-            displayName: isMulti ? defaultDisplayName(f.name) : (displayName.trim() || f.name),
-            description: isMulti ? "" : description,
-            icon: isMulti ? "file-text" : icon,
-            file: f,
-            promoteToMatchup: filePromote,
+            displayName: displayName.trim() || defaultDisplayName(file.name),
+            file, description, icon, promoteToMatchup: promote,
           });
           succeeded++;
+          promoted ||= promote;
+          refresh = true;
         } catch (err) {
-          feedback.error(`${f.name}: ${describeUploadError(err)}`);
-        }
-      }
-      setProgress({ current: files.length, total: files.length });
-      if (isMulti) {
-        if (succeeded === files.length) {
-          feedback.success(`${succeeded}개 업로드 완료`);
-        } else if (succeeded > 0) {
-          feedback.warning(`${succeeded} / ${files.length}개 업로드 완료. 실패한 파일은 모달에서 다시 시도해 주세요.`);
+          const status = (err as { response?: { status?: number } } | null)?.response?.status;
+          const unknown = !status || status >= 500 || status === 408;
+          refresh ||= unknown;
+          promoted ||= unknown && promote;
+          pending.push({ ...item, error: describeUploadError(err), uncertain: unknown });
         }
       }
     } finally {
-      setUploading(false);
-      setProgress(null);
+      // 성공 항목을 재시도 목록에서 빼고 배치당 한 번만 목록을 갱신한다.
+      if (refresh) onBatchComplete(promoted);
+      if (active.current) {
+        setFiles(pending);
+        setProgress(null);
+      }
     }
-    // 모든 파일이 성공한 경우에만 모달 닫기. 실패가 있으면 사용자가 확인 후 닫도록.
-    // (단일 파일 성공도 success===1 === files.length 조건에 포함)
-    if (succeeded === files.length) {
-      onClose();
-    }
+    if (!active.current) return;
+    if (succeeded && (isMulti || !promoted)) feedback.success(`${succeeded}개 업로드 완료`);
+    if (!pending.length) onClose();
   };
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.header}>
-          <span>파일 업로드</span>
-          <CloseButton onClick={onClose} />
-        </div>
-        <div className={styles.body}>
+    <AdminModal open noMinimize trapFocus closeDisabled={uploading} onClose={onClose}>
+      <ModalHeader title="파일 업로드" />
+      <ModalBody>
+        <fieldset className={styles.fields} disabled={uploading}>
           {/* 드래그&드롭 + 클릭 업로드 영역 (SSOT: FileUploadZone) */}
           <div className={styles.field}>
             <label>
@@ -178,21 +179,29 @@ export default function UploadModal({ onClose, onUpload }: UploadModalProps) {
                 data-testid="upload-modal-file-list"
                 className={styles.fileList}
               >
-                {files.map((f, i) => (
+                {files.map(({ file: f, error, uncertain: unconfirmed }, i) => (
                   <div key={i} className={styles.fileRow}>
-                    <span className={styles.fileName}>
-                      {f.name}
-                    </span>
+                    <div className={styles.fileInfo}>
+                      <span className={styles.fileName} title={f.name}>{f.name}</span>
+                      {error && (
+                        <span className={styles.fileError} role="alert">
+                          {unconfirmed ? "저장 여부를 확인하지 못했습니다." : error}
+                          {unconfirmed && inventoryReady && currentFiles.some((saved) =>
+                            saved.name === f.name && saved.sizeBytes === f.size,
+                          ) && " 같은 이름과 크기의 파일이 폴더에 있습니다."}
+                        </span>
+                      )}
+                    </div>
                     <span className={styles.fileSize}>{formatBytes(f.size)}</span>
                     {!uploading && (
                       <button
                         type="button"
-                        onClick={() => removeFile(i)}
+                        onClick={() => setFiles((previous) => previous.filter((_, index) => index !== i))}
                         className={styles.removeFileButton}
                         title="제거"
                         aria-label={`${f.name} 제거`}
                       >
-                        <X size={12} />
+                        <X size={ICON_FOR_BUTTON.sm} />
                       </button>
                     )}
                   </div>
@@ -201,23 +210,25 @@ export default function UploadModal({ onClose, onUpload }: UploadModalProps) {
             )}
           </div>
 
-          {/* 단일 파일 메타 입력 — 다중 모드에서는 hidden (각 파일은 원본명/기본 아이콘) */}
-          {!isMulti && files.length === 1 && (
+          {/* 한 파일일 때 편집하고, 추가 선택이나 재시도에도 입력값을 보존한다. */}
+          {single && (
             <>
               <div className={styles.field}>
                 <label>제목</label>
                 <input
                   type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  aria-label="제목"
+                  value={single.displayName}
+                  onChange={(e) => updateSingle({ displayName: e.target.value })}
                   placeholder="제목"
                 />
               </div>
               <div className={styles.field}>
                 <label>설명</label>
                 <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  aria-label="설명"
+                  value={single.description}
+                  onChange={(e) => updateSingle({ description: e.target.value })}
                   placeholder="설명 (선택)"
                   rows={2}
                 />
@@ -229,11 +240,12 @@ export default function UploadModal({ onClose, onUpload }: UploadModalProps) {
                     <button
                       key={id}
                       type="button"
-                      className={styles.iconBtn + (icon === id ? " " + styles.iconBtnActive : "")}
-                      onClick={() => setIcon(id)}
+                      className={styles.iconBtn + (single.icon === id ? " " + styles.iconBtnActive : "")}
+                      aria-pressed={single.icon === id}
+                      onClick={() => updateSingle({ icon: id })}
                       title={label}
                     >
-                      <Icon size={24} />
+                      <Icon size={ICON.lg} />
                       <span>{label}</span>
                     </button>
                   ))}
@@ -243,7 +255,7 @@ export default function UploadModal({ onClose, onUpload }: UploadModalProps) {
           )}
 
           {/* 매치업 토글 — 매치업 가능 파일이 1개 이상일 때 노출 */}
-          {hasMatchupEligible && (
+          {allowMatchup && matchupEligibleCount > 0 && (
             <div className={styles.field}>
               <label
                 className={styles.matchupLabel}
@@ -254,7 +266,7 @@ export default function UploadModal({ onClose, onUpload }: UploadModalProps) {
                   checked={promoteToMatchup}
                   onChange={(e) => setPromoteToMatchup(e.target.checked)}
                 />
-                <Sparkles size={14} className={styles.matchupIcon} />
+                <Sparkles size={ICON.sm} className={styles.matchupIcon} />
                 <span>
                   매치업 자료로도 등록 (AI 분석)
                   {isMulti && matchupEligibleCount < files.length && (
@@ -271,23 +283,35 @@ export default function UploadModal({ onClose, onUpload }: UploadModalProps) {
               )}
             </div>
           )}
-        </div>
-        <div className={styles.footer}>
-          <Button size="sm" intent="secondary" onClick={onClose} disabled={uploading}>
-            취소
+          {uncertain && (
+            <label className={styles.uncertain}>
+              <input type="checkbox" checked={retryConfirmed} onChange={(e) => setRetryConfirmed(e.target.checked)} />
+              중복으로 저장될 수 있음을 확인했으며 다시 올립니다.
+            </label>
+          )}
+        </fieldset>
+        {inventoryReady && folderMissing && (
+          <p role="alert">선택한 폴더가 없어졌습니다. 창을 닫고 다른 폴더를 선택해 주세요.</p>
+        )}
+        {!inventoryReady && (
+          inventoryError ? (
+            <div role="alert" className={styles.refresh}>
+              파일 목록을 불러오지 못했습니다. 목록을 확인한 뒤 업로드할 수 있습니다.
+              <Button size="sm" intent="secondary" onClick={onRefresh}>목록 다시 불러오기</Button>
+            </div>
+          ) : <p role="status">파일 목록을 확인하고 있습니다.</p>
+        )}
+      </ModalBody>
+      <ModalFooter right={
+        <>
+          <Button size="sm" intent="secondary" onClick={onClose} disabled={uploading}>취소</Button>
+          <Button size="sm" intent="primary" onClick={handleSubmit} disabled={!canSubmit}>
+            {uploading ? `업로드 중… ${progress}/${files.length}`
+              : retry ? `${files.length}개 다시 시도`
+              : isMulti ? `${files.length}개 업로드` : "업로드"}
           </Button>
-          <Button
-            size="sm"
-            intent="primary"
-            onClick={handleSubmit}
-            disabled={files.length === 0 || uploading}
-          >
-            {uploading
-              ? (progress ? `업로드 중… ${progress.current}/${progress.total}` : "업로드 중…")
-              : (files.length <= 1 ? "업로드" : `${files.length}개 업로드`)}
-          </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      } />
+    </AdminModal>
   );
 }
