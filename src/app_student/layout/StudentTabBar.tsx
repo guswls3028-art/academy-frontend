@@ -68,6 +68,10 @@ function MessageTabs({ userId, jswStudent }: { userId: number; jswStudent: boole
     refetchOnWindowFocus: "always",
     select: data => data.reduce((sum, room) => sum + room.unread_count, 0),
   });
+  useEffect(() => () => {
+    // Never carry a signed-out account's count into the next session.
+    if (!isPlaybackEventScopeCurrent(scope)) void navigator.clearAppBadge?.().catch(() => undefined);
+  }, [scope]);
   useEffect(() => {
     const refresh = (event: MessageEvent) => {
       if (event.data?.type === "chat-message" && isPlaybackEventScopeCurrent(scope)) {

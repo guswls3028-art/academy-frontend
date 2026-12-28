@@ -1,6 +1,6 @@
 import { getLocalItem, setLocalItem } from "@/shared/utils/safeLocalStorage";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Bell, BellRing, Check, ChevronRight, Download, X } from "lucide-react";
+import { Bell, BellRing, Check, ChevronRight, Download, ShieldCheck, X } from "lucide-react";
 import { ICON } from "@/shared/ui/ds";
 import { useA2HS } from "@/shared/pwa/useA2HS";
 import { capturePlaybackEventScope, isPlaybackEventScopeCurrent } from "@/shared/api/axios";
@@ -139,8 +139,10 @@ export default function MessageNotificationBar({ parent, userId }: { parent: boo
         <strong>{connected ? <BellRing size={ICON.md} aria-hidden /> : <Bell size={ICON.md} aria-hidden />}기기 알림</strong>
         <span className={styles.state}>{status}</span>
       </div>
-      <p role="status">{explanation}</p>
-      <p>홈 화면 아이콘 표시는 기기와 알림 설정에 따라 달라요. 공용 기기에서는 사용을 마치기 전에 알림을 꺼 주세요.</p>
+      {state !== "off" && !connected && <p role="status">{explanation}</p>}
+      <p>홈 화면 아이콘 표시는 기기와 알림 설정에 따라 달라요.</p>
+      <p className={styles.privacy}><ShieldCheck size={ICON.md} aria-hidden />
+        공용 기기에서는 사용을 마치기 전에 알림을 꺼 주세요.</p>
       <div className={styles.actions}>
         <button type="button" className={styles.secondary} onClick={() => sheet.current?.close()}>{connected ? "완료" : "나중에"}</button>
         {state && state !== "install" && state !== "unsupported" && <button type="button"

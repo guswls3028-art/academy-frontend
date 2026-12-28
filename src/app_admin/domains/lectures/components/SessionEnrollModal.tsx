@@ -758,7 +758,7 @@ export default function SessionEnrollModal({
       excelConfirmationInFlightRef.current = false;
       setExcelUploading(false);
     }
-  }, [confirm, lecture?.title, excelPendingFile, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
+  }, [studentFirst, confirm, lecture?.title, excelPendingFile, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
 
   const requestClose = useCallback(async () => {
     if (addByStudentMutation.isPending || excelUploading || excelConfirmationInFlightRef.current) {

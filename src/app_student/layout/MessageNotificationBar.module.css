@@ -14,8 +14,10 @@
 .heading h2 { margin:0; font-size:19px; font-weight:750; }
 .sheet p { margin:6px 0; color:#455973; line-height:1.58; font-size:13px; }
 .step { margin-top:18px; border-top:1px solid #e4eaf1; padding-top:16px; min-height:48px; }
-.state { background:var(--surface); color:var(--ink); padding:4px 8px; border-radius:8px; font-weight:650; }
-.sheet .secondary, .sheet .primary { min-height:42px; padding:8px 13px; background:#edf2f8; border-radius:10px; }
+.state { color:var(--ink); font-weight:700; }
+.sheet .privacy { display:flex; align-items:flex-start; gap:7px; margin-top:14px; padding:10px 12px; border-radius:10px; background:#f1f5fa; color:#1a3351; font-weight:550; }
+.privacy svg { flex-shrink:0; margin-top:2px; }
+.sheet .secondary, .sheet .primary { min-height:44px; padding:8px 13px; background:#edf2f8; border-radius:10px; }
 .sheet .primary { background:#1a2f4e; color:#fff; }
 .actions { margin-top:20px; }
 .actions button { flex:1; }
