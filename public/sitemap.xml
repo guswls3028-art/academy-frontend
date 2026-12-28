@@ -89,7 +89,7 @@
   </url>
   <!-- limglish.kr -->
   <url>
-    <loc>https://limglish.kr/login/limglish</loc>
+    <loc>https://limglish.kr/landing</loc>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>

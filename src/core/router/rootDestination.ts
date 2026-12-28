@@ -40,7 +40,7 @@ export function resolveRootDestination({
 }: RootDestinationInput): string {
   if (!isAuthenticated) {
     if (tenantCode === "hakwonplus" || tenantCode === "9999") return "/promo";
-    if (tenantCode === "godmin") return "/landing";
+    if (tenantCode === "godmin" || tenantCode === "limglish") return "/landing";
     return "/login";
   }
 

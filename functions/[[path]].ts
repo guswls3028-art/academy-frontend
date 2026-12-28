@@ -6,6 +6,7 @@
 // 청크 해시가 바뀌면 이전 빌드의 index.html이 이전 청크를 요청해 404 → HTML 반환 시 MIME 오류 발생.
 
 import { WORKSPACE_PATHS } from "../src/core/router/workspaceRoutes";
+import { LIMGLISH_PUBLIC_SITE } from "../src/shared/tenant/tenants/limglish";
 import { GODMIN_PUBLIC_SITE } from "../src/shared/tenant/tenants/godmin";
 import {
   JEONGSEONGWON_LAB_ASSETS,
@@ -272,8 +273,8 @@ const TENANT_SEO: Record<string, TenantSeo> = {
   "www.hakwonplus.com": { domain: "hakwonplus.com",     entryPath: "/promo",          naver: "d2824e05fff2abca6dcc15a69de142bf3c1064bb" },
   "tchul.com":          { domain: "tchul.com",          entryPath: "/login/tchul",    naver: "c7939870eaa36955e7516638b8ac8677da75e30d" },
   "www.tchul.com":      { domain: "tchul.com",          entryPath: "/login/tchul",    naver: "c7939870eaa36955e7516638b8ac8677da75e30d" },
-  "limglish.kr":        { domain: "limglish.kr",        entryPath: "/login/limglish", naver: "5d45bf4681371272637101e231d53c5e94fbe62e" },
-  "www.limglish.kr":    { domain: "limglish.kr",        entryPath: "/login/limglish", naver: "5d45bf4681371272637101e231d53c5e94fbe62e" },
+  "limglish.kr":        { domain: "limglish.kr",        entryPath: "/landing", naver: "5d45bf4681371272637101e231d53c5e94fbe62e" },
+  "www.limglish.kr":    { domain: "limglish.kr",        entryPath: "/landing", naver: "5d45bf4681371272637101e231d53c5e94fbe62e" },
   "ymath.co.kr":        { domain: "ymath.co.kr",        entryPath: "/login/ymath",    naver: "e03517c8855c685ee7859cd49de1886f61807f81" },
   "www.ymath.co.kr":    { domain: "ymath.co.kr",        entryPath: "/login/ymath",    naver: "e03517c8855c685ee7859cd49de1886f61807f81" },
   "sswe.co.kr":         { domain: "sswe.co.kr",         entryPath: "/login/sswe",     naver: "a529d17f8008421019d65e13be1efda83f84b65c" },
@@ -951,14 +952,16 @@ const handleRequestGet: PagesFunction<Env> = async (context) => {
         appleTouchIcon: tenantMeta?.appleTouchIcon,
       }
     : tenantMeta;
-  const godminHost = TENANT_SEO[host]?.domain === GODMIN_PUBLIC_SITE.domain;
-  const godminHome = godminHost && (pathname === "/" || pathname === "/landing" || pathname === "/landing/");
-  if (godminHost && meta && (godminHome || pathname.startsWith("/landing/"))) {
+  const domain = TENANT_SEO[host]?.domain;
+  const publicSite = domain === GODMIN_PUBLIC_SITE.domain ? GODMIN_PUBLIC_SITE
+    : domain === LIMGLISH_PUBLIC_SITE.domain ? LIMGLISH_PUBLIC_SITE : null;
+  const publicHome = publicSite && (pathname === "/" || pathname === "/landing" || pathname === "/landing/");
+  if (publicSite && meta && (publicHome || (publicSite === GODMIN_PUBLIC_SITE && pathname.startsWith("/landing/")))) {
     meta = {
       ...meta,
-      siteName: GODMIN_PUBLIC_SITE.name,
-      title: godminHome ? GODMIN_PUBLIC_SITE.title : GODMIN_PUBLIC_SITE.name,
-      description: GODMIN_PUBLIC_SITE.description,
+      siteName: publicSite.name,
+      title: publicHome ? publicSite.title : publicSite.name,
+      description: publicSite.description,
     };
   }
   const resourceId = /^\/landing\/resources\/([1-9][0-9]{0,18})\/?$/.exec(pathname)?.[1];
@@ -987,17 +990,17 @@ const handleRequestGet: PagesFunction<Env> = async (context) => {
   }
   if (meta) {
     const origin = url.origin;
-    const pageUrl = godminHome
-      ? `${GODMIN_PUBLIC_SITE.origin}${pathname === "/" ? "/" : "/landing"}`
+    const pageUrl = publicHome
+      ? `${publicSite.origin}${pathname === "/" ? "/" : "/landing"}`
       : `${origin}${pathname}`;
     html = injectMeta(html, meta, origin, pageUrl, host, pathname);
 
-    if (godminHome) {
+    if (publicHome) {
       const website = JSON.stringify({
         "@context": "https://schema.org",
         "@type": "WebSite",
-        name: GODMIN_PUBLIC_SITE.name,
-        url: `${GODMIN_PUBLIC_SITE.origin}/`,
+        name: publicSite.name,
+        url: `${publicSite.origin}/`,
       }).replace(/</g, "\\u003c");
       html = html.replace(
         "</head>",

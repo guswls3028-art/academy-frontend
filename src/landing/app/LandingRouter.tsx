@@ -11,6 +11,7 @@ const VideoEditorPage = lazy(() => import("@/landing/pages/VideoEditorPage"));
 const PublicResourceDetailPage = lazy(() => import("@/landing/pages/PublicResourceDetailPage"));
 const PublicResourceWritePage = lazy(() => import("@/landing/pages/PublicResourceWritePage"));
 const PublicLandingPage = lazy(() => import("@/landing/pages/PublicLandingPage"));
+const LimglishLandingPage = lazy(() => import("@/landing/pages/LimglishLandingPage"));
 const GodminLandingPage = lazy(() => import("@/landing/pages/GodminLandingPage"));
 const LandingReportDetailPage = lazy(() => import("@/landing/pages/LandingReportDetailPage"));
 const LandingReportsListPage = lazy(() => import("@/landing/pages/LandingReportsListPage"));
@@ -45,6 +46,9 @@ export default function LandingRouter() {
   const tenantCode = tenantResult.ok ? tenantResult.code : null;
   const isPromoTenant = tenantCode === "hakwonplus" || tenantCode === "9999";
   const isGodmin = tenantCode === "godmin";
+  const Home = isGodmin ? GodminLandingPage
+    : tenantCode === "limglish" ? LimglishLandingPage
+    : PublicLandingPage;
   const pressEnabled = isGodmin || tenantCode?.startsWith("qa-ymath-realuse-fe-");
 
   if (isPromoTenant && !location.pathname.startsWith("/landing/admin")) {
@@ -68,7 +72,7 @@ export default function LandingRouter() {
         <Route path="resources/:id/edit" element={<PublicResourceWritePage key="edit" />} />
       </Route>
       <Route path="resources/:id" element={<PublicResourceDetailPage />} />
-      <Route index element={isGodmin ? <GodminLandingPage /> : <PublicLandingPage />} />
+      <Route index element={<Home />} />
       <Route path="share/:token" element={<LandingShareReportPage />} />
       <Route path="community/:boardType" element={<LandingCommunityListPage />} />
       <Route element={<PublishedLandingRoute />}>

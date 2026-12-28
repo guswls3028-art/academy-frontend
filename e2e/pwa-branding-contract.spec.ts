@@ -202,6 +202,27 @@ test("tenant metadata preserves special characters as text without injecting tag
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("limglish public home is indexable without changing login metadata", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  try {
+    for (const host of ["limglish.kr", "www.limglish.kr"]) {
+      for (const path of ["/", "/landing", "/landing/"]) {
+        const html = await (await documentRequest(host, path)).text();
+        expect(html).toContain("<title>임근혁 영어연구소 | 단대부고·언남고 영어 내신</title>");
+        expect(html).toContain('property="og:site_name" content="임근혁 영어연구소"');
+        expect(html).toContain(`rel="canonical" href="https://limglish.kr${path === "/" ? "/" : "/landing"}"`);
+      }
+      const xml = await (await manifestRequest(host, "/sitemap.xml")).text();
+      expect(xml).toContain("<loc>https://limglish.kr/landing</loc>");
+      expect(xml).not.toContain("/login/limglish");
+      expect(await (await documentRequest(host, "/login")).text()).toContain("<title>임근혁 영어</title>");
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("godmin public search metadata survives API failure and browser boot", async ({ page }) => {
   const originalFetch = globalThis.fetch;
   const siteName = "신민 과학 연구소";
