@@ -27,6 +27,7 @@ export default function AgentVideo({ scope, links, sources, lock }: {
   const [link, setLink] = useState(sources[0] || "");
   const [queue, setQueue] = useState(sources.slice(1));
   const [importing, setImporting] = useState(false);
+  const [received, setReceived] = useState(0);
   const controller = useRef<AbortController | undefined>(undefined);
   const importIndex = useRef(0);
   const source = youtubeLink(link) ? null : directVideoSource(link);
@@ -77,11 +78,12 @@ export default function AgentVideo({ scope, links, sources, lock }: {
     controller.current = request;
     const signal = request.signal;
     lock(true);
+    setReceived(0);
     setImporting(true);
     setMessage("");
     try {
       const remaining = 100 * 1024 * 1024 - items.reduce((sum, row) => sum + (row.imported ? row.file?.size || 0 : 0), 0);
-      const file = await importDirectVideo(source.href, remaining, signal);
+      const file = await importDirectVideo(source.href, remaining, signal, setReceived);
       if (!scope.current() || signal.aborted) return;
       setItems([...items, { key: "import-" + ++importIndex.current, imported: true, file, title: "" }]);
       advance();
@@ -178,7 +180,7 @@ export default function AgentVideo({ scope, links, sources, lock }: {
       </div>
       {source && <p className={s.hint}>가져오면 이 기기가 {source.hostname}에 직접 연결합니다. 이용 권한이 있는 공개 MP4·WebM만 가능하며 링크 파일은 합계 100MB까지입니다. 로그인이 필요하면 파일을 직접 선택하세요.</p>}
       {(link || queue.length > 0) && !importing && <button className={s.link} onClick={advance}>이 링크 제외{queue.length ? " · 다음 " + queue.length + "개" : ""}</button>}
-      {importing && <p role="status">영상 가져오는 중…</p>}
+      {importing && <p role="status">영상 가져오는 중… {received > 0 && received + "MB 수신"}</p>}
       {message && <p role="status" className={s.hint}>{message}</p>}
     </>}
     {items.length > 0 && <>
