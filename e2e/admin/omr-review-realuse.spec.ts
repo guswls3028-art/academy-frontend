@@ -480,9 +480,9 @@ async function downloadDisplayedSheet(page: Page): Promise<Buffer> {
 
 async function verifyUnattendedOmr(
   page: Page, request: APIRequestContext, admin: string, student: string, parent: string,
-  mode: "legacy" | "automatic" | "missing" | "packet",
+  mode: "legacy" | "automatic" | "missing" | "packet" | "agent",
 ) {
-  const title = `교사 채점란 ${mode === "packet" ? "묶음" : mode === "missing" ? "누락 복구" : "자동 확정"} 검증 ${TS}`;
+  const title = `교사 채점란 ${mode === "agent" ? "업무 도우미" : mode === "packet" ? "묶음" : mode === "missing" ? "누락 복구" : "자동 확정"} 검증 ${TS}`;
   const { id } = await expectApi<{ id: number }>(request, "POST", "/exams/", admin, {
     title, exam_type: "regular", session_id: created.sessionId, pass_score: 15, max_score: 50,
     grading_mode: "choice", manual_grading_method: "correctness",
@@ -543,6 +543,12 @@ async function verifyUnattendedOmr(
     await expect(uploader.locator(".admin-omr-upload__file")).toHaveCount(1);
   } else {
     const pdf = await markOmrPdf(await downloadDisplayedSheet(page), answers, CONTROLLED_PHONE.slice(-8), bubbles);
+    if (mode === "agent") {
+      await gotoAndSettle(page, BASE + "/workspace/mobile/agent");
+      await page.getByRole("button", { name: /OMR 등록하고 채점/ }).click();
+      await page.getByRole("button").filter({ hasText: title }).click();
+      await expect(page.getByRole("heading").filter({ hasText: title })).toBeVisible();
+    }
     await uploader.locator('input[type="file"]').setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: pdf });
   }
   const [upload] = await Promise.all([
@@ -572,6 +578,10 @@ async function verifyUnattendedOmr(
     await expect(row).toContainText("39 / 50", { timeout: 90_000 });
     await expect(row).toContainText("객관식30");
     await expect(row).toContainText("서술형9");
+    if (mode === "agent") {
+      await page.getByRole("link", { name: /시험별 채점 결과/ }).click();
+      await expect(page).toHaveURL(BASE + "/workspace/mobile/exams/" + id + "/omr");
+    }
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(row).toContainText("39 / 50", { timeout: 30_000 });
   }
@@ -2612,6 +2622,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess,
         defaults.partial_apply_supported ? "automatic" : "legacy");
       if (defaults.partial_apply_supported) {
+        await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess, "agent");
         await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess, "missing");
         await verifyUnattendedOmr(page, request, adminAccess, studentAccess, parentAccess, "packet");
       }
