@@ -44,6 +44,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const [result, setResult] = useState("");
   const [retry, setRetry] = useState<Dispatch | null>(null);
   const [alimtalk, setAlimtalk] = useState<AlimtalkReview | null>(null);
+  const [includeToday, setIncludeToday] = useState(false);
   const [reviewed, setReviewed] = useState(new Set<number>());
   const [memo, setMemo] = useState("");
   const [custom, setCustom] = useState(false);
@@ -68,8 +69,10 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
     (data.count > rows.length || !!data.previous || !!data.next);
   const talkIds = Array.isArray(data?.alimtalk_eligible_ids) ? data.alimtalk_eligible_ids :
     rows.filter(row => row.can_request_alimtalk && row.status === "missing").map(row => row.student_id);
+  const today = new Set(data?.alimtalk_requested_today_ids ?? []);
+  const includePrior = includeToday && mode === "alimtalk";
   const talkEligible = canTalk ? [...new Set(talkIds)]
-    .filter(id => Number.isSafeInteger(id) && id > 0 && !reviewed.has(id)) : [];
+    .filter(id => Number.isSafeInteger(id) && id > 0 && !reviewed.has(id) && (includePrior || !today.has(id))) : [];
   const eligible = mode === "alimtalk" ? talkEligible : resend ? reminderIds : firstIds;
   const selectable = new Set(eligible);
   const selectedSet = new Set(selected.filter(id => selectable.has(id)));
@@ -77,6 +80,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const alimtalkIds = [...selectedSet].filter(id => talkSet.has(id));
 
   function reset() {
+    setIncludeToday(false);
     setSelected([]);
     setPage(1);
     setRetry(null);
@@ -90,6 +94,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   function selectGroup(next: typeof mode) {
     if (mode === next) return;
     updateSelection([]);
+    setIncludeToday(false);
     setMode(next);
   }
   function choosePeriod(next: SchoolReportPeriod) {
@@ -212,12 +217,27 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
                   <b aria-live="polite">{selectedSet.size}명 선택</b>
                 </div>}
                 {!eligible.length && !result && <small>{mode === "alimtalk" ? "현재 선택할 수 있는 알림톡 대상이 없습니다." : resend ? "이전에 요청한 미제출자가 없습니다." : reminderIds.length ? "이전에 요청한 학생은 재알림에서 선택하세요." : "현재 조건에서 처음 요청할 학생이 없습니다."}</small>}
+                {canTalk && !!today.size && (
+                  <div className={styles.prior}>
+                    <span>오늘 이 시험의 알림톡을 {today.size}명에게 요청했습니다. <a href="/workspace/message/log" target="_blank" rel="noreferrer">발송 내역 확인</a></span>
+                    {mode === "alimtalk" ? <label>
+                      <input type="checkbox" checked={includePrior} disabled={frozen || !!retry} onChange={event => {
+                        setIncludeToday(event.target.checked);
+                        updateSelection([]);
+                        setReviewed(new Set());
+                      }} />
+                      오늘 요청한 학생도 다시 선택할 수 있게 표시
+                    </label> : <span>오늘 요청한 학생은 알림톡 대상에서 제외됩니다.</span>}
+                  </div>
+                )}
                 {result && <div className={styles.feedback} role={retry ? "alert" : "status"}>{result}
                   {retry && <Button size="sm" intent="secondary" disabled={frozen} onClick={() => void dispatch(retry)}>남은 대상 다시 시도</Button>}
                 </div>}
                 <SchoolReportChannels
                   mode={mode} disabled={frozen || !!retry} busy={busy} selectedCount={mode === "alimtalk" ? selected.length : selectedSet.size}
-                  onApp={() => void dispatch()} onPreview={setAlimtalk} ids={alimtalkIds}
+                  onApp={() => void dispatch()} onPreview={review => setAlimtalk({
+                    ...review, reviewedToday: data.alimtalk_requested_today_ids && review.ids.filter(id => today.has(id)),
+                  })} ids={alimtalkIds}
                   unavailable={period.source ? "모의고사는 학생 앱에서 요청하세요." : requireEvidence
                     ? "원본 필수 요청은 학생 앱에서만 보냅니다." : !canTalk
                     ? "이 학원에서는 승인된 알림톡 양식을 사용할 수 없습니다." : ""}
@@ -230,7 +250,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
             {!rows.length ? <EmptyState scope="panel" tone="empty" title="조건에 맞는 학생이 없습니다"
               actions={<Button intent="secondary" onClick={() => { reset(); setSearch(""); setStatus(undefined); setCriteria({}); }}>전체 학생 보기</Button>} /> :
               <SchoolReportRosterTable key={periodKey(period) + ":" + page}
-                rows={rows} period={period} selectable={selectable} selected={selectedSet}
+                rows={rows} period={period} requestedToday={today} selectable={selectable} selected={selectedSet}
                 showSelection={status !== "submitted"} frozen={frozen} locked={locked}
                 onSelection={updateSelection} onOpen={row => onOpenStudent({ id: row.student_id, name: row.name, period })} />}
             {(data.previous || data.next) && <nav className={styles.pages} aria-label="학생 목록 페이지">
@@ -243,10 +263,13 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
       {alimtalk && !period.source && (
         <Suspense fallback={<p role="status">알림톡 미리보기를 여는 중…</p>}>
           <NotificationPreviewModal mode="manual" open label="학교 성적표 제출 요청" trigger="school_report_request" sendTo="student"
-            contextSource={{ ...period, student_ids: alimtalk.ids, ...(alimtalk.memo
+            contextSource={{ ...period, student_ids: alimtalk.ids, reviewed_today_ids: alimtalk.reviewedToday, ...(alimtalk.memo
               ? { type: "school_report_memo", teacher_memo: alimtalk.memo }
               : { type: "school_report_request" }) }}
-            onClose={() => setAlimtalk(null)}
+            onClose={() => {
+              setAlimtalk(null);
+              void roster.refetch();
+            }}
             onConfirmed={receipt => {
               const accepted = receipt.accepted_count ?? receipt.sent_count + (receipt.pending_count ?? 0);
               setMode("alimtalk");

@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Button } from "@/shared/ui/ds";
 import styles from "./Roster.module.css";
 
-export type AlimtalkReview = { ids: number[]; remaining: number[]; memo?: string };
+export type AlimtalkReview = { ids: number[]; remaining: number[]; memo?: string; reviewedToday?: number[] };
 
 type Props = {
   mode: "first" | "reminder" | "alimtalk";
@@ -53,7 +53,7 @@ export default function SchoolReportChannels({
       <section aria-label="학생 앱 알림" className={styles.channel}>
         <div>
           <strong>학생 앱 알림</strong>
-          <p>{mode === "alimtalk" ? "앱으로 보내려면 첫 요청이나 재알림을 선택하세요." : "앱에만 알립니다. 카카오 알림톡은 따로 보내세요."}</p>
+          <p>{mode === "alimtalk" ? "앱으로 보내려면 첫 요청이나 재알림을 선택하세요." : unavailable ? "선택한 학생의 앱에 알림이 표시됩니다." : "앱에만 알립니다. 카카오 알림톡은 따로 보내세요."}</p>
         </div>
         {mode !== "alimtalk" && <Button size="sm" intent="primary" disabled={disabled || !selectedCount} onClick={onApp}>
           {busy ? "처리 중…" : mode === "reminder" ? "앱으로 다시 알림" : "앱으로 제출 요청"}

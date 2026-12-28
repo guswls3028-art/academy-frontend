@@ -70,6 +70,11 @@
 .original img {width:100%;max-height:55dvh;display:block;object-fit:contain;object-position:left;}
 .original [role=alert] {color:var(--color-danger);}
 .feedback {width:100%; padding:10px; background:var(--color-bg-surface-soft); border-radius:6px;}
+.prior {display:flex; width:100%; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; line-height:1.6; color:var(--color-text-secondary);}
+.prior a {color:var(--color-primary); text-decoration:underline; white-space:nowrap;}
+.prior label {display:flex; align-items:center; gap:6px; min-height:44px; cursor:pointer;}
+.prior input {width:18px; height:18px; flex-shrink:0; accent-color:var(--color-primary);}
+.today {display:block; font-size:12px; color:var(--color-text-secondary); margin-top:4px;}
 .feedback[role=alert] {color:var(--color-danger);}
 .channels {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);

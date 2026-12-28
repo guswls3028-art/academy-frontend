@@ -289,7 +289,7 @@ test("미제출 대상만 선택하고 확인한 경우에만 앱 알림을 요�
   expect(state.reminders).toEqual([]);
   await page.getByRole("button", { name: "앱으로 제출 요청" }).click();
   await confirmation.getByRole("button", { name: "앱 알림 보내기" }).click();
-  await expect(page.getByText("요청함", { exact: true })).toBeVisible();
+  await expect(page.getByText("앱 요청함", { exact: true })).toBeVisible();
   expect(state.reminders).toEqual([{ academic_year: expect.any(Number), semester: 2, exam_round: "first", student_ids: [12] }]);
   expect(state.selectedLectures).toContain("71");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
@@ -506,6 +506,28 @@ test("알림톡만 보낼 때 100명씩 각각 확인하고 확정한 묶음은 
   expect(state.alimtalkConfirms).toEqual([
     { preview_token: "school-report-preview-token" }, { preview_token: "school-report-preview-token-2" },
   ]);
+});
+
+test("새로고침해도 오늘 요청한 학생은 다시 선택하기 전까지 제외한다", async ({ page }) => {
+  const state = await mockSchoolReports(page, "teacher", true);
+  await page.route("**/results/school-reports/?**", route => route.fulfill({ json: {
+    total_count: 1, count: 1, missing_count: 1, submitted_count: 0, eligible_ids: [], remindable_ids: [12],
+    alimtalk_available: true, alimtalk_eligible_ids: [12], alimtalk_requested_today_ids: [12],
+    results: [{ student_id: 12, name: "확인 학생", status: "missing", can_remind: true, can_request_alimtalk: true }],
+  } }));
+  await gotoAndSettle(page, base + "/workspace/mobile/results?tab=school-report&" + finalQuery);
+  await expect(page.getByText("오늘 알림톡 요청", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "알림톡 대상 0명" }).click();
+  const preview = page.getByRole("button", { name: "알림톡 미리보기" });
+  await expect(preview).toBeDisabled();
+  await page.getByLabel("오늘 요청한 학생도 다시 선택할 수 있게 표시").check();
+  await expect(preview).toBeDisabled();
+  await page.getByLabel("확인 학생 선택", { exact: true }).check();
+  await preview.click();
+  await expect(page.getByRole("button", { name: "1건 발송" })).toBeDisabled();
+  expect(state.alimtalkPreviews[0]).toMatchObject({ context_source: { reviewed_today_ids: [12], student_ids: [12] } });
+  expect(state.alimtalkConfirms).toHaveLength(0);
 });
 
 test("이전 명단 응답은 현재 페이지 한계를 표시하고 다른 페이지의 학생을 추정하지 않는다", async ({ page }) => {
