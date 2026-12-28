@@ -43,6 +43,7 @@ export const routeMockSpecs = [
   "e2e/admin/dev-console-owner-safety.mock.spec.ts",
   "e2e/refactor/landing-router.spec.ts",
   "e2e/godmin-landing.mock.spec.ts",
+  "e2e/limglish-landing.mock.spec.ts",
   "e2e/godmin-resources.mock.spec.ts",
   "e2e/godmin-videos.mock.spec.ts",
   "e2e/auth/account-password-flows.mock.spec.ts",

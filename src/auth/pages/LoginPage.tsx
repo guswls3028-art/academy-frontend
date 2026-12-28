@@ -82,9 +82,9 @@ export default function LoginPage() {
   }, [isLoading]);
 
   // 랜딩 페이지 존재 여부 체크 (홈 버튼 표시용)
-  // 테넌트별 분기 없이 fetchLandingHasPublished 결과로만 판정 — 게시된 랜딩이 있으면 버튼 노출
+  // 설정형 홈페이지는 게시 여부를 확인한다. 전용 홈페이지는 게시 여부와 무관하다.
   useEffect(() => {
-    if (isLoading || !program) return;
+    if (isLoading || !program || program.tenantCode === "limglish") return;
     fetchLandingHasPublished()
       .then((has) => setHasLanding(has))
       .catch(() => {});
@@ -141,8 +141,9 @@ export default function LoginPage() {
   // data-tenant: 테넌트 코드 그대로 사용 (themes/*.css selector 매칭)
   const themeAttr = tenantCode ?? "tchul";
   const isHakwonplus = themeAttr === "hakwonplus";
+  const showHomepage = hasLanding || tenantCode === "godmin" || tenantCode === "limglish";
   const publicHome = isHakwonplus || tenantCode === "9999" ? "/promo"
-    : hasLanding || tenantCode === "godmin" ? "/landing"
+    : showHomepage ? "/landing"
     : window.location.pathname;
   const showFieldLabels = isHakwonplus || themeAttr === "parkhong";
   const fieldLabelClass = showFieldLabels ? styles.fieldLabel : styles.srOnly;
@@ -317,7 +318,7 @@ export default function LoginPage() {
               학생·학부모는 로그인 후 상단에서 앱 설치와 메시지 알림을 설정할 수 있어요.
             </p>}
             <div className={styles.links} data-auth-part="account-links">
-              {(hasLanding || tenantCode === "godmin") && (
+              {showHomepage && (
                 <Link to="/landing" className={styles.link}>
                   홈페이지
                 </Link>

@@ -2,6 +2,14 @@
 // 테넌트 3: limglish
 import type { TenantDef } from "./types";
 
+export const LIMGLISH_PUBLIC_SITE = {
+  domain: "limglish.kr",
+  origin: "https://limglish.kr",
+  name: "임근혁 영어연구소",
+  title: "임근혁 영어연구소 | 단대부고·언남고 영어 내신",
+  description: "림글리쉬 임근혁 선생님의 단대부고·언남고 영어 시험 분석, 서술형 영작과 내신 교재, 수강 상담 및 수강생·학부모 로그인.",
+};
+
 export const limglish: TenantDef = {
   id: 3,
   code: "limglish",

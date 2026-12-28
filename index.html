@@ -227,12 +227,14 @@
         var fallbackName = (host.split(".")[0] || "학원").replace(/[-_]+/g, " ");
         var cfg = tenants[host] || { t: fallbackName, d: fallbackName + " 학습 플랫폼", k: "학원,학습플랫폼" };
         var pathname = location.pathname;
-        // Godmin public routes receive page-specific metadata from the Pages Function.
-        var godminPublic = (host === "godmin.kr" || host === "www.godmin.kr")
+        // Dedicated public homes receive page-specific metadata from the Pages Function.
+        var limglishHome = (host === "limglish.kr" || host === "www.limglish.kr")
+          && (pathname === "/" || pathname === "/landing" || pathname === "/landing/");
+        var dedicatedPublic = limglishHome || (host === "godmin.kr" || host === "www.godmin.kr")
           && (pathname === "/" || pathname === "/landing" || pathname.indexOf("/landing/") === 0);
         function setMeta(sel, val) { var el = document.querySelector(sel); if (el) el.setAttribute("content", val); }
         function setAttr(sel, attr, val) { var el = document.querySelector(sel); if (el) el.setAttribute(attr, val); }
-        if (!godminPublic) {
+        if (!dedicatedPublic) {
           document.title = cfg.t;
           setMeta('meta[name="description"]', cfg.d);
           if (cfg.k) setMeta('meta[name="keywords"]', cfg.k);
@@ -275,7 +277,7 @@
           }
         }
         /* OG image */
-        if (cfg.i && !godminPublic) {
+        if (cfg.i && !dedicatedPublic) {
           var imgUrl = origin + cfg.i;
           setMeta('meta[property="og:image"]', imgUrl);
           setMeta('meta[name="twitter:image"]', imgUrl);
@@ -283,7 +285,7 @@
           if (cfg.h) setMeta('meta[property="og:image:height"]', String(cfg.h));
         }
         /* Schema.org JSON-LD 구조화 데이터 — 검색엔진 리치 스니펫용 */
-        if (cfg.s && !godminPublic && !document.getElementById("platform-organization")) {
+        if (cfg.s && !dedicatedPublic && !document.getElementById("platform-organization")) {
           var schema = {
             "@context": "https://schema.org",
             "@type": cfg.s.type || "EducationalOrganization",
