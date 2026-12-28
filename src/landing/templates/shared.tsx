@@ -720,7 +720,7 @@ function NavRoleAuthMenu({ cta: _cta, ctaLink: _ctaLink, tokens, preview, varian
  * 외부 학부모가 직접 이름/전화/관심강좌/메시지 제출 → backend POST /landing/consult/
  * 인증 X (공개 endpoint), tenant 격리 + rate limit + 검증.
  */
-export function ConsultRequestForm({ accent, dark = false }: { accent: string; dark?: boolean }) {
+export function ConsultRequestForm({ accent, dark = false, interestPlaceholder = "예: 통합과학 / 고1" }: { accent: string; dark?: boolean; interestPlaceholder?: string }) {
   const [form, setForm] = useState({ name: "", phone: "", interest: "", message: "" });
   const [hp, setHp] = useState(""); // honeypot — 봇만 채움. 사람은 안 보임 (CSS hidden).
   const [pending, setPending] = useState(false);
@@ -785,7 +785,7 @@ export function ConsultRequestForm({ accent, dark = false }: { accent: string; d
         </FormField>
       </div>
       <FormField label="관심 강좌·학년 (선택)" dark={dark}>
-        <input type="text" value={form.interest} onChange={(e) => setForm({ ...form, interest: e.target.value })} maxLength={80} placeholder="예: 통합과학 / 고1" disabled={pending}
+        <input type="text" value={form.interest} onChange={(e) => setForm({ ...form, interest: e.target.value })} maxLength={80} placeholder={interestPlaceholder} disabled={pending}
           style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1px solid ${fieldBorder}`, background: fieldBg, color: textColor, fontSize: 14, fontFamily: "inherit", outline: "none" }} />
       </FormField>
       <FormField label="궁금한 점 (선택)" dark={dark}>
