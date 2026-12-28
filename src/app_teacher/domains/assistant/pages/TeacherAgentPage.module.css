@@ -1,0 +1,150 @@
+.page {
+  max-width: 840px;
+  margin: 0 auto;
+  color: var(--tc-text);
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.page :where(h1, h2, h3, p) { margin: 0; }
+.page :where(h2) { font-size: 18px; line-height: 1.45; font-weight: 700; }
+.page :where(h3) { font-size: 16px; font-weight: 700; }
+.page :where(button, a, input, textarea):focus-visible { outline: 2px solid var(--tc-primary); outline-offset: 2px; }
+.page :where(input, textarea) { min-width: 0; }
+.page :where(button:disabled) { opacity: .58; cursor: default; }
+.title, .row, .actions, .link, .primary, .secondary, .choice, .consent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.title { font-size: 20px; font-weight: 760; letter-spacing: -.5px; }
+.title svg, .choice > svg:first-child { color: var(--tc-primary); }
+.row { justify-content: space-between; gap: 12px; }
+.row > :first-child { min-width: 0; }
+.actions { justify-content: flex-end; flex-wrap: wrap; }
+.actions > input { flex: 1 1 135px; }
+.stack, .dialogue, .compose, .field, .paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.field { gap: 5px; font-weight: 650; font-size: 14px; flex: 1; }
+.compose {
+  padding: clamp(16px, 3.5vw, 32px);
+  background: var(--tc-surface);
+  border: 1px solid var(--tc-border);
+  border-radius: var(--tc-radius-xl);
+}
+.compose h2 { font-size: clamp(21px, 3vw, 26px); letter-spacing: -.7px; }
+.composer { display: block; padding-block: 4px; border-bottom: 2px solid var(--tc-border-strong); }
+.composer:focus-within { border-bottom-color: var(--tc-primary); }
+.composer textarea {
+  width: 100%;
+  display: block;
+  resize: vertical;
+  min-height: 84px;
+  background: transparent;
+  padding: 6px;
+  color: var(--tc-text);
+  border: none;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.consent { cursor: pointer; font-size: 13px; color: var(--tc-text-secondary); min-height: 44px; }
+.consent input { flex: none; width: 18px; height: 18px; accent-color: var(--tc-primary); }
+.primary, .secondary, .link, .choice {
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color .14s, transform .14s;
+  border: 0;
+  background: transparent;
+}
+.primary, .secondary, .link { justify-content: center; padding: 10px 15px; border-radius: var(--tc-radius); flex: none; }
+.link { justify-self: start; padding: 6px 4px; color: var(--tc-primary); }
+.primary { background: var(--tc-primary); color: var(--tc-primary-contrast); }
+.secondary { background: var(--tc-surface); border: 1px solid var(--tc-border-strong); color: var(--tc-text); }
+.primary:where(:hover:not(:disabled)) { background: var(--tc-primary-hover); }
+.secondary:where(:hover:not(:disabled)), .choice:where(:hover:not(:disabled)) { background: var(--tc-surface-soft); }
+.link:where(:hover:not(:disabled)) { text-decoration: underline; }
+:where(.primary, .secondary, .choice):active:not(:disabled) { transform: translateY(1px); }
+.shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.choice {
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px 4px;
+  text-align: left;
+  font-size: 15px;
+  color: var(--tc-text);
+  border-bottom: 1px solid var(--tc-border);
+}
+.choice > :is(svg, b) { flex: none; }
+.choice > span { flex: 1; min-width: 0; }
+.choice > svg:last-child { color: var(--tc-text-muted); }
+.choices { list-style: none; padding: 4px; margin: 0; max-height: 43dvh; overflow-y: auto; }
+.dialogue { gap: 22px; }
+.bubble { max-width: 88%; justify-self: end; color: var(--tc-primary-contrast); background: var(--tc-primary); padding: 12px 17px; border-radius: 18px 18px 3px 18px; white-space: pre-wrap; }
+.answer { min-width: 0; border-left: 3px solid var(--tc-primary); padding: 0 0 0 18px; animation: answer .18s ease-out; }
+.paper {
+  margin: 0;
+  padding: 16px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  background: var(--tc-surface);
+  border-radius: var(--tc-radius);
+  border: 1px solid var(--tc-border-strong);
+}
+.paper dt { font-size: 13px; line-height: 23px; color: var(--tc-text-secondary); }
+.paper dd { margin: 0; white-space: pre-wrap; }
+.paper strong { color: var(--tc-primary); }
+.input {
+  display: block;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  width: 100%;
+  background: var(--tc-surface);
+  border: 1px solid var(--tc-border-strong);
+  color: var(--tc-text);
+  border-radius: var(--tc-radius);
+  font-size: 16px;
+  font-weight: 400;
+  resize: vertical;
+}
+.error { color: var(--tc-danger); background: var(--tc-danger-bg); padding: 12px; border-radius: var(--tc-radius); }
+.hint, .table small, .choice small { display: block; color: var(--tc-text-secondary); font-size: 13px; line-height: 1.55; font-weight: 450; }
+.table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th, .table td { text-align: left; vertical-align: top; padding: 12px 8px; border-block-end: 1px solid var(--tc-border); }
+.table th { background: var(--tc-primary-bg); font-size: 13px; }
+.table th:first-child { width: 24%; }
+.table th:nth-child(2) { width: 34%; }
+.table td:nth-child(2) { font-weight: 650; }
+@keyframes answer { from { opacity: .5; transform: translateY(4px); } }
+@media (max-width: 680px) {
+  .shortcuts { grid-template-columns: minmax(0, 1fr); }
+  .page, .dialogue { gap: 16px; }
+  .title { font-size: 18px; gap: 6px; }
+  .row { gap: 8px; }
+  .answer { padding-left: 10px; }
+  .compose .row { align-items: end; }
+  .primary, .secondary { padding-inline: 12px; }
+  .choice { padding-block: 11px; }
+  .table th, .table td { padding: 8px 5px; }
+  .table th:first-child { width: 21%; }
+  .table th:nth-child(2) { width: 45%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer { animation: none; }
+  .primary, .secondary, .choice, .link { transition: none; }
+  .page :where(button, a):active { transform: none; }
+}

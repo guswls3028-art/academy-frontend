@@ -180,6 +180,9 @@ route-mocked Chromium 계약은 다음을 증명한다.
 - 선생님 `/workspace/mobile/assistant`는 `students.directory` /
   `teacher.students.assistant` / `teacher`로 등록되어 실제 진입과 같은
   익명 `screen_view`를 보낸다.
+- 선생님 `/workspace/mobile/agent`는 `dashboard.home` /
+  `teacher.today.agent` / `teacher`로 등록한다. 요청 문구, 링크, 명단과
+  공지 본문은 분석 이벤트에 넣지 않는다.
 
 `guard:test-coverage`가 registry·대표 task Promise 경계 계약을 PR의
 API/E2E safety gate에서 항상 실행한다.

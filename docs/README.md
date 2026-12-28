@@ -63,7 +63,7 @@
 | [LIMGLISH-PUBLIC-SITE.md](LIMGLISH-PUBLIC-SITE.md) | 림글리쉬 공개 홈페이지의 학교별 분석·영작 연습·상담·로그인·출처와 검증 |
 | [GODMIN-PUBLIC-SITE.md](GODMIN-PUBLIC-SITE.md) | godmin 전용 통합과학 공개 홈페이지의 진입·로그인·반응형·메타데이터 계약 |
 | [PRODUCT-USAGE-ANALYTICS.md](PRODUCT-USAGE-ANALYTICS.md) | 역할별 화면·CTA·대표 업무 사용 신호와 실패 안전 계약 |
-| [TEACHER-TOOLS.md](TEACHER-TOOLS.md) | 강사 도구함 확장 규칙과 AI 풀이·해설 Beta 상호작용 계약 |
+| [TEACHER-TOOLS.md](TEACHER-TOOLS.md) | AI 업무 도우미 Beta의 대화·확인·복구, 강사 도구함과 AI 풀이·해설 |
 | [PROBLEM-REVIEW-REPORT.md](PROBLEM-REVIEW-REPORT.md) | 시험지 업로드부터 검수 편집, PDF/PPTX 다운로드까지 문제 리뷰 리포트 화면 계약 |
 | [FIRST-LOGIN-GUIDE.md](FIRST-LOGIN-GUIDE.md) | 신규 계정의 공통 1회 계정 안내 UX와 역할별 이동 경로 |
 | [SUBSCRIPTION-LOGIN-NOTICE.md](SUBSCRIPTION-LOGIN-NOTICE.md) | 실제 직원 로그인당 1회 이용료 납부 안내와 서버 정책·권한 경계 |

@@ -9459,6 +9459,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/feedback-context/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_exams_enrollments_feedback_context_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/items/{question_id}/": {
         parameters: {
             query?: never;
@@ -13727,6 +13743,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teacher-app/assistant/notices/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["teacher_app_assistant_notices_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teacher-app/assistant/notices/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["teacher_app_assistant_notices_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teacher-app/notifications/summary/": {
         parameters: {
             query?: never;
@@ -16283,6 +16331,9 @@ export interface components {
             idempotency_key?: string;
             parent_reply?: number | null;
         };
+        ConfirmationRequest: {
+            token: string;
+        };
         ConfirmRequest: {
             token: string;
         };
@@ -17252,6 +17303,17 @@ export interface components {
             paid_at: string;
             readonly payment_method_display: string;
             public_receipt?: string | null;
+        };
+        FeedbackContext: {
+            history: components["schemas"]["FeedbackHistory"][];
+            references: string[];
+        };
+        FeedbackHistory: {
+            correct: number;
+            exams: number;
+            numbers: number[];
+            partial: number;
+            wrong: number;
         };
         FeeDepositAccountRead: {
             bank: string;
@@ -18654,6 +18716,14 @@ export interface components {
          * @enum {string}
          */
         MessagingProviderEnum: "solapi" | "ppurio";
+        NoticeInputRequest: {
+            content: string;
+            /** Format: int64 */
+            lecture_id: number;
+            /** Format: int64 */
+            session_id: number | null;
+            title: string;
+        };
         NotificationLogListResponse: {
             count: number;
             request_trace?: components["schemas"]["ManualSendRequestTrace"] | null;
@@ -22732,6 +22802,9 @@ export interface components {
         };
         SchoolReportRosterResponse: {
             alimtalk_available: boolean;
+            alimtalk_eligible_ids: number[];
+            alimtalk_memo_available: boolean;
+            alimtalk_requested_today_ids: number[];
             already_requested_count: number;
             count: number;
             eligible_ids: number[];
@@ -42278,6 +42351,28 @@ export interface operations {
             };
         };
     };
+    results_admin_exams_enrollments_feedback_context_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: number;
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackContext"];
+                };
+            };
+        };
+    };
     results_admin_exams_enrollments_items_partial_update: {
         parameters: {
             query?: never;
@@ -49846,6 +49941,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SurveyHistoryPage"];
+                };
+            };
+        };
+    };
+    teacher_app_assistant_notices_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    teacher_app_assistant_notices_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

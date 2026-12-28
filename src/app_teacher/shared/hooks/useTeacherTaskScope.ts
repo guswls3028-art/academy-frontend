@@ -6,7 +6,7 @@ import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
 
 // Keep only an opaque reference. A new login must never restore another session's result.
-export function useTeacherTaskScope(task: "solver" | "assistant") {
+export function useTeacherTaskScope(task: "solver" | "assistant" | "agent") {
   const { user } = useAuth();
   const tenant = getTenantCodeForApiRequest();
   const generation = readAuthTokenEnvelopeSafely()?.generation;

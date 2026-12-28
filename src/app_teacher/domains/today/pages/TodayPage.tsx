@@ -15,7 +15,7 @@ import { canSendManualAlimtalk } from "@/shared/messaging/messagePermissions";
 import { useTeacherPendingCounts } from "@teacher/shared/hooks/useTeacherPendingCounts";
 import { Card, KpiCard, SectionTitle } from "@teacher/shared/ui/Card";
 import { Badge } from "@teacher/shared/ui/Badge";
-import { AlertCircle, BookOpen, CheckCircle, ChevronRight, Clock, MessageSquare, Send, Sparkles } from "@teacher/shared/ui/Icons";
+import { AlertCircle, BookOpen, Camera, CheckCircle, ChevronRight, Clock, MessageSquare, Send, Sparkles } from "@teacher/shared/ui/Icons";
 import { TEACHER_PENDING_ROUTES } from "@teacher/domains/notifications/routes";
 import { useAcademyDay } from "@/shared/hooks/useAcademyDay";
 import { fetchTodaySessions, hasAttendanceCounts, todaySessionEntries } from "../api";
@@ -284,6 +284,13 @@ export default function TodayPage() {
           <div className={styles.quickGrid}>
             <QuickAction
               icon={<Sparkles size={ICON.md} />}
+              label="AI 업무 도우미"
+              detail="대화로 요청 · BETA"
+              tone="primary"
+              onClick={() => navigate("/workspace/mobile/agent")}
+            />
+            <QuickAction
+              icon={<Camera size={ICON.md} />}
               label="학생 업무"
               detail="사진으로 처리 · BETA"
               tone="primary"

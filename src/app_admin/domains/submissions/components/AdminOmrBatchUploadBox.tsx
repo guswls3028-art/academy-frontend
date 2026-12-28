@@ -36,6 +36,7 @@ type Props = {
   examId: number;
   examTitle: string;
   onDirtyChange?: (dirty: boolean) => void;
+  onWorkChange?: (pending: boolean) => void;
   sessionId?: number | null;
   resumeBatchId?: string | null;
   onUploaded?: () => void;
@@ -213,6 +214,7 @@ export default function AdminOmrBatchUploadBox({
   examId,
   examTitle,
   onDirtyChange,
+  onWorkChange,
   sessionId,
   resumeBatchId,
   onUploaded,
@@ -232,6 +234,9 @@ export default function AdminOmrBatchUploadBox({
   const ledgerBatch = recent.find(batch => batch.id === ledgerBatchId)
     ?? (!resumeBatchId && !ledgerBatchId ? recent[0] : undefined);
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    onWorkChange?.(editing || busy || items.length > 0);
+  }, [editing, busy, items.length, onWorkChange]);
   const scoreSection = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLFieldSetElement>(null);
   const jumpToResult = useRef(false);

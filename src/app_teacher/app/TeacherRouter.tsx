@@ -17,6 +17,7 @@ import styles from "./TeacherRouter.module.css";
 const TodayPage = lazy(() => import("@teacher/domains/today/pages/TodayPage"));
 const StaffBoardPage = lazy(() => import("@/shared/staff/board/StaffBoardPage"));
 const OpsAssistantPage = lazy(() => import("@teacher/domains/assistant/pages/OpsAssistantPage"));
+const TeacherAgentPage = lazy(() => import("@teacher/domains/assistant/pages/TeacherAgentPage"));
 const TeacherGuidePage = lazy(() => import("@teacher/domains/guide/pages/TeacherGuidePage"));
 const TeacherMenuPage = lazy(() => import("@teacher/layout/TeacherMenuPage"));
 const LectureListPage = lazy(() => import("@teacher/domains/lectures/pages/LectureListPage"));
@@ -109,6 +110,7 @@ export default function TeacherRouter() {
           <Route index element={<TodayPage />} />
           <Route path="staff-board/:category?/:postId?" element={<StaffBoardPage />} />
           <Route path="assistant" element={<OpsAssistantPage />} />
+          <Route path="agent" element={<TeacherAgentPage />} />
           <Route path="guide" element={<TeacherGuidePage />} />
           <Route path="menu" element={<TeacherMenuPage />} />
 

@@ -227,6 +227,9 @@ test("동적 모바일 경로는 현재 executable canonical route만 가리킨�
       `/workspace/staff-board/resource?q=${encodeURIComponent("가".repeat(100))}`],
   ];
   const rejected = [
+    "/workspace/mobile/agent?instruction=private",
+    "/workspace/mobile/agent?student=1",
+    "/workspace/mobile/agent/1",
     "/workspace/mobile/chat?room=1",
     "/workspace/mobile/chat/1",
     "/workspace/mobile/menu?group=unknown",

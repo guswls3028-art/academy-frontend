@@ -491,6 +491,67 @@ export async function fetchPresignedMediaBlob(url: string, signal: AbortSignal):
   return response.data;
 }
 
+// User-selected, cross-origin video import. These requests never enter the application API.
+export function directVideoSource(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash
+      || url.hostname === window.location.hostname || url.hostname.length > 253
+      || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname)
+      || /\.(?:local|lan|internal|home|arpa|localhost|onion|invalid|test)$/.test(url.hostname)) return null;
+    return url;
+  } catch { return null; }
+}
+
+export async function importDirectVideo(
+  value: string, remaining: number, signal: AbortSignal, progress: (mebibytes: number) => void,
+) {
+  const url = directVideoSource(value);
+  const limit = Math.min(remaining, 100 * 1024 * 1024);
+  if (!url || !Number.isSafeInteger(limit) || limit <= 0 || signal.aborted
+    || typeof Response === "undefined" || !new Response("").body?.getReader) throw new Error();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  let idle = setTimeout(abort, 60_000);
+  let reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>> | undefined;
+  try {
+    const { data, status, headers } = await mediaPreviewTransport.get<ReadableStream<Uint8Array<ArrayBuffer>>>(url.href, {
+      adapter: "fetch", signal: controller.signal, responseType: "stream", timeout: 0, maxContentLength: limit,
+      fetchOptions: { mode: "cors", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-store" },
+      headers: { Accept: "video/mp4, video/webm" },
+    });
+    const type = String(headers["content-type"]).split(";")[0].trim().toLowerCase();
+    if (status !== 200 || Number(headers["content-length"]) > limit || !["video/mp4", "video/webm"].includes(type)) throw new Error();
+    reader = data.getReader();
+    const chunks: BlobPart[] = [];
+    let bytes = 0;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      if (!chunk.value.byteLength) continue;
+      bytes += chunk.value.byteLength;
+      if (bytes > limit || controller.signal.aborted) throw new Error();
+      clearTimeout(idle);
+      idle = setTimeout(abort, 60_000);
+      chunks.push(chunk.value);
+      progress(Math.floor(bytes / 1024 / 1024));
+    }
+    if (bytes < 12) throw new Error();
+    const file = new File(chunks, type === "video/mp4" ? "영상.mp4" : "영상.webm", { type });
+    const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const mp4 = type === "video/mp4" && String.fromCharCode(...signature.slice(4, 8)) === "ftyp";
+    const webm = type === "video/webm" && signature.slice(0, 4).join() === "26,69,223,163";
+    if ((!mp4 && !webm) || controller.signal.aborted) throw new Error();
+    return file;
+  } finally {
+    clearTimeout(idle);
+    signal.removeEventListener("abort", abort);
+    abort();
+    void reader?.cancel().catch(() => undefined);
+  }
+}
+
 /**
  * 테넌트 코드: shared/tenant SSOT 사용 (hostname → config → X-Tenant-Code)
  * 중앙 API(api.hakwonplus.com)로 요청 시 필수.

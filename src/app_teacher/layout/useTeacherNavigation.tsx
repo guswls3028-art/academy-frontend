@@ -69,7 +69,8 @@ export function useTeacherNavigation() {
         title: "오늘 업무",
         items: [
           { label: "대시보드", path: "/workspace/mobile", icon: <Home size={ICON.md} />, keywords: ["홈", "오늘", "처리할 일"] },
-          { label: "학생 업무 도우미", path: "/workspace/mobile/assistant", icon: <Sparkles size={ICON.md} />, beta: true, keywords: ["사진", "학생 등록", "영상 권한", "챗봇"] },
+          { label: "AI 업무 도우미", path: "/workspace/mobile/agent", icon: <Sparkles size={ICON.md} />, beta: true, keywords: ["챗봇", "대화", "공지", "영상", "OMR", "클리닉"] },
+          { label: "학생 업무 도우미", path: "/workspace/mobile/assistant", icon: <User size={ICON.md} />, beta: true, keywords: ["사진", "학생 등록", "영상 권한", "챗봇"] },
           { label: "알림 센터", path: "/workspace/mobile/notifications", icon: <Bell size={ICON.md} />, badge: totalNotifications, badgeLabel: totalNotificationsLabel, keywords: ["알림", "대기 업무"] },
           { label: "커뮤니티", path: "/workspace/mobile/comms", icon: <MessageSquare size={ICON.md} />, badge: totalNotifications, badgeLabel: totalNotificationsLabel, keywords: ["질문", "Q&A", "공지"] },
           ...(jsw ? [] : [{ label: "교직원 게시판", path: mobileBoardRoot, icon: <ClipboardList size={ICON.md} />, keywords: ["학원 내부 공지", "강사", "조교", "자료실", "자유게시글"] }]),

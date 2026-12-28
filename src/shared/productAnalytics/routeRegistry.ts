@@ -52,6 +52,7 @@ const ROUTES: CompiledRoute[] = [
   route("/workspace/profile/*", "profile.manage", "admin.profile.workspace", "admin"),
 
   route("/workspace/mobile", "dashboard.home", "teacher.today.home", "teacher"),
+  route("/workspace/mobile/agent", "dashboard.home", "teacher.today.agent", "teacher"),
   route("/workspace/mobile/guide", "guide.view", "teacher.guide.home", "teacher"),
   route("/workspace/mobile/classes/*", "classes.manage", "teacher.classes.workspace", "teacher"),
   route("/workspace/mobile/attendance/:sessionId", "attendance.manage", "teacher.attendance.session", "teacher"),

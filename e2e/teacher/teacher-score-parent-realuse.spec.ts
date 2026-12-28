@@ -13,7 +13,7 @@ import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLogin
 import { attachStrictBrowserGuards } from "../helpers/strictBrowser";
 import {
   api, assertNoHorizontalOverflow, assertQaStudentParentRuntime, cleanupQaFamily,
-  createQaFamily, expectApi, installQaStudentParentBoundary, loginAdmin,
+  createQaFamily, expectApi, installQaStudentParentBoundary, loginAdmin, loginApi,
   loginThroughUi, QA_ADMIN_PASSWORD, QA_ADMIN_USER, QA_API, QA_BASE, QA_TENANT,
   reloadStudentApp, selectParentStudentThroughUi, STUDENT_PARENT_REALUSE_ENABLED,
   type QaFamily, type QaFamilyCleanupObservation, type QaStudent,
@@ -381,6 +381,96 @@ async function captureSurface(page: Page, testInfo: TestInfo, name: string): Pro
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled" });
 }
 
+async function verifyAssistant(page: Page, request: APIRequestContext, testInfo: TestInfo, student: QaStudent, date: string) {
+  assertQaStudentParentRuntime();
+  const url = QA_BASE + "/workspace/mobile/agent";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoAndSettle(page, url);
+  await acknowledgeInitialAccountPromptsIfVisible(page);
+  await page.getByRole("textbox", { name: "업무 요청" }).fill("내일 클리닉 예약자를 표로 보여줘");
+  const send = page.getByRole("button", { name: "보내기", exact: true });
+  await expect(send).toBeDisabled();
+  await page.getByRole("checkbox", { name: /외부 AI로 보낼 요청/ }).check();
+  const ticket = apiResponse(page, "/tools/teacher-drafts/jobs/", "POST");
+  await send.click();
+  expect((await ticket).status()).toBe(202);
+  const table = page.getByRole("table", { name: "클리닉 예약 명단" });
+  await expect(table).toContainText(student.name, { timeout: 155_000 });
+  await expect(page.getByLabel("클리닉 날짜")).toHaveValue(date);
+  await captureSurface(page, testInfo, "teacher-agent-roster-390");
+  await page.setViewportSize({ width: 1100, height: 860 });
+  await expect(table).toContainText(student.name);
+  await captureSurface(page, testInfo, "teacher-agent-roster-1100");
+  await page.setViewportSize({ width: 1366, height: 844 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "강의 공지 올려줘" }).click();
+  await page.getByRole("button").filter({ hasText: LECTURE_TITLE }).click();
+  await page.getByRole("button").filter({ hasText: "1차시" }).first().click();
+  const title = "QA 준비물 " + STAMP;
+  await page.getByLabel("공지 제목", { exact: true }).fill(title);
+  await page.getByLabel("공지 내용", { exact: true }).fill("다음 시간에 연습장을 준비해 주세요.");
+  await page.getByRole("button", { name: "공지 미리보기" }).click();
+  const publish = page.getByRole("button", { name: "확인하고 게시" });
+  await expect(publish).toBeVisible();
+  await captureSurface(page, testInfo, "teacher-agent-review-1366");
+  const response = apiResponse(page, "/teacher-app/assistant/notices/confirm/", "POST");
+  await publish.click();
+  const posted = await response;
+  await checkResponseScope(posted, 200);
+  const { post_id: postId, replayed } = await posted.json();
+  expect(Number.isSafeInteger(postId) && postId > 0 && replayed === false).toBe(true);
+  const path = "/community/posts/" + postId + "/";
+  const saved = await expectApi<{ title: string; post_type: string }>(request, "GET", path, owned.adminAccess);
+  expect(saved).toMatchObject({ title, post_type: "notice" });
+  try {
+    await expect(page.getByRole("link", { name: /게시된 공지 확인/ })).toBeVisible();
+    const reader = await loginApi(request, student.ps_number, student.password);
+    expect(await expectApi(request, "GET", path, reader.access)).toMatchObject({ title, post_type: "notice" });
+  } finally {
+    await expectApi(request, "DELETE", path, owned.adminAccess, undefined, [200, 204]);
+    expect((await api(request, "GET", path, owned.adminAccess)).status).toBe(404);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  // A deleted video still protects its lesson for the retention period. Its dedicated
+  // class belongs to the outer sealed tenant cleanup, never the score fixture.
+  const videoClass = "QA 영상 등록 " + String(STAMP).slice(-8);
+  const lecture = await expectApi<{ id: number }>(request, "POST", "/lectures/lectures/", owned.adminAccess, {
+    title: videoClass, name: videoClass, subject: "수학", start_date: TODAY, is_active: true,
+    lecture_time: "수 19:00 ~ 21:00",
+  });
+  const lesson = await expectApi<{ id: number }>(request, "POST", "/lectures/sessions/", owned.adminAccess, {
+    lecture: lecture.id, title: "복습 영상 1차시", date: TODAY, order: 1,
+  });
+  await testInfo.attach("teacher-agent-video-fixture", {
+    body: JSON.stringify({ lectureId: lecture.id, sessionId: lesson.id, cleanup: "owned-tenant-cascade" }),
+    contentType: "application/json",
+  });
+  // Synthetic links only. No player or outside provider is opened.
+  const videoIds = ["qaCourseA01", "qaCourseB02"];
+  await page.getByRole("textbox", { name: "업무 요청" }).fill(
+    videoIds.map(id => "https://youtu.be/" + id).join("\n") + "\n영상들 올려 줘",
+  );
+  await page.getByRole("button", { name: "계속", exact: true }).click();
+  await page.getByRole("button").filter({ hasText: videoClass }).click();
+  await page.getByRole("button").filter({ hasText: "1차시" }).first().click();
+  const names = videoIds.map((_, index) => "QA 복습 " + STAMP + "-" + index);
+  for (const [index, name] of names.entries()) await page.getByLabel("영상 제목 " + (index + 1)).fill(name);
+  await page.getByRole("button", { name: "영상 2개 등록", exact: true }).click();
+  await expect(page.getByText("링크 등록 완료", { exact: true })).toHaveCount(2, { timeout: 60_000 });
+  for (const [index, name] of names.entries()) {
+    const href = await page.getByRole("link").filter({ hasText: name }).getAttribute("href");
+    const id = /\/videos\/([1-9]\d*)$/.exec(href ?? "")?.[1];
+    expect(id).toBeTruthy();
+    const videoPath = "/media/videos/" + id + "/";
+    const video = await expectApi(request, "GET", videoPath, owned.adminAccess);
+    expect(video).toMatchObject({ title: name, session_id: lesson.id, youtube_video_id: videoIds[index] });
+    await expectApi(request, "DELETE", videoPath, owned.adminAccess, undefined, [200, 204]);
+    expect((await api(request, "GET", videoPath, owned.adminAccess)).status).toBe(404);
+  }
+  await page.setViewportSize({ width: 1366, height: 844 });
+}
+
 async function verifyTeacherOverview(page: Page, request: APIRequestContext, testInfo: TestInfo): Promise<void> {
   const [primary, peer] = owned.family!.students;
   const [examA, examB] = owned.exams;
@@ -514,6 +604,8 @@ async function verifyClinicExamScore(page: Page, request: APIRequestContext, tes
   expect(participant).toMatchObject({ session: clinic.id, student: student.id, enrollment_id: enrollmentId, status: "booked" });
 
   await loginViaUI(page, "admin");
+  await test.step("AI 도우미 예약 명단과 검토한 공지의 수강생 열람", () =>
+    verifyAssistant(page, request, testInfo, student, date));
   await gotoAndSettle(page, `${QA_BASE}/workspace/clinic/operations?date=${date}&session=${clinic.id}`);
   const card = page.locator(".clinic-ops__card").filter({ hasText: student.name });
   const item = card.getByRole("button", { name: new RegExp(exam.title) });
