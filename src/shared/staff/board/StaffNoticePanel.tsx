@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { Link } from "react-router";
 import { ArrowRight, Megaphone } from "lucide-react";
 import { Button, ICON } from "@/shared/ui/ds";
@@ -5,7 +6,11 @@ import { boardDate, useBoardList, useBoardScope } from "./api";
 import { boardRoot } from "@/core/router/workspaceRoutes";
 import styles from "./StaffBoard.module.css";
 
-export default function StaffNoticePanel({ root = boardRoot }: { root?: string }) {
+export default function StaffNoticePanel(props: { root?: string }) {
+  return useJeongseongwonProgram() ? null : <NoticePanel {...props} />;
+}
+
+function NoticePanel({ root = boardRoot }: { root?: string }) {
   const scope = useBoardScope();
   const notices = useBoardList(scope, "notice", { pageSize: 3, refreshInterval: 60_000 });
   const path = `${root}/notice`;

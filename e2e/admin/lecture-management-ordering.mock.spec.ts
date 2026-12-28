@@ -301,6 +301,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
         await expect(alpha.getByText(/기본 09:00~10:00/)).toBeVisible();
       } else {
         await expect(page.getByRole("columnheader", { name: /기본 시간/ })).toBeVisible();
+        await expect(page.getByRole("columnheader", { name: /강사|과목/ })).toHaveCount(0);
         await expect(card.getByText("00:00", { exact: true })).toBeVisible();
         await expect(card.getByText("00:20", { exact: true })).toBeVisible();
       }

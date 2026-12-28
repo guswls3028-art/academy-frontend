@@ -1,3 +1,6 @@
+import { useJeongseongwonProgram } from "@/shared/program";
+import { contactError } from "@/shared/product/students/contactError";
+import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 // PATH: src/app_admin/domains/students/components/EditStudentModal.tsx
 // 디자인: StudentCreateModal(1명 등록)과 동일 구조·클래스 — 쌍둥이 UX
 
@@ -103,6 +106,8 @@ export default function EditStudentModal({
   onSuccess,
 }: Props) {
   const slm = useSchoolLevelMode();
+  const jsw = useJeongseongwonProgram();
+  const [withoutPhone, setWithoutPhone] = useState(false);
   const [busy, setBusy] = useState(false);
   /** 400 응답 시 백엔드 필드별 에러 (backend key -> message). setFields 개념으로 매핑 */
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -121,9 +126,10 @@ export default function EditStudentModal({
     if (!open) return;
     setBusy(false);
     setFieldErrors({});
+    setWithoutPhone(jsw && !initialValue.studentPhone && !!initialValue.parentPhone);
     setForm(toEditForm(initialValue, slm.defaultSchoolType));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialValue?.id]);
+  }, [open, initialValue?.id, jsw]);
 
   /** 백엔드 필드명 -> 프론트 필드명 (setFields 매핑) */
   const backendToFrontendField: Record<string, string> = {
@@ -163,8 +169,11 @@ export default function EditStudentModal({
     if (phone && !/^010\d{8}$/.test(phone)) return "학생 전화번호는 010 뒤 8자리 숫자여야 합니다.";
 
     const parent = String(form.parentPhone || "").trim();
-    if (!parent || parent.length !== 11) return "학부모 전화(010 뒤 8자리)를 입력해 주세요.";
-    if (!/^010\d{8}$/.test(parent)) return "학부모 전화번호는 010 뒤 8자리 숫자여야 합니다.";
+    if (jsw) {
+      const issue = contactError(phone, parent, withoutPhone);
+      if (issue) return issue;
+    } else if (!parent || parent.length !== 11) return "학부모 전화(010 뒤 8자리)를 입력해 주세요.";
+    if (parent && !/^010\d{8}$/.test(parent)) return "학부모 전화번호는 010 뒤 8자리 숫자여야 합니다.";
     const parentPassword = String(form.parentInitialPassword || "");
     if (parentPassword && parentPassword.length < 4) {
       return "학부모 계정 초기 비밀번호는 4자 이상이어야 합니다.";
@@ -201,6 +210,7 @@ export default function EditStudentModal({
         : undefined;
       await updateStudent(initialValue.id, {
         ...form,
+        parentInitialPassword: form.parentPhone ? form.parentInitialPassword : undefined,
         customFields: activeCustomFields,
         noPhone,
       });
@@ -263,23 +273,42 @@ export default function EditStudentModal({
               data-invalid={!String(form.psNumber || "").trim() ? "true" : "false"}
               disabled={busy}
             />
+            {jsw && <NoStudentPhone checked={withoutPhone} disabled={busy} onChange={checked => {
+              setWithoutPhone(checked);
+              if (checked) handlePhoneChange("studentPhone", "");
+            }} />}
+            {!withoutPhone && (
             <div className="modal-phone-row">
-              <span className="modal-phone-label">학부모 전화번호 (필수)</span>
-              <span className="modal-phone-desc">알림톡·연락 수신용입니다.</span>
+              <span className="modal-phone-label">학생 전화번호{jsw && " (필수)"}</span>
+              <span className="modal-phone-desc">학생 본인 번호(010 포함 11자리)를 입력하세요.</span>
+              <PhoneInput010Blocks
+                value={form.studentPhone ?? ""}
+                onChange={(v) => handlePhoneChange("studentPhone", v)}
+                disabled={busy}
+                blockClassName="modal-phone-block"
+                inputClassName="modal-phone-block-input"
+                aria-label="학생 전화"
+              />
+            </div>
+            )}
+            <div className="modal-phone-row">
+              <span className="modal-phone-label">{jsw && !withoutPhone ? "학부모 전화번호 (선택)" : "학부모 전화번호 (필수)"}</span>
+              <span className="modal-phone-desc">{jsw ? withoutPhone ? "학생 대신 연락받을 번호입니다." : "학부모를 선택한 경우에만 연락합니다." : "알림톡·연락 수신용입니다."}</span>
               <PhoneInput010Blocks
                 value={form.parentPhone ?? ""}
                 onChange={(v) => handlePhoneChange("parentPhone", v)}
                 disabled={busy}
                 blockClassName="modal-phone-block"
                 inputClassName="modal-phone-block-input"
-                data-invalid={!String(form.parentPhone || "").trim()}
-                data-required="true"
+                data-invalid={(!jsw || withoutPhone) && !form.parentPhone}
+                data-required={!jsw || withoutPhone ? "true" : undefined}
                 aria-label="학부모 전화"
               />
               {fieldErrors.parentPhone ? (
                 <span className="modal-hint" role="alert">{fieldErrors.parentPhone}</span>
               ) : null}
             </div>
+            {(!jsw || form.parentPhone) && (
             <div>
               <label className="modal-phone-label" htmlFor="edit-parent-initial-password">
                 학부모 계정 초기 비밀번호
@@ -304,18 +333,7 @@ export default function EditStudentModal({
                 <span className="modal-hint" role="alert">{fieldErrors.parentInitialPassword}</span>
               ) : null}
             </div>
-            <div className="modal-phone-row">
-              <span className="modal-phone-label">학생 전화번호</span>
-              <span className="modal-phone-desc">학생 본인 번호(010 포함 11자리)를 입력하세요.</span>
-              <PhoneInput010Blocks
-                value={form.studentPhone ?? ""}
-                onChange={(v) => handlePhoneChange("studentPhone", v)}
-                disabled={busy}
-                blockClassName="modal-phone-block"
-                inputClassName="modal-phone-block-input"
-                aria-label="학생 전화"
-              />
-            </div>
+            )}
           </div>
 
           {/* 선택 입력 — 강조색 없음, 입체감만 유지 (Create와 동일) */}

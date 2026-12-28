@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useEffect, useState } from "react";
 import { FiMessageSquare } from "react-icons/fi";
 
@@ -24,19 +25,20 @@ export default function AccountGuidanceModal({
   student,
   onSuccess,
 }: AccountGuidanceModalProps) {
+  const jsw = useJeongseongwonProgram();
   const studentRecipient = student.studentPhone || student.parentPhone || "";
   const parentRecipient = student.parentPhone || "";
   const hasStudentRecipient = Boolean(studentRecipient);
   const hasParentRecipient = Boolean(parentRecipient);
   const [target, setTarget] = useState<AccountGuidanceSelection>(
-    hasStudentRecipient && hasParentRecipient ? "both" : hasStudentRecipient ? "student" : "parent",
+    !jsw && hasStudentRecipient && hasParentRecipient ? "both" : hasStudentRecipient ? "student" : "parent",
   );
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setTarget(hasStudentRecipient && hasParentRecipient ? "both" : hasStudentRecipient ? "student" : "parent");
-  }, [hasParentRecipient, hasStudentRecipient, open]);
+    setTarget(!jsw && hasStudentRecipient && hasParentRecipient ? "both" : hasStudentRecipient ? "student" : "parent");
+  }, [hasParentRecipient, hasStudentRecipient, open, jsw]);
 
   if (!open) return null;
 

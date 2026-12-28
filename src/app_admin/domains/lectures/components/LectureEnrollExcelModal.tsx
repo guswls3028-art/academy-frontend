@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/lectures/components/LectureEnrollExcelModal.tsx
 // 엑셀 업로드: docs/EXCEL-WORKFLOWS.md — studentExcel + ExcelUploadZone
 // 기존 활성 학생만 매칭해 수강등록 + 1차시 생성 + 차시 등록·출결. 강의명 확인 후 진행.
@@ -34,6 +35,7 @@ export default function LectureEnrollExcelModal({
   onClose,
   onSuccess,
 }: Props) {
+  const studentFirst = useJeongseongwonProgram();
   const slm = useSchoolLevelMode();
   const [busy, setBusy] = useState(false);
   const [parsed, setParsed] = useState<ParseStudentExcelResult | null>(null);
@@ -63,7 +65,7 @@ export default function LectureEnrollExcelModal({
     setParsed(null);
     setSelectedFile(null);
     try {
-      const result = await parseStudentExcel(file, false); // Existing-student matching does not write profile fields.
+      const result = await parseStudentExcel(file, false, studentFirst); // Existing-student matching does not write profile fields.
       if (readVersion !== readVersionRef.current) return;
       if (!result.rows.length && !result.issues?.length) {
         feedback.error("등록할 학생 데이터가 없습니다.");
@@ -131,7 +133,7 @@ export default function LectureEnrollExcelModal({
                 <Button
                   intent="secondary"
                   onClick={() => {
-                    void downloadStudentExcelTemplate(slm.mode).catch(() => feedback.error("엑셀 양식 다운로드에 실패했습니다."));
+                    void downloadStudentExcelTemplate(slm.mode, [], studentFirst).catch(() => feedback.error("엑셀 양식 다운로드에 실패했습니다."));
                   }}
                   disabled={busy}
                 >
@@ -159,7 +161,7 @@ export default function LectureEnrollExcelModal({
                     </div>
                   </div>
                   <p className={`mt-2 text-[13px] ${styles.confirmHint}`}>
-                    학생 명부에 이미 등록된 활성 학생만 이름·학부모 전화번호로 매칭합니다. 명부에 없는 학생은 새로 만들지 않습니다.
+                    {studentFirst ? "학생 이름과 학생 번호로 찾습니다. 학생 휴대폰이 없으면 학부모 번호를 입력하세요." : "학생 명부에 이미 등록된 활성 학생만 이름·학부모 전화번호로 매칭합니다."} 명부에 없는 학생은 새로 만들지 않습니다.
                   </p>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/lectures/components/SessionEnrollModal.tsx
 // 차시(세션) 수강생 등록 — 기존 학생 추가(전체 명단 테이블) | 신규 학생 추가(학생추가모달)
 /* eslint-disable no-restricted-syntax */
@@ -231,6 +232,7 @@ export default function SessionEnrollModal({
 }: Props) {
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const studentFirst = useJeongseongwonProgram();
   const slm = useSchoolLevelMode();
   const [overlayStudentId, setOverlayStudentId] = useState<number | null>(null);
   // P2 (2026-05-13): "신규 학생 추가" 탭은 모달을 여는 함정 동작이라 탭 제거.
@@ -679,7 +681,7 @@ export default function SessionEnrollModal({
     setExcelPendingRowCount(0);
     setExcelIssues([]);
     try {
-      const result = await parseStudentExcel(file, false); // Existing-student matching does not write profile fields.
+      const result = await parseStudentExcel(file, false, studentFirst); // Existing-student matching does not write profile fields.
       if (readVersion !== excelReadVersionRef.current) return;
       if (!result.rows.length && !result.issues?.length) {
         feedback.error("등록할 학생 데이터가 없습니다.");
@@ -695,7 +697,7 @@ export default function SessionEnrollModal({
       excelReadLockRef.current = false;
       setExcelUploading(false);
     }
-  }, [excelUploading]);
+  }, [excelUploading, studentFirst]);
 
   const handleExcelEnrollSubmit = useCallback(async () => {
     if (
@@ -723,7 +725,7 @@ export default function SessionEnrollModal({
           { label: "파일", value: excelPendingFile.name },
           { label: "매칭 요청", value: `${excelPendingRowCount}명`, tone: "accent" },
           ...(excelIssues.length ? [{ label: "입력 확인", value: `${excelIssues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
-          { label: "매칭 기준", value: "이름 · 학부모 연락처" },
+          { label: "매칭 기준", value: studentFirst ? "이름 · 학생 번호 (휴대폰이 없으면 학부모 번호)" : "이름 · 학부모 연락처" },
           { label: "초기 출결", value: "미입력" },
         ],
         note: "강의 수강이 없던 학생은 함께 수강 등록되며 첫 수강 계정 안내가 예약될 수 있습니다. 퇴원한 차시에 다시 등록할 때만 강의에 설정된 자동 수납 항목이 새로 배정되거나 다시 활성화될 수 있습니다.",
@@ -1474,7 +1476,7 @@ export default function SessionEnrollModal({
                   <button
                     type="button"
                     onClick={() => {
-                      void downloadStudentExcelTemplate(slm.mode).catch(() => feedback.error("엑셀 양식 다운로드에 실패했습니다."));
+                      void downloadStudentExcelTemplate(slm.mode, [], studentFirst).catch(() => feedback.error("엑셀 양식 다운로드에 실패했습니다."));
                     }}
                     className="text-[11px] text-[var(--color-brand-primary)] hover:underline inline-flex items-center gap-1"
                     title="엑셀 양식 샘플 다운로드"

@@ -1,3 +1,6 @@
+import { useJeongseongwonProgram } from "@/shared/program";
+import { contactError } from "@/shared/product/students/contactError";
+import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/students/pages/StudentDetailPage.tsx
@@ -831,6 +834,8 @@ function EditStudentSheet({
   const [showRemoval, setShowRemoval] = useState(false);
   const confirm = useConfirm();
   const [name, setName] = useState(student?.name ?? "");
+  const jsw = useJeongseongwonProgram();
+  const [noPhone, setNoPhone] = useState(false);
   const [phone, setPhone] = useState(student?.studentPhone ?? "");
   const [parentPhone, setParentPhone] = useState(student?.parentPhone ?? "");
   const [school, setSchool] = useState(student?.school ?? "");
@@ -843,15 +848,20 @@ function EditStudentSheet({
   useEffect(() => {
     if (!open) return;
     setName(student.name ?? "");
+    setNoPhone(jsw && !student.studentPhone && !!student.parentPhone);
     setPhone(student.studentPhone ?? "");
     setParentPhone(student.parentPhone ?? "");
     setSchool(student.school ?? "");
     setGrade(student.grade != null ? String(student.grade) : "");
     setCustomFields({ ...student.customFields });
-  }, [open, student]);
+  }, [open, student, jsw]);
 
   const mutation = useMutation({
-    mutationFn: () => updateStudent(studentId, {
+    mutationFn: async () => {
+      const issue = jsw && contactError(phone.replace(/\D/g, ""), parentPhone.replace(/\D/g, ""), noPhone);
+      if (issue) throw new Error(issue);
+      return updateStudent(studentId, {
+      ...(jsw ? { no_phone: noPhone } : {}),
       name,
       phone,
       parent_phone: parentPhone,
@@ -865,7 +875,8 @@ function EditStudentSheet({
           customFields[definition.key] ?? null,
         ]),
       ),
-    }),
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: teacherStudentsQueryKeys.student(studentId) });
       qc.invalidateQueries({ queryKey: teacherStudentsQueryKeys.students });
@@ -893,8 +904,9 @@ function EditStudentSheet({
     <BottomSheet open={open} onClose={onClose} title="학생 정보 편집">
       <div className="flex flex-col gap-2.5" style={{ padding: "var(--tc-space-3) 0" }}>
         <EditField label="이름" value={name} onChange={setName} />
-        <EditField label="학생 전화" value={phone} onChange={setPhone} type="tel" />
-        <EditField label="학부모 전화" value={parentPhone} onChange={setParentPhone} type="tel" />
+        {jsw && <NoStudentPhone checked={noPhone} onChange={checked => { setNoPhone(checked); if (checked) setPhone(""); }} />}
+        {!noPhone && <EditField label={jsw ? "학생 전화 (필수)" : "학생 전화"} value={phone} onChange={setPhone} type="tel" />}
+        <EditField label={jsw && !noPhone ? "학부모 전화 (선택)" : "학부모 전화"} value={parentPhone} onChange={setParentPhone} type="tel" />
         <EditField label="학교" value={school} onChange={setSchool} />
         <EditField label="학년" value={grade} onChange={setGrade} />
         {customFieldDefinitions.map((definition) => (

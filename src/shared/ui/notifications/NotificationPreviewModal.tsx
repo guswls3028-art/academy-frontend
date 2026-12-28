@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 // features/messages/components/NotificationPreviewModal.tsx
 // 수동 알림 발송 미리보기 모달 — preview → confirm 2단계
 // 출결(session 기반) + 범용(student_ids 기반) 모두 지원
@@ -87,10 +88,17 @@ export default function NotificationPreviewModal(props: Props) {
     ? [props.mode, props.sessionId, props.notificationType, props.sendTo]
     : [props.mode, props.trigger, props.studentIds, props.sendTo, props.context, props.contextSource, props.contextPerStudent]);
   // A new input starts a new review. Late responses belong to the old session.
-  return <NotificationPreviewSession key={requestKey} {...props} />;
+  return <RecipientPreview key={requestKey} {...props} />;
 }
 
-function NotificationPreviewSession(props: Props) {
+function RecipientPreview(props: Props) {
+  const jsw = useJeongseongwonProgram();
+  const [recipient, select] = useState<"student" | "parent">("student");
+  if (!jsw) return <NotificationPreviewSession {...props} />;
+  return <NotificationPreviewSession key={recipient} {...props} sendTo={recipient} selectRecipient={select} />;
+}
+
+function NotificationPreviewSession(props: Props & { selectRecipient?: (recipient: "student" | "parent") => void }) {
   const { open, onClose, sendTo = "parent" } = props;
   const [preview, setPreview] = useState<NotificationPreviewPayload | null>(null);
   const [agreed, setAgreed] = useState(false);
@@ -202,6 +210,17 @@ function NotificationPreviewSession(props: Props) {
         type="action"
       />
       <ModalBody>
+        {props.selectRecipient && !confirmed && (
+          <fieldset className="mb-4 flex flex-wrap items-center gap-3 text-sm" disabled={confirmMutation.isPending}>
+            <legend className="mb-1 font-semibold">받는 사람</legend>
+            {(["student", "parent"] as const).map(role => <label key={role} className="inline-flex items-center gap-2 py-2">
+              <input type="radio" name="notice-recipient" checked={sendTo === role}
+                onChange={() => { if (!confirmingRef.current) props.selectRecipient?.(role); }} />
+              {role === "student" ? "학생" : "학부모"}
+            </label>)}
+            {sendTo === "student" && <span>휴대폰이 없는 학생은 학부모가 대신 받습니다.</span>}
+          </fieldset>
+        )}
         {previewMutation.isPending && (
           <div className="notification-preview__loading">미리보기를 준비하고 있습니다.</div>
         )}

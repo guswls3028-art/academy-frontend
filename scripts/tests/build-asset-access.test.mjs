@@ -135,3 +135,32 @@ test("student reminders ignore payloads and open the student assistant without n
   assert.ok(closed);
   assert.deepEqual(opened, [origin + "/student/dashboard?assistant=pending"]);
 });
+
+test("chat push flags the installed app, wakes only student windows and opens a fixed inbox", async () => {
+  const handlers = new Map();
+  const origin = "https://academy.example";
+  const notices = [], opened = [], signals = [];
+  let flags = 0;
+  const self = {
+    location: { origin }, navigator: { setAppBadge: async () => flags++ },
+    addEventListener: (type, handler) => handlers.set(type, handler),
+    registration: { showNotification: async (title, options) => notices.push({ title, ...options }) },
+    clients: {
+      openWindow: async url => opened.push(url),
+      matchAll: async () => ["/student/dashboard", "/workspace"].map(path => ({
+        url: origin + path, postMessage: data => signals.push([path, data.type]),
+      })),
+    },
+  };
+  runInNewContext(readFileSync("public/student-sw.js", "utf8"), { self, URL, importScripts() {} });
+  let task;
+  const waitUntil = promise => { task = promise; };
+  handlers.get("push")({ data: { json: () => ({ type: "chat-message", body: "private", url: "https://elsewhere/" }) }, waitUntil });
+  await task;
+  assert.equal(flags, 1);
+  assert.deepEqual(signals, [["/student/dashboard", "chat-message"]]);
+  assert.doesNotMatch(JSON.stringify(notices), /private|elsewhere/);
+  handlers.get("notificationclick")({ notification: { ...notices[0], close() {} }, waitUntil });
+  await task;
+  assert.deepEqual(opened, [origin + "/student/messages"]);
+});

@@ -1,3 +1,6 @@
+import { useJeongseongwonProgram } from "@/shared/program";
+import { contactError } from "@/shared/product/students/contactError";
+import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 // PATH: src/app_admin/domains/students/components/StudentCreateModal.tsx
 // 학생 등록 모달 — 초기 선택(1명만 등록 / 엑셀 업로드) 후 해당 폼 표시
 
@@ -96,6 +99,7 @@ function createInitialForm(defaultSchoolType: SchoolType): StudentCreateForm {
 /* ── 첫 수강 계정 안내 알림톡 고정 안내 ── */
 
 function WelcomeMessageNotice() {
+  const jsw = useJeongseongwonProgram();
   return (
     <div className={styles.welcomeToggle} data-checked="true">
       <div className={styles.welcomeIcon} data-checked="true">
@@ -106,7 +110,7 @@ function WelcomeMessageNotice() {
           첫 수강 확정 시 계정 안내 발송
         </span>
         <div className={styles.welcomeDescription}>
-          학생 명부 등록만으로는 발송되지 않으며, 실제 강의의 수강생으로 처음 확정될 때 학생·학부모에게 알림톡이 발송됩니다.
+          {jsw ? "처음 수강할 때 학생에게 계정 안내를 보냅니다. 휴대폰이 없는 학생은 학부모 번호로 받습니다." : "학생 명부 등록만으로는 발송되지 않으며, 실제 강의의 수강생으로 처음 확정될 때 학생·학부모에게 알림톡이 발송됩니다."}
         </div>
       </div>
     </div>
@@ -138,6 +142,8 @@ export default function StudentCreateModal({
   const loginHintId = useId();
   const schoolHintId = useId();
   const confirm = useConfirm();
+  const jsw = useJeongseongwonProgram();
+  const [noPhone, setNoPhone] = useState(false);
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const confirmationInFlightRef = useRef(false);
   const excelReadVersionRef = useRef(0);
@@ -157,6 +163,7 @@ export default function StudentCreateModal({
     excelReadVersionRef.current += 1;
     if (!open) return;
     setMode("choice");
+    setNoPhone(false);
     setBusy(excelSubmissionRef.current);
     confirmationInFlightRef.current = false;
     onBulkProgress?.(null);
@@ -174,7 +181,7 @@ export default function StudentCreateModal({
     setSelectedExcelFile(null);
     setParsedExcel(null);
     try {
-      const parsed = await parseStudentExcel(file);
+      const parsed = await parseStudentExcel(file, true, jsw);
       if (readVersion !== excelReadVersionRef.current) return;
       if (!parsed.rows.length && !parsed.issues?.length) {
         feedback.error("등록할 학생 데이터가 없습니다.");
@@ -217,6 +224,7 @@ export default function StudentCreateModal({
     if (form.parentInitialPassword && form.parentInitialPassword.length < 4) return "학부모 초기 비밀번호를 4자 이상 입력해 주세요.";
 
     const parent = String(form.parentPhone || "").trim();
+    if (jsw) return contactError(form.studentPhone, parent, noPhone);
     if (!parent || parent.length !== 11) return "학부모 전화번호를 입력해 주세요. (010 뒤 8자리)";
     if (!/^010\d{8}$/.test(parent)) return "학부모 전화번호는 010 뒤 8자리 숫자여야 합니다.";
 
@@ -449,6 +457,7 @@ export default function StudentCreateModal({
     const passwordChoice = await confirmPasswords({
       title: "학생 일괄 등록 최종 확인",
       studentPhoneAvailable: parsedExcel.rows.every((row) => !row.usesIdentifier && /^010\d{8}$/.test(row.studentPhone)),
+      skipParent: jsw && parsedExcel.rows.every(row => !row.parentPhone),
       parentPhoneAvailable: parsedExcel.rows.every((row) => /^010\d{8}$/.test(row.parentPhone)),
       message: "파일과 등록 인원을 확인해 주세요. 확인 후 작업박스에서 처리 결과를 볼 수 있습니다.",
       review: {
@@ -682,13 +691,32 @@ export default function StudentCreateModal({
                 비우면 학생 전화번호를 아이디로 사용합니다. 학생 본인 번호가 없으면 아이디가 자동으로 정해집니다.
               </p>
             </div>
-            <p className="modal-hint">등록 마지막 확인창에서 학생과 학부모의 초기 비밀번호를 각각 선택합니다.</p>
+            <p className="modal-hint">{jsw ? "등록 전 계정과 초기 비밀번호를 확인합니다." : "등록 마지막 확인창에서 학생과 학부모의 초기 비밀번호를 각각 선택합니다."}</p>
+            {jsw && <NoStudentPhone checked={noPhone} disabled={busy} onChange={checked => {
+              setSubmitError("");
+              setNoPhone(checked);
+              if (checked) setForm(p => ({ ...p, studentPhone: "" }));
+            }} />}
+            {!noPhone && (
             <div className="modal-phone-row">
-              <span className="modal-phone-label">학부모 전화번호 (필수)</span>
-              <span className="modal-phone-desc">알림톡·연락 수신용입니다.</span>
+              <span className="modal-phone-label">{jsw ? "학생 전화번호 (필수)" : "학생 전화번호 (선택)"}</span>
+              {!jsw && <span className="modal-phone-desc">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다.</span>}
+              <PhoneInput010Blocks
+                value={form.studentPhone ?? ""}
+                onChange={(v) => { setSubmitError(""); setForm((p) => ({ ...p, studentPhone: v })); }}
+                disabled={busy}
+                blockClassName="modal-phone-block"
+                inputClassName="modal-phone-block-input"
+                aria-label="학생 전화"
+              />
+            </div>
+            )}
+            <div className="modal-phone-row">
+              <span className="modal-phone-label">{jsw && !noPhone ? "학부모 전화번호 (선택)" : "학부모 전화번호 (필수)"}</span>
+              <span className="modal-phone-desc">{jsw ? noPhone ? "학생 대신 연락받을 번호입니다." : "학부모를 선택한 경우에만 연락합니다." : "알림톡·연락 수신용입니다."}</span>
               <PhoneInput010Blocks
                 value={form.parentPhone ?? ""}
-                onChange={(v) => setForm((p) => ({ ...p, parentPhone: v }))}
+                onChange={(v) => { setSubmitError(""); setForm((p) => ({ ...p, parentPhone: v })); }}
                 disabled={busy}
                 blockClassName="modal-phone-block"
                 inputClassName="modal-phone-block-input"
@@ -700,18 +728,6 @@ export default function StudentCreateModal({
 
           {/* 선택 입력 블록 */}
           <div className="modal-form-group modal-form-group--neutral">
-            <div className="modal-phone-row">
-              <span className="modal-phone-label">학생 전화번호 (선택)</span>
-              <span className="modal-phone-desc">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다.</span>
-              <PhoneInput010Blocks
-                value={form.studentPhone ?? ""}
-                onChange={(v) => setForm((p) => ({ ...p, studentPhone: v }))}
-                disabled={busy}
-                blockClassName="modal-phone-block"
-                inputClassName="modal-phone-block-input"
-                aria-label="학생 전화"
-              />
-            </div>
             <div className={`modal-form-row modal-form-row--1-auto-auto ${styles.schoolRow}`}>
               <input
                 name="school"
@@ -839,12 +855,12 @@ export default function StudentCreateModal({
                   학생 명단 선택
                 </span>
               </div>
-              <span className={styles.excelSectionDescription}>이름·학부모 전화번호 필수</span>
+              <span className={styles.excelSectionDescription}>{jsw ? "이름과 학생 전화번호를 입력하세요. 학생 휴대폰이 없으면 학생 번호를 비우고 학부모 번호를 입력하세요." : "이름·학부모 전화번호 필수"}</span>
             </div>
             <Button
               intent="secondary"
               onClick={() => {
-                void downloadStudentExcelTemplate(slm.mode, customFieldDefinitions)
+                void downloadStudentExcelTemplate(slm.mode, customFieldDefinitions, jsw)
                   .catch(() => feedback.error("엑셀 양식 다운로드에 실패했습니다."));
               }}
               disabled={busy}
@@ -930,7 +946,7 @@ export default function StudentCreateModal({
               </div>
               <span className={styles.excelSectionDescription}>기존 계정의 비밀번호는 바뀌지 않음</span>
             </div>
-            <p className="modal-hint">등록 마지막 확인창에서 학생·학부모 각각의 초기 비밀번호 방식을 선택합니다.</p>
+            <p className="modal-hint">{jsw ? "등록할 계정의 초기 비밀번호를 마지막에 선택합니다." : "등록 마지막 확인창에서 학생·학부모 각각의 초기 비밀번호 방식을 선택합니다."}</p>
           </section>
 
           <aside className={styles.identityGuide} aria-label="기존 학생 확인 규칙">

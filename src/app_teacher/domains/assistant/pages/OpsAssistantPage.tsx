@@ -48,7 +48,7 @@ export default function OpsAssistantPage() {
 }
 
 function reviewKey(row: OpsPreviewRow) {
-  return JSON.stringify([row.name, row.student_phone, row.parent_phone, row.student_match.id,
+  return JSON.stringify([row.name, row.student_phone, row.parent_phone, row.no_phone, row.student_match.id,
     row.student_match.status, row.selected_lecture_id, row.session_order, row.remove_enrollment_id,
     row.actions, row.profile_changes, row.video_targets, row.notice_targets]);
 }
@@ -224,7 +224,7 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
       setRows(analysis ? next.rows.map((row, index) => {
         const old = rows[index];
         return {
-          ...row, name: old.name, student_phone: old.student_phone, parent_phone: old.parent_phone,
+          ...row, name: old.name, student_phone: old.student_phone, no_phone: old.no_phone, parent_phone: old.parent_phone,
           school: old.school, school_type: old.school_type, grade: old.grade,
           selected_lecture_id: old.selected_lecture_id, session_order: old.session_order,
           remove_enrollment_id: null,
@@ -298,6 +298,7 @@ function Assistant({ scope }: { scope: TeacherTaskScope }) {
           confirmText: "확정하고 실행",
           studentAlreadySelected: !newStudents.length,
           studentPhoneAvailable: newStudents.every((row) => /^010\d{8}$/.test(row.student_phone) && row.student_phone !== row.parent_phone),
+          skipParent: needsAccounts.every(row => !row.parent_phone),
           parentPhoneAvailable: needsAccounts.every((row) => /^010\d{8}$/.test(row.parent_phone)),
         });
         if (!choice) return;

@@ -1,3 +1,4 @@
+import MessageNotificationBar from "./MessageNotificationBar";
 /**
  * 학생 앱 전역 레이아웃 — 전체화면 고정, 모바일 특화
  * 테넌트별 테마: STUDENT_THEME_BY_TENANT → data-student-theme → theme/tenants/{theme}.css
@@ -313,6 +314,10 @@ function StudentLayoutInner() {
         {studentContextReady && (
           <>
             <StudentTopBar tenantCode={tenantCode} onMenuClick={openDrawer} academyStudent={jswStudent} />
+            {!supportInfo && !isStudentSupportWindow() && user && isJeongseongwon(program) && (jswStudent || isParent) && (
+              <MessageNotificationBar key={[user.id, user.tenantRole, selectedParentStudentId].join("-")}
+                parent={isParent} userId={user.id} />
+            )}
             {isParent && linkedStudentCount > 1 && (
               <ParentChildSwitcher
                 selectedStudentId={selectedParentStudentId}
