@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/students/pages/StudentsRequestsPage.tsx
 // 선생용: 가입 신청 — 패널형 카드 UI (PanelWithTreeLayout SSOT 준수, 학생 도메인 정합)
 
@@ -231,6 +232,7 @@ function DeletedAccountRecoveryModal({
 export default function StudentsRequestsPage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const jsw = useJeongseongwonProgram();
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const approvalConfirmationRef = useRef(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -427,7 +429,8 @@ export default function StudentsRequestsPage() {
     if (!selectedList.length || approvalConfirmationRef.current || busy) return;
     approvalConfirmationRef.current = true;
     try {
-      const choice = await confirmPasswords({ title: "가입 승인 최종 확인", message: `선택한 ${selectedList.length}건을 승인합니다. 가입 신청에서 선택한 비밀번호는 유지하며, 선택이 없는 신청의 신규 학부모 비밀번호만 지정합니다.`, confirmText: "승인", studentAlreadySelected: true, parentAlreadySelected: selectedList.every((r) => r.parentPasswordSelected), parentPhoneAvailable: selectedList.every((r) => /^010\d{8}$/.test(r.parentPhone ?? "")) });
+      const accounts = jsw ? selectedList.filter(student => student.parentPhone) : selectedList;
+      const choice = await confirmPasswords({ title: "가입 승인 최종 확인", message: `선택한 ${selectedList.length}건을 승인합니다. 가입 신청에서 선택한 비밀번호는 유지하며, 선택이 없는 신청의 신규 학부모 비밀번호만 지정합니다.`, confirmText: "승인", studentAlreadySelected: true, parentAlreadySelected: accounts.every((r) => r.parentPasswordSelected), skipParent: jsw && accounts.length === 0, parentPhoneAvailable: accounts.every((r) => /^010\d{8}$/.test(r.parentPhone ?? "")) });
       if (choice) await bulkApproveMutation.mutateAsync({ ids: selectedList.map((r) => r.id), choice }).catch(() => undefined);
     } finally { approvalConfirmationRef.current = false; }
   };

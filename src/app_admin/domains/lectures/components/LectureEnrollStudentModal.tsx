@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchLectureEnrollments } from "@/shared/api/contracts/enrollments";
@@ -45,6 +46,7 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
   const [grade, setGrade] = useState(0);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Map<number, ClientStudent>>(new Map());
+  const studentFirst = useJeongseongwonProgram();
   const notice = useNoticeRegistration(lectureId);
   const saving = notice.busy;
   const [selectionMessage, setSelectionMessage] = useState("");
@@ -271,8 +273,8 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
                     <span>{[student.school, student.grade && `${student.grade}학년`].filter(Boolean).join(" · ") || "학교 정보 없음"}</span>
                   </div>
                   <div className="lecture-enroll-picker__selected-contacts">
-                    <span>학생 <bdi>{student.studentPhone ? formatPhone(student.studentPhone) : "번호 없음"}</bdi>{notice.choices.student_notice === "skip" && <small>발송 안 함</small>}</span>
-                    <span>학부모 <bdi>{student.parentPhone ? formatPhone(student.parentPhone) : "번호 없음"}</bdi>{notice.choices.parent_notice === "skip" && <small>발송 안 함</small>}</span>
+                    <span>학생 <bdi>{student.studentPhone ? formatPhone(student.studentPhone) : studentFirst && student.parentPhone ? "학부모 번호로 대체" : "번호 없음"}</bdi>{notice.choices.student_notice === "skip" && <small>발송 안 함</small>}</span>
+                    <span>학부모 <bdi>{student.parentPhone ? formatPhone(student.parentPhone) : "번호 없음"}</bdi>{(notice.choices.parent_notice === "skip" || (studentFirst && notice.choices.parent_notice === "auto")) && <small>발송 안 함</small>}</span>
                   </div>
                   <button type="button" disabled={selectionLocked}
                     title={`${student.name} 선택 해제`}

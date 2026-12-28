@@ -313,6 +313,9 @@ export default function LoginPage() {
             <button type="submit" className={styles.btnPrimary} aria-disabled={pending || undefined} data-testid="login-submit">
               {pending ? "로그인 중..." : "로그인"}
             </button>
+            {isJeongseongwon && <p className={academyStyles.assist}>
+              학생·학부모는 로그인 후 상단에서 앱 설치와 메시지 알림을 설정할 수 있어요.
+            </p>}
             <div className={styles.links} data-auth-part="account-links">
               {(hasLanding || tenantCode === "godmin") && (
                 <Link to="/landing" className={styles.link}>

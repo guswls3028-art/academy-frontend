@@ -247,6 +247,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/admin/payment-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["billing_admin_payment_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/admin/tax-invoices/{id}/mark-issued/": {
         parameters: {
             query?: never;
@@ -533,6 +549,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/overdue-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["billing_overdue_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/payment-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["billing_payment_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/profile/": {
         parameters: {
             query?: never;
@@ -555,6 +603,22 @@ export interface paths {
          *     결제자 정보 조회/수정.
          */
         patch: operations["billing_profile_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/billing/statement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["billing_statement_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/billing/webhooks/toss/": {
@@ -860,6 +924,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clinic/schedule-commands/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["clinic_schedule_commands_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clinic/schedule-commands/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["clinic_schedule_commands_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clinic/sessions/": {
         parameters: {
             query?: never;
@@ -953,6 +1049,22 @@ export interface paths {
          *     - 세션 참가자 리마인더 발송
          */
         post: operations["clinic_sessions_send_reminder_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clinic/sessions/{session_id}/booking-prompt/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["clinic_sessions_booking_prompt_retrieve"];
+        put: operations["clinic_sessions_booking_prompt_update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1163,6 +1275,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/admin/qna-assignments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_admin_qna_assignments_retrieve"];
+        put: operations["community_admin_qna_assignments_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/admin/reports/": {
         parameters: {
             query?: never;
@@ -1314,6 +1442,86 @@ export interface paths {
          *     GET    /api/v1/community/admin/user-blocks/                              — 차단 사용자 list
          */
         delete: operations["community_admin_user_blocks_destroy_2"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/counsel-slots/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_counsel_slots_list"];
+        put?: never;
+        post: operations["community_counsel_slots_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/counsel-slots/{id}/book/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_counsel_slots_book_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/counsel-slots/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_counsel_slots_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/counsel-slots/{id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_counsel_slots_close_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/counsel-slots/{id}/move/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_counsel_slots_move_create"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1533,7 +1741,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Post CRUD. tenant from request. list: ?node_id= or admin list. */
+        /** @description 교직원 질문 목록은 담당 필터와 선택 집계를 지원합니다. 학생 본인 목록은 기존 배열 응답을 유지합니다. */
         get: operations["community_posts_list"];
         put?: never;
         /** @description Post CRUD. tenant from request. list: ?node_id= or admin list. */
@@ -1803,6 +2011,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/posts/{post_id}/attachments/{att_id}/activity/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_posts_attachments_activity_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/posts/{post_id}/attachments/{att_id}/open/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_posts_attachments_open_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/posts/{post_id}/read/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["community_posts_read_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/posts/{post_id}/resource-settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_posts_resource_settings_retrieve"];
+        put: operations["community_posts_resource_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/posts/board/": {
         parameters: {
             query?: never;
@@ -1888,6 +2160,70 @@ export interface paths {
         };
         /** @description GET /community/posts/notices/ — 공지 목록. */
         get: operations["community_posts_notices_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/qna-lectures/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_qna_lectures_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/resource-folders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_resource_folders_retrieve"];
+        put?: never;
+        post: operations["community_resource_folders_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/resource-folders/{folder_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["community_resource_folders_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["community_resource_folders_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/community/resource-library/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_resource_library_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2881,6 +3217,22 @@ export interface paths {
         patch: operations["core_program_partial_update"];
         trace?: never;
     };
+    "/api/v1/core/program/student-home/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["core_program_student_home_retrieve"];
+        put: operations["core_program_student_home_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/core/student-grade-report-layout/": {
         parameters: {
             query?: never;
@@ -3655,6 +4007,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exams/{exam_id}/online-access/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exams_online_access_retrieve"];
+        put: operations["exams_online_access_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exams/{exam_id}/questions/": {
         parameters: {
             query?: never;
@@ -4288,6 +4656,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fees/deposit-account/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fees_deposit_account_retrieve"];
+        put: operations["fees_deposit_account_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fees/invoices/": {
         parameters: {
             query?: never;
@@ -4321,6 +4705,22 @@ export interface paths {
         patch: operations["fees_invoices_partial_update"];
         trace?: never;
     };
+    "/api/v1/fees/invoices/{id}/guide/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fees_invoices_guide_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fees/invoices/generate/": {
         parameters: {
             query?: never;
@@ -4332,6 +4732,22 @@ export interface paths {
         put?: never;
         /** @description 월 청구서 일괄 생성. */
         post: operations["fees_invoices_generate_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fees/invoices/reminders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fees_invoices_reminders_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4596,6 +5012,22 @@ export interface paths {
         put?: never;
         /** @description 템플릿 불러오기 시 serializer 검증 없이 생성. */
         post: operations["homeworks_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/homeworks/{homework_id}/grade-scale/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["homeworks_grade_scale_retrieve"];
+        put: operations["homeworks_grade_scale_update"];
+        post: operations["homeworks_grade_scale_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7556,6 +7988,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/videos/{video_id}/attendance-delivery/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["media_videos_attendance_delivery_retrieve"];
+        put: operations["media_videos_attendance_delivery_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/videos/{video_id}/captions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["media_videos_captions_retrieve"];
+        put: operations["media_videos_captions_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/videos/{video_id}/captions/viewer/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description 재생 권한 / 정책 / 공통 로직
+         *
+         *     Access Mode 정의:
+         *     - FREE_REVIEW: 복습 모드 (제한 없음)
+         *     - PROCTORED_CLASS: 온라인 수업 대체 (제한 적용)
+         *     - BLOCKED: 접근 차단
+         */
+        get: operations["media_videos_captions_viewer_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/videos/{video_id}/comments/": {
         parameters: {
             query?: never;
@@ -7650,6 +8138,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["media_videos_review_watch_students_allowance_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/media/videos/{video_id}/watch-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["media_videos_watch_requests_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/media/videos/bulk-policy/": {
@@ -8906,6 +9410,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/admin/exams/{exam_id}/choice-analysis/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_exams_choice_analysis_retrieve"];
+        put: operations["results_admin_exams_choice_analysis_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/": {
         parameters: {
             query?: never;
@@ -9001,6 +9521,38 @@ export interface paths {
         patch: operations["results_admin_exams_enrollments_objective_partial_update"];
         trace?: never;
     };
+    "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/scan/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["results_admin_exams_enrollments_scan_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/scan/{page}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_exams_enrollments_scan_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/score/": {
         parameters: {
             query?: never;
@@ -9058,6 +9610,38 @@ export interface paths {
         head?: never;
         /** @description Complete only missing OMR scores by question ID and return the current grade. A stale version returns 409 without changing any scores. */
         patch: operations["results_admin_exams_manual_grading_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/results/admin/exams/{exam_id}/question-types/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_exams_question_types_retrieve"];
+        put: operations["results_admin_exams_question_types_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/exams/{exam_id}/question-types/report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_exams_question_types_report_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/results/admin/exams/{exam_id}/questions/": {
@@ -9311,6 +9895,86 @@ export interface paths {
         };
         /** @description 현재 학원 교직원의 성적 집계와 최근 대기·완료 시험 제출을 각각 최대 5건 반환합니다. */
         get: operations["results_admin_landing_stats_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/question-types/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_question_types_retrieve"];
+        put?: never;
+        post: operations["results_admin_question_types_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/question-types/{type_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["results_admin_question_types_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["results_admin_question_types_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/results/admin/question-types/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["results_admin_question_types_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/question-types/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["results_admin_question_types_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/question-types/template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_question_types_template_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9795,6 +10459,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/me/exams/{exam_id}/scan/{page}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_me_exams_scan_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/me/weekly-guides/{session_id}/": {
         parameters: {
             query?: never;
@@ -9998,6 +10678,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/wrong-notes/collection/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["results_wrong_notes_collection_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/wrong-notes/documents/": {
         parameters: {
             query?: never;
@@ -10110,6 +10806,22 @@ export interface paths {
         };
         get: operations["results_wrong_notes_forms_sample_retrieve"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/wrong-notes/my-reports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_wrong_notes_my_reports_retrieve"];
+        put: operations["results_wrong_notes_my_reports_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -10872,7 +11584,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description 학생용 시험 문항 목록 (번호/배점). 접근 권한 검사 후 템플릿 기준 문항 반환. */
-        get: operations["student_exams_questions_retrieve"];
+        get: operations["student_exams_questions_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10906,7 +11618,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description 학생 본인 또는 학부모(자녀)의 청구서 목록. */
-        get: operations["student_fees_invoices_retrieve"];
+        get: operations["student_fees_invoices_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10923,7 +11635,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description 학생 본인 또는 학부모(자녀)의 청구서 상세. */
-        get: operations["student_fees_invoices_retrieve_2"];
+        get: operations["student_fees_invoices_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10940,7 +11652,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description 학생 본인 또는 학부모(자녀)의 납부 내역. */
-        get: operations["student_fees_payments_retrieve"];
+        get: operations["student_fees_payments_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13136,6 +13848,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teacher-app/push/exam/{target_id}/selection/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["teacher_app_push_exam_selection_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teacher-app/push/homework/{target_id}/": {
         parameters: {
             query?: never;
@@ -13145,6 +13873,22 @@ export interface paths {
         };
         get: operations["teacher_app_push_homework_retrieve"];
         put: operations["teacher_app_push_homework_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teacher-app/push/homework/{target_id}/selection/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["teacher_app_push_homework_selection_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14071,6 +14815,15 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * @description * `default` - default
+         *     * `blue` - blue
+         *     * `green` - green
+         *     * `plum` - plum
+         *     * `brick` - brick
+         * @enum {string}
+         */
+        AccentEnum: "default" | "blue" | "green" | "plum" | "brick";
+        /**
          * @description * `phone_last4` - phone_last4
          *     * `fixed` - fixed
          *     * `random` - random
@@ -14100,12 +14853,6 @@ export interface components {
          * @enum {string}
          */
         AchievementLevelEnum: "A" | "B" | "C" | "D" | "E";
-        /**
-         * @description * `check_in` - check_in
-         *     * `check_out` - check_out
-         * @enum {string}
-         */
-        ActionEnum: "check_in" | "check_out";
         ActiveStudentDeletionRequest: {
             confirmed_count: number;
             ids: number[];
@@ -14214,6 +14961,7 @@ export interface components {
             final_pass?: boolean | null;
             /** Format: double */
             final_score: number | null;
+            first_submission_method?: components["schemas"]["FirstSubmissionMethodEnum"];
             grading_pending_reason?: (components["schemas"]["GradingPendingReasonEnum"] | components["schemas"]["NullEnum"]) | null;
             grading_status?: (components["schemas"]["GradingStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             /** @default false */
@@ -14450,6 +15198,15 @@ export interface components {
          * @enum {string}
          */
         BillingCycleEnum: "MONTHLY" | "ONE_TIME";
+        BillingStatement: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["StatementInvoice"][];
+            summary: components["schemas"]["StatementSummary"];
+        };
         /** @enum {unknown} */
         BlankEnum: "";
         /**
@@ -14459,6 +15216,47 @@ export interface components {
          * @enum {string}
          */
         BookingCutoffModeEnum: "none" | "previous_day" | "before_start";
+        /**
+         * @description * `before` - before
+         *     * `open` - open
+         *     * `closed` - closed
+         * @enum {string}
+         */
+        BookingWindowStateEnum: "before" | "open" | "closed";
+        CaptionCue: {
+            /** @default  */
+            chapter: string;
+            end: number;
+            question?: number | null;
+            start: number;
+            text: string;
+        };
+        CaptionCueRequest: {
+            /** @default  */
+            chapter: string;
+            end: number;
+            question?: number | null;
+            start: number;
+            text: string;
+        };
+        /**
+         * @description * `generate` - generate
+         *     * `save` - save
+         *     * `publish` - publish
+         *     * `withdraw` - withdraw
+         * @enum {string}
+         */
+        CaptionEditActionEnum: "generate" | "save" | "publish" | "withdraw";
+        CaptionEditRequest: {
+            action: components["schemas"]["CaptionEditActionEnum"];
+            /** @default false */
+            confirmed: boolean;
+            cues?: components["schemas"]["CaptionCueRequest"][];
+            expected_version: string;
+        };
+        CaptionReader: {
+            cues: components["schemas"]["CaptionCue"][];
+        };
         /**
          * @description * `free` - 자유
          *     * `tip` - 공부 팁
@@ -14474,9 +15272,26 @@ export interface components {
          * @enum {string}
          */
         CheckoutModeEnum: "arrival_recorded" | "arrival_not_recorded";
+        ChoiceDistribution: {
+            blank: number;
+            marks: number[];
+            multiple: number;
+            other: number;
+            question_id: number;
+            question_number: number;
+            respondents: number;
+        };
         ClinicAvailabilityResponse: {
+            /** Format: date-time */
+            booking_closes_at: string | null;
             booking_mode: components["schemas"]["ClinicAvailabilityResponseBookingModeEnum"];
+            /** Format: date-time */
+            booking_opens_at: string | null;
+            booking_window_state: components["schemas"]["BookingWindowStateEnum"];
+            eligible_enrollments?: components["schemas"]["ClinicSeatEnrollment"][];
             interval_minutes: components["schemas"]["IntervalMinutesEnum"];
+            lecture_availability: components["schemas"]["ClinicLectureAvailability"][];
+            lecture_limits: components["schemas"]["ClinicLectureLimit"][];
             max_stay_minutes: number;
             slots: components["schemas"]["ClinicAvailabilitySlot"][];
             window: components["schemas"]["ClinicAvailabilityWindow"];
@@ -14492,6 +15307,9 @@ export interface components {
             end_date: string;
             /** Format: time */
             end_time: string;
+            lecture_remaining?: {
+                [key: string]: number;
+            };
             remaining_capacity: number;
             /** Format: date */
             start_date: string;
@@ -14508,6 +15326,21 @@ export interface components {
             /** Format: time */
             start_time: string;
         };
+        ClinicBookingChangeRequest: {
+            /** Format: time */
+            booking_end_time?: string | null;
+            /** Format: time */
+            booking_start_time?: string | null;
+            enrollment_id?: number | null;
+            memo?: string;
+            new_session_id: number;
+            /** Format: time */
+            preferred_end_time?: string | null;
+            /** Format: time */
+            preferred_start_time?: string | null;
+            send_to?: components["schemas"]["SendToEnum"];
+            student_request_memo?: string;
+        };
         ClinicCapability: {
             read: boolean;
             write: boolean;
@@ -14518,6 +15351,75 @@ export interface components {
             expected_session_id?: number;
             expected_student_id?: number;
             send_to?: components["schemas"]["SendToEnum"];
+        };
+        ClinicCommandConfirmationRequest: {
+            command: string;
+            confirm_count: number;
+            confirm_operation: string;
+            proof: string;
+        };
+        ClinicCommandInputRequest: {
+            command: string;
+        };
+        ClinicCommandOutcome: {
+            count: number;
+            /** Format: date */
+            first_date: string;
+            operation: string;
+            replayed: boolean;
+        };
+        ClinicCommandParticipant: {
+            name: string;
+            status: string;
+        };
+        ClinicCommandPreview: {
+            operation: string;
+            proof: string | null;
+            rows: components["schemas"]["ClinicCommandRow"][];
+            valid_seconds: number;
+        };
+        ClinicCommandRow: {
+            after: components["schemas"]["ClinicCommandWindow"] | null;
+            before: components["schemas"]["ClinicCommandWindow"] | null;
+            blocked: string[];
+            booking_mode: string;
+            capacity: number;
+            /** Format: date */
+            date: string;
+            location: string;
+            notification_teacher: string | null;
+            participants: components["schemas"]["ClinicCommandParticipant"][];
+            title: string;
+        };
+        ClinicCommandWindow: {
+            end: string;
+            start: string;
+        };
+        ClinicLectureAvailability: {
+            enrollment_id: number | null;
+            /** Format: int64 */
+            lecture_id: number;
+            lecture_title: string;
+            max_participants: number;
+            remaining_capacity: number;
+        };
+        ClinicLectureAvailabilityRequest: {
+            enrollment_id: number | null;
+            /** Format: int64 */
+            lecture_id: number;
+            lecture_title: string;
+            max_participants: number;
+            remaining_capacity: number;
+        };
+        ClinicLectureLimit: {
+            /** Format: int64 */
+            lecture_id: number;
+            max_participants: number;
+        };
+        ClinicLectureLimitRequest: {
+            /** Format: int64 */
+            lecture_id: number;
+            max_participants: number;
         };
         ClinicLink: {
             approved?: boolean;
@@ -14672,6 +15574,11 @@ export interface components {
             skipped?: number;
             status?: string;
         };
+        ClinicSeatEnrollment: {
+            enrollment_id: number;
+            lecture_id: number;
+            student_id: number;
+        };
         ClinicSession: {
             /** @description 같은 날짜의 다른 클리닉 시간대도 함께 예약할 수 있으면 True. */
             allow_multi_slot_booking?: boolean;
@@ -14679,6 +15586,8 @@ export interface components {
             allow_time_preference?: boolean;
             readonly available_slots: string;
             readonly booked_count: string;
+            /** Format: date-time */
+            booking_closes_at?: string | null;
             /**
              * Format: int64
              * @description 시간 범위 예약의 선택 간격 스냅샷입니다.
@@ -14697,6 +15606,9 @@ export interface components {
              */
             booking_mode?: components["schemas"]["ClinicSessionBookingModeEnum"];
             /** Format: date-time */
+            booking_opens_at?: string | null;
+            readonly booking_window_state: components["schemas"]["BookingWindowStateEnum"];
+            /** Format: date-time */
             readonly created_at: string;
             readonly created_by: number;
             /** Format: date */
@@ -14709,6 +15621,8 @@ export interface components {
             readonly has_auto_targets: string;
             readonly id: number;
             readonly is_full: string;
+            readonly lecture_availability: components["schemas"]["ClinicLectureAvailability"][];
+            lecture_limits?: components["schemas"]["ClinicLectureLimit"][];
             location: string;
             /** Format: int64 */
             max_participants: number;
@@ -14757,6 +15671,36 @@ export interface components {
          * @enum {string}
          */
         ClinicSessionBookingModeEnum: "fixed_slot" | "time_range";
+        /**
+         * @description POST /clinic/sessions/bulk-create/ 전용 직렬화기
+         *     - dates 배열 (최대 20일) + 공통 세션 필드
+         */
+        ClinicSessionBulkCreateRequest: {
+            allow_multi_slot_booking?: boolean;
+            /** Format: date-time */
+            booking_closes_at?: string | null;
+            booking_interval_minutes?: components["schemas"]["IntervalMinutesEnum"];
+            booking_max_stay_minutes?: number;
+            booking_mode?: components["schemas"]["ClinicAvailabilityResponseBookingModeEnum"];
+            /** Format: date-time */
+            booking_opens_at?: string | null;
+            dates: string[];
+            duration_minutes: number;
+            lecture_limits?: components["schemas"]["ClinicLectureLimitRequest"][];
+            location: string;
+            /** @default 20 */
+            max_participants: number;
+            notification_teacher_id?: number | null;
+            section_id?: number | null;
+            /** Format: time */
+            start_time: string;
+            target_grade?: number | null;
+            /** @default [] */
+            target_lecture_ids: number[];
+            target_school_type?: string | null;
+            /** @default  */
+            title: string;
+        };
         ClinicSessionParticipant: {
             /** Format: date */
             readonly booking_end_date: string | null;
@@ -14826,6 +15770,7 @@ export interface components {
             requested_date?: string | null;
             /** Format: time */
             requested_start_time?: string | null;
+            readonly seat_lecture_id: number | null;
             readonly self_cancel_reason: string;
             session?: number | null;
             readonly session_date: string;
@@ -14863,6 +15808,9 @@ export interface components {
             preferred_end_time?: string | null;
             /** Format: time */
             preferred_start_time?: string | null;
+            session_enrollments?: {
+                [key: string]: number;
+            };
             session_ids: number[];
             student_ids?: number[];
             /** @default  */
@@ -14871,48 +15819,6 @@ export interface components {
         ClinicSessionParticipantBulkCreateResponse: {
             count: number;
             participants: components["schemas"]["ClinicSessionParticipant"][];
-        };
-        /**
-         * @description ✅ 예약 등록(생성) 전용
-         *     - 선생: student, enrollment_id 직접 지정 가능
-         *     - 학생: student 생략 가능 (자동 설정), source="student_request", status="pending"
-         *     - session 또는 (requested_date + requested_start_time) 중 하나 필수
-         */
-        ClinicSessionParticipantCreate: {
-            /**
-             * Format: time
-             * @description 시간 범위 방식에서 확정된 실제 예약 종료 시각입니다.
-             */
-            booking_end_time?: string | null;
-            /**
-             * Format: time
-             * @description 시간 범위 방식에서 확정된 실제 예약 시작 시각입니다.
-             */
-            booking_start_time?: string | null;
-            clinic_reason?: (components["schemas"]["ClinicReasonEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
-            enrollment_id?: number | null;
-            memo?: string | null;
-            participant_role?: components["schemas"]["ParticipantRoleEnum"];
-            /**
-             * Format: time
-             * @description 세션 안에서 요청한 희망 종료 시각. 실제 예약 종료 시각과 별개.
-             */
-            preferred_end_time?: string | null;
-            /**
-             * Format: time
-             * @description 세션 안에서 요청한 희망 시작 시각. 실제 예약 시작 시각과 별개.
-             */
-            preferred_start_time?: string | null;
-            /** Format: date */
-            requested_date?: string | null;
-            /** Format: time */
-            requested_start_time?: string | null;
-            session?: number | null;
-            source?: components["schemas"]["SourceD60Enum"];
-            status?: components["schemas"]["Status40fEnum"];
-            student?: number;
-            /** @description 학생·학부모가 남긴 요청사항. 작성 출처가 명확한 경우에만 저장. */
-            student_request_memo?: string;
         };
         /**
          * @description ✅ 예약 등록(생성) 전용
@@ -15024,6 +15930,8 @@ export interface components {
             allow_multi_slot_booking?: boolean;
             /** @description 학생이 세션 범위 안의 희망 시작·종료 시각을 요청할 수 있으면 True. */
             allow_time_preference?: boolean;
+            /** Format: date-time */
+            booking_closes_at?: string | null;
             /**
              * Format: int64
              * @description 시간 범위 예약의 선택 간격 스냅샷입니다.
@@ -15041,10 +15949,15 @@ export interface components {
              *     * `time_range` - 시간 범위
              */
             booking_mode?: components["schemas"]["ClinicSessionBookingModeEnum"];
+            /** Format: date-time */
+            booking_opens_at?: string | null;
             /** Format: date */
             date: string;
             /** Format: int64 */
             duration_minutes?: number;
+            /** Format: date-time */
+            expected_updated_at?: string;
+            lecture_limits?: components["schemas"]["ClinicLectureLimitRequest"][];
             location: string;
             /** Format: int64 */
             max_participants: number;
@@ -15172,6 +16085,22 @@ export interface components {
          * @enum {string}
          */
         CodeEnum: "self_registration_disabled";
+        CollectedReport: {
+            enrollment_id: number;
+            numbers: number[];
+            version: string;
+        };
+        CollectionState: {
+            collection_enabled: boolean;
+            collection_version: string;
+        };
+        CollectionUpdateRequest: {
+            enabled: boolean;
+            expected_version: string;
+            id: number;
+            lecture_id: number;
+            type: components["schemas"]["TypeEnum"];
+        };
         CommentWriteRequest: {
             text: string;
             version: number;
@@ -15184,6 +16113,176 @@ export interface components {
             this_homework: string;
             this_lesson: string;
         };
+        CommunityLibraryAttachment: {
+            can_preview: boolean;
+            content_type: string;
+            /** Format: int64 */
+            id: number;
+            original_name: string;
+            size_bytes: number;
+            unread: boolean;
+        };
+        CommunityPostCreate: {
+            readonly attachments: components["schemas"]["PostAttachment"][];
+            /** @description 작성자 역할 (staff/student) */
+            author_role?: string;
+            /** @description 학생이 선택한 카테고리 (수강 중인 강의명 등) */
+            category_label?: string | null;
+            /** @default  */
+            content: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly created_by: number | null;
+            readonly created_by_deleted: boolean;
+            readonly created_by_display: string | null;
+            readonly id: number;
+            readonly is_liked: boolean;
+            /** @description 상단 고정 여부 */
+            is_pinned?: boolean;
+            /** @description 긴급 공지 여부 */
+            is_urgent?: boolean;
+            readonly like_count: number;
+            readonly mappings: components["schemas"]["PostMapping"][];
+            /** @description AI 매치업 결과 등 확장 데이터 */
+            readonly meta: unknown;
+            /**
+             * @description 게시글 유형 (notice, board, materials, qna, counsel)
+             *
+             *     * `notice` - 공지사항
+             *     * `board` - 게시판
+             *     * `materials` - 자료실
+             *     * `qna` - QnA
+             *     * `counsel` - 상담 신청
+             */
+            post_type?: components["schemas"]["PostTypeEnum"];
+            readonly post_type_label: string | null;
+            /**
+             * Format: date-time
+             * @description 예약 게시 시각. null이면 즉시 게시.
+             */
+            published_at?: string | null;
+            qna_lecture_id?: number | null;
+            readonly replies_count: number;
+            /**
+             * @description 게시 상태 (draft=임시저장, published=게시됨, archived=보관됨)
+             *
+             *     * `draft` - 임시저장
+             *     * `published` - 게시됨
+             *     * `archived` - 보관됨
+             */
+            status?: components["schemas"]["Status3a9Enum"];
+            /**
+             * @description 개발자 비공개 지원 티켓 분류. null이면 일반 커뮤니티 글.
+             *
+             *     * `bug` - 버그
+             *     * `feedback` - 피드백
+             */
+            readonly support_kind: (components["schemas"]["SupportKindEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly tenant: number;
+            title: string;
+        };
+        CommunityPostCreateRequest: {
+            /** @description 작성자 역할 (staff/student) */
+            author_role?: string;
+            /** @description 학생이 선택한 카테고리 (수강 중인 강의명 등) */
+            category_label?: string | null;
+            /** @default  */
+            content: string;
+            /** @description 상단 고정 여부 */
+            is_pinned?: boolean;
+            /** @description 긴급 공지 여부 */
+            is_urgent?: boolean;
+            /**
+             * @description 게시글 유형 (notice, board, materials, qna, counsel)
+             *
+             *     * `notice` - 공지사항
+             *     * `board` - 게시판
+             *     * `materials` - 자료실
+             *     * `qna` - QnA
+             *     * `counsel` - 상담 신청
+             */
+            post_type?: components["schemas"]["PostTypeEnum"];
+            /**
+             * Format: date-time
+             * @description 예약 게시 시각. null이면 즉시 게시.
+             */
+            published_at?: string | null;
+            qna_lecture_id?: number | null;
+            /**
+             * @description 게시 상태 (draft=임시저장, published=게시됨, archived=보관됨)
+             *
+             *     * `draft` - 임시저장
+             *     * `published` - 게시됨
+             *     * `archived` - 보관됨
+             */
+            status?: components["schemas"]["Status3a9Enum"];
+            title: string;
+        };
+        CommunityPostRead: {
+            readonly attachments: components["schemas"]["PostAttachment"][];
+            /** @description 작성자 역할 (staff/student) */
+            author_role?: string;
+            /** @description 학생이 선택한 카테고리 (수강 중인 강의명 등) */
+            category_label?: string | null;
+            /** @default  */
+            content: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly created_by: number | null;
+            readonly created_by_deleted: boolean;
+            readonly created_by_display: string | null;
+            readonly id: number;
+            readonly is_liked: boolean;
+            /** @description 상단 고정 여부 */
+            is_pinned?: boolean;
+            /** @description 긴급 공지 여부 */
+            is_urgent?: boolean;
+            readonly like_count: number;
+            readonly mappings: components["schemas"]["PostMapping"][];
+            /** @description AI 매치업 결과 등 확장 데이터 */
+            readonly meta: unknown;
+            /**
+             * @description 게시글 유형 (notice, board, materials, qna, counsel)
+             *
+             *     * `notice` - 공지사항
+             *     * `board` - 게시판
+             *     * `materials` - 자료실
+             *     * `qna` - QnA
+             *     * `counsel` - 상담 신청
+             */
+            post_type?: components["schemas"]["PostTypeEnum"];
+            readonly post_type_label: string | null;
+            /**
+             * Format: date-time
+             * @description 예약 게시 시각. null이면 즉시 게시.
+             */
+            published_at?: string | null;
+            qna_assignment?: components["schemas"]["QnaPostRouting"] | null;
+            readonly replies_count: number;
+            /**
+             * @description 게시 상태 (draft=임시저장, published=게시됨, archived=보관됨)
+             *
+             *     * `draft` - 임시저장
+             *     * `published` - 게시됨
+             *     * `archived` - 보관됨
+             */
+            status?: components["schemas"]["Status3a9Enum"];
+            /**
+             * @description 개발자 비공개 지원 티켓 분류. null이면 일반 커뮤니티 글.
+             *
+             *     * `bug` - 버그
+             *     * `feedback` - 피드백
+             */
+            readonly support_kind: (components["schemas"]["SupportKindEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly tenant: number;
+            title: string;
+        };
+        CommunityReplyWriteRequest: {
+            content: string;
+            expected_reply_version?: string;
+            idempotency_key?: string;
+            parent_reply?: number | null;
+        };
         ConfirmRequest: {
             token: string;
         };
@@ -15194,6 +16293,55 @@ export interface components {
          * @enum {string}
          */
         CorrectionStatusEnum: "PENDING" | "COMPLETED" | "NOT_REQUIRED";
+        CounselBookingData: {
+            id: number;
+            student_id: number;
+            student_name: string;
+        };
+        CounselCalendarData: {
+            items: components["schemas"]["CounselSlotData"][];
+            teachers?: components["schemas"]["CounselTeacherData"][];
+        };
+        CounselSlotActionRequest: {
+            /** Format: uuid */
+            expected_version: string;
+        };
+        CounselSlotCreateRequest: {
+            /** Format: date-time */
+            ends_at: string;
+            location?: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: int64 */
+            teacher_id: number;
+        };
+        CounselSlotData: {
+            booking: components["schemas"]["CounselBookingData"] | null;
+            /** Format: date-time */
+            ends_at: string;
+            id: number;
+            location: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description open, booked, closed */
+            status: string;
+            teacher_id?: number | null;
+            teacher_name: string;
+            /** Format: uuid */
+            version: string;
+        };
+        CounselSlotMoveRequest: {
+            /** Format: uuid */
+            expected_version: string;
+            /** Format: int64 */
+            target_slot_id: number;
+            /** Format: uuid */
+            target_version: string;
+        };
+        CounselTeacherData: {
+            id: number;
+            name: string;
+        };
         CurrentlyWorkingStaff: {
             break_minutes?: number;
             /** Format: date-time */
@@ -15532,6 +16680,21 @@ export interface components {
          * @enum {string}
          */
         ExamAttemptStatusEnum: "pending" | "grading" | "done" | "failed";
+        ExamChoiceAnalysis: {
+            grade_boundaries: components["schemas"]["ExamGradeBoundary"][];
+            items: components["schemas"]["ChoiceDistribution"][];
+            lecture_id: number;
+            /** Format: double */
+            max_score: number;
+            needs_review: boolean;
+            published: boolean;
+            version: string;
+        };
+        ExamChoiceAnalysisUpdateRequest: {
+            expected_version: string;
+            grade_boundaries?: components["schemas"]["ExamGradeBoundaryRequest"][];
+            published: boolean;
+        };
         /**
          * @description 생성 전용 serializer (Production Grade)
          *
@@ -15660,6 +16823,16 @@ export interface components {
             subject?: string;
             title: string;
         };
+        ExamGradeBoundary: {
+            label: string;
+            /** Format: double */
+            min_score: number;
+        };
+        ExamGradeBoundaryRequest: {
+            label: string;
+            /** Format: double */
+            min_score: number;
+        };
         /**
          * @description * `choice` - 선택형
          *     * `written` - 답변형
@@ -15667,6 +16840,30 @@ export interface components {
          * @enum {string}
          */
         ExamGradingMode: "choice" | "written" | "mixed";
+        ExamOnlineAccessChangeRequest: {
+            /** Format: int64 */
+            enrollment_id: number;
+            expected_version: string;
+            online_allowed: boolean;
+        };
+        ExamOnlineAccessItem: {
+            can_change: boolean;
+            enrollment_id: number;
+            grade: number | null;
+            next_attempt: number;
+            online_allowed: boolean;
+            reason: string | null;
+            school: string | null;
+            student_id: number;
+            student_name: string;
+            version: string;
+        };
+        ExamOnlineAccessList: {
+            items: components["schemas"]["ExamOnlineAccessItem"][];
+        };
+        ExamOnlineAccessUpdateRequest: {
+            items: components["schemas"]["ExamOnlineAccessChangeRequest"][];
+        };
         /**
          * @description * `POLICY` - 정책 기준
          *     * `EXAM` - 시험 기준
@@ -15947,6 +17144,127 @@ export interface components {
             memo?: string | null;
             title: string;
         };
+        FamilyInvoiceDetail: {
+            readonly active_reminder_at: string | null;
+            /**
+             * Format: int64
+             * @description 청구 월 (1-12)
+             */
+            billing_month: number;
+            /**
+             * Format: int64
+             * @description 청구 연도
+             */
+            billing_year: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly deposit_account: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Format: date
+             * @description 납부 기한
+             */
+            due_date: string;
+            readonly has_textbooks: boolean;
+            readonly id: number;
+            /** @description 청구번호 (예: FEE-2026-04-0001) */
+            invoice_number: string;
+            readonly items: {
+                [key: string]: unknown;
+            }[];
+            readonly outstanding_amount: number;
+            /**
+             * Format: int64
+             * @description 납부 총액 (원)
+             */
+            paid_amount?: number;
+            /**
+             * Format: date-time
+             * @description 완납 일시
+             */
+            paid_at?: string | null;
+            readonly payments: {
+                [key: string]: unknown;
+            }[];
+            status?: components["schemas"]["Status8a1Enum"];
+            readonly status_display: string;
+            /**
+             * Format: int64
+             * @description 청구 총액 (원)
+             */
+            total_amount: number;
+        };
+        FamilyInvoiceList: {
+            readonly active_reminder_at: string | null;
+            /**
+             * Format: int64
+             * @description 청구 월 (1-12)
+             */
+            billing_month: number;
+            /**
+             * Format: int64
+             * @description 청구 연도
+             */
+            billing_year: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /**
+             * Format: date
+             * @description 납부 기한
+             */
+            due_date: string;
+            readonly has_textbooks: boolean;
+            readonly id: number;
+            /** @description 청구번호 (예: FEE-2026-04-0001) */
+            invoice_number: string;
+            readonly outstanding_amount: number;
+            /**
+             * Format: int64
+             * @description 납부 총액 (원)
+             */
+            paid_amount?: number;
+            /**
+             * Format: date-time
+             * @description 완납 일시
+             */
+            paid_at?: string | null;
+            status?: components["schemas"]["Status8a1Enum"];
+            readonly status_display: string;
+            /**
+             * Format: int64
+             * @description 청구 총액 (원)
+             */
+            total_amount: number;
+        };
+        FamilyPayment: {
+            /**
+             * Format: int64
+             * @description 납부 금액 (원)
+             */
+            amount: number;
+            readonly id: number;
+            readonly invoice_number: string;
+            /**
+             * Format: date-time
+             * @description 납부 일시
+             */
+            paid_at: string;
+            readonly payment_method_display: string;
+            public_receipt?: string | null;
+        };
+        FeeDepositAccountRead: {
+            bank: string;
+            holder: string;
+            number: string;
+            version: string;
+        };
+        FeeDepositAccountWriteRequest: {
+            bank: string;
+            expected_version: string;
+            holder: string;
+            number: string;
+        };
         FeePayment: {
             /**
              * Format: int64
@@ -15966,6 +17284,7 @@ export interface components {
             paid_at: string;
             payment_method: components["schemas"]["FeePaymentPaymentMethodEnum"];
             readonly payment_method_display: string;
+            public_receipt?: string | null;
             /** @description 영수증 메모 / 입금자명 */
             receipt_note?: string;
             /** @description 수납 기록 직원 */
@@ -16067,6 +17386,20 @@ export interface components {
          * @enum {string}
          */
         FieldTypeEnum: "text" | "number" | "date" | "select";
+        /**
+         * @description * `online` - online
+         *     * `paper` - paper
+         *     * `unknown` - unknown
+         * @enum {string}
+         */
+        FirstSubmissionMethodEnum: "online" | "paper" | "unknown";
+        /**
+         * @description * `default` - default
+         *     * `sans` - sans
+         *     * `serif` - serif
+         * @enum {string}
+         */
+        FontFamilyEnum: "default" | "sans" | "serif";
         FormInfo: {
             /** Format: date-time */
             readonly created_at: string;
@@ -16172,6 +17505,7 @@ export interface components {
             readonly effective_cutline_mode: string;
             readonly effective_cutline_value: number;
             readonly effective_round_unit_percent: number;
+            readonly grade_scale: components["schemas"]["HomeworkGradeBand"][] | null;
             /**
              * @description SCORE는 수치 점수, COMPLETION은 완료/미완료(1/0)로 기록한다.
              *
@@ -16212,6 +17546,41 @@ export interface components {
             teacher_accepted: boolean;
             /** Format: date-time */
             teacher_accepted_updated_at: string | null;
+        };
+        HomeworkGradeBand: {
+            label: string;
+            min_percent: number;
+        };
+        HomeworkGradeBandRequest: {
+            label: string;
+            min_percent: number;
+        };
+        HomeworkGradeScale: {
+            scale: components["schemas"]["HomeworkGradeBand"][] | null;
+            version: string;
+        };
+        HomeworkGradeScaleApplyRequest: {
+            expected_version: string;
+            preview_version: string;
+            scale: components["schemas"]["HomeworkGradeBandRequest"][] | null;
+        };
+        HomeworkGradeScaleDraftRequest: {
+            expected_version: string;
+            scale: components["schemas"]["HomeworkGradeBandRequest"][] | null;
+        };
+        HomeworkGradeScaleExample: {
+            after: string | null;
+            before: string | null;
+            /** Format: double */
+            max_score: number;
+            /** Format: double */
+            score: number;
+        };
+        HomeworkGradeScalePreview: {
+            changed_count: number;
+            examples: components["schemas"]["HomeworkGradeScaleExample"][];
+            graded_count: number;
+            preview_version: string;
         };
         /**
          * @description * `SCORE` - 점수형
@@ -16349,6 +17718,7 @@ export interface components {
             attempt_count: number;
             block: components["schemas"]["ScoreBlock"];
             clinic_link_id?: number | null;
+            grade_label: string | null;
             homework_id: number;
             title: string;
         };
@@ -16562,16 +17932,11 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
-        InvoiceItem: {
-            /**
-             * Format: int64
-             * @description 금액 (할인 반영 후)
-             */
-            amount: number;
-            /** @description 항목명 (스냅샷) */
-            description: string;
-            fee_template?: number | null;
-            readonly id: number;
+        InvoiceGuideWriteRequest: {
+            expected_version: string;
+            items: components["schemas"]["TextbookNoteRequest"][];
+            memo: string;
+            payments: components["schemas"]["PublicReceiptRequest"][];
         };
         InvoiceList: {
             /**
@@ -16635,6 +18000,15 @@ export interface components {
              * @description 합계 (공급가액 + 부가세)
              */
             total_amount: number;
+        };
+        InvoiceReminderRequestRequest: {
+            items: components["schemas"]["ReminderSelectionRequest"][];
+            /** Format: uuid */
+            request_id: string;
+        };
+        InvoiceReminderResult: {
+            count: number;
+            replayed: boolean;
         };
         /**
          * @description * `exam` - 시험
@@ -16997,6 +18371,18 @@ export interface components {
             thumbnail_url: string | null;
             title: string;
         };
+        LessonCaptionEditor: {
+            draft: components["schemas"]["CaptionCue"][];
+            duration: number;
+            failure: string;
+            media_changed: boolean;
+            proposal: components["schemas"]["CaptionCue"][];
+            published: boolean;
+            published_matches: boolean;
+            review_limited: boolean;
+            state: string;
+            version: string;
+        };
         /**
          * @description * `COURSE` - 강의
          *     * `SESSION` - 차시
@@ -17277,6 +18663,11 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        NumberedQuestionTypeLink: {
+            question_id: number;
+            question_number: number;
+            type_id: number | null;
+        };
         OmrRotateRescanConflict: {
             code: string;
             detail: string;
@@ -17427,6 +18818,25 @@ export interface components {
          * @enum {string}
          */
         OutputFormatEnum: "pdf" | "pptx";
+        OverdueNotice: {
+            readonly days_overdue: number;
+            /** Format: date */
+            due_date: string;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            state: components["schemas"]["OverdueNoticeStateEnum"];
+            tenant_name: string;
+            total_amount: number;
+        };
+        /**
+         * @description * `UNPAID` - UNPAID
+         *     * `REJECTED` - REJECTED
+         *     * `FAILED` - FAILED
+         * @enum {string}
+         */
+        OverdueNoticeStateEnum: "UNPAID" | "REJECTED" | "FAILED";
         OwnerCodeRequestRequest: {
             mode: components["schemas"]["OwnerRecoveryMode"];
             name: string;
@@ -17797,6 +19207,36 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["LectureSection"][];
         };
+        PaginatedOverdueNoticeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["OverdueNotice"][];
+        };
+        PaginatedPaymentNoticeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PaymentNotice"][];
+        };
         PaginatedPayrollSnapshotList: {
             /** @example 123 */
             count: number;
@@ -17811,21 +19251,6 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["PayrollSnapshot"][];
-        };
-        PaginatedPostEntityList: {
-            /** @example 123 */
-            count: number;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?page=4
-             */
-            next?: string | null;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?page=2
-             */
-            previous?: string | null;
-            results: components["schemas"]["PostEntity"][];
         };
         PaginatedPostReplyList: {
             /** @example 123 */
@@ -18426,6 +19851,8 @@ export interface components {
             allow_multi_slot_booking?: boolean;
             /** @description 학생이 세션 범위 안의 희망 시작·종료 시각을 요청할 수 있으면 True. */
             allow_time_preference?: boolean;
+            /** Format: date-time */
+            booking_closes_at?: string | null;
             /**
              * Format: int64
              * @description 시간 범위 예약의 선택 간격 스냅샷입니다.
@@ -18443,10 +19870,15 @@ export interface components {
              *     * `time_range` - 시간 범위
              */
             booking_mode?: components["schemas"]["ClinicSessionBookingModeEnum"];
+            /** Format: date-time */
+            booking_opens_at?: string | null;
             /** Format: date */
             date?: string;
             /** Format: int64 */
             duration_minutes?: number;
+            /** Format: date-time */
+            expected_updated_at?: string;
+            lecture_limits?: components["schemas"]["ClinicLectureLimitRequest"][];
             location?: string;
             /** Format: int64 */
             max_participants?: number;
@@ -18886,7 +20318,7 @@ export interface components {
              *     * `published` - 게시됨
              *     * `archived` - 보관됨
              */
-            status?: components["schemas"]["PostEntityStatusEnum"];
+            status?: components["schemas"]["Status3a9Enum"];
             title?: string;
         };
         PatchedPostTemplateRequest: {
@@ -18970,8 +20402,18 @@ export interface components {
             /** Format: double */
             score?: number;
         };
+        PatchedQuestionTypeEditRequest: {
+            expected_version?: string;
+            name?: string;
+            subject?: string;
+            unit?: string;
+        };
         PatchedRegistrationRequestSettingsRequest: {
             auto_approve?: boolean;
+        };
+        PatchedResourceRenameRequest: {
+            expected_version?: string;
+            name?: string;
         };
         PatchedResourceWriteRequest: {
             article_url?: string | null;
@@ -19257,6 +20699,7 @@ export interface components {
             color?: string;
             name?: string;
         };
+        /** @description 정성원영어는 학생 전화가 기본이며 학부모 전화는 선택이다. 휴대폰이 없는 경우에만 no_phone=true와 학부모 번호를 입력한다. */
         PatchedStudentUpdateRequest: {
             /** @description 주소 (선택) */
             address?: string | null;
@@ -19348,6 +20791,24 @@ export interface components {
             enrollment_id?: number;
             revision?: string;
         };
+        PaymentNotice: {
+            /** Format: date */
+            due_date: string;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            state: components["schemas"]["PaymentNoticeStateEnum"];
+            tenant_name: string;
+            total_amount: number;
+        };
+        /**
+         * @description * `UNPAID` - UNPAID
+         *     * `SUBMITTED` - SUBMITTED
+         *     * `REJECTED` - REJECTED
+         * @enum {string}
+         */
+        PaymentNoticeStateEnum: "UNPAID" | "SUBMITTED" | "REJECTED";
         PayrollSnapshot: {
             readonly approved_expense_amount: number;
             /** Format: date-time */
@@ -19425,6 +20886,12 @@ export interface components {
             /** Format: uri */
             url: string;
         };
+        PhotoChoiceCenter: {
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
         /**
          * @description * `all` - 전체 기능
          * @enum {string}
@@ -19484,12 +20951,14 @@ export interface components {
          */
         PositionEnum: "DIRECTOR" | "INSTRUCTOR" | "ASSISTANT" | "STAFF";
         PostAttachment: {
+            readonly can_preview: boolean;
             readonly content_type: string;
             /** Format: date-time */
             readonly created_at: string;
             readonly download_url: string | null;
             readonly id: number;
             readonly original_name: string;
+            readonly resource_open: boolean;
             readonly size_bytes: number;
         };
         PostEntity: {
@@ -19503,15 +20972,15 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
             readonly created_by: number | null;
-            readonly created_by_deleted: string;
-            readonly created_by_display: string;
+            readonly created_by_deleted: boolean;
+            readonly created_by_display: string | null;
             readonly id: number;
-            readonly is_liked: string;
+            readonly is_liked: boolean;
             /** @description 상단 고정 여부 */
             is_pinned?: boolean;
             /** @description 긴급 공지 여부 */
             is_urgent?: boolean;
-            readonly like_count: string;
+            readonly like_count: number;
             readonly mappings: components["schemas"]["PostMapping"][];
             /** @description AI 매치업 결과 등 확장 데이터 */
             readonly meta: unknown;
@@ -19525,13 +20994,13 @@ export interface components {
              *     * `counsel` - 상담 신청
              */
             post_type?: components["schemas"]["PostTypeEnum"];
-            readonly post_type_label: string;
+            readonly post_type_label: string | null;
             /**
              * Format: date-time
              * @description 예약 게시 시각. null이면 즉시 게시.
              */
             published_at?: string | null;
-            readonly replies_count: string;
+            readonly replies_count: number;
             /**
              * @description 게시 상태 (draft=임시저장, published=게시됨, archived=보관됨)
              *
@@ -19539,7 +21008,7 @@ export interface components {
              *     * `published` - 게시됨
              *     * `archived` - 보관됨
              */
-            status?: components["schemas"]["PostEntityStatusEnum"];
+            status?: components["schemas"]["Status3a9Enum"];
             /**
              * @description 개발자 비공개 지원 티켓 분류. null이면 일반 커뮤니티 글.
              *
@@ -19583,26 +21052,15 @@ export interface components {
              *     * `published` - 게시됨
              *     * `archived` - 보관됨
              */
-            status?: components["schemas"]["PostEntityStatusEnum"];
+            status?: components["schemas"]["Status3a9Enum"];
             title: string;
         };
-        /**
-         * @description * `draft` - 임시저장
-         *     * `published` - 게시됨
-         *     * `archived` - 보관됨
-         * @enum {string}
-         */
-        PostEntityStatusEnum: "draft" | "published" | "archived";
         PostMapping: {
             /** Format: date-time */
             readonly created_at: string;
             readonly id: number;
             node: number;
             readonly node_detail: components["schemas"]["ScopeNodeMinimal"];
-            post: number;
-        };
-        PostMappingRequest: {
-            node: number;
             post: number;
         };
         /** @description QnA 답변 조회/생성. question 필드는 프론트 Answer 타입 호환용(post_id). */
@@ -19622,12 +21080,6 @@ export interface components {
             parent_reply?: number | null;
             readonly post: number;
             readonly question: number;
-        };
-        /** @description QnA 답변 조회/생성. question 필드는 프론트 Answer 타입 호환용(post_id). */
-        PostReplyRequest: {
-            content: string;
-            /** @description 답글 — null이면 최상위 댓글, 값 있으면 해당 댓글의 답글 (2026-05-11 도입). */
-            parent_reply?: number | null;
         };
         PostTemplate: {
             content?: string;
@@ -19800,6 +21252,32 @@ export interface components {
          * @enum {string}
          */
         ProgressStatusEnum: "completed" | "in_progress";
+        PromptItem: {
+            /** Format: int64 */
+            id: number;
+            lecture: string;
+            name: string;
+            requested: boolean;
+            student_id: number;
+            version: string;
+        };
+        PromptPreview: {
+            items: components["schemas"]["PromptItem"][];
+        };
+        PromptResult: {
+            applied: number;
+            skipped: number;
+            unchanged: number;
+        };
+        PromptSelectionRequest: {
+            /** Format: int64 */
+            id: number;
+            version: string;
+        };
+        PromptWriteRequest: {
+            active: boolean;
+            selections: components["schemas"]["PromptSelectionRequest"][];
+        };
         /** @description detail — content 포함. */
         PublicBoardPostDetail: {
             /** @description 작성 당시 역할(student/parent/teacher/owner/admin) */
@@ -19919,6 +21397,10 @@ export interface components {
             readonly summary: unknown;
             readonly title: string;
             readonly view_count: number;
+        };
+        PublicReceiptRequest: {
+            id: number;
+            public_receipt: string;
         };
         PublicReviewDetail: {
             /** @description 작성 당시 역할(student/parent) */
@@ -20122,10 +21604,55 @@ export interface components {
             /** Format: uri */
             endpoint: string;
         };
+        QnaAssignedLecture: {
+            id: number;
+            /** @description assigned, unassigned, inactive */
+            state: string;
+            teacher_id: number | null;
+            teacher_name: string;
+            title: string;
+        };
+        QnaAssignmentChangeRequest: {
+            lecture_id: number;
+            teacher_id: number | null;
+        };
+        QnaAssignmentDirectory: {
+            can_manage: boolean;
+            lectures: components["schemas"]["QnaAssignedLecture"][];
+            my_pending: number;
+            teachers: components["schemas"]["QnaTeacher"][];
+            unassigned_pending: number;
+            version: string;
+        };
+        QnaAssignmentUpdateRequest: {
+            expected_version: string;
+            items: components["schemas"]["QnaAssignmentChangeRequest"][];
+        };
+        QnaLecture: {
+            id: number;
+            title: string;
+        };
         QnaPhotoReplyRequest: {
             content?: string;
+            expected_reply_version?: string;
             files: string[];
             idempotency_key: string;
+        };
+        QnaPostRouting: {
+            is_mine: boolean;
+            lecture_id: number | null;
+            lecture_title: string;
+            /** @description assigned, unassigned, inactive, no_lecture */
+            state: string;
+            teacher_id: number | null;
+            teacher_name: string;
+        };
+        QnaStudentLectures: {
+            lectures: components["schemas"]["QnaLecture"][];
+        };
+        QnaTeacher: {
+            id: number;
+            name: string;
         };
         QrChoice: {
             can_check_in: boolean;
@@ -20186,8 +21713,14 @@ export interface components {
             status: string;
             target_id: number;
         };
+        /**
+         * @description * `check_in` - check_in
+         *     * `check_out` - check_out
+         * @enum {string}
+         */
+        QrRecordPayloadActionEnum: "check_in" | "check_out";
         QrRecordPayloadRequest: {
-            action: components["schemas"]["ActionEnum"];
+            action: components["schemas"]["QrRecordPayloadActionEnum"];
             target_id: number;
             /** Format: uuid */
             token: string;
@@ -20287,11 +21820,96 @@ export interface components {
             /** Format: double */
             score?: number;
         };
+        QuestionTypeAssignments: {
+            questions: components["schemas"]["NumberedQuestionTypeLink"][];
+            version: string;
+        };
+        QuestionTypeAssignmentsInputRequest: {
+            expected_version: string;
+            questions: components["schemas"]["QuestionTypeLinkRequest"][];
+        };
+        QuestionTypeCatalog: {
+            items: components["schemas"]["QuestionTypeItem"][];
+            version: string;
+        };
+        QuestionTypeCounts: {
+            correct: number;
+            graded: number;
+            /** Format: double */
+            rate: number | null;
+            wrong: number;
+        };
+        QuestionTypeFileRequest: {
+            /** Format: binary */
+            file: string;
+        };
+        QuestionTypeImportRequest: {
+            /** Format: binary */
+            file: string;
+            version: string;
+        };
+        QuestionTypeInputRequest: {
+            name: string;
+            subject?: string;
+            unit: string;
+        };
+        QuestionTypeItem: {
+            id: number;
+            name: string;
+            subject?: string;
+            unit: string;
+            usage_count: number;
+        };
+        QuestionTypeLinkRequest: {
+            question_id: number;
+            type_id: number | null;
+        };
+        QuestionTypePerformance: {
+            group: components["schemas"]["QuestionTypeCounts"];
+            name: string;
+            question_numbers: number[];
+            student: components["schemas"]["QuestionTypeCounts"] | null;
+            subject?: string;
+            type_id: number;
+            unit: string;
+        };
+        QuestionTypePreview: {
+            can_apply: boolean;
+            rows: components["schemas"]["QuestionTypeRow"][];
+            version: string;
+        };
+        QuestionTypeReport: {
+            enrollment_id: number | null;
+            items: components["schemas"]["QuestionTypePerformance"][];
+            lecture_id: number;
+            unclassified_count: number;
+        };
+        QuestionTypeRow: {
+            name: string;
+            reason: string;
+            row: number;
+            status: components["schemas"]["QuestionTypeRowStatusEnum"];
+            subject?: string;
+            unit: string;
+        };
+        /**
+         * @description * `new` - new
+         *     * `existing` - existing
+         *     * `duplicate` - duplicate
+         *     * `invalid` - invalid
+         * @enum {string}
+         */
+        QuestionTypeRowStatusEnum: "new" | "existing" | "duplicate" | "invalid";
         RangeSource: {
+            collection_available: boolean;
+            collection_enabled: boolean;
+            collection_enrollment_ids: number[];
+            collection_version: string;
             enrollment_ids: number[];
             id: number;
             question_numbers: number[];
             ready: boolean;
+            reports: components["schemas"]["CollectedReport"][];
             session_order: number;
             title: string;
             type: components["schemas"]["TypeEnum"];
@@ -20454,13 +22072,82 @@ export interface components {
         RegistrationRequestSettings: {
             auto_approve: boolean;
         };
+        ReminderCandidate: {
+            grade?: number | null;
+            school?: string | null;
+            student_id: number;
+            student_name: string;
+        };
+        ReminderEvent: {
+            amount: number;
+            /** Format: date-time */
+            at: string;
+            requested_by_id?: number | null;
+            requested_by_name?: string | null;
+        };
+        ReminderSelectionRequest: {
+            expected_version: string;
+            id: number;
+        };
+        ReportUpdateRequest: {
+            enrollment_id: number;
+            expected_version: string;
+            id: number;
+            numbers: number[];
+            type: components["schemas"]["TypeEnum"];
+        };
+        /**
+         * @description * `preview` - preview
+         *     * `download` - download
+         * @enum {string}
+         */
+        ResourceActionActionEnum: "preview" | "download";
+        ResourceActionRequest: {
+            action: components["schemas"]["ResourceActionActionEnum"];
+        };
+        ResourceActivity: {
+            items: components["schemas"]["ResourceActivityRow"][];
+        };
+        ResourceActivityRow: {
+            actor_role: string;
+            download_count: number;
+            /** Format: date-time */
+            last_at: string;
+            /** Format: date-time */
+            last_download_at: string | null;
+            /** Format: date-time */
+            last_preview_at: string | null;
+            preview_count: number;
+            /** Format: int64 */
+            student_id: number;
+            student_name: string;
+            unusual: boolean;
+            watermark_code: string | null;
+        };
         ResourceCapability: {
             can_publish: boolean;
+        };
+        ResourceDirectory: {
+            items: components["schemas"]["ResourceManagedFolder"][];
+            version: string;
         };
         ResourceDownloadLink: {
             expires_in: number;
             /** Format: uri */
             url: string;
+        };
+        ResourceEntry: {
+            attachments: components["schemas"]["CommunityLibraryAttachment"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            folder_id: number | null;
+            /** Format: int64 */
+            post_id: number;
+            post_type: string;
+            scopes: components["schemas"]["ResourceScope"][];
+            title: string;
+            unread: boolean;
         };
         ResourceFile: {
             readonly extension: string;
@@ -20470,6 +22157,45 @@ export interface components {
             readonly reader_status: string;
             /** Format: int64 */
             size: number;
+        };
+        ResourceFileSettings: {
+            can_preview: boolean;
+            can_watermark: boolean;
+            /** Format: int64 */
+            id: number;
+            original_name: string;
+            watermark: components["schemas"]["WatermarkEnum"];
+        };
+        ResourceFolderItem: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        ResourceFolderNameRequest: {
+            name: string;
+        };
+        ResourceLecture: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
+        ResourceLevelRequest: {
+            /** Format: int64 */
+            id: number;
+            watermark: components["schemas"]["WatermarkEnum"];
+        };
+        ResourceManagedFolder: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            post_count: number;
+        };
+        ResourcePage: {
+            count: number;
+            folders: components["schemas"]["ResourceFolderItem"][];
+            lectures: components["schemas"]["ResourceLecture"][];
+            results: components["schemas"]["ResourceEntry"][];
+            unread_count: number;
         };
         ResourcePost: {
             article_url?: (string) | null;
@@ -20517,6 +22243,32 @@ export interface components {
          * @enum {string}
          */
         ResourceReaderStatusEnum: "unprepared" | "pending" | "ready" | "failed" | "unsupported";
+        ResourceReadResult: {
+            /** Format: date-time */
+            read_at: string;
+        };
+        ResourceScope: {
+            /** Format: int64 */
+            lecture_id: number;
+            lecture_title: string;
+            /** Format: int64 */
+            session_id: number | null;
+            session_title: string | null;
+        };
+        ResourceSettings: {
+            attachments: components["schemas"]["ResourceFileSettings"][];
+            draft: boolean;
+            /** Format: int64 */
+            folder_id: number | null;
+            version: string;
+        };
+        ResourceSettingsWriteRequest: {
+            attachments?: components["schemas"]["ResourceLevelRequest"][];
+            expected_version: string;
+            /** Format: int64 */
+            folder_id?: number | null;
+            publish?: boolean;
+        };
         ResourceUploadRequest: {
             /** Format: binary */
             file: string;
@@ -20816,6 +22568,20 @@ export interface components {
             enabled: boolean;
             version: number;
         };
+        SavedReport: {
+            numbers: number[];
+            version: string;
+        };
+        ScanDecisionRequest: {
+            expected_version: string;
+            published: boolean;
+            verified?: boolean;
+        };
+        ScanSettings: {
+            pages: number;
+            published: boolean;
+            version: string;
+        };
         ScheduleInput: {
             /** Format: date */
             date: string;
@@ -20852,12 +22618,15 @@ export interface components {
             academic_year: number;
             available_periods: components["schemas"]["SchoolReportTerm"][];
             direct_scores: components["schemas"]["SchoolReportScoreResponse"][];
+            evidence_files: components["schemas"]["SchoolReportEvidenceFile"][];
             exam_month?: number;
             exam_round?: components["schemas"]["ExamRoundEnum"];
             grade: number | null;
+            has_evidence: boolean;
             newer_scores: components["schemas"]["SchoolReportNewerScore"][];
             /** Format: date-time */
             requested_at: string | null;
+            require_evidence: boolean;
             school: string;
             scores: components["schemas"]["SchoolReportScoreResponse"][];
             semester?: number;
@@ -20870,6 +22639,14 @@ export interface components {
         };
         SchoolReportEntryRequest: {
             subjects: components["schemas"]["SchoolReportSubjectRequest"][];
+        };
+        SchoolReportEvidenceFile: {
+            content_type: string;
+            id: number;
+            original_name: string;
+            r2_key: string;
+            size_bytes: number;
+            status: components["schemas"]["SchoolReportScoreResponseStatusEnum"];
         };
         SchoolReportFilters: {
             classes: string[];
@@ -20907,6 +22684,7 @@ export interface components {
             review_note: string;
             /** Format: date-time */
             reviewed_at: string | null;
+            school_rank: number | null;
             /** Format: double */
             score: number;
             /** Format: double */
@@ -20923,10 +22701,11 @@ export interface components {
             subject: string;
             /** Format: double */
             subject_average: number | null;
+            subject_rank: number | null;
             verified_score_id: number;
         };
         SchoolReportOutstanding: {
-            results: components["schemas"]["SchoolReportTerm"][];
+            results: components["schemas"]["SchoolReportRequestTerm"][];
         };
         SchoolReportRequestRequest: {
             academic_year: number;
@@ -20934,6 +22713,7 @@ export interface components {
             exam_round?: components["schemas"]["ExamRoundEnum"];
             /** Format: uuid */
             reminder_key?: string;
+            require_evidence?: boolean;
             semester?: number;
             source?: components["schemas"]["SchoolReportScoreResponseSourceEnum"];
             student_ids: number[];
@@ -20942,11 +22722,21 @@ export interface components {
             requested: number;
             skipped: number;
         };
+        SchoolReportRequestTerm: {
+            academic_year: number;
+            exam_month?: number;
+            exam_round?: components["schemas"]["ExamRoundEnum"];
+            require_evidence?: boolean;
+            semester?: number;
+            source?: components["schemas"]["SchoolReportScoreResponseSourceEnum"];
+        };
         SchoolReportRosterResponse: {
             alimtalk_available: boolean;
             already_requested_count: number;
             count: number;
             eligible_ids: number[];
+            evidence_count: number;
+            evidence_missing_count: number;
             filter_options: components["schemas"]["SchoolReportFilters"];
             missing_count: number;
             /** Format: uri */
@@ -20955,6 +22745,7 @@ export interface components {
             previous: string | null;
             remindable_ids: number[];
             results: components["schemas"]["SchoolReportRosterStudent"][];
+            score_only_count: number;
             submitted_count: number;
             total_count: number;
             unavailable_count: number;
@@ -20963,10 +22754,13 @@ export interface components {
             can_remind: boolean;
             can_request: boolean;
             can_request_alimtalk: boolean;
+            evidence_files: components["schemas"]["SchoolReportEvidenceFile"][];
             grade: number | null;
+            has_evidence: boolean;
             name: string;
             /** Format: date-time */
             requested_at: string | null;
+            require_evidence: boolean;
             school: string;
             school_class: string;
             score_count: number;
@@ -21000,6 +22794,7 @@ export interface components {
             review_note: string;
             /** Format: date-time */
             reviewed_at: string | null;
+            school_rank: number | null;
             /** Format: double */
             score: number;
             /** Format: double */
@@ -21016,6 +22811,7 @@ export interface components {
             subject: string;
             /** Format: double */
             subject_average: number | null;
+            subject_rank: number | null;
         };
         /**
          * @description * `school_exam` - school_exam
@@ -21074,13 +22870,7 @@ export interface components {
             readonly lecture_title: string;
             level: components["schemas"]["LevelEnum"];
             session?: number | null;
-            readonly session_title: string;
-        };
-        /** @description 매핑된 노드 태그용. session이 null(COURSE 노드)일 때 session_title 안전 처리. */
-        ScopeNodeMinimalRequest: {
-            lecture: number;
-            level: components["schemas"]["LevelEnum"];
-            session?: number | null;
+            readonly session_title: string | null;
         };
         ScoreBlock: {
             achievement?: string | null;
@@ -21580,6 +23370,7 @@ export interface components {
         };
         SessionHomeworkMeta: {
             display_order: number;
+            grade_scale: components["schemas"]["HomeworkGradeBand"][] | null;
             grading_mode: string;
             homework_id: number;
             /** Format: double */
@@ -21751,6 +23542,13 @@ export interface components {
             total_questions?: number;
         };
         /**
+         * @description * `default` - default
+         *     * `grid` - grid
+         *     * `list` - list
+         * @enum {string}
+         */
+        ShortcutsEnum: "default" | "grid" | "list";
+        /**
          * @description * `up` - up
          *     * `down` - down
          * @enum {string}
@@ -21790,6 +23588,7 @@ export interface components {
         SourceSelectionRequest: {
             id: number;
             numbers: number[];
+            report_version?: string;
             type: components["schemas"]["TypeEnum"];
         };
         /**
@@ -21872,6 +23671,19 @@ export interface components {
             readonly reply_count: number;
             title: string;
         };
+        StaffCommunityPage: {
+            count: number;
+            my_pending?: number;
+            /** Format: uri */
+            next?: string | null;
+            /** Format: uri */
+            previous?: string | null;
+            qna_counts?: {
+                [key: string]: number;
+            };
+            results: components["schemas"]["CommunityPostRead"][];
+            unassigned_pending?: number;
+        };
         StaffDetail: {
             readonly account_role: string;
             readonly can_manage_staff: boolean;
@@ -21932,6 +23744,8 @@ export interface components {
             source: components["schemas"]["SourceB3bEnum"];
             status: components["schemas"]["SubmissionStatusEnum"];
             student_name: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         StaffExamSubmissionListOrIssues: components["schemas"]["StaffExamSubmission"][] | components["schemas"]["StaffExamReviewIssues"];
         StaffExpenseRecord: {
@@ -22368,14 +24182,54 @@ export interface components {
          * @enum {string}
          */
         StaffWriteRoleEnum: "TEACHER" | "ASSISTANT";
-        /**
-         * @description * `not_requested` - not_requested
-         *     * `preparing` - preparing
-         *     * `ready` - ready
-         *     * `failed` - failed
-         * @enum {string}
-         */
-        StateEnum: "not_requested" | "preparing" | "ready" | "failed";
+        StatementInvoice: {
+            billing_mode: string;
+            /** Format: date-time */
+            created_at: string;
+            readonly days_overdue: number;
+            /** Format: date-time */
+            deposited_at: string | null;
+            /** Format: date */
+            due_date: string;
+            id: number;
+            invoice_number: string;
+            notice_status: string | null;
+            readonly paid_amount: number;
+            /** Format: date-time */
+            paid_at: string | null;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            readonly refunded_amount: number;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            status: string;
+            /** Format: date-time */
+            submitted_at: string | null;
+            supply_amount: number;
+            tax_amount: number;
+            tenant_name: string;
+            total_amount: number;
+            transactions: components["schemas"]["StatementTransaction"][];
+        };
+        StatementSummary: {
+            overdue_amount: number;
+            overdue_count: number;
+            paid_amount: number;
+            refunded_amount: number;
+            review_amount: number;
+            review_count: number;
+        };
+        StatementTransaction: {
+            amount: number;
+            /** Format: date-time */
+            processed_at: string | null;
+            refunded_amount: number;
+            /** Format: date-time */
+            refunded_at: string | null;
+            status: string;
+        };
         /**
          * @description * `ACTIVE` - 활성
          *     * `INACTIVE` - 비활성
@@ -22383,6 +24237,13 @@ export interface components {
          * @enum {string}
          */
         Status2d4Enum: "ACTIVE" | "INACTIVE" | "PENDING";
+        /**
+         * @description * `draft` - 임시저장
+         *     * `published` - 게시됨
+         *     * `archived` - 보관됨
+         * @enum {string}
+         */
+        Status3a9Enum: "draft" | "published" | "archived";
         /**
          * @description * `PENDING` - 미납
          *     * `PARTIAL` - 부분납
@@ -22511,6 +24372,7 @@ export interface components {
             include_support: boolean;
             query?: string;
         };
+        /** @description 정성원영어는 학생 전화가 기본이며 학부모 전화는 선택이다. 휴대폰이 없는 경우에만 no_phone=true와 학부모 번호를 입력한다. */
         StudentCreate: {
             /** @description 주소 (선택) */
             address?: string | null;
@@ -22568,6 +24430,7 @@ export interface components {
             /** @description True면 학생 전화 없음, 식별자(010+8자리)로 가입. 표시 시 '식별자 XXXX-XXXX' */
             uses_identifier?: boolean;
         };
+        /** @description 정성원영어는 학생 전화가 기본이며 학부모 전화는 선택이다. 휴대폰이 없는 경우에만 no_phone=true와 학부모 번호를 입력한다. */
         StudentCreateRequest: {
             /** @description 주소 (선택) */
             address?: string | null;
@@ -22771,6 +24634,43 @@ export interface components {
             status?: components["schemas"]["Status2d4Enum"];
             student: number;
         };
+        StudentExam: {
+            allow_retake: boolean;
+            /** @default 0 */
+            attempt_count: number;
+            readonly choice_question_count: number;
+            /** Format: date-time */
+            close_at: string | null;
+            description?: string | null;
+            readonly essay_numbering: string;
+            readonly grading_mode: string;
+            /** @default false */
+            has_result: boolean;
+            id: number;
+            /** @default true */
+            learning_todo_eligible: boolean;
+            max_attempts: number;
+            online_allowed: boolean;
+            /** Format: date-time */
+            open_at: string | null;
+            /** Format: double */
+            pass_score: number;
+            session_id?: number | null;
+            /** @default true */
+            student_results_published: boolean;
+            /** @default false */
+            submission_pending: boolean;
+            title: string;
+        };
+        StudentExamQuestion: {
+            answer_format: string;
+            id: number;
+            number: number;
+            photo_choices?: components["schemas"]["PhotoChoiceCenter"][];
+            question_kind: string | null;
+            /** Format: double */
+            score: number | null;
+        };
         StudentExamResultOpenSchemaRequest: {
             exam_id: number;
         };
@@ -22850,9 +24750,29 @@ export interface components {
             is_active?: boolean;
             student: number;
         };
+        StudentHomeChangeRequest: {
+            expected_version: string;
+            settings: components["schemas"]["StudentHomeChoicesRequest"];
+        };
+        StudentHomeChoices: {
+            accent: components["schemas"]["AccentEnum"];
+            font_family: components["schemas"]["FontFamilyEnum"];
+            shortcuts: components["schemas"]["ShortcutsEnum"];
+            text_size: components["schemas"]["TextSizeEnum"];
+        };
+        StudentHomeChoicesRequest: {
+            accent: components["schemas"]["AccentEnum"];
+            font_family: components["schemas"]["FontFamilyEnum"];
+            shortcuts: components["schemas"]["ShortcutsEnum"];
+            text_size: components["schemas"]["TextSizeEnum"];
+        };
         StudentHomeSchedule: {
             has_any_sessions: boolean;
             items: components["schemas"]["StudentSession"][];
+        };
+        StudentHomeSettings: {
+            settings: components["schemas"]["StudentHomeChoices"];
+            version: string;
         };
         StudentHomeworkFile: {
             /** Format: uuid */
@@ -22915,6 +24835,7 @@ export interface components {
             homework_id: number;
         };
         StudentInvoiceDetail: {
+            readonly active_reminder_at: string | null;
             /**
              * Format: int64
              * @description 청구 월 (1-12)
@@ -22925,6 +24846,7 @@ export interface components {
              * @description 청구 연도
              */
             billing_year: number;
+            readonly can_remind: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** @description 청구서 생성 직원 (자동 생성 시 null) */
@@ -22934,10 +24856,13 @@ export interface components {
              * @description 납부 기한
              */
             due_date: string;
+            readonly has_textbooks: boolean;
             readonly id: number;
             /** @description 청구번호 (예: FEE-2026-04-0001) */
             invoice_number: string;
-            readonly items: components["schemas"]["InvoiceItem"][];
+            readonly items: {
+                [key: string]: unknown;
+            }[];
             memo?: string;
             readonly outstanding_amount: number;
             /**
@@ -22950,7 +24875,11 @@ export interface components {
              * @description 완납 일시
              */
             paid_at?: string | null;
-            readonly payments: string;
+            readonly payments: {
+                [key: string]: unknown;
+            }[];
+            readonly reminder_count: number;
+            readonly reminder_history: components["schemas"]["ReminderEvent"][] | null;
             status?: components["schemas"]["Status8a1Enum"];
             readonly status_display: string;
             student: number;
@@ -22964,8 +24893,10 @@ export interface components {
             total_amount: number;
             /** Format: date-time */
             readonly updated_at: string;
+            readonly version: string;
         };
         StudentInvoiceList: {
+            readonly active_reminder_at: string | null;
             /**
              * Format: int64
              * @description 청구 월 (1-12)
@@ -22976,6 +24907,7 @@ export interface components {
              * @description 청구 연도
              */
             billing_year: number;
+            readonly can_remind: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /**
@@ -22983,6 +24915,7 @@ export interface components {
              * @description 납부 기한
              */
             due_date: string;
+            readonly has_textbooks: boolean;
             readonly id: number;
             /** @description 청구번호 (예: FEE-2026-04-0001) */
             invoice_number: string;
@@ -22998,6 +24931,7 @@ export interface components {
              * @description 완납 일시
              */
             paid_at?: string | null;
+            readonly reminder_count: number;
             status?: components["schemas"]["Status8a1Enum"];
             readonly status_display: string;
             student: number;
@@ -23007,6 +24941,7 @@ export interface components {
              * @description 청구 총액 (원)
              */
             total_amount: number;
+            readonly version: string;
         };
         StudentList: {
             readonly account_state: components["schemas"]["AccountStateEnum"];
@@ -23071,13 +25006,40 @@ export interface components {
             /** Format: date-time */
             send_at: string | null;
         };
+        StudentReminderSelectionRequest: {
+            expected_id: number | null;
+            expected_state: components["schemas"]["ExpectedStateEnum"];
+            selected_student_ids: number[] | null;
+            /** Format: date-time */
+            send_at: string | null;
+        };
         StudentReminderStatus: {
             accepted: number;
+            candidates?: components["schemas"]["ReminderCandidate"][];
+            exam_ready?: boolean;
             failed: number;
             id: number | null;
+            selected_count: number | null;
+            selected_student_ids: number[] | null;
             /** Format: date-time */
             send_at: string | null;
             state: string;
+        };
+        StudentReportList: {
+            can_edit: boolean;
+            results: components["schemas"]["StudentReportRow"][];
+        };
+        StudentReportRow: {
+            enrollment_id: number;
+            id: number;
+            lecture_id: number;
+            lecture_title: string;
+            numbers: number[] | null;
+            question_numbers: number[];
+            session_order: number;
+            title: string;
+            type: components["schemas"]["TypeEnum"];
+            version: string;
         };
         StudentScheduleListOrHome: components["schemas"]["StudentSession"][] | components["schemas"]["StudentHomeSchedule"];
         StudentSelectionRequest: {
@@ -23150,6 +25112,7 @@ export interface components {
             color?: string;
             name: string;
         };
+        /** @description 정성원영어는 학생 전화가 기본이며 학부모 전화는 선택이다. 휴대폰이 없는 경우에만 no_phone=true와 학부모 번호를 입력한다. */
         StudentUpdate: {
             /** @description 주소 (선택) */
             address?: string | null;
@@ -23182,6 +25145,7 @@ export interface components {
             /** @description True면 학생 전화 없음, 식별자(010+8자리)로 가입. 표시 시 '식별자 XXXX-XXXX' */
             uses_identifier?: boolean;
         };
+        /** @description 정성원영어는 학생 전화가 기본이며 학부모 전화는 선택이다. 휴대폰이 없는 경우에만 no_phone=true와 학부모 번호를 입력한다. */
         StudentUpdateRequest: {
             /** @description 주소 (선택) */
             address?: string | null;
@@ -23240,6 +25204,18 @@ export interface components {
             unavailable_reason: string;
             used_seconds: number;
         };
+        StudentVideoHome: {
+            archived_lectures: {
+                [key: string]: unknown;
+            }[];
+            lectures: {
+                [key: string]: unknown;
+            }[];
+            public: {
+                [key: string]: unknown;
+            } | null;
+            watch_requests?: components["schemas"]["StudentVideoWatchRequest"][];
+        };
         StudentVideoListItem: {
             access_mode?: (components["schemas"]["StudentVideoListItemAccessModeEnum"] | components["schemas"]["NullEnum"]) | null;
             allow_skip: boolean;
@@ -23297,6 +25273,7 @@ export interface components {
             /** @default 1 */
             event_protocol_version: components["schemas"]["EventProtocolVersionEnum"];
             hls_url?: string | null;
+            lesson_captions?: boolean;
             mp4_url?: string | null;
             play_url?: string | null;
             playback_expires_at?: number | null;
@@ -23320,6 +25297,17 @@ export interface components {
             event_protocol_version: components["schemas"]["EventProtocolVersionEnum"];
             /** @default false */
             review_watch: boolean;
+        };
+        StudentVideoWatchRequest: {
+            enrollment_id: number;
+            lecture_id: number;
+            lecture_title: string;
+            /** Format: date-time */
+            requested_at: string;
+            session_id: number;
+            session_title: string;
+            title: string;
+            video_id: number;
         };
         Submission: {
             /** Format: date-time */
@@ -23623,6 +25611,7 @@ export interface components {
             initial_password?: string;
             initial_password_mode?: components["schemas"]["AccountPasswordModeEnum"];
             name: string;
+            no_phone?: boolean;
             parent_initial_password?: string;
             parent_initial_password_mode?: components["schemas"]["AccountPasswordModeEnum"];
             parent_phone?: string;
@@ -23729,6 +25718,17 @@ export interface components {
             mustChangePassword: boolean;
             userId: number;
         };
+        TextbookNoteRequest: {
+            id: number;
+            textbook_note: string;
+        };
+        /**
+         * @description * `default` - default
+         *     * `large` - large
+         *     * `extra_large` - extra_large
+         * @enum {string}
+         */
+        TextSizeEnum: "default" | "large" | "extra_large";
         TotalConfigRequest: {
             exam_ids: number[];
             exam_order?: number[];
@@ -23786,6 +25786,32 @@ export interface components {
             request_id: string;
             url: string;
         };
+        VideoDelivery: {
+            allowed_statuses: string[] | null;
+            statuses: components["schemas"]["VideoDeliveryStatus"][];
+            students: components["schemas"]["VideoDeliveryStudent"][];
+            version: string;
+        };
+        VideoDeliveryStatus: {
+            label: string;
+            value: string;
+        };
+        VideoDeliveryStudent: {
+            attendance_status: string;
+            can_request: boolean;
+            can_watch: boolean;
+            enrollment_id: number;
+            /** @description allow, blocked */
+            override: string | null;
+            requested: boolean;
+            started: boolean;
+            student_id: number;
+            student_name: string;
+        };
+        VideoDeliveryUpdateRequest: {
+            allowed_statuses: string[] | null;
+            expected_version: string;
+        };
         VideoPlacementItem: {
             is_original: boolean;
             lecture_id: number;
@@ -23804,8 +25830,16 @@ export interface components {
             download_url?: string;
             expires_in?: number;
             filename?: string;
-            state: components["schemas"]["StateEnum"];
+            state: components["schemas"]["VideoPlaybackExportStateEnum"];
         };
+        /**
+         * @description * `not_requested` - not_requested
+         *     * `preparing` - preparing
+         *     * `ready` - ready
+         *     * `failed` - failed
+         * @enum {string}
+         */
+        VideoPlaybackExportStateEnum: "not_requested" | "preparing" | "ready" | "failed";
         VideoPublication: {
             showcase_revision: number;
             video: components["schemas"]["ManagedVideo"];
@@ -23836,6 +25870,11 @@ export interface components {
             expires_in: number;
             filename: string;
         };
+        VideoWatchSelectionRequest: {
+            action: string;
+            enrollment_ids: number[];
+            expected_version: string;
+        };
         /**
          * @description * `ENROLLED` - 수강생 전용
          *     * `PUBLIC` - 전체 공개
@@ -23857,6 +25896,14 @@ export interface components {
          * @enum {string}
          */
         WaiveMissingExamResponseResolutionTypeEnum: "WAIVED";
+        /**
+         * @description * `off` - off
+         *     * `light` - light
+         *     * `normal` - normal
+         *     * `strong` - strong
+         * @enum {string}
+         */
+        WatermarkEnum: "off" | "light" | "normal" | "strong";
         WeeklyOmrAnswerInputRequest: {
             choices?: string;
             enrollment_id: number;
@@ -24457,6 +26504,30 @@ export interface operations {
             };
         };
     };
+    billing_admin_payment_notices_list: {
+        parameters: {
+            query?: {
+                /** @description 페이지네이션된 결과 집합 내의 페이지 번호. */
+                page?: number;
+                /** @description 페이지당 반환할 결과 수. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPaymentNoticeList"];
+                };
+            };
+        };
+    };
     billing_admin_tax_invoices_mark_issued_create: {
         parameters: {
             query?: never;
@@ -24767,6 +26838,54 @@ export interface operations {
             };
         };
     };
+    billing_overdue_notices_list: {
+        parameters: {
+            query?: {
+                /** @description 페이지네이션된 결과 집합 내의 페이지 번호. */
+                page?: number;
+                /** @description 페이지당 반환할 결과 수. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOverdueNoticeList"];
+                };
+            };
+        };
+    };
+    billing_payment_notices_list: {
+        parameters: {
+            query?: {
+                /** @description 페이지네이션된 결과 집합 내의 페이지 번호. */
+                page?: number;
+                /** @description 페이지당 반환할 결과 수. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPaymentNoticeList"];
+                };
+            };
+        };
+    };
     billing_profile_retrieve: {
         parameters: {
             query?: never;
@@ -24800,6 +26919,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    billing_statement_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 청구 기간 시작일 하한 (포함) */
+                from?: string;
+                page?: number;
+                page_size?: number;
+                /** @description 청구서 번호 일부 */
+                q?: string;
+                status?: "all" | "open" | "overdue" | "paid" | "refunded" | "review" | "void";
+                /** @description 청구 기간 시작일 상한 (포함) */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingStatement"];
+                };
             };
         };
     };
@@ -24889,7 +27037,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClinicSessionParticipantCreate"];
+                    "application/json": components["schemas"]["ClinicSessionParticipant"];
                 };
             };
         };
@@ -24926,9 +27074,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ClinicSessionParticipantRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ClinicSessionParticipantRequest"];
-                "multipart/form-data": components["schemas"]["ClinicSessionParticipantRequest"];
+                "application/json": components["schemas"]["ClinicBookingChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClinicBookingChangeRequest"];
+                "multipart/form-data": components["schemas"]["ClinicBookingChangeRequest"];
             };
         };
         responses: {
@@ -25274,6 +27422,56 @@ export interface operations {
             };
         };
     };
+    clinic_schedule_commands_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicCommandConfirmationRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClinicCommandConfirmationRequest"];
+                "multipart/form-data": components["schemas"]["ClinicCommandConfirmationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicCommandOutcome"];
+                };
+            };
+        };
+    };
+    clinic_schedule_commands_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicCommandInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClinicCommandInputRequest"];
+                "multipart/form-data": components["schemas"]["ClinicCommandInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicCommandPreview"];
+                };
+            };
+        };
+    };
     clinic_sessions_list: {
         parameters: {
             query?: {
@@ -25424,7 +27622,12 @@ export interface operations {
     };
     clinic_sessions_availability_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 교직원이 선택한 학생의 수강별 잔여석 */
+                student_id?: number;
+                /** @description 교직원용 수강 목록. 쉼표로 구분한 학생 ID 최대 100개 */
+                student_ids?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -25472,6 +27675,54 @@ export interface operations {
             };
         };
     };
+    clinic_sessions_booking_prompt_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptPreview"];
+                };
+            };
+        };
+    };
+    clinic_sessions_booking_prompt_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PromptWriteRequest"];
+                "multipart/form-data": components["schemas"]["PromptWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptResult"];
+                };
+            };
+        };
+    };
     clinic_sessions_bulk_create_create: {
         parameters: {
             query?: never;
@@ -25481,9 +27732,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ClinicSessionRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ClinicSessionRequest"];
-                "multipart/form-data": components["schemas"]["ClinicSessionRequest"];
+                "application/json": components["schemas"]["ClinicSessionBulkCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClinicSessionBulkCreateRequest"];
+                "multipart/form-data": components["schemas"]["ClinicSessionBulkCreateRequest"];
             };
         };
         responses: {
@@ -25968,10 +28219,13 @@ export interface operations {
     community_admin_posts_list: {
         parameters: {
             query?: {
-                /** @description 페이지네이션된 결과 집합 내의 페이지 번호. */
+                lecture_id?: number;
                 page?: number;
-                /** @description 페이지당 반환할 결과 수. */
                 page_size?: number;
+                post_type?: string;
+                q?: string;
+                qna_assignment?: "all" | "mine" | "unassigned";
+                qna_filter?: "all" | "pending" | "resolved";
             };
             header?: never;
             path?: never;
@@ -25984,7 +28238,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedPostEntityList"];
+                    "application/json": components["schemas"]["StaffCommunityPage"];
                 };
             };
         };
@@ -26010,6 +28264,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostEntity"];
+                };
+            };
+        };
+    };
+    community_admin_qna_assignments_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QnaAssignmentDirectory"];
+                };
+            };
+        };
+    };
+    community_admin_qna_assignments_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QnaAssignmentUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["QnaAssignmentUpdateRequest"];
+                "multipart/form-data": components["schemas"]["QnaAssignmentUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QnaAssignmentDirectory"];
                 };
             };
         };
@@ -26199,6 +28497,161 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    community_counsel_slots_list: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounselCalendarData"];
+                };
+            };
+        };
+    };
+    community_counsel_slots_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounselSlotCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CounselSlotCreateRequest"];
+                "multipart/form-data": components["schemas"]["CounselSlotCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounselSlotData"];
+                };
+            };
+        };
+    };
+    community_counsel_slots_book_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounselSlotActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CounselSlotActionRequest"];
+                "multipart/form-data": components["schemas"]["CounselSlotActionRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounselSlotData"];
+                };
+            };
+        };
+    };
+    community_counsel_slots_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounselSlotActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CounselSlotActionRequest"];
+                "multipart/form-data": components["schemas"]["CounselSlotActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounselSlotData"];
+                };
+            };
+        };
+    };
+    community_counsel_slots_close_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounselSlotActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CounselSlotActionRequest"];
+                "multipart/form-data": components["schemas"]["CounselSlotActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounselSlotData"];
+                };
+            };
+        };
+    };
+    community_counsel_slots_move_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounselSlotMoveRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CounselSlotMoveRequest"];
+                "multipart/form-data": components["schemas"]["CounselSlotMoveRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounselSlotData"];
+                };
             };
         };
     };
@@ -26544,10 +28997,12 @@ export interface operations {
     community_posts_list: {
         parameters: {
             query?: {
-                /** @description 페이지네이션된 결과 집합 내의 페이지 번호. */
                 page?: number;
-                /** @description 페이지당 반환할 결과 수. */
                 page_size?: number;
+                post_type?: string;
+                q?: string;
+                qna_assignment?: "all" | "mine" | "unassigned";
+                qna_assignments?: boolean;
             };
             header?: never;
             path?: never;
@@ -26560,7 +29015,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedPostEntityList"];
+                    "application/json": components["schemas"]["StaffCommunityPage"];
                 };
             };
         };
@@ -26574,9 +29029,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PostEntityRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PostEntityRequest"];
-                "multipart/form-data": components["schemas"]["PostEntityRequest"];
+                "application/json": components["schemas"]["CommunityPostCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CommunityPostCreateRequest"];
+                "multipart/form-data": components["schemas"]["CommunityPostCreateRequest"];
             };
         };
         responses: {
@@ -26585,7 +29040,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostEntity"];
+                    "application/json": components["schemas"]["CommunityPostCreate"];
                 };
             };
         };
@@ -26607,7 +29062,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostEntity"];
+                    "application/json": components["schemas"]["CommunityPostRead"];
                 };
             };
         };
@@ -26900,12 +29355,20 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PostReplyRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PostReplyRequest"];
-                "multipart/form-data": components["schemas"]["PostReplyRequest"];
+                "application/json": components["schemas"]["CommunityReplyWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CommunityReplyWriteRequest"];
+                "multipart/form-data": components["schemas"]["CommunityReplyWriteRequest"];
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostReply"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -27109,6 +29572,125 @@ export interface operations {
             };
         };
     };
+    community_posts_attachments_activity_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                att_id: number;
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceActivity"];
+                };
+            };
+        };
+    };
+    community_posts_attachments_open_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                att_id: number;
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ResourceActionRequest"];
+                "multipart/form-data": components["schemas"]["ResourceActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    community_posts_read_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceReadResult"];
+                };
+            };
+        };
+    };
+    community_posts_resource_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceSettings"];
+                };
+            };
+        };
+    };
+    community_posts_resource_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceSettingsWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ResourceSettingsWriteRequest"];
+                "multipart/form-data": components["schemas"]["ResourceSettingsWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceSettings"];
+                };
+            };
+        };
+    };
     community_posts_board_retrieve: {
         parameters: {
             query?: never;
@@ -27200,6 +29782,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostEntity"];
+                };
+            };
+        };
+    };
+    community_qna_lectures_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QnaStudentLectures"];
+                };
+            };
+        };
+    };
+    community_resource_folders_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceDirectory"];
+                };
+            };
+        };
+    };
+    community_resource_folders_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceFolderNameRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ResourceFolderNameRequest"];
+                "multipart/form-data": components["schemas"]["ResourceFolderNameRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceDirectory"];
+                };
+            };
+        };
+    };
+    community_resource_folders_destroy: {
+        parameters: {
+            query: {
+                expected_version: string;
+            };
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    community_resource_folders_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedResourceRenameRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedResourceRenameRequest"];
+                "multipart/form-data": components["schemas"]["PatchedResourceRenameRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceDirectory"];
+                };
+            };
+        };
+    };
+    community_resource_library_retrieve: {
+        parameters: {
+            query?: {
+                folder_id?: number;
+                lecture_id?: number;
+                page?: number;
+                page_size?: number;
+                /**
+                 * @description * `notice` - notice
+                 *     * `materials` - materials
+                 */
+                post_type?: "notice" | "materials";
+                q?: string;
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourcePage"];
                 };
             };
         };
@@ -28601,6 +31326,50 @@ export interface operations {
             };
         };
     };
+    core_program_student_home_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentHomeSettings"];
+                };
+            };
+        };
+    };
+    core_program_student_home_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentHomeChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentHomeChangeRequest"];
+                "multipart/form-data": components["schemas"]["StudentHomeChangeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentHomeSettings"];
+                };
+            };
+        };
+    };
     core_student_grade_report_layout_retrieve: {
         parameters: {
             query?: never;
@@ -29805,6 +32574,54 @@ export interface operations {
             };
         };
     };
+    exams_online_access_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamOnlineAccessList"];
+                };
+            };
+        };
+    };
+    exams_online_access_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamOnlineAccessUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ExamOnlineAccessUpdateRequest"];
+                "multipart/form-data": components["schemas"]["ExamOnlineAccessUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamOnlineAccessList"];
+                };
+            };
+        };
+    };
     exams_questions_retrieve_2: {
         parameters: {
             query?: never;
@@ -30903,6 +33720,50 @@ export interface operations {
             };
         };
     };
+    fees_deposit_account_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeDepositAccountRead"];
+                };
+            };
+        };
+    };
+    fees_deposit_account_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeeDepositAccountWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["FeeDepositAccountWriteRequest"];
+                "multipart/form-data": components["schemas"]["FeeDepositAccountWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeDepositAccountRead"];
+                };
+            };
+        };
+    };
     fees_invoices_list: {
         parameters: {
             query?: {
@@ -30995,6 +33856,33 @@ export interface operations {
             };
         };
     };
+    fees_invoices_guide_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceGuideWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["InvoiceGuideWriteRequest"];
+                "multipart/form-data": components["schemas"]["InvoiceGuideWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentInvoiceDetail"];
+                };
+            };
+        };
+    };
     fees_invoices_generate_create: {
         parameters: {
             query?: never;
@@ -31016,6 +33904,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenerateInvoicesResult"];
+                };
+            };
+        };
+    };
+    fees_invoices_reminders_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceReminderRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["InvoiceReminderRequestRequest"];
+                "multipart/form-data": components["schemas"]["InvoiceReminderRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceReminderResult"];
                 };
             };
         };
@@ -31743,6 +34656,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Homework"];
+                };
+            };
+        };
+    };
+    homeworks_grade_scale_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeworkGradeScale"];
+                };
+            };
+        };
+    };
+    homeworks_grade_scale_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeworkGradeScaleApplyRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["HomeworkGradeScaleApplyRequest"];
+                "multipart/form-data": components["schemas"]["HomeworkGradeScaleApplyRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeworkGradeScale"];
+                };
+            };
+        };
+    };
+    homeworks_grade_scale_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                homework_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeworkGradeScaleDraftRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["HomeworkGradeScaleDraftRequest"];
+                "multipart/form-data": components["schemas"]["HomeworkGradeScaleDraftRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeworkGradeScalePreview"];
                 };
             };
         };
@@ -36962,6 +39950,125 @@ export interface operations {
             };
         };
     };
+    media_videos_attendance_delivery_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoDelivery"];
+                };
+            };
+        };
+    };
+    media_videos_attendance_delivery_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoDeliveryUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VideoDeliveryUpdateRequest"];
+                "multipart/form-data": components["schemas"]["VideoDeliveryUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoDelivery"];
+                };
+            };
+        };
+    };
+    media_videos_captions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonCaptionEditor"];
+                };
+            };
+        };
+    };
+    media_videos_captions_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptionEditRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CaptionEditRequest"];
+                "multipart/form-data": components["schemas"]["CaptionEditRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonCaptionEditor"];
+                };
+            };
+        };
+    };
+    media_videos_captions_viewer_retrieve: {
+        parameters: {
+            query: {
+                enrollment_id: number;
+            };
+            header?: never;
+            path: {
+                video_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptionReader"];
+                };
+            };
+        };
+    };
     media_videos_comments_retrieve: {
         parameters: {
             query?: never;
@@ -37095,6 +40202,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewWatchSummary"];
+                };
+            };
+        };
+    };
+    media_videos_watch_requests_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoWatchSelectionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VideoWatchSelectionRequest"];
+                "multipart/form-data": components["schemas"]["VideoWatchSelectionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoDelivery"];
                 };
             };
         };
@@ -38529,7 +41663,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClinicSessionParticipantCreate"];
+                    "application/json": components["schemas"]["ClinicSessionParticipant"];
                 };
             };
         };
@@ -38566,9 +41700,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ClinicSessionParticipantRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ClinicSessionParticipantRequest"];
-                "multipart/form-data": components["schemas"]["ClinicSessionParticipantRequest"];
+                "application/json": components["schemas"]["ClinicBookingChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClinicBookingChangeRequest"];
+                "multipart/form-data": components["schemas"]["ClinicBookingChangeRequest"];
             };
         };
         responses: {
@@ -39050,6 +42184,58 @@ export interface operations {
             };
         };
     };
+    results_admin_exams_choice_analysis_retrieve: {
+        parameters: {
+            query: {
+                lecture_id: number;
+            };
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamChoiceAnalysis"];
+                };
+            };
+        };
+    };
+    results_admin_exams_choice_analysis_update: {
+        parameters: {
+            query: {
+                lecture_id: number;
+            };
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamChoiceAnalysisUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ExamChoiceAnalysisUpdateRequest"];
+                "multipart/form-data": components["schemas"]["ExamChoiceAnalysisUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamChoiceAnalysis"];
+                };
+            };
+        };
+    };
     results_admin_exams_enrollments_retrieve: {
         parameters: {
             query?: never;
@@ -39185,6 +42371,59 @@ export interface operations {
             };
         };
     };
+    results_admin_exams_enrollments_scan_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: number;
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanDecisionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScanDecisionRequest"];
+                "multipart/form-data": components["schemas"]["ScanDecisionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanSettings"];
+                };
+            };
+        };
+    };
+    results_admin_exams_enrollments_scan_retrieve: {
+        parameters: {
+            query: {
+                version: string;
+            };
+            header?: never;
+            path: {
+                enrollment_id: number;
+                exam_id: number;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
     results_admin_exams_enrollments_score_partial_update: {
         parameters: {
             query?: never;
@@ -39312,6 +42551,78 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    results_admin_exams_question_types_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeAssignments"];
+                };
+            };
+        };
+    };
+    results_admin_exams_question_types_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionTypeAssignmentsInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuestionTypeAssignmentsInputRequest"];
+                "multipart/form-data": components["schemas"]["QuestionTypeAssignmentsInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeAssignments"];
+                };
+            };
+        };
+    };
+    results_admin_exams_question_types_report_retrieve: {
+        parameters: {
+            query: {
+                enrollment_id?: number;
+                lecture_id: number;
+            };
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeReport"];
                 };
             };
         };
@@ -39623,6 +42934,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmissionDetailError"];
+                };
+            };
+        };
+    };
+    results_admin_question_types_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeCatalog"];
+                };
+            };
+        };
+    };
+    results_admin_question_types_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionTypeInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuestionTypeInputRequest"];
+                "multipart/form-data": components["schemas"]["QuestionTypeInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeCatalog"];
+                };
+            };
+        };
+    };
+    results_admin_question_types_destroy: {
+        parameters: {
+            query: {
+                expected_version: string;
+            };
+            header?: never;
+            path: {
+                type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeCatalog"];
+                };
+            };
+        };
+    };
+    results_admin_question_types_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedQuestionTypeEditRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedQuestionTypeEditRequest"];
+                "multipart/form-data": components["schemas"]["PatchedQuestionTypeEditRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeCatalog"];
+                };
+            };
+        };
+    };
+    results_admin_question_types_import_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["QuestionTypeImportRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypeCatalog"];
+                };
+            };
+        };
+    };
+    results_admin_question_types_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["QuestionTypeFileRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionTypePreview"];
+                };
+            };
+        };
+    };
+    results_admin_question_types_template_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };
@@ -40458,6 +43928,30 @@ export interface operations {
             };
         };
     };
+    results_me_exams_scan_retrieve: {
+        parameters: {
+            query: {
+                version: string;
+            };
+            header?: never;
+            path: {
+                exam_id: number;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
     results_me_weekly_guides_retrieve: {
         parameters: {
             query?: never;
@@ -40527,6 +44021,7 @@ export interface operations {
                 page?: number;
                 /** @description Students per page. Defaults to 50. */
                 page_size?: number;
+                require_evidence?: boolean;
                 school?: string[];
                 school_class?: string[];
                 search?: string;
@@ -40822,6 +44317,31 @@ export interface operations {
             };
         };
     };
+    results_wrong_notes_collection_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CollectionUpdateRequest"];
+                "multipart/form-data": components["schemas"]["CollectionUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionState"];
+                };
+            };
+        };
+    };
     results_wrong_notes_documents_create: {
         parameters: {
             query?: never;
@@ -40970,6 +44490,54 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.hancom.hwpx": string;
+                };
+            };
+        };
+    };
+    results_wrong_notes_my_reports_retrieve: {
+        parameters: {
+            query?: {
+                session_id?: number;
+            };
+            header?: {
+                "X-Student-Id"?: number;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReportList"];
+                };
+            };
+        };
+    };
+    results_wrong_notes_my_reports_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReportUpdateRequest"];
+                "multipart/form-data": components["schemas"]["ReportUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedReport"];
                 };
             };
         };
@@ -42750,18 +46318,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StudentExam"];
+                };
             };
         };
     };
-    student_exams_questions_retrieve: {
+    student_exams_questions_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 현재 A4 양식의 객관식 중심 좌표(mm) 포함 */
+                photo_layout?: "1";
+            };
             header?: never;
             path: {
                 id: number;
@@ -42770,12 +46342,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StudentExamQuestion"][];
+                };
             };
         };
     };
@@ -42806,7 +46379,7 @@ export interface operations {
             };
         };
     };
-    student_fees_invoices_retrieve: {
+    student_fees_invoices_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -42815,16 +46388,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FamilyInvoiceList"][];
+                };
             };
         };
     };
-    student_fees_invoices_retrieve_2: {
+    student_fees_invoices_retrieve: {
         parameters: {
             query?: never;
             header?: never;
@@ -42835,16 +46409,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FamilyInvoiceDetail"];
+                };
             };
         };
     };
-    student_fees_payments_retrieve: {
+    student_fees_payments_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -42853,12 +46428,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FamilyPayment"][];
+                };
             };
         };
     };
@@ -42939,7 +46515,10 @@ export interface operations {
     };
     student_push_status_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 정성원영어 학생·학부모 본인의 메시지 알림 기기 설정 */
+                chat?: "1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -42964,7 +46543,10 @@ export interface operations {
     };
     student_push_subscribe_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 정성원영어 학생·학부모 본인의 메시지 알림 기기 설정 */
+                chat?: "1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -42989,7 +46571,10 @@ export interface operations {
     };
     student_push_unsubscribe_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 정성원영어 학생·학부모 본인의 메시지 알림 기기 설정 */
+                chat?: "1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -43014,7 +46599,10 @@ export interface operations {
     };
     student_push_vapid_key_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 정성원영어 학생·학부모 본인의 메시지 알림 기기 설정 */
+                chat?: "1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -43209,19 +46797,22 @@ export interface operations {
     };
     student_video_me_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                include_watch_requests?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StudentVideoHome"];
+                };
             };
         };
     };
@@ -45537,6 +49128,7 @@ export interface operations {
                     file?: string;
                     files: string[];
                     item_ordinals: number[];
+                    packet_fronts?: string[];
                     session_id?: number;
                     sheet_id?: number;
                 };
@@ -46417,7 +50009,9 @@ export interface operations {
     };
     teacher_app_push_exam_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                preview?: boolean;
+            };
             header?: never;
             path: {
                 target_id: number;
@@ -46463,9 +50057,38 @@ export interface operations {
             };
         };
     };
-    teacher_app_push_homework_retrieve: {
+    teacher_app_push_exam_selection_update: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentReminderSelectionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentReminderSelectionRequest"];
+                "multipart/form-data": components["schemas"]["StudentReminderSelectionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
+    teacher_app_push_homework_retrieve: {
+        parameters: {
+            query?: {
+                preview?: boolean;
+            };
             header?: never;
             path: {
                 target_id: number;
@@ -46498,6 +50121,33 @@ export interface operations {
                 "application/json": components["schemas"]["StudentReminderChangeRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["StudentReminderChangeRequest"];
                 "multipart/form-data": components["schemas"]["StudentReminderChangeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentReminderStatus"];
+                };
+            };
+        };
+    };
+    teacher_app_push_homework_selection_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentReminderSelectionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentReminderSelectionRequest"];
+                "multipart/form-data": components["schemas"]["StudentReminderSelectionRequest"];
             };
         };
         responses: {
@@ -46575,6 +50225,7 @@ export interface operations {
                  *     * `second` - second
                  */
                 exam_round?: "first" | "second";
+                preview?: boolean;
                 semester?: number;
                 /**
                  * @description * `school_exam` - school_exam
@@ -46659,7 +50310,9 @@ export interface operations {
     };
     teacher_app_push_survey_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                preview?: boolean;
+            };
             header?: never;
             path: {
                 target_id: number;

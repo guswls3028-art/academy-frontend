@@ -247,6 +247,25 @@ test.describe("공통 강의 현황", () => {
 
 test.describe("정성원영어 개발 강의 현황", () => {
   test.use({ serviceWorkers: "block" });
+  for (const width of [1366, 390]) {
+    test("정성원영어 강의 수정은 과목과 강사 입력 없이 기존 정보를 유지한다 " + width + "px @jsw-lecture-edit", async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const origin = await installPreviewOrigin(page, BASE);
+      const { edits } = await seedLectureAdmin(page, { preview: { origin, tenantCode: "jeongseongwon-lab" } });
+      await page.goto(origin + "/workspace/lectures");
+      await page.getByRole("button", { name: "Alpha 설정", exact: true }).click();
+      await page.getByRole("menuitem", { name: "강의 수정", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "강의 수정", exact: true });
+      await expect(dialog.getByLabel("강의 이름 (필수)")).toHaveValue("Alpha");
+      await expect(dialog.getByText(/^(과목|강사)/)).toHaveCount(0);
+      await dialog.getByLabel("강의 이름 (필수)").fill("독해반");
+      await dialog.getByRole("button", { name: "수정", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(edits[0]).toMatchObject({ title: "독해반", name: "관리자", subject: "과학" });
+      await page.reload();
+      await expect(page.getByRole("link", { name: "독해반 강의 열기" })).toBeVisible();
+    });
+  }
   for (const width of [1366, 1100, 390]) {
     test(`한국시간 현재 차시·분반·진행과 수업 바로가기 ${width}px @jsw-current-session`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -301,6 +320,7 @@ test.describe("정성원영어 개발 강의 현황", () => {
         await expect(alpha.getByText(/기본 09:00~10:00/)).toBeVisible();
       } else {
         await expect(page.getByRole("columnheader", { name: /기본 시간/ })).toBeVisible();
+        await expect(page.getByRole("columnheader", { name: /강사|과목/ })).toHaveCount(0);
         await expect(card.getByText("00:00", { exact: true })).toBeVisible();
         await expect(card.getByText("00:20", { exact: true })).toBeVisible();
       }

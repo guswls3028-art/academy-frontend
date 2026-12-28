@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/students/pages/StudentListPage.tsx
 // 학생 목록 — 강의딱지 + 전화번호 + 검색 + 필터 + 대량 선택 모드
@@ -487,6 +488,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
   onDone: (jobId: string, expectsCredentialDownload: boolean) => Promise<void>;
 }) {
   const confirmPasswords = useRegistrationPasswordConfirmation();
+  const jsw = useJeongseongwonProgram();
   const [parsed, setParsed] = useState<ParseStudentExcelResult | null>(null);
   const [parseError, setParseError] = useState("");
   const [parsing, setParsing] = useState(false);
@@ -501,7 +503,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
     setParsed(null);
     setParseError("");
     setParsing(true);
-    void parseStudentExcel(file)
+    void parseStudentExcel(file, true, jsw)
       .then((result) => {
         if (cancelled) return;
         if (!result.rows.length && !result.issues?.length) {
@@ -522,7 +524,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
       cancelled = true;
       fileVersion.current += 1;
     };
-  }, [file, open]);
+  }, [file, open, jsw]);
 
   if (!file) return null;
 
@@ -546,6 +548,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
         message: `${file.name} · ${parsed.rows.length}명의 학생·학부모 비밀번호 방식을 선택해 주세요.`,
         confirmText: "등록 요청",
         studentPhoneAvailable: parsed.rows.every((row) => !row.usesIdentifier && /^010\d{8}$/.test(row.studentPhone)),
+        skipParent: jsw && parsed.rows.every(row => !row.parentPhone),
         parentPhoneAvailable: parsed.rows.every((row) => /^010\d{8}$/.test(row.parentPhone)),
       });
       if (!choice || version !== fileVersion.current) return;
@@ -628,7 +631,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
             <div>
               <div className="text-[13px] font-semibold" style={{ color: "var(--tc-text)" }}>첫 수강 확정 시 계정 안내 발송</div>
               <div className="text-[11px]" style={{ color: "var(--tc-text-muted)" }}>
-                학생 명부 등록만으로는 발송되지 않으며, 실제 강의의 수강생으로 처음 확정될 때 학생·학부모에게 알림톡이 발송됩니다.
+                {jsw ? "첫 수강 확정 때 학생에게 계정 안내를 보냅니다. 휴대폰이 없으면 학부모가 대신 받습니다." : "학생 명부 등록만으로는 발송되지 않으며, 실제 강의의 수강생으로 처음 확정될 때 학생·학부모에게 알림톡이 발송됩니다."}
               </div>
             </div>
           </div>
@@ -672,7 +675,9 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
 }) {
   const navigate = useNavigate();
   const [body, setBody] = useState("");
-  const [sendTo, setSendTo] = useState<MessageRecipient>("parent");
+  const jsw = useJeongseongwonProgram();
+  const [sendTo, setSendTo] = useState<MessageRecipient>(jsw ? "student" : "parent");
+  useEffect(() => { if (jsw && open) setSendTo("student"); }, [open, jsw]);
   const [alimtalkType, setAlimtalkType] = useState<(typeof ALIMTALK_TYPE_OPTIONS)[number]["value"]>("attendance");
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
   const [sendTiming, setSendTiming] = useState<SendTiming>("now");

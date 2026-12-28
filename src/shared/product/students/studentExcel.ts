@@ -260,6 +260,7 @@ function parseSchoolTypeFromCell(raw: string): "ELEMENTARY" | "MIDDLE" | "HIGH" 
 export async function downloadStudentExcelTemplate(
   mode?: "middle_high" | "elementary_middle",
   customFieldDefinitions: ClientStudentCustomFieldDefinition[] = [],
+  studentFirst = false,
 ): Promise<void> {
   const isElemMode = mode === "elementary_middle";
   const workbook = createWorkbook();
@@ -286,7 +287,7 @@ export async function downloadStudentExcelTemplate(
     ["학생 일괄 등록 양식"],
     [""],
     ["작성 안내"],
-    ["  필수 항목: 이름, 학부모전화번호 (나머지는 선택)"],
+    [studentFirst ? "  이름과 학생전화번호 필수 (휴대폰이 없으면 학생전화번호를 비우고 학부모전화번호 입력)" : "  필수 항목: 이름, 학부모전화번호 (나머지는 선택)"],
     ["  학생전화번호가 있으면 학생 아이디로 사용됩니다. 없으면 자동 부여."],
     ["  신규 학생·학부모 계정 비밀번호는 업로드할 때 직접 입력하거나 안전한 임시 비밀번호 생성을 선택합니다."],
     [`  성별: M(남) 또는 F(여)  |  ${schoolHint}`],
@@ -325,7 +326,7 @@ export interface ParseStudentExcelResult {
 /**
  * 엑셀 파일 파싱 → 학생 행 + 엑셀 강의명(있을 경우)
  */
-export async function parseStudentExcel(file: File, validateProfile = true): Promise<ParseStudentExcelResult> {
+export async function parseStudentExcel(file: File, validateProfile = true, studentFirst = false): Promise<ParseStudentExcelResult> {
   try {
         const rows = await readStudentWorksheetRows(file);
         if (!rows.length) {
@@ -351,6 +352,10 @@ export async function parseStudentExcel(file: File, validateProfile = true): Pro
         }
         const headerRow = rows[headerRowIndex] as string[];
         const map = buildHeaderMap(headerRow);
+        if (studentFirst && (map.studentPhone === undefined ||
+          !STUDENT_KEYWORDS.some(word => normalizeHeader(headerRow[map.studentPhone]).includes(word)))) {
+          throw new Error("‘학생전화번호’ 열이 필요합니다. 휴대폰이 없는 학생은 번호 칸만 비워 주세요.");
+        }
 
         // 엑셀 강의명: (1) 헤더 위 행에서 "강의명"/"강의" 라벨 옆 셀 (2) 강의명 컬럼의 첫 값
         let lectureNameFromExcel: string | undefined;
@@ -389,7 +394,11 @@ export async function parseStudentExcel(file: File, validateProfile = true): Pro
           if (!name && !rawStudent && !parentPhone) continue;
           const reason = !name
             ? "학생 이름을 입력해 주세요."
-            : !/^010[0-9]{8}$/.test(parentPhone)
+            : studentFirst && (rawStudent || cellStr(map, row, "studentPhone").trim()) && !/^010[0-9]{8}$/.test(rawStudent)
+              ? "학생 전화번호를 010 포함 11자리로 입력해 주세요."
+            : studentFirst && rawStudent && rawStudent === parentPhone
+              ? "학생 휴대폰이 없으면 학부모 번호만 입력해 주세요."
+            : (!studentFirst || !rawStudent || cellStr(map, row, "parentPhone").trim()) && !/^010[0-9]{8}$/.test(parentPhone)
               ? "학부모 전화번호가 없거나 형식이 잘못되었습니다(010 포함 11자리)."
               : rawStudent && !/^(?:010)?[0-9]{8}$/.test(rawStudent)
                 ? "학생 전화번호는 비우거나 010 포함 11자리로 입력해 주세요."

@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/materials/sheets/components/SheetsCreateModal.tsx
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -20,7 +21,8 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const [title, setTitle] = useState("");
-  const [subject, setSubject] = useState("");
+  const jsw = useJeongseongwonProgram();
+  const [subject, setSubject] = useState(jsw ? "영어" : "");
   const [questionCount, setQuestionCount] = useState<(typeof QUESTION_COUNTS)[number]>(20);
 
   const canCreate = useMemo(() => subject.trim().length > 0, [subject]);
@@ -28,9 +30,9 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
   useEffect(() => {
     if (!open) return;
     setTitle("");
-    setSubject("");
+    setSubject(jsw ? "영어" : "");
     setQuestionCount(20);
-  }, [open]);
+  }, [open, jsw]);
 
   useDialogSurface(open, panelRef, onClose);
 
@@ -85,7 +87,7 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
             />
           </label>
 
-          <label className="grid gap-2 text-sm font-semibold">
+          {!jsw && <label className="grid gap-2 text-sm font-semibold">
             과목 (필수)
             <input
               className="ds-input w-full"
@@ -94,7 +96,7 @@ export function SheetsCreateModal({ open, onClose, onCreated }: Props) {
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
             />
-          </label>
+          </label>}
 
           <fieldset className="flex gap-2">
             <legend className="mb-2 text-sm font-semibold">문항 수</legend>

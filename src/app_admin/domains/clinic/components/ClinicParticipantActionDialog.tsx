@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useClinicClock } from "@/shared/ui/clinic/useClinicClock";
@@ -102,7 +103,8 @@ export default function ClinicParticipantActionDialog({
         confirm: "하원 확정",
       }
     : ACTION_COPY[action];
-  const [sendTo, setSendTo] = useState<ClinicRecipient>(() => defaultRecipient(action));
+  const studentFirst = useJeongseongwonProgram();
+  const [sendTo, setSendTo] = useState<ClinicRecipient>(() => studentFirst ? "student" : defaultRecipient(action));
   const [mode, setMode] = useState<"once" | "repeat">("once");
   const [intervalMinutes, setIntervalMinutes] = useState("60");
   const [repeatUntil, setRepeatUntil] = useState("22:00");

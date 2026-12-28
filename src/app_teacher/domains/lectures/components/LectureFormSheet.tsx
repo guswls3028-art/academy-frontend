@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useState, useEffect, useId, useRef, type InputHTMLAttributes } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createLecture, updateLecture, type TeacherLecture } from "../api";
@@ -28,6 +29,7 @@ function formFrom(lecture?: EditableLecture | null) {
 type Props = { open: boolean; onClose: () => void; onCreated?: () => void; editData?: EditableLecture | null };
 
 export default function LectureFormSheet({ open, onClose, onCreated, editData }: Props) {
+  const jsw = useJeongseongwonProgram();
   const qc = useQueryClient();
   const formId = useId();
   const [form, setForm] = useState(() => formFrom(editData));
@@ -42,9 +44,13 @@ export default function LectureFormSheet({ open, onClose, onCreated, editData }:
     if (openedRecord.current === record) return;
     openedRecord.current = record;
     initial.current = formFrom(editData);
+    if (jsw) {
+      initial.current.name ||= "정성원";
+      initial.current.subject ||= "영어";
+    }
     setForm(initial.current);
     setError("");
-  }, [editData, open]);
+  }, [editData, open, jsw]);
   const update = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }));
   const chipLabel = normalizeLectureChipText(form.chipLabel) || normalizeLectureChipText(form.title);
   const invalidDates = Boolean(form.startDate && form.endDate && form.endDate < form.startDate);
@@ -88,8 +94,8 @@ export default function LectureFormSheet({ open, onClose, onCreated, editData }:
           <p className={styles.help}>강의명, 강사, 과목, 수업 시간은 필수입니다.</p>
           <Field label="강의명 *" required value={form.title} onChange={value => update("title", value)} placeholder="예: 수학 심화반" />
           <div className={styles.row}>
-            <Field label="강사 *" required value={form.name} onChange={value => update("name", value)} placeholder="담당 강사명" />
-            <Field label="과목 *" required value={form.subject} onChange={value => update("subject", value)} placeholder="예: 수학, 영어" />
+            {!jsw && <><Field label="강사 *" required value={form.name} onChange={value => update("name", value)} placeholder="담당 강사명" />
+            <Field label="과목 *" required value={form.subject} onChange={value => update("subject", value)} placeholder="예: 수학, 영어" /></>}
           </div>
           <Field label="수업 시간 *" required value={form.lectureTime} onChange={value => update("lectureTime", value)} placeholder="예: 월수금 18:00~20:00" />
           <div className={styles.row}>

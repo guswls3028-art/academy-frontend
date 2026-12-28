@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchStaffMe } from "@/shared/staff/api";
@@ -7,6 +8,7 @@ import { useProgram } from "@/shared/program";
 import { ADMIN_NAV_GROUPS } from "./adminNavConfig";
 
 export function useAdminNavigationState() {
+  const jsw = useJeongseongwonProgram();
   const staffQuery = useQuery({
     queryKey: staffQueryKeys.me,
     queryFn: fetchStaffMe,
@@ -25,12 +27,13 @@ export function useAdminNavigationState() {
     return ADMIN_NAV_GROUPS.map((group) => ({
       ...group,
       items: group.items.filter((item) => (
-        (!item.requiresStaffAdmin || isStaffAdmin)
+        (!jsw || !item.to.endsWith("/staff-board"))
+        && (!item.requiresStaffAdmin || isStaffAdmin)
         && (!item.requiresTenantAdmin || isTenantAdmin)
         && (!item.requiresFeatureFlag || Boolean(flags[item.requiresFeatureFlag]))
       )),
     })).filter((group) => group.items.length > 0);
-  }, [program?.feature_flags, staffMe?.is_payroll_manager, user?.is_superuser, user?.tenantRole]);
+  }, [jsw, program?.feature_flags, staffMe?.is_payroll_manager, user?.is_superuser, user?.tenantRole]);
   return {
     groups,
     permissionsPending: staffQuery.isPending,

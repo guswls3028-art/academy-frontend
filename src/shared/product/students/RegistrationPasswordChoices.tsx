@@ -17,6 +17,7 @@ export type PasswordChoiceOptions = {
   parentPassword?: string;
   studentAlreadySelected?: boolean;
   parentAlreadySelected?: boolean;
+  skipParent?: boolean;
   publicSignup?: boolean;
 };
 export type ChoiceHandle = { validate: () => boolean; value: () => RegistrationPasswordChoice };
@@ -38,7 +39,7 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
   const [defaultError, setDefaultError] = useState(false);
   const roles: Role[] = [];
   if (!options.studentAlreadySelected) roles.push("student");
-  if (!options.parentAlreadySelected) roles.push("parent");
+  if (!options.skipParent && !options.parentAlreadySelected) roles.push("parent");
   const validPhone = (value?: string) => /^010\d{8}$/.test(value ?? "");
   const available: Record<Role, boolean> = {
     student: options.studentPhoneAvailable ?? (validPhone(options.studentPhone) && options.studentPhone !== options.parentPhone),
@@ -80,9 +81,9 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
   }));
   return (
     <div className="my-3 min-w-0 space-y-3" data-registration-passwords="">
-      <p className="text-sm">{roles.length ? "초기 비밀번호 방식을 선택해 주세요. 기본 설정은 자동 선택되지 않습니다." : "가입 신청에서 선택한 비밀번호를 유지합니다."}</p>
+      {roles.length > 0 && <p className="text-sm">초기 비밀번호 방식을 선택해 주세요. 기본 설정은 자동 선택되지 않습니다.</p>}
       {options.studentAlreadySelected && <p className="text-sm">학생 비밀번호는 유지합니다.</p>}
-      {options.parentAlreadySelected && <p className="text-sm">학부모의 가입 신청 비밀번호 선택도 유지합니다.</p>}
+      {!options.skipParent && options.parentAlreadySelected && <p className="text-sm">학부모의 가입 신청 비밀번호 선택도 유지합니다.</p>}
       {roles.map((role) => {
         const label = role === "student" ? "학생" : "학부모";
         const saved = defaults?.[`${role}_mode`];
@@ -119,7 +120,7 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
         );
       })}
       <button type="button" className="min-h-11 text-sm underline" aria-pressed={visible} onClick={() => setVisible(!visible)}>비밀번호 {visible ? "숨기기" : "보기"}</button>
-      <p className="text-xs">기존 학부모 계정의 비밀번호는 유지하며 선택한 학부모 방식은 신규 계정에만 적용합니다.</p>
+      {!options.skipParent && <p className="text-xs">기존 학부모 계정의 비밀번호는 유지하며 선택한 학부모 방식은 신규 계정에만 적용합니다.</p>}
       {defaultError && <p role="status" className="text-xs">학원 기본 설정을 불러오지 못했습니다. 등록 방식은 직접 선택할 수 있습니다.</p>}
     </div>
   );

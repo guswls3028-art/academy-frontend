@@ -36,7 +36,7 @@ function lectureColumns(jsw: boolean): TableColumnDef[] {
   ];
 }
 const standardColumns = lectureColumns(false);
-const jswColumns = lectureColumns(true);
+const jswColumns = lectureColumns(true).filter(column => !["name", "subject"].includes(column.key));
 
 type LecturesPageProps = {
   tab?: "active" | "past";
@@ -371,7 +371,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
   const search = (
     <input
       data-guide="lectures-search"
-      placeholder={jsw ? "강의·과목·강사·기간" : "강의 검색 (강의명/과목/강사/기간)"}
+      placeholder={jsw ? "강의명·기간" : "강의 검색 (강의명/과목/강사/기간)"}
       aria-label="강의 검색"
       value={q}
       onChange={(event) => setQ(event.target.value)}
@@ -431,7 +431,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
             </section>
             <div className="lecture-overview__meta">
               <span>{total}</span>
-              {list.length > 0 && <span className="lecture-overview__swipe">옆으로 밀어 강사·기간·설정 보기</span>}
+              {list.length > 0 && <span className="lecture-overview__swipe">옆으로 밀어 기간·설정 보기</span>}
               {orderHint}
             </div>
           </div>
@@ -485,7 +485,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
                     />
-                    <LectureSortableTh
+                    {!jsw && <><LectureSortableTh
                       colKey="subject"
                       label="과목"
                       widthKey="subject"
@@ -503,6 +503,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                       onSort={handleSort}
                       onWidthChange={setColumnWidth}
                     />
+                    </>}
                     <LectureSortableTh
                       colKey="lecture_time"
                       label={learning ? "기본 시간" : "강의 시간"}
@@ -621,7 +622,7 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                             <span className="lecture-identity">
                               <span className="lecture-title-text" title={lec.title}>{lec.title}</span>
                               <LectureMarker marker={day.markers.get(lec.id)} jsw={jsw} />
-                              <small>{[lec.subject, lec.lecture_time && `기본 ${lec.lecture_time}`].filter(Boolean).join(" · ")}</small>
+                              <small>{[!jsw && lec.subject, lec.lecture_time && `기본 ${lec.lecture_time}`].filter(Boolean).join(" · ")}</small>
                             </span>
                           ) : <span className="lecture-title-text" title={lec.title}>{lec.title}</span>}
                         </Link>
@@ -631,8 +632,9 @@ export default function LecturesPage({ tab = "active" }: LecturesPageProps) {
                           {lec.active_enrollment_count}명
                         </span>
                       </td>
-                      <td>{lec.subject || <span className="text-[var(--color-text-muted)]">미입력</span>}</td>
+                      {!jsw && <><td>{lec.subject || <span className="text-[var(--color-text-muted)]">미입력</span>}</td>
                       <td>{lec.name || <span className="text-[var(--color-text-muted)]">미배정</span>}</td>
+                      </>}
                       <td>{lec.lecture_time || <span className="text-[var(--color-text-muted)]">미설정</span>}</td>
                       <td className="lecture-date-cell">
                         {lec.start_date && lec.end_date

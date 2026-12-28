@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/messages/components/SendMessageModal.tsx
 //
 // 공용 알림톡 발송 모달 — 알림톡 단독 SSOT (학원장 임근혁 보고: 레거시 문자 경로 폐기, 2026-05-12)
@@ -315,7 +316,8 @@ export default function SendMessageModal({
   const [freeContent] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
-  const [sendToParent, setSendToParent] = useState(true);
+  const studentFirst = useJeongseongwonProgram();
+  const [sendToParent, setSendToParent] = useState(!studentFirst);
   const [sendToStudent, setSendToStudent] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendTiming, setSendTiming] = useState<SendTiming>("now");
@@ -816,7 +818,7 @@ export default function SendMessageModal({
     setBody(initialDisplayBody);
     setSelectedTemplateId(initialTemplateId ?? null);
     setSelectedPresetId(null);
-    setSendToParent(true);
+    setSendToParent(!studentFirst);
     setSendToStudent(true);
     setShowSaveForm(false);
     setSaveAsDefault(false);
@@ -842,7 +844,7 @@ export default function SendMessageModal({
     sendingRef.current = false;
     setSendAttempt(null);
     setSendAttemptError(null);
-  }, [open, blockCategory, initialBody, initialTemplateId, initialTemplateUpdatedAt, prepareEditorBody]);
+  }, [open, blockCategory, initialBody, initialTemplateId, initialTemplateUpdatedAt, prepareEditorBody, studentFirst]);
 
   // Fetch saved content independently from the approved delivery envelope.
   useEffect(() => {
@@ -1509,6 +1511,21 @@ export default function SendMessageModal({
               {/* 학부모/학생 대상 토글 (학생 모드일 때만) */}
               {hasRecipients && (
                 <div className="send-modal__recipient-targets">
+                  {studentFirst ? <>
+                    <label className="send-modal__check">
+                      <input type="radio" name="contact-role" checked={sendToStudent} onChange={() => {
+                        setSendToStudent(true); setSendToParent(false);
+                      }} disabled={videoHomeworkAttempt || sending || savingTemplate} />
+                      <span>학생</span>
+                    </label>
+                    <label className="send-modal__check">
+                      <input type="radio" name="contact-role" checked={sendToParent} onChange={() => {
+                        setSendToStudent(false); setSendToParent(true);
+                      }} disabled={videoHomeworkAttempt || sending || savingTemplate} />
+                      <span>학부모</span>
+                    </label>
+                    <span>{sendToStudent ? "휴대폰이 없는 학생은 학부모가 대신 받습니다." : "학부모에게만 보냅니다."}</span>
+                  </> : <>
                   <label className="send-modal__check">
                     <input type="checkbox" checked={sendToParent} onChange={(e) => setSendToParent(e.target.checked)} disabled={videoHomeworkAttempt || sending || savingTemplate} />
                     <span>학부모</span>
@@ -1517,6 +1534,7 @@ export default function SendMessageModal({
                     <input type="checkbox" checked={sendToStudent} onChange={(e) => setSendToStudent(e.target.checked)} disabled={videoHomeworkAttempt || sending || savingTemplate} />
                     <span>학생</span>
                   </label>
+                  </>}
                   {sendToTargets.length === 0 && (
                     <span className="send-modal__targets-warn">선택 필요</span>
                   )}

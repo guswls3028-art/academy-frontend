@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useEffect, useState } from "react";
 import { ICON } from "@/shared/ui/ds";
 import { AlertCircle } from "@teacher/shared/ui/Icons";
@@ -53,12 +54,13 @@ type Props = {
 };
 
 export default function OpsReviewRow({ number, row, file, lectures, edited, included, verified, onVerify, onInclude, onChange }: Props) {
+  const jsw = useJeongseongwonProgram();
   const match = studentMatch(row.student_match);
   const { correct_enrollment: correcting, open_video: video, enroll_lecture: enrolling } = row.actions;
   const lecture = lectures.find((item) => item.id === row.selected_lecture_id);
   const correction = row.correction_options.find((item) => item.enrollment_id === row.remove_enrollment_id);
   const notice = row.actions.send_account_notice
-    ? "학생·학부모 초기 안내 요청"
+    ? (jsw ? "학생 계정 안내 요청" : "학생·학부모 초기 안내 요청")
     : row.initial_password_required
       ? row.student_match.status === "new" ? "첫 수강 시 초기 안내" : "학부모 계정 안내"
       : "요청 없음";
@@ -82,9 +84,13 @@ export default function OpsReviewRow({ number, row, file, lectures, edited, incl
         <div className={styles.fields}>
           <label>학생 이름<input value={row.name} maxLength={100} autoComplete="off"
             onChange={(e) => onChange({ name: e.target.value, remove_enrollment_id: null })} /></label>
-          <label>학생 전화 (선택)<input type="tel" value={row.student_phone} autoComplete="off" maxLength={32}
+          {jsw && <label><input type="checkbox" checked={!!row.no_phone} onChange={e => onChange({
+            no_phone: e.currentTarget.checked, student_phone: "", remove_enrollment_id: null,
+          })} />학생 휴대폰 없음 · 학부모 번호로 연락</label>}
+          {!row.no_phone && <label>학생 전화 {jsw ? "(필수)" : "(선택)"}<input type="tel" value={row.student_phone} autoComplete="off" maxLength={32}
             onChange={(e) => onChange({ student_phone: e.target.value.replace(/[\s-]/g, ""), remove_enrollment_id: null })} /></label>
-          <label>학부모 전화<input type="tel" value={row.parent_phone} autoComplete="off" maxLength={32}
+          }
+          <label>학부모 전화{jsw && !row.no_phone && " (선택)"}<input type="tel" value={row.parent_phone} autoComplete="off" maxLength={32}
             onChange={(e) => onChange({ parent_phone: e.target.value.replace(/[\s-]/g, ""), remove_enrollment_id: null })} /></label>
           <label>학교<input value={row.school} autoComplete="off" maxLength={255}
             onChange={(e) => onChange({ school: e.target.value })} /></label>
