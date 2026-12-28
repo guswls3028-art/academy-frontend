@@ -11,6 +11,7 @@ async function installApp(page: Page, role: Role, path = "/workspace/settings/pr
   await page.addInitScript(({ path }) => {
     localStorage.setItem("tenant_code", "hakwonplus");
     sessionStorage.setItem("session_return_path", path);
+    sessionStorage.setItem("session_return_tenant", "hakwonplus");
   }, { path });
   await page.route("**/api/v1/**", async (route) => {
     const endpoint = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");

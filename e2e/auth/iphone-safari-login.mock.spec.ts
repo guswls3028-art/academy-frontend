@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { gotoAndSettle } from "../helpers/wait";
+import { loginReturnPath } from "../../src/shared/auth/loginReturnPath";
 
 const BASE = (process.env.E2E_BASE_URL || "http://127.0.0.1:5173").replace(/\/+$/, "");
 
@@ -143,6 +144,85 @@ async function openLogin(page: Page) {
 }
 
 test.use({ serviceWorkers: "block" });
+
+test("로그인 복귀는 내부 주소와 역할을 확인하고 기존 링크의 쿼리와 해시를 유지한다", () => {
+  for (const path of [
+    "/student/attendance/scan?token=a%2Fb", "/student/weekly-reports/123/",
+    "/student/surveys/21?mode=detail#form", "/student/submit/school-report/?academic_year=2026",
+  ]) {
+    expect(loginReturnPath(path, "student")).toBe(path);
+    expect(loginReturnPath(path, "staff")).toBeNull();
+  }
+  for (const path of [
+    "https://example.invalid/student", "//example.invalid", "/\\example.invalid",
+    "/student/../login", "/student/%2e%2e/workspace", "/student/%2f%2fexample.invalid",
+    "/login?next=/student", "/workspace/profile", "/dev/inbox",
+  ]) expect(loginReturnPath(path, "parent")).toBeNull();
+  expect(loginReturnPath("/workspace/profile", "staff")).toBe("/workspace/profile");
+  expect(loginReturnPath("/landing/admin/videos/new", "owner")).toBe("/landing/admin/videos/new");
+});
+
+for (const role of ["student", "parent"] as const) {
+  test("신과함께 성적표 링크에서 로그인 재시도 후 같은 시험에 파일을 제출할 수 있다 · " + role, async ({ page }) => {
+    await page.setViewportSize({ width: role === "parent" ? 1366 : 390, height: 844 });
+    await page.addInitScript(() => sessionStorage.setItem("tenantCode", "godmin"));
+    const state = await stubLoginFlow(page, role);
+    await page.route("**/api/v1/token/", route => route.fulfill({ status: 401, json: {} }), { times: 1 });
+    const inventoryStudents: (string | undefined)[] = [];
+    let ownReports = 0;
+    await page.route("**/api/v1/results/school-reports/me/?*", route => {
+      ownReports++;
+      return route.fulfill({ json: { status: "missing", scores: [], direct_scores: [] } });
+    });
+    await page.route("**/api/v1/student/me/", route => route.fulfill({ json: {
+      id: role === "parent" ? 902 : 901, ps_number: "qa-report", name: "연결 학생", isParentReadOnly: role === "parent",
+    } }));
+    await page.route("**/api/v1/storage/inventory/?*", route => {
+      inventoryStudents.push(route.request().headers()["x-student-id"]);
+      return route.fulfill({ json: { files: [], folders: [] } });
+    });
+    const query = "?academic_year=2026&semester=2&exam_round=second";
+    const expected = "/student/submit/score" + query + (role === "student" ? "#score-file-title" : "");
+    const entry = role === "parent" ? "/student/submit/school-report" + query : expected;
+    await gotoAndSettle(page, BASE + entry);
+    await expect(page).toHaveURL(BASE + "/login");
+    await page.getByTestId("login-username").fill("student.id-20");
+    await page.getByTestId("login-password").fill("wrong");
+    await page.getByTestId("login-submit").click();
+    await expect(page.getByRole("alert")).toContainText("아이디 또는 비밀번호");
+    expect(await page.evaluate(() => sessionStorage.getItem("session_return_path"))).toBe(entry);
+    await page.reload();
+    await page.getByTestId("login-username").fill("student.id-20");
+    await page.getByTestId("login-password").fill("Case-Sensitive-Pw");
+    await page.getByTestId("login-submit").click();
+    await expect(page).toHaveURL(BASE + expected);
+    expect(state.requests[0].tenant_code).toBe("godmin");
+    expect(await page.evaluate(() => [sessionStorage.getItem("session_return_path"), sessionStorage.getItem("session_return_tenant")])).toEqual([null, null]);
+    await expect(page.getByRole("button", { name: "성적표 선택" })).toBeEnabled();
+    await expect(page.getByTestId("score-exam-round")).toHaveValue("second");
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "학년도" })).toHaveValue("2026");
+    await expect(page.getByRole("combobox", { name: "학기" })).toHaveValue("2");
+    await expect(page.getByTestId("score-exam-round")).toHaveValue("second");
+    await expect.poll(() => inventoryStudents.length).toBeGreaterThan(0);
+    expect(new Set(inventoryStudents)).toEqual(new Set([role === "parent" ? "902" : undefined]));
+    expect(ownReports).toBe(0);
+  });
+}
+
+test("다른 학원에서 저장한 학생 주소는 한 번 지우고 로그인한 학원의 홈으로 이동한다", async ({ page }) => {
+  await stubLoginFlow(page, "student");
+  await openLogin(page);
+  await page.evaluate(() => {
+    sessionStorage.setItem("session_return_tenant", "qa-other");
+    sessionStorage.setItem("session_return_path", "/student/submit/score?academic_year=2026");
+  });
+  await page.getByTestId("login-username").fill("student.id-20");
+  await page.getByTestId("login-password").fill("Case-Sensitive-Pw");
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(BASE + "/student/dashboard");
+  expect(await page.evaluate(() => sessionStorage.getItem("session_return_path"))).toBeNull();
+});
 
 test("로그인 전과 학생 세션은 교직원 전용 출근 chunk를 요청하지 않는다", async ({ page }) => {
   let staffClockChunkRequests = 0;
