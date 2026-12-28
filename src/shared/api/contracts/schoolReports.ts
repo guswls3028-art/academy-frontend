@@ -23,6 +23,9 @@ export type SchoolReportDetail = Omit<SchoolReportSchemas["SchoolReportDetailRes
 };
 export type SchoolReportRoster = Omit<SchoolReportSchemas["SchoolReportRosterResponse"], "results"> & {
   evidence_count?: number; score_only_count?: number; evidence_missing_count?: number;
+  alimtalk_eligible_ids?: number[];
+  alimtalk_requested_today_ids?: number[];
+  alimtalk_memo_available?: boolean;
   results: (SchoolReportSchemas["SchoolReportRosterStudent"] & EvidenceState)[];
 };
 type SchoolReportRequestResult = SchoolReportSchemas["SchoolReportRequestResponse"];

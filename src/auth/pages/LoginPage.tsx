@@ -176,7 +176,7 @@ export default function LoginPage() {
         clearStaffClockInChoicePending();
       }
       removeSessionItem("session_expired");
-      const returnPath = consumeReturnPath();
+      const returnPath = consumeReturnPath(program?.tenantCode, authenticatedUser?.tenantRole);
       navigate(returnPath || "/", { replace: true });
     } catch (e) {
       const credentials = e instanceof InvalidLoginCredentialsError;

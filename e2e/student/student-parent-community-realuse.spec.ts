@@ -606,6 +606,19 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
         await expect(question).toHaveValue(/학생이 화면에서 등록한 학습 질문/);
         const submit = adminPage.getByRole("button", { name: "초안 만들기", exact: true });
         await expect(submit).toBeDisabled();
+        await adminPage.getByText("문제 사진 추가 (선택)", { exact: true }).click();
+        const problem = await adminPage.evaluate(() => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 520; canvas.height = 120;
+          const ctx = canvas.getContext("2d")!;
+          ctx.fillStyle = "white"; ctx.fillRect(0, 0, 520, 120);
+          ctx.fillStyle = "black"; ctx.font = "32px sans-serif"; ctx.fillText("Yesterday I ___ home.", 20, 70);
+          return canvas.toDataURL("image/png").split(",")[1];
+        });
+        await adminPage.getByLabel("문제 사진", { exact: true }).setInputFiles({
+          name: "problem.png", mimeType: "image/png", buffer: Buffer.from(problem, "base64"),
+        });
+        await adminPage.getByRole("checkbox", { name: /한 문항만 담겼으며/ }).check();
         await adminPage.getByRole("checkbox", { name: /개인정보/ }).check();
         const submitted = adminPage.waitForResponse(response => response.request().method() === "POST"
           && new URL(response.url()).pathname === "/api/v1/tools/teacher-drafts/jobs/");
@@ -613,6 +626,7 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
         expect((await submitted).status()).toBe(202);
         const draft = adminPage.getByRole("textbox", { name: "검토할 초안", exact: true });
         await expect(draft).toHaveValue(answerContent, { timeout: 90_000 });
+        await expect(adminPage.getByText("Yesterday I ___ home.", { exact: true })).toBeVisible();
         await expect(editor).not.toContainText(answerContent);
         await adminPage.getByRole("dialog").filter({ has: draft }).getByRole("button", { name: "닫기", exact: true }).click();
         await openDraft.click();
