@@ -180,6 +180,36 @@ for (const width of [1366, 1100, 390]) {
   });
 }
 
+test("정성원영어 학생 연락처만으로 등록하고 학부모 계정은 만들지 않는다", async ({ page }, info) => {
+  const { origin } = await setup(page, 1366);
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/students/", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    return route.fulfill({ status: 201, json: { ...students[0], ...body, id: 1020 } });
+  });
+  await page.goto(origin + "/workspace/students/home", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("link", { name: "교직원 게시판" })).toHaveCount(0);
+  await page.getByRole("button", { name: "학생 추가", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "학생 등록", exact: true });
+  await dialog.getByRole("button", { name: "1명만 등록" }).click();
+  await dialog.getByPlaceholder("이름", { exact: true }).fill("등록 테스트");
+  await dialog.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("학생 전화번호");
+  await dialog.getByLabel("학생 전화 앞 4자리").fill("55551234");
+  await page.screenshot({ path: info.outputPath("student-first.png"), animations: "disabled" });
+  await dialog.getByRole("button", { name: "등록", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
+  await expect(confirm.getByRole("group", { name: "학부모 초기 비밀번호" })).toHaveCount(0);
+  await confirm.getByLabel("랜덤 번호", { exact: true }).check();
+  await confirm.getByRole("button", { name: "확인하고 등록" }).click();
+  await expect(dialog).toBeHidden();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ phone: "01055551234", no_phone: false, parent_phone: "" });
+  expect(writes[0]).not.toHaveProperty("parent_initial_password_mode");
+});
+
 test("초중 모드에서 중학교로 바꾸면 보이지 않는 6학년을 전송하지 않는다", async ({ page }) => {
   const { origin } = await setup(page, 390, "elementary_middle");
   let sent: { school_type: string; grade: number | null; middle_school: string } | undefined;
@@ -194,6 +224,9 @@ test("초중 모드에서 중학교로 바꾸면 보이지 않는 6학년을 전
   const dialog = page.getByRole("dialog", { name: "학생 등록", exact: true });
   await dialog.getByRole("button", { name: "1명만 등록" }).click();
   await dialog.getByPlaceholder("이름", { exact: true }).fill("등록 테스트");
+  await expect(dialog.getByText("학부모 전화번호 (선택)", { exact: true })).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "학생 휴대폰 없음" }).check();
+  await expect(dialog.getByLabel("학생 전화 앞 4자리")).toHaveCount(0);
   await dialog.getByLabel("학부모 전화 앞 4자리").fill("55551234");
   const school = dialog.getByRole("textbox", { name: "학교명", exact: true });
   const grade = dialog.getByRole("combobox", { name: "학년", exact: true });
@@ -278,8 +311,8 @@ for (const width of [320, 390]) {
     await open("materials/sheets");
     await (await checkButton("시험지 생성")).click();
     const dialog = page.getByRole("dialog", { name: "시험지 생성" });
-    await expect(dialog.getByRole("button", { name: "생성", exact: true })).toBeDisabled();
-    await dialog.getByLabel("과목 (필수)").fill("영어");
+    await expect(dialog.getByLabel("과목 (필수)")).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "생성", exact: true })).toBeEnabled();
     await dialog.getByRole("button", { name: "30", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "30", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(dialog.getByRole("button", { name: "생성", exact: true })).toBeEnabled();

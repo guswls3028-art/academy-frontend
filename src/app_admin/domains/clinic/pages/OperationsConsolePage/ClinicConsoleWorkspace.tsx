@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { countStudents, isActiveRosterParticipant, participantStudentKey } from "../../utils/clinicRoster";
 import { clinicBookingRangeText, clinicDateTime } from "@/shared/ui/clinic/clinicTimeRange";
 /**
@@ -413,7 +414,9 @@ export default function ClinicConsoleWorkspace({
   } | null>(null);
   const [rescheduleParticipant, setRescheduleParticipant] = useState<ClinicParticipant | null>(null);
   const [rescheduleMode, setRescheduleMode] = useState<"absence" | "booking">("absence");
-  const [rescheduleRecipient, setRescheduleRecipient] = useState<ClinicRecipient>("parent");
+  const studentFirst = useJeongseongwonProgram();
+  const defaultRecipient = studentFirst ? "student" : "parent";
+  const [rescheduleRecipient, setRescheduleRecipient] = useState<ClinicRecipient>(defaultRecipient);
   const [replacementSessions, setReplacementSessions] = useState<ClinicSessionDetail[]>([]);
   const [replacementSessionId, setReplacementSessionId] = useState("");
   const [replacementSessionsLoading, setReplacementSessionsLoading] = useState(false);
@@ -795,7 +798,7 @@ export default function ClinicConsoleWorkspace({
   async function handleClinicAction(payload: ClinicParticipantActionPayload) {
     if (!actionDialog || mutatingIds.has(actionDialog.participant.id)) return;
     const { participant: p, action } = actionDialog;
-    const recipient: ClinicRecipient = payload.send_to ?? (action === "remind" ? "student" : "parent");
+    const recipient: ClinicRecipient = payload.send_to ?? (action === "remind" ? "student" : defaultRecipient);
     setMutatingIds((prev) => new Set(prev).add(p.id));
     try {
       if (action === "undo_arrival") {
@@ -894,7 +897,7 @@ export default function ClinicConsoleWorkspace({
   async function openRescheduleDialog(
     participant: ClinicParticipant,
     mode: "absence" | "booking",
-    recipient: ClinicRecipient = "parent",
+    recipient: ClinicRecipient = defaultRecipient,
   ) {
     setRescheduleParticipant(participant);
     setRescheduleMode(mode);
@@ -994,7 +997,7 @@ export default function ClinicConsoleWorkspace({
     try {
       const result = await patchClinicParticipantStatus(participant.id, {
         status: "cancelled",
-        send_to: "parent",
+        send_to: defaultRecipient,
       });
       if (drawerParticipantId === participant.id) closeDrawer();
       await invalidateAll();
@@ -1786,7 +1789,7 @@ export default function ClinicConsoleWorkspace({
                     type="button"
                     className={`clinic-ops__trigger-badge clinic-ops__trigger-badge--clickable ${on ? "clinic-ops__trigger-badge--on" : "clinic-ops__trigger-badge--off"}`}
                     onClick={() => setPreviewTrigger(t.key)}
-                    title={t.desc}
+                    title={studentFirst ? t.desc.replace("학부모에게", "학생에게") : t.desc}
                   >
                     {t.label}
                   </button>
@@ -1802,7 +1805,7 @@ export default function ClinicConsoleWorkspace({
                     <div className="clinic-ops__trigger-preview-header">
                       <div>
                         <div className="clinic-ops__trigger-preview-title">{previewMeta.label}</div>
-                        <div className="clinic-ops__trigger-preview-desc">{previewMeta.desc}</div>
+                        <div className="clinic-ops__trigger-preview-desc">{studentFirst ? previewMeta.desc.replace("학부모에게", "학생에게") : previewMeta.desc}</div>
                       </div>
                       <button type="button" onClick={() => setPreviewTrigger(null)} className="clinic-ops__trigger-preview-close" aria-label="닫기">
                         <X size={16} />
@@ -3309,7 +3312,7 @@ export default function ClinicConsoleWorkspace({
         trigger="clinic_reservation_changed"
         contextSource={changeNoticeContextSource}
         label="클리닉 변경 알림"
-        sendTo="parent"
+        sendTo={defaultRecipient}
         onConfirmed={onChangeNoticeConsumed}
       />
 

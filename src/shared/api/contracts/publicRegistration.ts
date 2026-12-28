@@ -19,6 +19,7 @@ export async function submitRegistrationRequest(form: {
   parentInitialPassword?: string;
   parentPhone: string;
   phone?: string;
+  noPhone?: boolean;
   schoolType?: "HIGH" | "MIDDLE" | "ELEMENTARY";
   highSchool?: string;
   middleSchool?: string;
@@ -39,6 +40,7 @@ export async function submitRegistrationRequest(form: {
     ...(form.parentInitialPasswordMode ? { parent_initial_password_mode: form.parentInitialPasswordMode, parent_initial_password: form.parentInitialPassword ?? "" } : {}),
     parent_phone: normalizePhone(String(form.parentPhone)),
     phone: null,
+    ...(form.noPhone ? { no_phone: true } : {}),
     school_type: form.schoolType ?? "HIGH",
     high_school: form.highSchool?.trim() || null,
     middle_school: form.middleSchool?.trim() || null,

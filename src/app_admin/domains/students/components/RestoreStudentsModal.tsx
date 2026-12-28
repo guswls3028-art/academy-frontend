@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useState } from "react";
 import { useRegistrationPasswordConfirmation } from "@/shared/product/students/RegistrationPasswordConfirmation";
 
@@ -23,14 +24,16 @@ export default function RestoreStudentsModal({
   onSelectionChange,
   onChanged,
 }: Props) {
+  const jsw = useJeongseongwonProgram();
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const [restoring, setRestoring] = useState(false);
 
+  const accounts = jsw ? selectedStudents.filter(student => student.parentPhone) : selectedStudents;
   const handleRestore = async () => {
     if (selectedStudents.length === 0 || restoring) return;
     setRestoring(true);
     try {
-      const choice = await confirmPasswords({ title: "학생 복원 최종 확인", message: `${selectedStudents.length}명의 누락 학부모 계정에 사용할 비밀번호 방식을 선택해 주세요.`, confirmText: "복원", studentAlreadySelected: true, parentPhoneAvailable: selectedStudents.every((student) => /^010\d{8}$/.test(student.parentPhone ?? "")) });
+      const choice = await confirmPasswords({ title: "학생 복원 최종 확인", message: `${selectedStudents.length}명의 누락 학부모 계정에 사용할 비밀번호 방식을 선택해 주세요.`, confirmText: "복원", studentAlreadySelected: true, skipParent: jsw && accounts.length === 0, parentPhoneAvailable: accounts.every((student) => /^010\d{8}$/.test(student.parentPhone ?? "")) });
       if (!choice) return;
       const result = await bulkRestoreStudents(
         selectedStudents.map((student) => student.id),
@@ -76,12 +79,12 @@ export default function RestoreStudentsModal({
           <p className="text-sm text-[var(--color-text-secondary)]">
             그 사이 종료된 강의는 비활성 상태로 유지됩니다.
           </p>
-          <div>
+          {accounts.length > 0 && <div>
             <p className="text-sm">누락 학부모 계정의 비밀번호 방식은 마지막 확인창에서 선택합니다.</p>
             <p className="text-xs text-[var(--color-text-muted)] mt-1">
-              정상 학부모 계정의 비밀번호는 바뀌지 않습니다. 과거 데이터에 계정이 없거나 비밀번호가 없는 경우에만 사용하고 알림톡으로 안내합니다.
+              정상 학부모 계정의 비밀번호는 바뀌지 않습니다. 과거 데이터에 계정이 없거나 비밀번호가 없는 경우에만 사용합니다.{!jsw && " 알림톡으로 안내합니다."}
             </p>
-          </div>
+          </div>}
         </div>
       </ModalBody>
       <ModalFooter

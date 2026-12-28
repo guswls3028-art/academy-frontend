@@ -1,0 +1,26 @@
+.root { --ink:#425a76; --surface:#edf3f9; background:var(--surface); color:var(--ink); transition:background-color .18s ease; }
+.root[data-tone="on"] { --ink:#08624d; --surface:#e8f7f0; }
+.root[data-tone="warn"] { --ink:#91420b; --surface:#fff2dc; }
+.row { display:flex; align-items:center; max-width:var(--stu-page-max-w); margin:auto; padding:0 10px; }
+.row button, .sheet button { color:inherit; border:0; font:inherit; font-weight:650; cursor:pointer; background:none; }
+.row .open { display:flex; flex:1; align-items:center; gap:6px; min-height:36px; padding:3px 6px; font-size:12px; }
+.dot { width:7px; height:7px; border-radius:50%; background:currentColor; }
+.cta { margin-left:auto; display:inline-flex; align-items:center; gap:2px; }
+.close { display:grid; place-items:center; width:36px; height:36px; }
+.sheet { color:#1a2f4e; background:white; width:min(420px,calc(100vw - 28px)); max-height:88dvh; overflow:auto; margin:auto; padding:20px; border:none; border-radius:20px; box-shadow:0 12px 55px #07193430; word-break:keep-all; font-size:14px; }
+.sheet[open] { animation:appear .16s ease-out; }
+.sheet::backdrop { background:rgba(8,22,42,.47); }
+.heading, .step, .actions, .step strong { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.heading h2 { margin:0; font-size:19px; font-weight:750; }
+.sheet p { margin:6px 0; color:#455973; line-height:1.58; font-size:13px; }
+.step { margin-top:18px; border-top:1px solid #e4eaf1; padding-top:16px; min-height:48px; }
+.state { color:var(--ink); font-weight:700; }
+.sheet .privacy { display:flex; align-items:flex-start; gap:7px; margin-top:14px; padding:10px 12px; border-radius:10px; background:#f1f5fa; color:#1a3351; font-weight:550; }
+.privacy svg { flex-shrink:0; margin-top:2px; }
+.sheet .secondary, .sheet .primary { min-height:44px; padding:8px 13px; background:#edf2f8; border-radius:10px; }
+.sheet .primary { background:#1a2f4e; color:#fff; }
+.actions { margin-top:20px; }
+.actions button { flex:1; }
+@keyframes appear { from { opacity:0; transform:translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .root { transition:none; } .sheet[open] { animation:none; } }
+@media (max-width:359px) { .row .open { gap:4px; font-size:11px; } .row { padding:0 4px; } }

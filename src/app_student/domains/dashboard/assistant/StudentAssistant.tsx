@@ -15,6 +15,7 @@ type Turn = { id: number; question: string; reply: Reply };
 type Audience = { study: StudyTasks; parentName?: never } | { parentName: string; study?: never };
 
 export function StudentAssistant(audience: Audience) {
+  const jsw = useJeongseongwonProgram();
   const [search, setSearch] = useSearchParams();
   const fromPush = !!audience.study && search.get("assistant") === "pending";
   const [opened, setOpened] = useState(false);
@@ -41,7 +42,7 @@ export function StudentAssistant(audience: Audience) {
           <MessageCircleMore size={ICON.md} aria-hidden /><strong>학습 도우미</strong>
           <button type="button" aria-label="닫기" onClick={close}><X size={ICON.md} aria-hidden /></button>
         </header>
-        {audience.study && <StudentPushToggle />}
+        {audience.study && !jsw && <StudentPushToggle />}
         <Conversation {...audience} fromPush={fromPush} />
       </section>
     </div>, trigger.current?.closest(".student-layout") ?? document.querySelector(".student-layout") ?? document.body)}

@@ -702,6 +702,7 @@ export async function updateStudent(id: number, form: StudentFormInput) {
         : null;
     payload.phone = p || null;
     payload.uses_identifier = !p;
+    if (form.noPhone !== undefined) payload.no_phone = form.noPhone;
   }
 
   if (form?.psNumber !== undefined) {

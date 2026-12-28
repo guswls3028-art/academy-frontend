@@ -12,7 +12,13 @@ export const messagesKey = (userId: number, room: string) => ["jsw-review-chat",
 const roomPath = (id: string) => base + "/rooms/" + encodeURIComponent(id);
 
 export async function listRooms() {
-  return (await api.get<{ rooms: Room[] }>(base + "/rooms/")).data.rooms;
+  const { data } = await api.get<{ rooms: Room[] }>(base + "/rooms/");
+  if (!Array.isArray(data?.rooms) || data.rooms.some(room =>
+    !Number.isSafeInteger(room?.unread_count) || room.unread_count < 0
+  )) {
+    throw new Error("대화방의 안 읽은 메시지 수를 확인하지 못했습니다.");
+  }
+  return data.rooms;
 }
 export async function listContacts(audience: string, q: string, lecture: string, offset: number) {
   return (await api.get<{ contacts: Contact[]; has_more: boolean }>(base + "/contacts/", {

@@ -39,6 +39,7 @@ for (const width of [1366, 390]) {
     await page.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/community/review-chat/rooms/") return route.fulfill({ json: { rooms: [] } });
       if (path === "/core/program/") return route.fulfill({ json: { tenantCode: tenant, display_name: "QA", is_active: true, ui_config: {}, feature_flags: {} } });
       if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
       if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
@@ -200,6 +201,7 @@ for (const width of [390, 1100, 1366]) {
       const request = route.request();
       const path = new URL(request.url()).pathname.replace("/api/v1", "");
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/community/review-chat/rooms/") return route.fulfill({ json: { rooms: [] } });
       if (path === "/core/program/") return route.fulfill({ json: { tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} } });
       if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
       if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
@@ -271,6 +273,7 @@ for (const width of [390, 1366]) {
       const request = route.request();
       const path = new URL(request.url()).pathname.replace("/api/v1", "");
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/community/review-chat/rooms/") return route.fulfill({ json: { rooms: [] } });
       if (path === "/core/program/") return route.fulfill({ json: { tenantCode: tenant, display_name: "정성원영어", is_active: true, ui_config: {}, feature_flags: {} } });
       if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
       if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });

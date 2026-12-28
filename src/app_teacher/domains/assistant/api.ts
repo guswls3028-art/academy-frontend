@@ -3,7 +3,7 @@ import api, { type ApiRequestConfig } from "@/shared/api/axios";
 
 export type LectureOption = { id: number; title: string };
 export type OpsPreviewRow = {
-  row_id: string; name: string; student_phone: string; parent_phone: string;
+  row_id: string; name: string; student_phone: string; parent_phone: string; no_phone?: boolean;
   initial_password?: string; initial_password_mode?: "fixed" | "phone_last4" | "random";
   parent_initial_password?: string; parent_initial_password_mode?: "fixed" | "phone_last4" | "random"; initial_password_required: boolean;
   school: string; school_type: "ELEMENTARY" | "MIDDLE" | "HIGH"; grade: string;
@@ -53,6 +53,7 @@ function reviewFields(row: OpsPreviewRow): components["schemas"]["TeacherOpsConf
     name: row.name,
     student_phone: row.student_phone,
     parent_phone: row.parent_phone,
+    ...(row.no_phone ? { no_phone: true } : {}),
     school: row.school,
     school_type: row.school_type,
     grade: row.grade,

@@ -73,6 +73,96 @@ function syntheticChat(tenant: string) {
 test.describe("학원별 대화방", () => {
   test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base), "합성 개발 주소 전용");
   test.use({ serviceWorkers: "block" });
+  test("메시지 수 누락을 읽음으로 처리하지 않고 다시 확인한다", async ({ page }) => {
+    const origin = await syntheticChat("jeongseongwon-lab")(page, "student");
+    let damaged = true;
+    await page.route("**/api/v1/community/review-chat/rooms/", route => damaged
+      ? route.fulfill({ json: { rooms: [{ id: "lecture-7" }] } })
+      : route.fallback());
+    await page.goto(origin + "/student/messages", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("link", { name: "메시지, 새 메시지 수 확인 실패" })).toBeVisible({ timeout: 20000 });
+    const alert = page.getByRole("alert").filter({ hasText: "대화방을 불러오지 못했습니다" });
+    damaged = false;
+    await alert.getByRole("button", { name: "다시 시도" }).click();
+    await expect(page.getByRole("button", { name: /QA 영어반/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "메시지", exact: true })).toBeVisible();
+  });
+
+  for (const parent of [false, true]) {
+    test((parent ? "학부모" : "학생") + " 메시지 알림 동의·저장·차단·해제", async ({ page }, info) => {
+      await page.setViewportSize({ width: parent ? 390 : 1366, height: 844 });
+      const origin = await syntheticChat("jeongseongwon-lab")(page, "student");
+      if (parent) {
+        await page.route("**/api/v1/community/review-chat/rooms/", route => route.fulfill({ json: { rooms: [] } }));
+        await page.route("**/api/v1/core/me/**", route => route.fulfill({ json: {
+          id: 24, name: "QA 보호자", username: "qa-guardian", tenantRole: "parent", is_parent: true,
+          linkedStudents: [{ id: 13, name: "QA 학생" }],
+        } }));
+      }
+      await page.addInitScript(() => {
+        const endpoint = "https://web.push.apple.com/qa-device";
+        const subscription = () => ({
+          endpoint, getKey: () => new Uint8Array([1, 2, 3]).buffer,
+          unsubscribe: async () => { sessionStorage.removeItem("qa-sub"); return true; },
+        });
+        Object.defineProperty(window, "Notification", { value: {
+          get permission() { return sessionStorage.getItem("qa-permission") ?? "default"; },
+          requestPermission: async () => {
+            sessionStorage.setItem("qa-permission", "granted");
+            return "granted";
+          },
+        } });
+        Object.defineProperty(window, "PushManager", { value: class {} });
+        const registration = {
+          scope: location.origin + "/student/", getNotifications: async () => [],
+          active: { state: "activated", scriptURL: location.origin + "/student-sw.js" },
+          pushManager: {
+            getSubscription: async () => sessionStorage.getItem("qa-sub") ? subscription() : null,
+            subscribe: async () => { sessionStorage.setItem("qa-sub", "1"); return subscription(); },
+          },
+        };
+        Object.defineProperty(navigator, "serviceWorker", { value: Object.assign(new EventTarget(), {
+          register: async () => registration, getRegistration: async () => registration,
+        }) });
+      });
+      let saved = false;
+      let changes = 0;
+      await page.route("**/api/v1/student/push/**", route => {
+        const request = route.request();
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+        const url = new URL(request.url());
+        expect(url.searchParams.get("chat")).toBe("1");
+        if (url.pathname.endsWith("/vapid-key/")) return route.fulfill({ json: { public_key: "BA" + "A".repeat(85) } });
+        expect(request.postDataJSON().endpoint).toBe("https://web.push.apple.com/qa-device");
+        if (url.pathname.endsWith("/subscribe/")) { saved = true; changes++; }
+        if (url.pathname.endsWith("/unsubscribe/")) { saved = false; changes++; }
+        return route.fulfill({ json: { subscribed: saved } });
+      });
+      await page.goto(origin + "/student/messages", { waitUntil: "domcontentloaded" });
+      const bar = page.getByRole("button", { name: /메시지 알림/ });
+      await expect(bar).toContainText("꺼짐");
+      expect(changes).toBe(0);
+      await bar.click();
+      const dialog = page.getByRole("dialog", { name: "이 기기의 알림 설정" });
+      await expect(dialog).toContainText(parent ? "학부모님께 직접" : "선생님의 새 메시지");
+      await dialog.getByRole("button", { name: "알림 켜기" }).click();
+      await expect(dialog).toContainText("연결됨");
+      expect(changes).toBe(1);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(bar).toContainText("연결됨");
+      await page.screenshot({ path: info.outputPath("connected.png"), animations: "disabled" });
+      await page.evaluate(() => { sessionStorage.setItem("qa-permission", "denied"); window.dispatchEvent(new Event("focus")); });
+      await expect(bar).toContainText("차단됨");
+      await page.evaluate(() => { sessionStorage.setItem("qa-permission", "granted"); window.dispatchEvent(new Event("focus")); });
+      await expect(bar).toContainText("연결됨");
+      await bar.click();
+      await dialog.getByRole("button", { name: "알림 끄기" }).click();
+      await expect(dialog).toContainText("꺼짐");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(bar).toContainText("꺼짐");
+      expect(changes).toBe(2);
+    });
+  }
   test("전송 응답 전에 같은 대화방으로 돌아와 입력한 글은 지우지 않는다", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 860 });
     const origin = await syntheticChat("jeongseongwon-lab")(page, "teacher");
@@ -107,9 +197,9 @@ test.describe("학원별 대화방", () => {
     await expect(input).toHaveValue("두 번째 공지 작성 중");
   });
 
-  for (const width of [1366, 390]) {
+  for (const width of [1366, 1100, 390, 320]) {
     test(width + "px 학생과 교직원 대화·읽음·응답 유실 후 재전송", async ({ browser, page }, testInfo) => {
-      const install = syntheticChat(width === 390 ? "hakwonplus" : "jeongseongwon-lab");
+      const install = syntheticChat(width === 320 ? "hakwonplus" : "jeongseongwon-lab");
       const viewport = { width, height: 900 };
       await page.setViewportSize(viewport);
       const teacher = await install(page, "teacher");
@@ -147,8 +237,23 @@ test.describe("학원별 대화방", () => {
         await student.goto(studentOrigin + "/student/messages", { waitUntil: "domcontentloaded" });
         const dm = student.getByRole("button", { name: /QA 강사.*안 읽은 메시지 1개/ });
         await expect(dm).toBeVisible({ timeout: 30_000 });
+        const bar = student.getByRole("navigation", { name: "하단 메뉴" });
+        if (width !== 320) {
+          await expect(bar.getByRole("link", { name: "메시지, 안 읽은 메시지 1개" })).toBeVisible();
+          const setup = student.getByRole("button", { name: /메시지 알림/ });
+          await setup.click();
+          const dialog = student.getByRole("dialog", { name: "이 기기의 알림 설정" });
+          await expect(dialog).toBeVisible();
+          await expect(dialog).toBeInViewport({ ratio: 0.98 });
+          await student.screenshot({ path: testInfo.outputPath("message-setup-" + width + ".png"), animations: "disabled" });
+          await dialog.getByRole("button", { name: "나중에" }).click();
+          await expect(setup).not.toContainText("앱 설치 · 알림 설정");
+        } else {
+          await expect(student.getByRole("button", { name: /메시지 알림/ })).toHaveCount(0);
+        }
         await dm.click();
         await expect(student.locator("article p").filter({ hasText: "다음 시간 자료" })).toHaveCount(1);
+        await expect(bar.getByRole("link", { name: "메시지", exact: true })).toBeVisible();
         await student.getByRole("textbox", { name: "메시지 내용" }).fill("확인했습니다.");
         await student.getByRole("button", { name: "보내기", exact: true }).click();
         await expect(student.locator("article p").filter({ hasText: "확인했습니다." })).toBeVisible();

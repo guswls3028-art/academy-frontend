@@ -1,3 +1,6 @@
+import { useJeongseongwonProgram } from "@/shared/program";
+import { contactError } from "@/shared/product/students/contactError";
+import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { CircleHelp } from "lucide-react";
 import {
@@ -59,6 +62,8 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
   const slm = useSchoolLevelMode();
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const confirm = useConfirm();
+  const jsw = useJeongseongwonProgram();
+  const [noPhone, setNoPhone] = useState(false);
   const [form, setForm] = useState<typeof INITIAL_FORM>({ ...INITIAL_FORM, schoolType: slm.defaultSchoolType });
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<SignupErrors>({});
@@ -81,7 +86,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
   const duplicateTitleRef = useRef<HTMLParagraphElement>(null);
-  const phonesComplete = /^010\d{8}$/.test(form.phone) && /^010\d{8}$/.test(form.parentPhone);
+  const phonesComplete = /^010\d{8}$/.test(form.phone) && (jsw || /^010\d{8}$/.test(form.parentPhone));
   const sharesParentPhone = phonesComplete && form.phone === form.parentPhone;
   const checks = {
     username: { check: usernameCheck, checking: checkingUsername, failed: usernameCheckError, label: "아이디" },
@@ -166,7 +171,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
     if (field === "phone" && sharesParentPhone) {
       return (
         <span id="signup-check-phone" role="status" className={cx(styles.signupValidationStatus, styles.signupValidationMuted)}>
-          같은 번호는 학부모 연락처로만 사용합니다.
+          {jsw ? "학생 번호와 다른 번호를 입력해 주세요." : "같은 번호는 학부모 연락처로만 사용합니다."}
         </span>
       );
     }
@@ -223,6 +228,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
       setDuplicateInfo(null);
       setFieldErrors({});
       setShowGuide(false);
+      setNoPhone(false);
       resetDuplicateChecks();
       submissionRef.current = false;
     }
@@ -276,11 +282,18 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
       focusInvalid("비밀번호가 일치하지 않습니다.", "passwordConfirmation"); return;
     }
     const phone = form.phone.replace(/\D/g, "");
-    if (phone.length !== 11 || !phone.startsWith("010")) {
+    if (jsw) {
+      const issue = contactError(phone, form.parentPhone, noPhone);
+      if (issue) {
+        focusInvalid(issue, !noPhone && phone.length !== 11 ? "phone" : "parentPhone");
+        return;
+      }
+    }
+    if (!jsw && (phone.length !== 11 || !phone.startsWith("010"))) {
       focusInvalid("휴대전화를 010 뒤 8자리로 입력해 주세요.", "phone"); return;
     }
     const parentPhone = form.parentPhone.replace(/\D/g, "");
-    if (parentPhone.length !== 11 || !parentPhone.startsWith("010")) {
+    if (!jsw && (parentPhone.length !== 11 || !parentPhone.startsWith("010"))) {
       focusInvalid("학부모 전화번호를 010 뒤 8자리로 입력해 주세요.", "parentPhone"); return;
     }
     if (form.schoolType === "HIGH") {
@@ -313,6 +326,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
         parentInitialPassword: choice.parentInitialPassword,
         passwordConfirmation: form.passwordConfirmation,
         parentPhone: parentPhone,
+        noPhone: jsw && noPhone,
         phone,
         schoolType: form.schoolType,
         highSchool: form.highSchool.trim() || undefined,
@@ -424,7 +438,7 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
           <div id="signup-guide-panel" className={styles.signupGuidePanel}>
             <p className={styles.signupGuideLead}>학생이 직접 가입을 신청하는 화면입니다.</p>
             <ul className={styles.signupGuideList}>
-              <li>학생 휴대전화가 없으면 휴대전화와 학부모 연락처에 같은 학부모 번호를 입력하세요.</li>
+              <li>{jsw ? "학생 휴대폰이 없는 경우에만 학부모 번호로 대신 연락합니다." : "학생 휴대전화가 없으면 휴대전화와 학부모 연락처에 같은 학부모 번호를 입력하세요."}</li>
               <li>학부모는 등록된 휴대폰 번호로 로그인합니다.</li>
               <li>대표·선생님 계정은 학원에서 받은 아이디를 사용합니다.</li>
               <li>신청 결과에 따라 로그인하거나 선생님 승인을 기다려 주세요.</li>
@@ -612,7 +626,12 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
             {/* 연락처 */}
             <section className={styles.signupSection} aria-labelledby="signup-contact">
               <h3 id="signup-contact" className={styles.signupSectionTitle}>연락처</h3>
-              <div className={styles.signupPhoneRow} onBlur={handleContactBlur}>
+              {jsw && <NoStudentPhone checked={noPhone} disabled={pending} onChange={checked => {
+                resetPhoneCheck();
+                setNoPhone(checked);
+                if (checked) updateField("phone", "");
+              }} />}
+              {!noPhone && <div className={styles.signupPhoneRow} onBlur={handleContactBlur}>
                 <span className={styles.signupInputLabel}>휴대전화 <span className={styles.signupRequired}>*</span></span>
                 <PhoneInput010Blocks
                   {...validationProps("phone")}
@@ -625,9 +644,9 @@ export default function SignupModal({ open, onClose }: SignupModalProps) {
                 <div className={styles.signupCheckSlot}>
                   {fieldError("phone") || duplicateStatus("phone")}
                 </div>
-              </div>
+              </div>}
               <div className={styles.signupPhoneRow} onBlur={handleContactBlur}>
-                <span className={styles.signupInputLabel}>학부모 연락처 <span className={styles.signupRequired}>*</span></span>
+                <span className={styles.signupInputLabel}>학부모 연락처 {jsw && !noPhone ? "(선택)" : <span className={styles.signupRequired}>*</span>}</span>
                 <PhoneInput010Blocks
                   {...validationProps("parentPhone")}
                   value={form.parentPhone}

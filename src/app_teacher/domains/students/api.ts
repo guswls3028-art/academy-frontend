@@ -157,6 +157,7 @@ export async function fetchStudentAttendance(studentId: number) {
 export async function updateStudent(studentId: number, payload: {
   name?: string;
   phone?: string;
+  no_phone?: boolean;
   parent_phone?: string;
   school_type?: "ELEMENTARY" | "MIDDLE" | "HIGH" | null;
   school?: string;

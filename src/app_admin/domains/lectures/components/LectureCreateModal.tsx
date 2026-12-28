@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -82,6 +83,7 @@ export default function LectureCreateModal(props: Props) {
 }
 
 function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
+  const jsw = useJeongseongwonProgram();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const isEditMode = lectureId != null;
@@ -92,8 +94,8 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
   const [hydrated, setHydrated] = useState(false);
 
   const [title, setTitle] = useState("");
-  const [name, setName] = useState("");
-  const [subject, setSubject] = useState("");
+  const [name, setName] = useState(jsw ? "정성원" : "");
+  const [subject, setSubject] = useState(jsw ? "영어" : "");
   const [description, setDescription] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -117,7 +119,7 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
   const instructorQ = useQuery({
     queryKey: adminLectureQueryKeys.lectureInstructorOptions,
     queryFn: fetchLectureInstructorOptions,
-    enabled: isOpen,
+    enabled: isOpen && !jsw,
   });
   const instructorOptions = useMemo(() => instructorQ.data ?? [], [instructorQ.data]);
   const selectedInstructor = instructorOptions.find((option) => option.name === name)
@@ -149,8 +151,8 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
       || existingLectureQ.isFetching || existingLectureQ.isError) return;
     hydratedRef.current = true;
     setTitle(existingLecture.title ?? "");
-    setName(existingLecture.name ?? "");
-    setSubject(existingLecture.subject ?? "");
+    setName(existingLecture.name || (jsw ? "정성원" : ""));
+    setSubject(existingLecture.subject || (jsw ? "영어" : ""));
     setDescription(existingLecture.description ?? "");
     setStartDate(existingLecture.start_date ?? "");
     setEndDate(existingLecture.end_date ?? "");
@@ -161,16 +163,21 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
     setScheduleMode(existingLecture.schedule_mode ?? "SINGLE");
     setScheduleRows((existingLecture.schedule_defaults ?? []).map((row, index) => ({ ...row, key: `saved-${index}` })));
     setHydrated(true);
-  }, [isOpen, isEditMode, existingLecture, existingLectureQ.isFetching, existingLectureQ.isError, usedColors]);
+  }, [isOpen, isEditMode, existingLecture, existingLectureQ.isFetching, existingLectureQ.isError, usedColors, jsw]);
 
   useEffect(() => {
+    if (isOpen && !isEditMode && jsw) {
+      setName("정성원");
+      setSubject("영어");
+      return;
+    }
     if (isOpen && !isEditMode && instructorOptions.length > 0 && !name) {
       const first = instructorOptions[0];
       if (first) {
         setName(first.name);
       }
     }
-  }, [isOpen, isEditMode, instructorOptions, name]);
+  }, [isOpen, isEditMode, instructorOptions, name, jsw]);
 
   const [apiError, setApiError] = useState("");
 
@@ -289,7 +296,7 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
       if (!confirmed || isPending) return;
     }
     const trimmedSubject = subject.trim();
-    if (trimmedSubject) setSavedSubjects(saveToList(SAVED_SUBJECTS_KEY, trimmedSubject));
+    if (!jsw && trimmedSubject) setSavedSubjects(saveToList(SAVED_SUBJECTS_KEY, trimmedSubject));
     saveInFlightRef.current = true;
     mutate(payload);
   }
@@ -532,7 +539,7 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
                 />
               </div>
 
-              {/* 담당 강사 · 과목 */}
+              {!jsw && <>
               <div className="lecture-create-field-grid">
                 <div className="modal-form-group">
               <label className="lecture-field-label" htmlFor="lecture-instructor">담당 강사 <span>필수</span></label>
@@ -631,6 +638,7 @@ function LectureForm({ isOpen, onClose, usedColors = [], lectureId }: Props) {
                 </div>
               </div>
             </div>
+              </>}
 
               {/* 설명 */}
               <div className="modal-form-group modal-form-group--neutral">

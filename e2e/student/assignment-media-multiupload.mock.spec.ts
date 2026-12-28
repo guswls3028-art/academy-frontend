@@ -180,6 +180,7 @@ async function installApi(
     const json = (value: unknown, status = 200) => route.fulfill({ status, json: value });
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
     if (path.endsWith("/token/refresh/")) return json({ access: token, refresh: `${token}-refresh` });
+    if (path.endsWith("/community/review-chat/rooms/")) return json({ rooms: [] });
     if (path.endsWith("/core/program/")) {
       return json({ tenantCode: programTenantCode, learning_features_enabled: academy?.learningFeatures, display_name: programTenantCode === "jeongseongwon-lab" ? "정성원영어" : "학원플러스", is_active: true, feature_flags: {}, ui_config: {} });
     }

@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import { useMemo, type ReactNode } from "react";
 import useAuth from "@/auth/hooks/useAuth";
 import { useFeesEnabled } from "@/shared/hooks/useFeesEnabled";
@@ -51,6 +52,7 @@ export function useTeacherNavigation() {
   const { user } = useAuth();
   const { counts, failures, isLoading, isError } = useTeacherPendingCounts();
   const feesEnabled = useFeesEnabled();
+  const jsw = useJeongseongwonProgram();
   const { staff: reviewChat } = useReviewChatAccess();
   const isOwner = user?.tenantRole === "owner";
   const isOwnerOrAdmin = user?.tenantRole === "owner" || user?.tenantRole === "admin";
@@ -70,7 +72,7 @@ export function useTeacherNavigation() {
           { label: "학생 업무 도우미", path: "/workspace/mobile/assistant", icon: <Sparkles size={ICON.md} />, beta: true, keywords: ["사진", "학생 등록", "영상 권한", "챗봇"] },
           { label: "알림 센터", path: "/workspace/mobile/notifications", icon: <Bell size={ICON.md} />, badge: totalNotifications, badgeLabel: totalNotificationsLabel, keywords: ["알림", "대기 업무"] },
           { label: "커뮤니티", path: "/workspace/mobile/comms", icon: <MessageSquare size={ICON.md} />, badge: totalNotifications, badgeLabel: totalNotificationsLabel, keywords: ["질문", "Q&A", "공지"] },
-          { label: "교직원 게시판", path: mobileBoardRoot, icon: <ClipboardList size={ICON.md} />, keywords: ["학원 내부 공지", "강사", "조교", "자료실", "자유게시글"] },
+          ...(jsw ? [] : [{ label: "교직원 게시판", path: mobileBoardRoot, icon: <ClipboardList size={ICON.md} />, keywords: ["학원 내부 공지", "강사", "조교", "자료실", "자유게시글"] }]),
           { label: "제출함", path: "/workspace/mobile/submissions", icon: <Send size={ICON.md} />, badge: recentSubmissions, badgeLabel: recentSubmissionsLabel, keywords: ["과제", "채점", "제출"] },
         ],
       },
@@ -131,7 +133,7 @@ export function useTeacherNavigation() {
         ],
       },
     ],
-    [feesEnabled, isOwner, isOwnerOrAdmin, recentSubmissions, recentSubmissionsLabel, totalNotifications, totalNotificationsLabel, reviewChat],
+    [feesEnabled, isOwner, isOwnerOrAdmin, recentSubmissions, recentSubmissionsLabel, totalNotifications, totalNotificationsLabel, reviewChat, jsw],
   );
 
   return { groups };

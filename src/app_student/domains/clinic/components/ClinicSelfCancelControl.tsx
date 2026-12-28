@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 import type { ReactNode } from "react";
 
 import { useConfirm } from "@/shared/ui/confirm";
@@ -18,6 +19,7 @@ export default function ClinicSelfCancelControl({
   children,
 }: Props) {
   const confirm = useConfirm();
+  const studentFirst = useJeongseongwonProgram();
   const helpId = `clinic-cancel-help-${booking.id}`;
 
   return (
@@ -32,7 +34,9 @@ export default function ClinicSelfCancelControl({
           onClick={async () => {
             if (await confirm({
               title: "예약 취소",
-              message: "이 예약을 취소할까요? 학생과 학부모님께 취소 알림톡이 요청됩니다.",
+              message: studentFirst
+                ? "이 예약을 취소할까요? 학생에게 취소 알림톡을 보냅니다. 학생 휴대폰이 없으면 등록된 학부모 번호로 보냅니다."
+                : "이 예약을 취소할까요? 학생과 학부모님께 취소 알림톡이 요청됩니다.",
               confirmText: "예약 취소",
               danger: true,
             })) {

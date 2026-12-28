@@ -1,3 +1,6 @@
+import { useJeongseongwonProgram } from "@/shared/program";
+import { contactError } from "@/shared/product/students/contactError";
+import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 /* eslint-disable no-restricted-syntax, @typescript-eslint/no-explicit-any */
 // PATH: src/app_teacher/domains/students/components/CreateStudentSheet.tsx
 // 학생 생성 바텀시트
@@ -27,6 +30,8 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const [confirming, setConfirming] = useState(false);
   const submitRef = useRef(false);
+  const jsw = useJeongseongwonProgram();
+  const [noPhone, setNoPhone] = useState(false);
   const [phone, setPhone] = useState("");
   const [parentPhone, setParentPhone] = useState("");
   const [school, setSchool] = useState("");
@@ -50,6 +55,7 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
     const normalizedPhone = normalizePhone(phone);
     const normalizedParentPhone = normalizePhone(parentPhone);
     if (!name.trim()) return "이름을 입력해 주세요.";
+    if (jsw) return contactError(normalizedPhone, normalizedParentPhone, noPhone);
     if (!/^010\d{8}$/.test(normalizedParentPhone)) {
       return "학부모 전화번호를 010 뒤 8자리로 입력해 주세요.";
     }
@@ -102,7 +108,7 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
   });
 
   const resetAndClose = () => {
-    setName(""); setPhone(""); setParentPhone("");
+    setNoPhone(false); setName(""); setPhone(""); setParentPhone("");
     setSchool(""); setGrade(""); setGender("");
     setSubmitError(""); setCreatedStudent(null);
     onClose();
@@ -187,10 +193,11 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
       ) : (
       <fieldset disabled={mutation.isPending} className="flex min-w-0 flex-col gap-2.5 border-0 m-0" style={{ padding: "var(--tc-space-3) 0" }}>
         <Field label="이름 *" value={name} onChange={setName} placeholder="학생 이름" />
-        <p className="text-[11px]">초기 비밀번호는 등록 마지막 확인창에서 학생·학부모 각각 선택합니다.</p>
+        <p className="text-[11px]">{jsw ? "등록 전에 초기 비밀번호를 선택합니다." : "초기 비밀번호는 등록 마지막 확인창에서 학생·학부모 각각 선택합니다."}</p>
         <div className="flex gap-2">
-          <Field label="학생 전화 (로그인 ID)" value={phone} onChange={setPhone} placeholder="010-" type="tel" />
-          <Field label="학부모 전화" value={parentPhone} onChange={setParentPhone} placeholder="010-" type="tel" />
+          {jsw && <NoStudentPhone checked={noPhone} onChange={checked => { setNoPhone(checked); if (checked) setPhone(""); }} />}
+          {!noPhone && <Field label={jsw ? "학생 전화 (필수)" : "학생 전화 (로그인 ID)"} value={phone} onChange={setPhone} placeholder="010-" type="tel" />}
+          <Field label={jsw && !noPhone ? "학부모 전화 (선택)" : "학부모 전화"} value={parentPhone} onChange={setParentPhone} placeholder="010-" type="tel" />
         </div>
         <div className="text-[11px]" style={{ color: "var(--tc-text-muted)" }}>
           학생 전화를 입력하면 그 번호를 로그인 ID로 사용합니다. 비우면 ID가 자동 부여됩니다.
@@ -218,7 +225,7 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
           <div>
             <div className="text-[13px] font-semibold" style={{ color: "var(--tc-text)" }}>첫 수강 확정 시 계정 안내 발송</div>
             <div className="text-[11px]" style={{ color: "var(--tc-text-muted)" }}>
-              학생 명부 등록만으로는 발송되지 않으며, 실제 강의의 수강생으로 처음 확정될 때 학생·학부모에게 알림톡이 발송됩니다.
+              {jsw ? "첫 수강 확정 때 학생에게 계정 안내를 보냅니다. 휴대폰이 없으면 학부모가 대신 받습니다." : "학생 명부 등록만으로는 발송되지 않으며, 실제 강의의 수강생으로 처음 확정될 때 학생·학부모에게 알림톡이 발송됩니다."}
             </div>
           </div>
         </div>
