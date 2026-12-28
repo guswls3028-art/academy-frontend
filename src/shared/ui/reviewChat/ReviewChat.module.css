@@ -26,6 +26,21 @@
 .last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
 .bar, .filters, .historyControls { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
 .bar { justify-content: space-between; }
+.list .filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.list .filters button { padding-inline: 1px; font-size: .82rem; word-break: keep-all; }
+.filters button[aria-pressed=true] { border-color: var(--chat-accent); font-weight: 650; }
+.chosen { display: grid; gap: .4rem; min-width: 0; font-size: .9rem; }
+.chosen > div + div { display: flex; flex-wrap: wrap; gap: .4rem; max-height: 20dvh; overflow: auto; }
+.chosen > div + div button {
+  max-width: 100%; border-radius: 1rem; overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--chat-accent) 8%, var(--chat-surface));
+}
+.chosen small { color: var(--chat-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .filters button { transition: background-color .15s ease, border-color .15s ease; }
+  .chosen > div + div button { animation: picked .14s ease-out; }
+  @keyframes picked { from { opacity: 0; transform: translateY(3px); } }
+}
 .heading { flex: 1; min-width: 0; }
 .detail { min-width: 0; }
 .detail > :is(p,[role=status]) { padding: 1rem; }

@@ -1,6 +1,6 @@
 import actions from "./QuickActions.module.css";
 import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
-import { CalendarDays, Camera, MessageSquareText, UserRoundPlus } from "lucide-react";
+import { CalendarDays, Camera, ListChecks, MessageSquareText, UserRoundPlus } from "lucide-react";
 /* eslint-disable no-restricted-syntax */
 /** 학생 홈은 오늘의 행동, 학부모 홈은 선택한 자녀의 현황을 보여 준다. */
 import { useState, useEffect, useMemo, useRef, memo } from "react";
@@ -244,6 +244,7 @@ export default function DashboardPage() {
 
   const now = useLearningClock();
   const today = learningDate(now);
+  const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const previousDay = useRef(today);
   const { refetch: refetchGrades } = gradesQ;
   const { refetch: refetchDashboard } = dashboardQ;
@@ -273,6 +274,8 @@ export default function DashboardPage() {
     }
     return (sessions ?? []).filter((s) => (s.date ?? "").slice(0, 10) === today);
   }, [dashboard?.today_sessions, sessions, today]);
+  const orderedToday = useMemo(() => jswHome ? [...todaySessions].sort((a, b) =>
+    (a.start_time || "99:99").localeCompare(b.start_time || "99:99")) : todaySessions, [jswHome, todaySessions]);
 
   const nextSession = useMemo(() => {
     if (!sessions?.length) return null;
@@ -497,7 +500,9 @@ export default function DashboardPage() {
     <section className={todayStyles.homeReceipt} aria-label="제출 확인">
       <div className={todayStyles.actionLabel}>제출 완료</div>
       <h2>{submitted.title}</h2><p>선생님 확인 대기</p>
-      <Link className={todayStyles.receiptLink} to={homeworkSubmissionHref(submitted)!}>낸 파일 보기</Link>
+      <Link className={todayStyles.receiptLink} to={homeworkSubmissionHref(submitted)!}>
+        {jswHome && submitted.is_weekly_omr ? "제출한 OMR 답안 보기" : "낸 파일 보기"}
+      </Link>
       {pendingReviews.length > 1 && <Link to="/student/grades?view=homework">확인 대기 과제 {pendingReviews.length}건 보기</Link>}
     </section>
   );
@@ -559,11 +564,12 @@ export default function DashboardPage() {
           {standardSchedule}
           {jswHome && todaySessions.length > 0 && (
             <section className={todayStyles.todaySchedule} aria-label="오늘 수업">
-              {todaySessions.slice(0, 3).map(session => (
+              {orderedToday.slice(0, expandedDate === today ? undefined : 3).map(session => (
                 <Link key={`${session.type}:${session.id}`} to={session.type === "clinic" ? "/student/clinic" : `/student/sessions/${session.id}`}>
                   <div>
-                    <Badge variant="solid" tone="danger" size="sm">
-                      {session.type === "clinic" ? "오늘 클리닉" : "오늘 수업"}
+                    <Badge variant="solid" tone={session.type !== "clinic" ? "danger" : session.status === "예약됨" ? "success" : "warning"} size="sm">
+                      {session.type !== "clinic" ? "오늘 수업" : session.status === "예약됨" ? "클리닉 확정"
+                        : session.status === "대기 중" ? "클리닉 대기" : "클리닉 확인"}
                     </Badge>
                     <strong>{session.title}</strong>
                   </div>
@@ -574,6 +580,10 @@ export default function DashboardPage() {
                   <IconChevronRight aria-hidden="true" />
                 </Link>
               ))}
+              {orderedToday.length > 3 && <button className={todayStyles.moreSchedule} type="button"
+                aria-expanded={expandedDate === today} onClick={() => setExpandedDate(expandedDate === today ? null : today)}>
+                {expandedDate === today ? "일정 접기" : `오늘 일정 ${orderedToday.length - 3}건 더 보기`}
+              </button>}
             </section>
           )}
           {!todaySessions.length && nextSession && <CountdownCard session={nextSession.session} dt={nextSession.dt} />}
@@ -603,7 +613,9 @@ export default function DashboardPage() {
             <h2>{firstHomework.title}</h2>
             <p>{[firstHomework.lecture_title, firstHomework.session_title].filter(Boolean).join(" · ")}</p>
             <Link className={todayStyles.actionLink} to={firstHref}>
-              {jswHome && <Camera aria-hidden size={17} />}사진 제출하기
+              {jswHome && firstHomework.is_weekly_omr
+                ? <><ListChecks aria-hidden size={17} />OMR 답안 제출하기</>
+                : <>{jswHome && <Camera aria-hidden size={17} />}사진 제출하기</>}
             </Link>
           </div>
         )}

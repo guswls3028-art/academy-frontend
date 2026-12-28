@@ -221,6 +221,10 @@ async function fits(page: Page) {
 
 test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 명시적 공개", async ({ page }) => {
   const { origin, state } = await install(page, "feedback", 1366);
+  await page.route("**" + comments, route => route.fulfill({ json: { items: [
+    { ...state.comment, enrollment_id: 9202, student_id: 9302, text: "다른 학생의 관찰" },
+    state.comment,
+  ] } }));
   await page.goto(origin + scores, { waitUntil: "domcontentloaded" });
   const open = async () => {
     const trigger = page.getByRole("button", { name: "영어 진단 작업 선택", exact: true });
@@ -229,7 +233,9 @@ test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 �
     await page.getByRole("menuitem", { name: /학부모 코멘트/ }).click();
   };
   await open();
-  const row = page.locator(".parent-comment-row").filter({ hasText: student.student_name });
+  const row = page.locator(".parent-comment-row").filter({ hasText: "수강번호 9201" });
+  const namesake = page.getByRole("textbox", { name: /가상학생.*수강번호 9202/ });
+  await expect(namesake).toHaveValue("다른 학생의 관찰");
   const button = row.getByRole("button", { name: /AI 피드백/ });
   await expect(button).toContainText(/Beta/i);
   await button.click();
@@ -258,6 +264,7 @@ test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 �
   await page.reload({ waitUntil: "domcontentloaded" });
   await open();
   await expect(row.getByRole("textbox")).toHaveValue(combined);
+  await expect(namesake).toHaveValue("다른 학생의 관찰");
   expect(state).toMatchObject({ jobs: 1, writes: 1, unexpected: [] });
 });
 

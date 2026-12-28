@@ -1,6 +1,7 @@
 .parent-comment-help { font-size: 13px; line-height: 1.65; color: var(--color-text-secondary); margin-bottom: 16px; }
 .parent-comment-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--color-border-divider); padding: 16px 0; }
 .parent-comment-row > label { overflow-wrap: anywhere; font-size: 14px; padding-top: 10px; }
+.parent-comment-enrollment { display: block; margin-top: 4px; color: var(--color-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 .parent-comment-editor { min-width: 0; }
 .parent-comment-editor textarea { width: 100%; min-height: 76px; resize: vertical; border: 1px solid var(--color-border-divider); border-radius: 8px; background: var(--color-bg-surface); color: var(--color-text-primary); padding: 10px 12px; line-height: 1.6; font-size: 14px; }
 .parent-comment-editor textarea:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 2px; }

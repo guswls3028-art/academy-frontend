@@ -73,6 +73,9 @@ for (const { width, scenario } of cases) {
     let failing = scenario !== "complete";
     const requestedPages: number[] = [];
     const changes: unknown[] = [];
+    const delayResult = width === 390 && scenario === "complete";
+    let releaseResult: () => void = () => {};
+    const bulkResult = new Promise<void>(resolve => { releaseResult = resolve; });
     const rows = Array.from({ length: 501 }, (_, index) => ({
       id: index + 1, status: "UNSET", name: `출결 검증 ${String(index + 1).padStart(3, "0")}`,
       student_id: index + 101, enrollment_id: index + 1001,
@@ -115,7 +118,8 @@ for (const { width, scenario } of cases) {
         changes.push("bulk");
         const updated = rows.filter((row) => row.status !== "PRESENT").length;
         rows.forEach((row) => { row.status = "PRESENT"; });
-        return route.fulfill({ json: { updated, session: 71, undo_token: null, undo_expires_in: null } });
+        if (delayResult) await bulkResult;
+        return route.fulfill({ json: { updated, session: 71, undo_token: "receipt-71", undo_expires_in: 600 } });
       }
       return route.fulfill({ json: { count: 0, next: null, results: [] } });
     });
@@ -154,6 +158,18 @@ for (const { width, scenario } of cases) {
     await page.getByRole("button", { name: "출석 체크", exact: true }).click();
     await expect(page.getByText("총 501명", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "전체출석", exact: true }).click();
+    await page.getByRole("button", { name: "전체 현장 적용", exact: true }).click();
+    if (delayResult) {
+      try {
+        await expect.poll(() => changes.includes("bulk")).toBe(true);
+        await page.goBack();
+        await expect(page.getByRole("button", { name: "출석 체크", exact: true })).toBeVisible();
+      } finally { releaseResult(); }
+      await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage)
+        .some(key => key.startsWith("attendance:bulk-present-undo:") && key.includes(":session:71:")))).toBe(true);
+      await page.getByRole("button", { name: "출석 체크", exact: true }).click();
+      await expect(page.getByRole("button", { name: "전체출석 되돌리기" })).toBeVisible();
+    }
     await expect(page.getByText("출석 501", { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByText("출석 501", { exact: true })).toBeVisible();

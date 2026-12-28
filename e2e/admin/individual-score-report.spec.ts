@@ -1256,6 +1256,17 @@ test.describe("개인 성적표", () => {
     await expect(dialog.getByText(/김서윤 학생은 출력 대상에서 제외/)).toBeVisible();
     await expect(students.getByRole("checkbox", { name: "박도윤 성적표 출력 선택" })).toBeChecked();
     await expect(students.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" })).not.toBeChecked();
+    const reportSearch = students.getByRole("searchbox", { name: "성적표 학생 검색" });
+    await reportSearch.fill("김서윤");
+    await expect(students.getByRole("button", { name: "다음 학생" })).toBeDisabled();
+    await expect(students.getByText("검색 결과 밖의 1명도 출력 대상입니다.")).toBeVisible();
+    await students.getByRole("button", { name: "검색 결과 1명만 선택" }).click();
+    await expect(students.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" })).toBeChecked();
+    await expect(dialog.getByText(/김서윤 출력 · 상세/)).toBeVisible();
+    await students.getByRole("button", { name: "전체 2명 선택" }).click();
+    await reportSearch.clear();
+    await expect(students.getByRole("checkbox", { checked: true })).toHaveCount(2);
+    await dialog.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" }).uncheck();
     await dialog.getByRole("checkbox", { name: "김서윤 성적표 출력 선택" }).check();
     const [batchDownload] = await Promise.all([
       page.waitForEvent("download", { timeout: 120_000 }),
@@ -1346,7 +1357,13 @@ test.describe("개인 성적표", () => {
     await dialog.getByRole("button", { name: "여러 명 출력" }).click();
     await expect(students).toBeVisible();
     const search = students.getByRole("searchbox", { name: "성적표 학생 검색" });
+    await search.fill("없는 학생");
+    await expect(students.getByRole("button", { name: "검색 결과 0명만 선택" })).toBeDisabled();
+    await expect(students.getByRole("button", { name: "다음 학생" })).toBeDisabled();
     await search.fill("박도윤");
+    await expect(students.getByText("검색 결과 밖의 1명도 출력 대상입니다.")).toBeVisible();
+    await expect(students.getByRole("button", { name: "검색 결과 1명만 선택" })).toBeEnabled();
+    expect(await students.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await students.getByRole("checkbox", { name: "박도윤 성적표 출력 선택" }).check();
     await expect(dialog.getByRole("button", { name: "2명 성적표 PDF 다운로드" })).toBeInViewport({ ratio: 1 });
     await students.getByRole("checkbox", { name: "박도윤 성적표 출력 선택" }).uncheck();

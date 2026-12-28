@@ -70,6 +70,7 @@ async function installStudentApi(
     examId?: number;
     legacyHtml?: boolean;
     sameIdClinic?: boolean;
+    weeklySchedule?: boolean;
     failDataRequests?: boolean;
     lectureNotices?: boolean;
     parentReadOnly?: boolean;
@@ -180,6 +181,11 @@ async function installStudentApi(
         today_sessions: [
           { id: 24, title: escapedHtml("정규 수업", "p"), date: "2026-08-03", status: "OPEN", type: "session", start_time: "18:00:00" },
           ...(options.sameIdClinic ? [{ id: 24, title: "오답 보강", date: "2026-08-03", status: "OPEN", type: "clinic", start_time: "19:00:00" }] : []),
+          ...(options.weeklySchedule ? [
+            { id: 25, title: "늦은 수업", date: "2026-08-03", type: "session", start_time: "20:00:00" },
+            { id: -1, title: "어법 보강", date: "2026-08-03", status: "대기 중", type: "clinic", start_time: "17:00:00" },
+            { id: -2, title: "독해 보강", date: "2026-08-03", status: "예약됨", type: "clinic", start_time: "19:00:00" },
+          ] : []),
         ],
         badges: {},
         tenant_info: { name: escapedHtml("학원플러스", "span"), phone: "02-0000-0000", headquarters_phone: "02-0000-0000", academies: [] },
@@ -471,6 +477,7 @@ async function installStudentApi(
           homework_id: 601,
           enrollment_id: 301,
           session_id: options.learningFeatures || options.programTenantCode === "jeongseongwon-lab" ? 24 : undefined,
+          is_weekly_omr: !!options.weeklySchedule,
           title: escapedHtml("과제 제목", "strong"),
           score: null,
           max_score: 100,
@@ -787,6 +794,24 @@ test.describe("정성원영어 검토본 학생 홈", () => {
   });
 
   for (const width of [1366, 1100, 390]) {
+    test(`주간지 바로가기와 당일 클리닉 승인 상태·일정 펼치기 ${width}px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 844 });
+      const origin = await installPreviewOrigin(page, BASE);
+      await installStudentApi(page, { programTenantCode: tenant, legacyHtml: true, weeklySchedule: true });
+      await page.goto(`${origin}/student/dashboard`, { waitUntil: "domcontentloaded" });
+      const schedule = page.getByRole("region", { name: "오늘 수업" });
+      await expect(schedule.getByRole("link").first()).toContainText("클리닉 대기");
+      await expect(schedule.getByRole("link", { name: /클리닉 확정.*독해 보강/ })).toHaveAttribute("href", "/student/clinic");
+      await expect(schedule.getByRole("link")).toHaveCount(3);
+      await schedule.getByRole("button", { name: "오늘 일정 1건 더 보기" }).click();
+      await expect(schedule.getByRole("link").last()).toContainText("늦은 수업");
+      await expect(page.getByRole("link", { name: "OMR 답안 제출하기" })).toHaveAttribute("href", "/student/submit/assignment?sessionId=24&homeworkId=601");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: testInfo.outputPath(`jsw-schedule-${width}.png`), fullPage: true });
+      await schedule.getByRole("button", { name: "일정 접기" }).click();
+      await expect(schedule.getByRole("link")).toHaveCount(3);
+    });
+
     test(`긴급 공지·오류 뒤에 학습 현황과 바로가기를 배치하고 일정을 연다 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
       const origin = await installPreviewOrigin(page, BASE);

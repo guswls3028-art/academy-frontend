@@ -1,10 +1,15 @@
 // PATH: src/app_teacher/domains/attendance/pages/SwipeAttendancePage.tsx
 // 출석 체크 — 스와이프 UI. 우측=출석, 좌측=결석, 탭=상태 선택
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback";
+import { useConfirm } from "@/shared/ui/confirm";
+import { getApiErrorStatus } from "@/shared/api/axios";
+import useAuth from "@/auth/hooks/useAuth";
+import { getTenantCodeForApiRequest } from "@/shared/tenant";
+import { useBulkPresentUndo } from "@/shared/ui/attendance/useBulkPresentUndo";
 import { EmptyActionButton } from "@teacher/shared/ui/EmptyActionButton";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { useTrackedTask } from "@/shared/productAnalytics";
@@ -12,6 +17,7 @@ import {
   fetchAttendanceRoster,
   updateAttendance,
   bulkSetPresent,
+  bulkUndoPresent,
   type AttendanceListItem,
 } from "../api";
 import AttendanceCard from "../components/AttendanceCard";
@@ -44,6 +50,17 @@ export default function SwipeAttendancePage() {
   const validSession = Number.isSafeInteger(sid) && sid > 0;
   const runTrackedTask = useTrackedTask();
   const { prepareStatusChange, secessionDialog } = useSecessionConfirm();
+  const confirm = useConfirm();
+  const { user } = useAuth();
+  const tenantCode = getTenantCodeForApiRequest();
+  const [batch, setBatch] = useBulkPresentUndo(tenantCode, user?.id, sid, schedule);
+  const scope = useRef(0);
+  useEffect(() => {
+    const revision = scope.current;
+    setSheetRecord(null);
+    setUndoItem(null);
+    return () => { scope.current = revision + 1; };
+  }, [tenantCode, user?.id, sid, schedule]);
 
   const { data: result, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: teacherAttendanceQueryKeys.completeAttendanceScope(sid, schedule),
@@ -55,7 +72,6 @@ export default function SwipeAttendancePage() {
   const rosterReady = validSession && result !== undefined && !isError && (schedule === undefined || (scopeRoster.isSuccess && !scopeRoster.isError));
 
   const [sheetRecord, setSheetRecord] = useState<AttendanceListItem | null>(null);
-  useEffect(() => { setSheetRecord(null); setUndoItem(null); }, [schedule]);
   const [undoItem, setUndoItem] = useState<{
     id: number;
     prev: string;
@@ -90,23 +106,59 @@ export default function SwipeAttendancePage() {
     },
   });
 
+  const refreshAttendance = (session: number) => Promise.all([
+    qc.invalidateQueries({ queryKey: teacherAttendanceQueryKeys.attendance(session) }),
+    qc.invalidateQueries({ queryKey: teacherAttendanceQueryKeys.sessionAttendance(session) }),
+    qc.invalidateQueries({ queryKey: scoresQueryKeys.sessionScores(session) }),
+    qc.invalidateQueries({ queryKey: teacherAttendanceQueryKeys.matrices }),
+  ]);
   const bulkMut = useMutation({
-    mutationFn: () => runTrackedTask(
-      "attendance.bulk-present",
-      () => bulkSetPresent(sid, schedule),
-    ),
-    onSuccess: async (data) => {
-      setUndoItem(null);
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: teacherAttendanceQueryKeys.attendance(sid) }),
-        qc.invalidateQueries({ queryKey: teacherAttendanceQueryKeys.sessionAttendance(sid) }),
-        qc.invalidateQueries({ queryKey: scoresQueryKeys.sessionScores(sid) }),
-        qc.invalidateQueries({ queryKey: teacherAttendanceQueryKeys.matrices }),
-      ]);
-      feedback.success(`${data.updated}명 출석 처리`);
+    mutationFn: async ({ token, session, selectedDay }: {
+      token?: string; scopeId: number; session: number; selectedDay?: string; saveReceipt: typeof setBatch;
+    }) =>
+      token ? bulkUndoPresent(token) : runTrackedTask("attendance.bulk-present", () => bulkSetPresent(session, selectedDay)),
+    onSuccess: async (data, request) => {
+      // Keep the response with the initiating session even after navigation.
+      if ("restored" in data) request.saveReceipt(null);
+      else if (data.updated) request.saveReceipt(data.undo_token ? {
+        token: data.undo_token, updated: data.updated,
+        expiresAt: Date.now() + (data.undo_expires_in ?? 600) * 1000,
+      } : null);
+      if (scope.current === request.scopeId) {
+        setUndoItem(null);
+        if ("restored" in data) {
+          feedback.success(`${data.restored}명의 이전 출결을 복구했습니다.`);
+        } else if (data.updated) {
+          feedback.success(`${data.updated}명 출석 처리`);
+        } else feedback.info("이미 전원 현장 출석입니다.");
+      }
+      await refreshAttendance(request.session);
     },
-    onError: (e) => feedback.error(extractApiError(e, "전체 출석 실패")),
+    onError: async (e, request) => {
+      const conflict = getApiErrorStatus(e) === 409;
+      if (conflict && request.token) request.saveReceipt(null);
+      if (scope.current === request.scopeId) {
+        feedback.error(extractApiError(e, request.token ? "전체출석을 되돌리지 못했습니다. 다시 시도해 주세요." : "전체 출석 실패"));
+      }
+      if (conflict) await refreshAttendance(request.session);
+    },
   });
+  async function confirmBulk() {
+    const scopeId = scope.current;
+    const approved = await confirm({
+      title: schedule === undefined ? "전체 현장 출석으로 바꿀까요?" : "선택한 수업일을 현장 출석으로 바꿀까요?",
+      message: "기존 결석·지각 등도 현장 출석으로 바뀝니다. 퇴원·비활성 학생은 제외됩니다.",
+      review: {
+        items: [
+          { label: "출결 범위", value: schedule === undefined ? "차시 전체" : scopeRoster.data?.label ?? "선택한 수업일" },
+          { label: "현재 명단", value: `총 ${records.length}명 · 결석·이탈 ${summary.absent}명 · 미입력 ${summary.unset}명` },
+        ],
+        note: "변경 후 10분 이내에 대상 출결을 다시 저장하지 않았다면 이 탭에서 되돌릴 수 있습니다.",
+      },
+      confirmText: "전체 현장 적용",
+    });
+    if (approved && scope.current === scopeId) bulkMut.mutate({ scopeId, session: sid, selectedDay: schedule, saveReceipt: setBatch });
+  }
 
   useEffect(() => {
     if (!undoItem || undoItem.failed || updateMut.isPending || bulkMut.isPending || secessionDialog) return;
@@ -171,7 +223,7 @@ export default function SwipeAttendancePage() {
           출석 체크
         </h1>
         <button
-          onClick={() => bulkMut.mutate()}
+          onClick={() => void confirmBulk()}
           disabled={!rosterReady || isFetching || !records.length || bulkMut.isPending || updateMut.isPending}
           className={styles.bulkButton}
         >
@@ -212,6 +264,13 @@ export default function SwipeAttendancePage() {
           : "우측 스와이프 = 현장 · 좌측 = 결석 · 탭 = 상태 선택"}
       </div>
 
+      {batch && <div className={styles.bulkReceipt}>
+        <span role="status">{batch.updated}명 현장 출석 적용 · {new Date(batch.expiresAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}까지</span>
+        <button type="button" disabled={bulkMut.isPending || updateMut.isPending}
+          onClick={() => bulkMut.mutate({ token: batch.token, scopeId: scope.current, session: sid, saveReceipt: setBatch })}>
+          전체출석 되돌리기
+        </button>
+      </div>}
       {/* Cards */}
       {isLoading || (schedule !== undefined && scopeRoster.isPending) ? (
         <EmptyState scope="panel" tone="loading" title="불러오는 중…" />

@@ -9,7 +9,7 @@ import { useLocation } from "react-router";
 import { Download, FileSpreadsheet, Printer } from "lucide-react";
 import { EXAM_ANALYSIS_ANCHOR } from "@/shared/lib/assessmentQueryParams";
 import api from "@/shared/api/axios";
-import { StaffReviewExamReport } from "@/shared/ui/assessment/ReviewExamReport";
+import { StaffReviewExamReport, type ReviewSettings } from "@/shared/ui/assessment/ReviewExamReport";
 import type {
   AdminExamResultRow,
   QuestionStat,
@@ -75,6 +75,8 @@ function ExamResultsViewerContent({
   examId, sessionId, wrongCompletionOnly = false, focusAnalysis = false, initialLectureId, onOpenSetup,
 }: Props) {
   const [selectedLectureId, setSelectedLectureId] = useState<number | null>(initialLectureId ?? null);
+  // Question labels belong to the exam, even as the displayed lecture changes.
+  const [reviewDraft, setReviewDraft] = useState<ReviewSettings | null>(null);
   const { key: locationKey, search } = useLocation();
   const linkedEnrollment = new URLSearchParams(search).get("enrollmentId");
   useEffect(() => {
@@ -293,7 +295,8 @@ function ExamResultsViewerContent({
       {excelApplying && <p role="status">수동 채점 저장과 엑셀 반영을 마칠 때까지 채점표 편집을 잠시 기다려 주세요.</p>}
       <div ref={editingRegionRef} className={styles.workspace} inert={excelApplying} aria-busy={excelApplying}>
       {!focusAnalysis && gradingTools}
-      <StaffReviewExamReport key={selectedLectureId ?? "all"} examId={examId} rows={results} />
+      <StaffReviewExamReport key={selectedLectureId ?? "all"} examId={examId} rows={results}
+        draft={reviewDraft} setDraft={setReviewDraft} />
 
       <section className={styles.scopePanel} aria-labelledby="exam-result-scope-title">
         <div className={styles.scopeHeading}>

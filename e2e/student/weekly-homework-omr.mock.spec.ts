@@ -94,7 +94,14 @@ for (const width of [1366, 390]) {
     await panel.getByRole("button", { name: "직접 입력" }).click();
     const submit = panel.getByRole("button", { name: width === 390 ? "Day 답안 지각 제출하기" : "Day 답안 제출하기" });
     await expect(submit).toBeDisabled();
-    for (const [q, answer] of [[4,1],[5,2],[6,5]]) {
+    await panel.getByRole("group", { name: "4번", exact: true }).getByRole("button", { name: "1", exact: true }).click();
+    await expect(panel.getByText("이 탭에 임시저장됨 · 제출 전")).toBeVisible();
+    await page.reload();
+    await expect(panel.getByText("이 탭에 임시저장한 답안을 불러왔어요.")).toBeVisible();
+    await expect(panel.getByRole("group", { name: "4번", exact: true }).getByRole("button", { name: "1", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: "미응답 2개 · 5번으로 이동" }).click();
+    await expect(panel.getByRole("group", { name: "5번", exact: true }).getByRole("button", { name: "1", exact: true })).toBeFocused();
+    for (const [q, answer] of [[5,2],[6,5]]) {
       await panel.getByRole("group", { name: `${q}번`, exact: true }).getByRole("button", { name: String(answer), exact: true }).click();
     }
     await page.screenshot({ path: testInfo.outputPath(`omr-answer-${width}.png`), animations: "disabled" });
@@ -109,6 +116,7 @@ for (const width of [1366, 390]) {
     await expect(panel.getByRole("alert")).toContainText("다시 제출");
     await submit.click();
     await expect(panel).toContainText("2/3문항 정답 · Day 달성");
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("weekly-omr:")))).toEqual([]);
     await page.reload();
     await expect(panel).toContainText("2/3문항 정답 · Day 달성");
     await expect(panel).toContainText("우리 반 제출 1 / 2명");
