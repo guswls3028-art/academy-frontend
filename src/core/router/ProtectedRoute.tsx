@@ -28,13 +28,13 @@ const PASSWORD_RECOMMENDATION_ROLES: Role[] = ["owner", "student", "parent"];
 const AccountOnboardingPrompt = lazy(() => import("@/auth/components/AccountOnboardingPrompt"));
 const SubscriptionNoticeGate = lazy(() => import("@/auth/components/SubscriptionNoticeGate"));
 
-function StudentLinkLoginRedirect() {
+function AppLinkLoginRedirect() {
   const navigate = useNavigate();
   useEffect(() => {
     saveReturnPath();
     navigate("/login", { replace: true });
   }, [navigate]);
-  return <div role="status">학생앱 로그인으로 이동합니다…</div>;
+  return <div role="status">로그인 화면으로 이동합니다…</div>;
 }
 
 export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; tenantOnly?: string[] }) {
@@ -98,8 +98,8 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
     return <AuthUnavailableState retry={refreshMe} />;
   }
 
-  const loginRedirect = /^\/student(?:\/|$)/i.test(location.pathname)
-    ? <StudentLinkLoginRedirect /> : <Navigate to="/login" replace />;
+  const loginRedirect = /^\/(student|workspace)(?:\/|$)/i.test(location.pathname)
+    ? <AppLinkLoginRedirect /> : <Navigate to="/login" replace />;
 
   if (!user) {
     return loginRedirect;

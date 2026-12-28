@@ -63,7 +63,7 @@ export default function SchoolReportChannels({
         <div>
           <strong>카카오 알림톡</strong>
           <p>{unavailable || (selectedCount
-            ? "학생 " + ids.length + "명" + (excluded ? " · 선택 중 " + excluded + "명 제외" : "") + " · 확인 후 별도 발송"
+            ? (excluded ? `선택한 ${selectedCount}명 중 ${excluded}명 제외 · ` : "") + `학생 ${ids.length}명 · 확인 후 별도 발송`
             : "알림톡 대상을 선택하고 학생에게 보낼 내용을 확인하세요.")}</p>
         </div>
         {!unavailable && <>

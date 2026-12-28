@@ -7,12 +7,12 @@ const base = process.env.E2E_BASE_URL || "http://127.0.0.1:5187";
 test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(base), "Local synthetic API only");
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
-async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anonymous" | "admin", alimtalkAvailable = false) {
+async function mockSchoolReports(page: Page, role: "teacher" | "student" | "admin", alimtalkAvailable = false, startSignedIn = true) {
   await installTenantOneInitScript(page);
   const payload = Buffer.from(JSON.stringify({ exp: 4_000_000_000, user_id: 12, tenant_code: "hakwonplus" })).toString("base64url");
   const access = `e30.${payload}.signature`;
-  let signedIn = role !== "anonymous";
-  if (role !== "anonymous") {
+  let signedIn = startSignedIn;
+  if (startSignedIn) {
     await page.addInitScript((token) => {
       localStorage.setItem("access", token);
       localStorage.setItem("refresh", `${token}-refresh`);
@@ -37,7 +37,7 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
     const reply = (data: unknown) => route.fulfill({ json: data });
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
     if (path === "/core/program/") return reply({ tenantCode: "hakwonplus", display_name: "검증 학원", is_active: true, feature_flags: {} });
-    if (role === "anonymous") {
+    if (!startSignedIn) {
       if (path === "/token/" && request.method() === "POST") {
         const body = request.postDataJSON();
         if (body.username !== "qa-score" || body.password !== "synthetic-password" || body.tenant_code !== "hakwonplus") {
@@ -52,7 +52,8 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
         }
       }
     }
-    if (path === "/core/me/") return reply({ id: 12, name: "검증 계정", username: "qa-score", is_staff: role === "teacher" || role === "admin", is_superuser: role === "admin", tenantRole: role === "anonymous" ? "student" : role, must_change_password: false, first_login_guide_required: false });
+    if (path === "/core/me/") return reply({ id: 12, name: "검증 계정", username: "qa-score", is_staff: role === "teacher" || role === "admin", is_superuser: role === "admin", tenantRole: role, must_change_password: false, first_login_guide_required: false });
+    if (path === "/billing/overdue-notices/") return reply({ count: 0, next: null, results: [] });
     if (path === "/core/subscription/") return reply({ plan: "all", subscription_status: "active", is_subscription_active: true, days_remaining: 30 });
     if (path === "/results/school-reports/me/outstanding/") return reply({ results: scoresByPeriod.has(periodKey(outstanding)) ? [] : [outstanding] });
     if (path === "/students/13/") return reply({ id: 13, name: "제출 학생", ps_number: "qa-s13", account_state: "ACTIVE", is_managed: true, tags: [], enrollments: [] });
@@ -420,6 +421,7 @@ for (const width of [1366, 1100, 390]) {
     await confirm.getByRole("button", { name: "앱 알림 보내기" }).click();
     await expect(page.getByText(/87명에게 앱 알림을 보냈습니다.*1명은 제외/)).toBeVisible();
     await expect(page.getByText("86명 선택", { exact: true })).toBeVisible();
+    await expect(channels).toContainText("선택한 88명 중 2명 제외 · 학생 86명");
     expect(state.reminders).toEqual([{ ...finalPeriod, student_ids: ids }]);
     expect(state.alimtalkPreviews).toHaveLength(0);
     expect(state.alimtalkConfirms).toHaveLength(0);
@@ -552,8 +554,29 @@ test("이전 명단 응답은 현재 페이지 한계를 표시하고 다른 페
   expect(state.alimtalkConfirms).toHaveLength(0);
 });
 
+for (const width of [1366, 390]) {
+  test("교직원 로그인 후 링크로 연 시험의 성적표 취합 명단이 유지된다 · " + width, async ({ page }) => {
+    const mobile = width === 390;
+    await page.setViewportSize({ width, height: 900 });
+    const state = await mockSchoolReports(page, mobile ? "teacher" : "admin", true, false);
+    const path = (mobile ? "/workspace/mobile/results?tab=school-report&" : "/workspace/students/surveys/collection?") + "academic_year=2025&semester=2&exam_round=second";
+    await gotoAndSettle(page, base + path);
+    await expect(page).toHaveURL(/\/login(?:\/|$)/);
+    expect(await page.evaluate(() => sessionStorage.getItem("session_return_path"))).toBe(path);
+    await page.getByTestId("login-username").fill("qa-score");
+    await page.getByTestId("login-password").fill("synthetic-password");
+    await page.getByTestId("login-submit").click();
+    await expect(page.getByRole("group", { name: "발송 방법" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "2학기 기말", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("combobox", { name: "학년도" })).toHaveValue("2025");
+    expect(await page.evaluate(() => sessionStorage.getItem("session_return_path"))).toBeNull();
+    expect(state.reminders).toHaveLength(0);
+    expect(state.alimtalkPreviews).toHaveLength(0);
+  });
+}
+
 test("로그아웃 상태에서 받은 성적표 링크는 학생 로그인 후에도 같은 시험에 제출한다", async ({ page }) => {
-  const state = await mockSchoolReports(page, "anonymous");
+  const state = await mockSchoolReports(page, "student", false, false);
   const period = { academic_year: "2025", semester: "1", exam_round: "second" };
   const query = new URLSearchParams(period).toString();
   const reportPath = `/student/submit/school-report?${query}`;
