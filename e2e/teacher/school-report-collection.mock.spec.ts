@@ -22,6 +22,7 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
   const periodKey = (period: Record<string, string | number>) =>
     [period.academic_year, period.semester, period.exam_round, period.source, period.exam_month].join("/");
   const scoresByPeriod = new Map<string, Array<{ id: number; subject: string; score: number; max_score: number; grade_rank: null }>>();
+  let previewCount = 0;
   const state = {
     reminders: [] as unknown[],
     directSaves: [] as unknown[],
@@ -58,16 +59,21 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "anon
     if (path === "/student/me/") return reply({ id: 12, name: "검증 학생", ps_number: "qa-score", first_login_guide_required: false });
     if (path === "/lectures/lectures/") return reply([{ id: 71, title: "검증 강의", is_active: true }]);
     if (path === "/messaging/manual-notification/preview/") {
-      state.alimtalkPreviews.push(request.postDataJSON());
+      const payload = request.postDataJSON();
+      state.alimtalkPreviews.push(payload);
+      const { student_ids, teacher_memo } = payload.context_source as { student_ids: number[]; teacher_memo?: string };
+      previewCount = student_ids.length;
       return reply({
-        preview_token: "school-report-preview-token", total_count: 1, excluded_count: 0,
-        recipients: [{ student_id: 12, student_name: "미제출 학생", phone: "010****1234", excluded: false,
-          full_message_body: "2학기 중간 성적표 제출을 부탁드립니다." }],
+        preview_token: "school-report-preview-token" + (state.alimtalkPreviews.length === 1 ? "" : "-" + state.alimtalkPreviews.length),
+        total_count: previewCount, excluded_count: 0,
+        recipients: student_ids.map(id => ({ student_id: id, student_name: "미제출 학생" + id, phone: "010****1234", excluded: false,
+          full_message_body: teacher_memo ? "2학기 기말 성적표 제출 안내\n" + teacher_memo + "\nhttps://qa.invalid/student/submit/school-report"
+            : "2학기 중간 성적표 제출을 부탁드립니다." })),
       });
     }
     if (path === "/messaging/manual-notification/confirm/") {
       state.alimtalkConfirms.push(request.postDataJSON());
-      return reply({ batch_id: "school-report-batch", sent_count: 1, accepted_count: 1, failed_count: 0, blocked_count: 0 });
+      return reply({ batch_id: "school-report-batch", sent_count: previewCount, accepted_count: previewCount, failed_count: 0, blocked_count: 0 });
     }
     if (path === "/results/school-reports/requests/") {
       state.reminders.push(request.postDataJSON());
@@ -247,6 +253,7 @@ test("원본 필수로 바꾸면 선택을 초기화하고 점수만 입력한 �
   await expect(page.getByRole("checkbox", { name: "점수 학생 선택" })).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: "원본 학생 선택" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /알림톡 미리보기/ })).toHaveCount(0);
+  await expect(page.getByText("원본 필수 요청은 학생 앱에서만 보냅니다.")).toBeVisible();
   await page.getByRole("checkbox", { name: "점수 학생 선택" }).check();
   await page.getByRole("button", { name: "원본 필수 도움말" }).click();
   await page.getByRole("dialog", { name: "원본 필수 안내" }).getByRole("button", { name: "도움말 닫기" }).click();
@@ -273,6 +280,7 @@ test("미제출 대상만 선택하고 확인한 경우에만 앱 알림을 요�
   await page.getByRole("combobox", { name: "강의", exact: true }).selectOption("71");
   await expect(page.getByRole("checkbox", { name: "제출 학생 선택", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "알림톡 미리보기" })).toHaveCount(0);
+  await expect(page.getByText("이 학원에서는 승인된 알림톡 양식을 사용할 수 없습니다.")).toBeVisible();
   await page.getByRole("checkbox", { name: "이 페이지 선택", exact: true }).check();
   await expect(page.getByText("1명 선택", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "앱으로 제출 요청" }).click();
@@ -368,6 +376,158 @@ test("학생이 파일 없이 0점과 소수점을 제출하며 시험 구분이
   await page.setViewportSize({ width: 1366, height: 900 });
   await expect(page.getByText("92.5", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1367);
+});
+
+const finalPeriod = { academic_year: 2026, semester: 2, exam_round: "second" };
+const finalQuery = "academic_year=2026&semester=2&exam_round=second";
+
+for (const width of [1366, 1100, 390]) {
+  test("학생 앱 요청 후 같은 명단의 미제출자만 알림톡으로 별도 확인 · " + width, async ({ page }, testInfo) => {
+    const mobile = width === 390;
+    const state = await mockSchoolReports(page, mobile ? "teacher" : "admin", true);
+    await page.setViewportSize({ width, height: mobile ? 844 : 900 });
+    const ids = Array.from({ length: 88 }, (_, index) => index + 1);
+    await page.route("**/results/school-reports/requests/", route => {
+      state.reminders.push(route.request().postDataJSON());
+      return route.fulfill({ json: { requested: 87, skipped: 1 } });
+    });
+    await page.route("**/results/school-reports/?**", route => {
+      const sent = state.reminders.length > 0;
+      const pageNumber = Number(new URL(route.request().url()).searchParams.get("page"));
+      const roster = [...ids, 999];
+      const talk = [...ids.slice(sent ? 1 : 0, -1), 999];
+      return route.fulfill({ json: {
+        count: 89, total_count: 89, missing_count: sent ? 88 : 89, submitted_count: sent ? 1 : 0,
+        next: pageNumber === 1 ? "next" : null, previous: pageNumber === 2 ? "previous" : null,
+        eligible_ids: sent ? [] : ids, remindable_ids: sent ? [...ids.slice(1), 999] : [999],
+        alimtalk_available: true, alimtalk_memo_available: true, alimtalk_eligible_ids: talk,
+        results: roster.slice((pageNumber - 1) * 50, pageNumber * 50).map(id => ({
+          student_id: id, name: "학생" + id, status: sent && id === 1 ? "submitted" : "missing",
+          can_request: !sent && id !== 999, can_remind: sent || id === 999, can_request_alimtalk: talk.includes(id),
+        })),
+      } });
+    });
+    const route = mobile ? "/workspace/mobile/results?tab=school-report&" : "/workspace/students/surveys/collection?";
+    await gotoAndSettle(page, base + route + finalQuery);
+    const channels = page.getByRole("group", { name: "발송 방법" });
+    await expect(channels).toContainText("카카오 알림톡은 따로 보내세요.");
+    await page.getByRole("button", { name: "조건에 맞는 88명 전체 선택" }).click();
+    await page.getByRole("navigation", { name: "학생 목록 페이지" }).getByRole("button", { name: "다음" }).click();
+    await expect(page.getByLabel("학생88 선택", { exact: true })).toBeChecked();
+    await channels.getByRole("button", { name: "앱으로 제출 요청" }).click();
+    const confirm = page.getByRole("alertdialog", { name: "성적표 제출 요청" });
+    await expect(confirm).toContainText("카카오 알림톡은 발송되지 않습니다.");
+    await confirm.getByRole("button", { name: "앱 알림 보내기" }).click();
+    await expect(page.getByText(/87명에게 앱 알림을 보냈습니다.*1명은 제외/)).toBeVisible();
+    await expect(page.getByText("86명 선택", { exact: true })).toBeVisible();
+    expect(state.reminders).toEqual([{ ...finalPeriod, student_ids: ids }]);
+    expect(state.alimtalkPreviews).toHaveLength(0);
+    expect(state.alimtalkConfirms).toHaveLength(0);
+    await channels.getByRole("button", { name: "직접 작성" }).click();
+    const memo = channels.getByRole("textbox", { name: /성적표 제출 안내/ });
+    const preview = channels.getByRole("button", { name: "알림톡 미리보기" });
+    for (const invalid of [" ", "https://example.invalid", "#{학생명}", "가".repeat(801)]) {
+      await memo.fill(invalid);
+      await expect(preview).toBeDisabled();
+    }
+    const message = "금요일까지 하단 링크에서 성적표를 제출해 주세요.";
+    await memo.fill(message);
+    await preview.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    const path = testInfo.outputPath("school-report-channels-" + width + ".png");
+    await page.screenshot({ path, animations: "disabled" });
+    await testInfo.attach("성적표 알림 수단 " + width, { path, contentType: "image/png" });
+    await preview.click();
+    const dialog = page.getByRole("dialog", { name: "학교 성적표 제출 요청 발송" });
+    await expect(dialog).toContainText(message);
+    expect(state.alimtalkPreviews).toEqual([{
+      trigger: "school_report_request", send_to: "student",
+      context_source: { type: "school_report_memo", ...finalPeriod, student_ids: ids.slice(1, -1), teacher_memo: message },
+    }]);
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await expect(memo).toHaveValue(message);
+    await memo.fill(message + " 감사합니다.");
+    await preview.click();
+    await expect(dialog).toContainText("감사합니다.");
+    expect(state.alimtalkConfirms).toHaveLength(0);
+    await dialog.getByRole("checkbox", { name: /위 86명에게/ }).check();
+    await dialog.getByRole("button", { name: "86건 발송" }).click();
+    await expect(dialog).toContainText("알림톡 86건 접수");
+    await dialog.getByRole("button", { name: "닫기", exact: true }).last().click();
+    await expect(preview).toBeDisabled();
+    await expect(page.getByRole("button", { name: "알림톡 대상 1명" })).toBeVisible();
+    expect(state.alimtalkConfirms).toHaveLength(1);
+  });
+}
+
+test("알림톡만 보낼 때 100명씩 각각 확인하고 확정한 묶음은 다시 선택하지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const state = await mockSchoolReports(page, "admin", true);
+  const ids = Array.from({ length: 105 }, (_, index) => index + 1);
+  await page.route("**/results/school-reports/?**", route => route.fulfill({ json: {
+    total_count: 105, count: 105, missing_count: 105, submitted_count: 0, next: "next",
+    eligible_ids: [], remindable_ids: ids, alimtalk_available: true,
+    alimtalk_eligible_ids: [...ids, 105], results: [
+      { student_id: 1, name: "기존 요청 학생", status: "missing", can_remind: true, can_request_alimtalk: true },
+    ],
+  } }));
+  await page.route("**/messaging/manual-notification/preview/", route =>
+    route.fulfill({ status: 400, json: { detail: "학생 명단을 다시 확인해 주세요." } }), { times: 1 });
+  await gotoAndSettle(page, base + "/workspace/students/surveys/collection?" + finalQuery);
+  await page.getByRole("button", { name: "알림톡 대상 105명" }).click();
+  await page.getByRole("button", { name: "조건에 맞는 105명 전체 선택" }).click();
+  await expect(page.getByText(/이번에는 앞 100명만 확인합니다/)).toBeVisible();
+  const preview = page.getByRole("button", { name: /알림톡 미리보기/ });
+  const dialog = page.getByRole("dialog", { name: "학교 성적표 제출 요청 발송" });
+  for (const [index, batch] of [ids.slice(0, 100), ids.slice(100)].entries()) {
+    await preview.click();
+    if (index === 0) {
+      await expect(dialog.getByRole("alert")).toContainText("미리보기를 불러오지 못했습니다.");
+      await dialog.getByRole("button", { name: "미리보기 다시 불러오기" }).click();
+    }
+    const send = dialog.getByRole("button", { name: batch.length + "건 발송" });
+    await expect(send).toBeDisabled();
+    expect(state.alimtalkPreviews[index]).toEqual({
+      trigger: "school_report_request", send_to: "student",
+      context_source: { type: "school_report_request", ...finalPeriod, student_ids: batch },
+    });
+    expect(state.alimtalkConfirms).toHaveLength(index);
+    await dialog.getByRole("checkbox", { name: /위 .*명에게/ }).check();
+    await send.click();
+    await expect(dialog).toContainText("알림톡 " + batch.length + "건 접수");
+    await dialog.getByRole("button", { name: "닫기", exact: true }).last().click();
+    if (index === 0) {
+      await expect(page.getByText("5명 선택", { exact: true })).toBeVisible();
+      expect(state.alimtalkPreviews).toHaveLength(1);
+    }
+  }
+  await expect(preview).toBeDisabled();
+  expect(state.reminders).toHaveLength(0);
+  expect(state.alimtalkConfirms).toEqual([
+    { preview_token: "school-report-preview-token" }, { preview_token: "school-report-preview-token-2" },
+  ]);
+});
+
+test("이전 명단 응답은 현재 페이지 한계를 표시하고 다른 페이지의 학생을 추정하지 않는다", async ({ page }) => {
+  const state = await mockSchoolReports(page, "teacher", true);
+  await page.route("**/results/school-reports/?**", route => route.fulfill({ json: {
+    total_count: 2, count: 2, missing_count: 2, submitted_count: 0, next: "next",
+    eligible_ids: [12, 13], remindable_ids: [], alimtalk_available: true,
+    results: [{ student_id: 12, name: "학생", status: "missing", can_request: true, can_request_alimtalk: true }],
+  } }));
+  await gotoAndSettle(page, base + "/workspace/mobile/results?tab=school-report&" + finalQuery);
+  await expect(page.getByText(/이 페이지의 학생만 알림톡/)).toBeVisible();
+  await page.getByRole("button", { name: "조건에 맞는 2명 전체 선택" }).click();
+  await expect(page.getByRole("button", { name: "직접 작성" })).toHaveCount(0);
+  await page.getByRole("button", { name: "알림톡 미리보기" }).click();
+  const dialog = page.getByRole("dialog", { name: "학교 성적표 제출 요청 발송" });
+  await expect(dialog.getByRole("button", { name: "1건 발송" })).toBeDisabled();
+  expect(state.alimtalkPreviews[0]).toMatchObject({ context_source: { student_ids: [12] } });
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("button", { name: "모의고사", exact: true }).click();
+  await expect(page.getByText("모의고사는 학생 앱에서 요청하세요.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /알림톡 미리보기/ })).toHaveCount(0);
+  expect(state.alimtalkConfirms).toHaveLength(0);
 });
 
 test("로그아웃 상태에서 받은 성적표 링크는 학생 로그인 후에도 같은 시험에 제출한다", async ({ page }) => {

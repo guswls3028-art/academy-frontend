@@ -28,11 +28,12 @@ function emptyRow(id: number): DraftRow {
 export default function SchoolReportEntryPage() {
   const { user } = useAuth();
   const [period, setPeriod] = useReportPeriod();
-  if (user?.tenantRole === "parent") return <Navigate to="/student/submit" replace />;
+  const filePath = "/student/submit/score?" + periodKey(period);
+  if (user?.tenantRole === "parent") return <Navigate to={filePath} replace />;
   return (
     <StudentPageShell
       title="학교 성적표 제출"
-      actions={!period.source && <Link className="stu-btn stu-btn--secondary" to={`/student/submit/score?${periodKey(period)}`}>파일로 제출</Link>}
+      actions={!period.source && <Link className="stu-btn stu-btn--secondary" to={filePath}>파일로 제출</Link>}
     >
       <SchoolReportEntry
         key={periodKey(period)}

@@ -71,6 +71,36 @@
 .original [role=alert] {color:var(--color-danger);}
 .feedback {width:100%; padding:10px; background:var(--color-bg-surface-soft); border-radius:6px;}
 .feedback[role=alert] {color:var(--color-danger);}
+.channels {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);
+  width:100%; min-width:0; border:1px solid var(--color-border-divider);
+  border-radius:9px; background:var(--color-bg-surface); box-sizing:border-box;
+}
+.channel {display:flex; align-items:center; flex-wrap:wrap; align-content:center; gap:6px 12px; padding:10px 12px; min-width:0;}
+.channel + .channel {border-left:1px solid var(--color-border-divider);}
+.channel > div:first-child {flex:1 1 172px; min-width:0;}
+.channel strong,.memo label {font-size:14px; font-weight:680; color:var(--color-text-primary);}
+.channel p,.memo p {
+  margin:2px 0 0; color:var(--color-text-secondary); font-size:13px;
+  line-height:1.5; word-break:keep-all; overflow-wrap:anywhere;
+}
+.channel .notice,.channel .warning,.channel .modes {width:100%;}
+.channel .modes button {min-height:28px;}
+.channel .warning,.memo .warning {color:var(--color-danger);}
+.memo {
+  grid-column:1/-1; padding:12px; border-top:1px solid var(--color-border-divider);
+  background:var(--color-bg-surface-soft); border-radius:0 0 9px 9px; animation:reveal .15s ease-out;
+}
+.memo label {display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px;}
+.memo label span {color:var(--color-text-secondary); font-size:13px;}
+.memo textarea {
+  display:block; margin-top:8px; padding:8px 10px; box-sizing:border-box; width:100%; resize:vertical;
+  font:inherit; font-size:14px; line-height:1.5; border-radius:6px;
+  border:1px solid var(--color-border-divider); color:inherit; background:var(--color-bg-surface);
+}
+.memo textarea:focus-visible {outline:2px solid var(--color-primary); outline-offset:1px;}
+.memo p:empty {display:none;}
+.memo button {display:flex; margin:8px 0 0 auto;}
 .pages {justify-content:center; margin-top:10px; font-size:13px;}
 
 /* The heading and selection controls stay in reach as a long page scrolls. */
@@ -118,6 +148,10 @@
 @keyframes reveal {from {opacity:.4; transform:translateY(-3px);} to {opacity:1; transform:translateY(0);}}
 
 @container (max-width:800px) {
+  .channels {grid-template-columns:minmax(0,1fr);}
+  .channel + .channel {border-left:0; border-top:1px solid var(--color-border-divider);}
+  .channel button,.channel .modes button,.memo button {min-height:44px;}
+  .memo textarea {font-size:16px;}
   .filters {grid-template-columns:repeat(3,minmax(0,1fr));}
   .search {grid-column:1/-1;}
   .filters select:nth-child(2) {grid-column:span 2;}
@@ -159,6 +193,10 @@
   .scores li {padding:0; border:0;}
 }
 @container (max-width:430px) {
+  .channel > div:first-child {flex-basis:136px;}
+  .channel {padding:9px; gap:4px 8px;}
+  .channel p {font-size:12px;}
+  .actions > .modes button {padding-inline:6px; font-size:13px;}
   .tabs {justify-content:space-between; gap:0 4px;}
   .tabs button {font-size:12px; gap:3px;}
   .tabs b {font-size:12px;}
@@ -171,7 +209,7 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .table .row,.name,.name svg,.expand,.expand svg,.modes button,.tabs button {transition:none;}
-  .scores {animation:none;}
+  .scores,.memo {animation:none;}
 }
 
 @container (max-width: 310px) {

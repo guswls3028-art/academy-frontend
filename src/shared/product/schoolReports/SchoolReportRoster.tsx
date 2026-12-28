@@ -14,11 +14,12 @@ import RosterFilters, { type Criteria } from "./RosterFilters";
 import SchoolReportPeriodPicker from "./SchoolReportPeriodPicker";
 import { periodKey, schoolReportPeriodLabel } from "./period";
 import SchoolReportRosterTable from "./SchoolReportRosterTable";
+import SchoolReportChannels, { type AlimtalkReview } from "./SchoolReportChannels";
 import AttachmentDownloads from "@/shared/ui/surveys/AttachmentDownloads";
 import styles from "./Roster.module.css";
 
 const NotificationPreviewModal = lazy(() => import("@/shared/ui/notifications/NotificationPreviewModal"));
-type Dispatch = { ids: number[]; key?: string; sent: number; skipped: number };
+type Dispatch = { original: number[]; ids: number[]; key?: string; sent: number; skipped: number };
 type Student = { id: number; name: string; period: SchoolReportPeriod };
 const empty = { lectures: [], schools: [], grades: [], classes: [], tags: [] };
 
@@ -35,13 +36,17 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const [status, setStatus] = useState<SchoolReportStatus | undefined>();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number[]>([]);
-  const [resend, setResend] = useState(false);
+  const [mode, setMode] = useState<"first" | "reminder" | "alimtalk">("first");
+  const resend = mode === "reminder";
   const [originals, setOriginals] = useState(false);
   const requireEvidence = originals && !period.source;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
   const [retry, setRetry] = useState<Dispatch | null>(null);
-  const [alimtalk, setAlimtalk] = useState<number[]>([]);
+  const [alimtalk, setAlimtalk] = useState<AlimtalkReview | null>(null);
+  const [reviewed, setReviewed] = useState(new Set<number>());
+  const [memo, setMemo] = useState("");
+  const [custom, setCustom] = useState(false);
   const filters = { ...criteria, search: settled, status, page, ...(requireEvidence ? { require_evidence: true } : {}) };
   const roster = useQuery({
     queryKey: schoolReportKeys.roster(period, filters),
@@ -50,18 +55,26 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   });
   const data = roster.data;
   const loading = search.trim() !== settled || roster.isPlaceholderData;
-  const locked = busy || alimtalk.length > 0;
-  const frozen = locked || loading || roster.isError;
+  const locked = busy || !!alimtalk;
+  const frozen = locked || loading || roster.isFetching || roster.isError;
   const rows = data?.results ?? [];
   const files = rows.flatMap(row => (row.evidence_files ?? []).map(file => ({
     ...file, name: file.original_name, fileId: file.id, studentName: row.name, studentId: row.student_id,
   })));
   const firstIds = data?.eligible_ids ?? rows.filter(row => row.can_request).map(row => row.student_id);
   const reminderIds = data?.remindable_ids ?? [];
-  const eligible = resend ? reminderIds : firstIds;
+  const canTalk = !period.source && !requireEvidence && !!data?.alimtalk_available;
+  const currentPageOnly = !!data && !Array.isArray(data.alimtalk_eligible_ids) &&
+    (data.count > rows.length || !!data.previous || !!data.next);
+  const talkIds = Array.isArray(data?.alimtalk_eligible_ids) ? data.alimtalk_eligible_ids :
+    rows.filter(row => row.can_request_alimtalk && row.status === "missing").map(row => row.student_id);
+  const talkEligible = canTalk ? [...new Set(talkIds)]
+    .filter(id => Number.isSafeInteger(id) && id > 0 && !reviewed.has(id)) : [];
+  const eligible = mode === "alimtalk" ? talkEligible : resend ? reminderIds : firstIds;
   const selectable = new Set(eligible);
   const selectedSet = new Set(selected.filter(id => selectable.has(id)));
-  const alimtalkIds = rows.filter(row => row.can_request_alimtalk && selectedSet.has(row.student_id)).map(row => row.student_id);
+  const talkSet = new Set(talkEligible);
+  const alimtalkIds = [...selectedSet].filter(id => talkSet.has(id));
 
   function reset() {
     setSelected([]);
@@ -74,24 +87,34 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
     setRetry(null);
     setResult("");
   }
+  function selectGroup(next: typeof mode) {
+    if (mode === next) return;
+    updateSelection([]);
+    setMode(next);
+  }
   function choosePeriod(next: SchoolReportPeriod) {
+    if (periodKey(period) === periodKey(next)) return;
     reset();
+    setMode("first");
+    setReviewed(new Set());
+    setCustom(false);
+    setMemo("");
     setOriginals(false);
     changePeriod(next);
   }
 
   async function dispatch(previous?: Dispatch) {
-    if (frozen) return;
+    if (frozen || mode === "alimtalk") return;
     const ids = previous?.ids ?? Array.from(selectedSet);
     if (!ids.length) return;
     setBusy(true);
-    const command: Dispatch = previous ? { ...previous } : { ids, sent: 0, skipped: 0 };
+    const command: Dispatch = previous ? { ...previous } : { original: ids, ids, sent: 0, skipped: 0 };
     try {
       if (!previous && !await confirm({
         title: resend ? "미제출 학생 재알림" : "성적표 제출 요청",
-        message: requireEvidence
+        message: (requireEvidence
           ? `${period.academic_year}학년도 ${schoolReportPeriodLabel(period)} 성적표 원본이 없는 학생 ${ids.length}명에게 학생 앱 알림을 ${resend ? "다시 " : ""}보낼까요? 점수만 입력한 학생도 사진이나 PDF를 제출해야 완료됩니다.`
-          : `${period.academic_year}학년도 ${schoolReportPeriodLabel(period)} 성적표가 미제출된 학생 ${ids.length}명에게 학생 앱 알림을 ${resend ? "다시 " : ""}보낼까요? 이미 제출한 학생은 제외됩니다.`,
+          : `${period.academic_year}학년도 ${schoolReportPeriodLabel(period)} 성적표가 미제출된 학생 ${ids.length}명에게 학생 앱 알림을 ${resend ? "다시 " : ""}보낼까요? 이미 제출한 학생은 제외됩니다.`) + " 카카오 알림톡은 발송되지 않습니다.",
         confirmText: resend ? "다시 알림 보내기" : "앱 알림 보내기",
       })) return;
       if (resend && !command.key) command.key = crypto.randomUUID();
@@ -104,9 +127,11 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
         command.skipped += response.skipped;
         command.ids = command.ids.slice(batch.length);
       }
-      setSelected([]);
-      setResult(`${command.sent}명에게 앱 알림을 보냈습니다.${command.skipped ? " 현재 대상이 아닌 " + command.skipped + "명은 제외했습니다." : ""}`);
-      void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
+      setSelected(canTalk ? command.original : []);
+      if (canTalk) setMode("alimtalk");
+      setResult(`${command.sent}명에게 앱 알림을 보냈습니다.${command.skipped ? " 앱 알림에서 " + command.skipped + "명은 제외했습니다." : ""}` +
+        (canTalk ? " 카카오 알림톡은 아직 보내지 않았습니다. 처음 선택한 학생 중 현재 발송 가능한 미제출자만 확인해 주세요." : ""));
+      await qc.invalidateQueries({ queryKey: schoolReportKeys.all });
     } catch (failure) {
       setSelected(command.ids);
       setRetry(command);
@@ -148,7 +173,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
       <div className={styles.originals}>
         {!period.source && <label>
           <input type="checkbox" checked={requireEvidence} disabled={locked} onChange={event => {
-            reset(); setResend(false); setOriginals(event.target.checked);
+            reset(); setMode("first"); setOriginals(event.target.checked);
           }} />
           원본 필수
         </label>}
@@ -171,30 +196,35 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
           <>
             {status !== "submitted" && (
               <div className={styles.actions} aria-busy={loading}>
-                <div className={styles.modes}>
-                  <button type="button" aria-pressed={!resend} disabled={locked} onClick={() => { reset(); setResend(false); }}>첫 요청 {firstIds.length}명</button>
-                  <button type="button" aria-pressed={resend} disabled={locked} onClick={() => { reset(); setResend(true); }}>재알림 {reminderIds.length}명</button>
+                <div className={styles.modes} role="group" aria-label="알림 대상">
+                  <button type="button" aria-pressed={mode === "first"} disabled={locked} onClick={() => selectGroup("first")}>첫 요청 {firstIds.length}명</button>
+                  <button type="button" aria-pressed={resend} disabled={locked} onClick={() => selectGroup("reminder")}>재알림 {reminderIds.length}명</button>
+                  {canTalk && <button type="button" aria-pressed={mode === "alimtalk"} disabled={locked}
+                    onClick={() => selectGroup("alimtalk")}>알림톡 대상 {talkEligible.length}명</button>}
                   {!!data.unavailable_count && <small>앱 계정 없음 {data.unavailable_count}명</small>}
                 </div>
                 {(eligible.length > 0 || selectedSet.size > 0) && <div className={styles.tools}>
                   <Button size="sm" intent="secondary" disabled={frozen || !eligible.length}
                     onClick={() => updateSelection(selectedSet.size === eligible.length ? [] : eligible)}>
-                    {selectedSet.size && selectedSet.size === eligible.length ? "전체 선택 해제" : `조건에 맞는 ${eligible.length}명 전체 선택`}
+                    {selectedSet.size && selectedSet.size === eligible.length ? "전체 선택 해제" : mode === "alimtalk" && currentPageOnly
+                      ? `이 페이지 ${eligible.length}명 선택` : `조건에 맞는 ${eligible.length}명 전체 선택`}
                   </Button>
                   <b aria-live="polite">{selectedSet.size}명 선택</b>
-                  <Button size="sm" disabled={frozen || !selectedSet.size || !!retry} onClick={() => void dispatch()}>
-                    {busy ? "처리 중…" : resend ? "앱으로 다시 알림" : "앱으로 제출 요청"}
-                  </Button>
                 </div>}
-                {mobile && !period.source && !requireEvidence && (
-                  data.alimtalk_available ? <Button intent="secondary" size="sm" disabled={frozen || !alimtalkIds.length}
-                    onClick={() => setAlimtalk(alimtalkIds)}>알림톡 미리보기{selectedSet.size > alimtalkIds.length ? ` (이 페이지 ${alimtalkIds.length}명)` : ""}</Button>
-                  : <small>알림톡은 제출 요청 템플릿 승인 및 연결 후 사용할 수 있습니다.</small>
-                )}
-                {!eligible.length && !result && <small>{resend ? "이전에 요청한 미제출자가 없습니다." : reminderIds.length ? "이전에 요청한 학생은 재알림에서 선택하세요." : "현재 조건에서 처음 요청할 학생이 없습니다."}</small>}
+                {!eligible.length && !result && <small>{mode === "alimtalk" ? "현재 선택할 수 있는 알림톡 대상이 없습니다." : resend ? "이전에 요청한 미제출자가 없습니다." : reminderIds.length ? "이전에 요청한 학생은 재알림에서 선택하세요." : "현재 조건에서 처음 요청할 학생이 없습니다."}</small>}
                 {result && <div className={styles.feedback} role={retry ? "alert" : "status"}>{result}
-                  {retry && <Button size="sm" intent="secondary" disabled={busy} onClick={() => void dispatch(retry)}>남은 대상 다시 시도</Button>}
+                  {retry && <Button size="sm" intent="secondary" disabled={frozen} onClick={() => void dispatch(retry)}>남은 대상 다시 시도</Button>}
                 </div>}
+                <SchoolReportChannels
+                  mode={mode} disabled={frozen || !!retry} busy={busy} selectedCount={mode === "alimtalk" ? selected.length : selectedSet.size}
+                  onApp={() => void dispatch()} onPreview={setAlimtalk} ids={alimtalkIds}
+                  unavailable={period.source ? "모의고사는 학생 앱에서 요청하세요." : requireEvidence
+                    ? "원본 필수 요청은 학생 앱에서만 보냅니다." : !canTalk
+                    ? "이 학원에서는 승인된 알림톡 양식을 사용할 수 없습니다." : ""}
+                  currentPageOnly={currentPageOnly}
+                  memoAvailable={!!data.alimtalk_memo_available} custom={custom} setCustom={setCustom}
+                  memo={memo} setMemo={setMemo} reviewedCount={reviewed.size}
+                />
               </div>
             )}
             {!rows.length ? <EmptyState scope="panel" tone="empty" title="조건에 맞는 학생이 없습니다"
@@ -210,12 +240,23 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
             </nav>}
           </>
         )}
-      {alimtalk.length > 0 && !period.source && (
+      {alimtalk && !period.source && (
         <Suspense fallback={<p role="status">알림톡 미리보기를 여는 중…</p>}>
           <NotificationPreviewModal mode="manual" open label="학교 성적표 제출 요청" trigger="school_report_request" sendTo="student"
-            contextSource={{ type: "school_report_request", ...period, student_ids: alimtalk }}
-            onClose={() => setAlimtalk([])}
-            onConfirmed={() => { setSelected([]); void qc.invalidateQueries({ queryKey: schoolReportKeys.all }); }} />
+            contextSource={{ ...period, student_ids: alimtalk.ids, ...(alimtalk.memo
+              ? { type: "school_report_memo", teacher_memo: alimtalk.memo }
+              : { type: "school_report_request" }) }}
+            onClose={() => setAlimtalk(null)}
+            onConfirmed={receipt => {
+              const accepted = receipt.accepted_count ?? receipt.sent_count + (receipt.pending_count ?? 0);
+              setMode("alimtalk");
+              setReviewed(previous => new Set([...previous, ...alimtalk.ids]));
+              setSelected(alimtalk.remaining);
+              setResult(`알림톡 ${accepted}건 접수. 발송 기록에서 처리 상태를 확인하세요.` +
+                (accepted !== alimtalk.ids.length ? " 제외·실패·차단된 학생은 다음 묶음에 자동으로 넣지 않습니다." : "") +
+                (alimtalk.remaining.length ? " 남은 학생은 다시 미리보고 발송하세요." : ""));
+              void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
+            }} />
         </Suspense>
       )}
     </div>

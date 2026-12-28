@@ -9,7 +9,6 @@ import { logout } from "@/auth/api/auth.api";
 import RouteFallback from "./RouteFallback";
 import AuthUnavailableState from "@/auth/components/AuthUnavailableState";
 import { getStudentSupportAccessToken } from "@/shared/auth/supportPreviewSession";
-import { studentSchoolReportPath } from "@/shared/product/schoolReports/period";
 import {
   dismissPasswordRecommendationForAuthSession,
   readPasswordRecommendationAuthSession,
@@ -99,11 +98,7 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
     return <AuthUnavailableState retry={refreshMe} />;
   }
 
-  const preserveStudentLink = location.pathname === "/student/attendance/scan"
-    || /^\/student\/weekly-reports\/[1-9]\d*\/?$/.test(location.pathname)
-    || location.pathname === studentSchoolReportPath
-    || /^\/student\/surveys(?:\/[1-9]\d*)?\/?$/.test(location.pathname);
-  const loginRedirect = preserveStudentLink
+  const loginRedirect = /^\/student(?:\/|$)/i.test(location.pathname)
     ? <StudentLinkLoginRedirect /> : <Navigate to="/login" replace />;
 
   if (!user) {
