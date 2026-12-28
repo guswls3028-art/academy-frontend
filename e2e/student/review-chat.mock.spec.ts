@@ -73,6 +73,21 @@ function syntheticChat(tenant: string) {
 test.describe("학원별 대화방", () => {
   test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base), "합성 개발 주소 전용");
   test.use({ serviceWorkers: "block" });
+  test("메시지 수 누락을 읽음으로 처리하지 않고 다시 확인한다", async ({ page }) => {
+    const origin = await syntheticChat("jeongseongwon-lab")(page, "student");
+    let damaged = true;
+    await page.route("**/api/v1/community/review-chat/rooms/", route => damaged
+      ? route.fulfill({ json: { rooms: [{ id: "lecture-7" }] } })
+      : route.fallback());
+    await page.goto(origin + "/student/messages", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("link", { name: "메시지, 새 메시지 수 확인 실패" })).toBeVisible({ timeout: 20000 });
+    const alert = page.getByRole("alert").filter({ hasText: "대화방을 불러오지 못했습니다" });
+    damaged = false;
+    await alert.getByRole("button", { name: "다시 시도" }).click();
+    await expect(page.getByRole("button", { name: /QA 영어반/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "메시지", exact: true })).toBeVisible();
+  });
+
   for (const parent of [false, true]) {
     test((parent ? "학부모" : "학생") + " 메시지 알림 동의·저장·차단·해제", async ({ page }, info) => {
       await page.setViewportSize({ width: parent ? 390 : 1366, height: 844 });
