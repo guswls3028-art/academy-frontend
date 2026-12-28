@@ -77,6 +77,12 @@ for (const width of [1366, 390]) {
     test(`@jsw-real-exam-report ${role} 확정 회차·문항 분석과 인쇄 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 850 });
       const fixture = await install(page, role);
+      if (role === "teacher") {
+        await page.route("**/exams/83/results/**", route => route.fulfill({ json: [
+          { enrollment_id: 84, student_name: "QA 학생", lecture_title: "QA 강의", final_score: 50, ranking_score: 50, result_status: "DONE" },
+          { enrollment_id: 85, student_name: "QA 학생", lecture_title: "QA 강의", final_score: 50, ranking_score: 50, result_status: "DONE" },
+        ] }));
+      }
       const url = fixture.origin + (role === "teacher" ? teacherUrl : studentUrl);
       await page.goto(url, { waitUntil: "domcontentloaded" });
       const panel = page.getByRole("region", { name: "실모 분석표" });
@@ -90,6 +96,13 @@ for (const width of [1366, 390]) {
         const label = panel.getByLabel("1번 유형");
         await label.fill("구문 해석");
         await panel.getByRole("checkbox").check();
+        await panel.getByRole("button", { name: "문항 유형 설정" }).click();
+        await expect(panel.getByText("작성 중인 문항 유형이 있습니다.")).toBeVisible();
+        await panel.getByRole("button", { name: "문항 유형 설정" }).click();
+        await panel.getByRole("button", { name: "실모 분석표", exact: true }).click();
+        await open();
+        await expect(label).toHaveValue("구문 해석");
+        await expect(panel.getByRole("checkbox")).toBeChecked();
         await panel.getByRole("button", { name: "유형 설정 저장" }).click();
         await expect(panel.getByRole("alert")).toContainText("다른 곳에서");
         await expect(label).toHaveValue("구문 해석");
@@ -103,7 +116,9 @@ for (const width of [1366, 390]) {
         await panel.getByRole("button", { name: "문항 유형 설정" }).click();
         await expect(panel.getByLabel("1번 유형")).toHaveValue("구문 해석");
         await expect(panel.getByRole("checkbox")).toBeChecked();
-        await panel.getByLabel("분석할 학생").selectOption("84");
+        const choices = panel.getByLabel("분석할 학생");
+        await expect(choices.locator("option")).toHaveText(["학생 선택", "QA 학생 · 수강번호 84 · QA 강의", "QA 학생 · 수강번호 85 · QA 강의"]);
+        await choices.selectOption("84");
       }
       await expect(panel.getByRole("alert")).toContainText("실모 분석표를 불러오지 못했습니다.");
       fixture.restore();
@@ -288,6 +303,24 @@ for (const width of [1366, 390]) for (const special of [false, true]) {
       await check.check();
       await page.screenshot({path:testInfo.outputPath(`thirty-review-${width}.png`),animations:"disabled"});
     } else await first.selectOption("2");
+    const toggleScan = page.getByRole("button", { name: "정성원 모의고사 OMR 읽기" });
+    await toggleScan.click();
+    await expect(first).toBeHidden();
+    await toggleScan.click();
+    await expect(first).toHaveValue(special ? "*" : "2");
+    await grading.click();
+    await expect(first).toBeHidden();
+    await grading.click();
+    await expect(first).toHaveValue(special ? "*" : "2");
+    await expect(page.getByLabel("답안지의 학생")).toHaveValue("84");
+    await page.getByLabel("30문항 OMR 스캔").setInputFiles({
+      name: "damaged.png", mimeType: "image/png", buffer: Buffer.from("invalid image"),
+    });
+    await expect(page.getByRole("alert").filter({ hasText: "기존 답안지와 수정 내용은 유지했습니다." })).toBeVisible();
+    await expect(page.getByLabel("답안지의 학생")).toHaveValue("84");
+    await expect(first).toHaveValue(special ? "*" : "2");
+    if (special) await expect(check).toBeChecked();
+    await expect(preview).toBeEnabled();
     if (!special && width === 390) {
       await preview.click();
       await expect(page.getByText("1~30번 객관식 문항과 정답을 먼저 등록하세요.")).toBeVisible();
@@ -315,11 +348,63 @@ for (const width of [1366, 390]) for (const special of [false, true]) {
     await confirm.click();
     await expect(page.getByText("채점 결과를 반영했습니다",{exact:true})).toBeVisible();
     expect(applied).toBe(1);
+    await page.getByRole("button", { name: "다른 파일 선택", exact: true }).click();
+    await toggleScan.click();
+    await expect(first).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
 
 for (const width of [1366, 390]) {
+  test(`성적 엑셀 전체 명단과 기존 결과 갱신만 미리보기 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    const fixture = await install(page, "teacher");
+    const rows = Array.from({ length: 21 }, (_, index) => ({
+      enrollment_id: 100 + index, student_name: `가상학생 ${index + 1}`, lectures: [],
+      correct_count: 20, wrong_questions: [1,2,3,4,5,6,7,8,9,30], review_questions: [1,2,3,4,5,6,7,8,30],
+      total_score: 60, max_score: 90, will_overwrite: index === 20, is_not_submitted: false,
+    }));
+    const requests: string[] = [];
+    await page.route("**/exams/83/result-import/", async route => {
+      const request = route.request();
+      const data = await new Response(new Uint8Array(request.postDataBuffer()!), {
+        headers: { "content-type": request.headers()["content-type"] },
+      }).formData();
+      const applying = data.get("apply") === "true";
+      requests.push(applying ? "apply" : "preview");
+      await route.fulfill({ json: {
+        applied: applying, matched_count: rows.length, question_count: 30, errors: [], rows,
+        overwrite_count: 1, worksheet_names: ["QA"],
+      } });
+    });
+    await page.goto(fixture.origin + teacherUrl, { waitUntil: "domcontentloaded" });
+    const name = "30문항 OMR · 엑셀 채점";
+    await page.getByText(name, { exact: true }).click();
+    const region = page.getByRole("region", { name, exact: true });
+    await region.locator('input[type="file"]').setInputFiles({
+      name: "성적.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from("synthetic data"),
+    });
+    const displayed = region.locator("tbody tr");
+    await expect(displayed).toHaveCount(20);
+    await region.getByRole("button", { name: "다음 학생" }).click();
+    await expect(displayed).toHaveCount(1);
+    await expect(displayed).toContainText("가상학생 21");
+    await region.getByText("10개 문항", { exact: true }).click();
+    await region.getByText("9개 문항", { exact: true }).click();
+    await expect(displayed.locator("details[open]")).toHaveText([/8, 9, 30/, /8, 30/]);
+    await region.getByRole("button", { name: "이전 학생" }).click();
+    await region.getByRole("checkbox", { name: /기존 결과 갱신만 보기/ }).check();
+    await expect(displayed).toHaveCount(1);
+    await expect(displayed).toContainText("가상학생 21");
+    await expect(region.getByText(/전체 21명에게 반영됩니다/)).toBeVisible();
+    expect(requests).toEqual(["preview"]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await region.getByRole("button", { name: "21명 결과 반영" }).click();
+    await expect(region.getByText("채점 결과를 반영했습니다", { exact: true })).toBeVisible();
+    expect(requests).toEqual(["preview", "apply"]);
+  });
+
   test("문제지 자동 분류와 직접 자르기 선택·저장 " + width + "px", async ({page}) => {
     const { openAssessmentWorkAction } = await import("../helpers/openAssessmentWorkAction");
     await page.setViewportSize({width,height:880});

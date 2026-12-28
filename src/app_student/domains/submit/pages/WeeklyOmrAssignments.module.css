@@ -133,6 +133,10 @@
   font-weight: 700;
 }
 .panel [role="group"] button { min-height: 44px; }
+.panel [role="group"]:focus-within > span { font-weight: 750; color: var(--accent-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .panel [role="group"] button { transition: background-color .12s ease, color .12s ease; }
+}
 .panel [role="group"] button[aria-pressed=false] {
   background: var(--stu-surface-soft);
   border-color: var(--stu-border);

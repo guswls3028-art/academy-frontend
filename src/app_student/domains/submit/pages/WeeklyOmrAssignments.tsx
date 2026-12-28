@@ -1,5 +1,8 @@
 import { assessmentKeys } from "@/shared/api/assessmentKeys";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
+import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
+import { getStudentSupportSessionInfo } from "@/shared/auth/supportPreviewSession";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
 import type { MyWeeklyOmrDay, WeeklyOmrReport, WeeklyOmrResult } from "@/shared/api/contracts/weeklyOmr";
@@ -17,14 +20,37 @@ import studentApi from "@student/shared/api/student.api";
 import { fetchHomeworkMedia, fetchHomeworkMediaPreview } from "../api/homeworkMedia.api";
 import { uploadHomeworkFile } from "../api/uploadHomeworkFile";
 
+function restoreAnswers(key: string | null, count: number) {
+  const stored = key && getSessionItem(key);
+  return stored && stored.length === count && /^[1-5_]+$/.test(stored) ? manualChoices(stored, count) : null;
+}
+
 function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; readOnly: boolean; open: boolean; refresh: () => Promise<unknown> }) {
   const qc = useQueryClient();
   const { user } = useAuthContext();
-  const [mode, setMode] = useState<"photo" | "manual">("photo");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ day: day.revision, response: day.response?.revision });
   const stale = draft.day !== day.revision || draft.response !== day.response?.revision;
-  const [choices, setChoices] = useState(() => Array<string>(day.count).fill(""));
+  const canStore = !readOnly && user?.tenantRole === "student" && !getStudentSupportSessionInfo() && day.online && !day.teacher_locked;
+  const storageKey = canStore && day.revision ? getTenantUserLocalKey(
+    `weekly-omr:${day.enrollment_id}:${day.homework_id}:${day.first_number}:${day.count}:${day.revision}:${day.response?.revision ?? "new"}`, user?.id,
+  ) : null;
+  const [initial] = useState(() => day.response ? null : restoreAnswers(storageKey, day.count));
+  const [mode, setMode] = useState<"photo" | "manual">(initial ? "manual" : "photo");
+  const [choices, setChoices] = useState(() => initial ?? Array<string>(day.count).fill(""));
+  const [saveHint, setSaveHint] = useState(initial ? "이 탭에 임시저장한 답안을 불러왔어요." : "");
+  const missingRow = useRef<HTMLDivElement>(null);
+  const firstMissing = choices.indexOf("");
+  function changeChoice(index: number, value: string) {
+    const next = choices.map((old, i) => i === index ? old === value ? "" : value : old);
+    setChoices(next);
+    if (stale || !canStore) return;
+    const encoded = next.map(answer => answer || "_").join("");
+    if (storageKey) setSessionItem(storageKey, encoded);
+    setSaveHint(storageKey && getSessionItem(storageKey) === encoded
+      ? "이 탭에 임시저장됨 · 제출 전"
+      : "임시저장할 수 없어요. 이 화면에서 제출을 마쳐 주세요.");
+  }
   const [file, setFile] = useState<{ file: File; id: string } | null>(null);
   const [existingId, setExistingId] = useState("");
   const [progress, setProgress] = useState(0);
@@ -64,6 +90,8 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
       return (await studentApi.post<WeeklyOmrResult>(`/homeworks/${day.homework_id}/weekly-omr/submit/`, payload)).data;
     },
     onSuccess: async (saved) => {
+      if (storageKey) removeSessionItem(storageKey);
+      setSaveHint("");
       if (saved?.revision && user) {
         qc.setQueryData<MyWeeklyOmrDay[]>(assessmentKeys.mine(user.id, null), (days) => days?.map((item) =>
           item.homework_id === day.homework_id && item.enrollment_id === day.enrollment_id
@@ -86,7 +114,9 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
       {r.photo_id && <WeeklyOmrPhoto key={r.photo_id} load={async () => (await fetchHomeworkMediaPreview(day.homework_id, String(r.photo_id))).url} />}
       {!readOnly && day.online && !day.teacher_locked && <div><button type="button" className="stu-btn stu-btn--secondary" onClick={() => {
         setDraft({ day: day.revision, response: r.revision });
-        setMode(r.mode); setChoices(manualChoices(r.choices, day.count));
+        const restored = restoreAnswers(storageKey, day.count);
+        setMode(restored ? "manual" : r.mode); setChoices(restored ?? manualChoices(r.choices, day.count));
+        setSaveHint(restored ? "이 탭에 임시저장한 답안을 불러왔어요." : "");
         setExistingId(""); setFile(null); submit.reset(); setEditing(true);
       }}>다시 제출</button></div>}
     </div>;
@@ -102,12 +132,14 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
     </div>
     {mode === "manual" ? <div className={styles.grid}>
       <b aria-live="polite">{picked} / {day.count}문항 선택</b>
+      {saveHint && !stale && <small className={sheet.hint} role="status">{saveHint}</small>}
       {editing && day.response?.mode === "photo" && /[-*]/.test(day.response.choices) &&
         <p>사진에서 무응답이나 복수표시로 확인된 문항도 답을 하나씩 선택해 주세요.</p>}
-      {choices.map((answer, index) => <div className={styles.question} key={index} role="group" aria-label={`${day.first_number + index}번`}>
+      {choices.map((answer, index) => <div className={styles.question} key={index} role="group" aria-label={`${day.first_number + index}번`}
+        ref={index === firstMissing ? missingRow : undefined}>
         <span>{day.first_number + index}번</span>{["1","2","3","4","5"].map((v) => <button type="button" key={v}
           className={styles.choice} aria-pressed={answer === v} disabled={submit.isPending}
-          onClick={() => setChoices((current) => current.map((old, i) => i === index ? old === v ? "" : v : old))}>{v}</button>)}
+          onClick={() => changeChoice(index, v)}>{v}</button>)}
       </div>)}
     </div> : <>
       <label className={sheet.photo}>
@@ -139,11 +171,16 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
     )}
     <div className={sheet.send}><button type="button" className="stu-btn stu-btn--primary" disabled={!valid || submit.isPending || stale} onClick={() => submit.mutate()}>
       {submit.isPending ? "제출 중…" : day.past_due ? "Day 답안 지각 제출하기" : "Day 답안 제출하기"}</button>
+      {mode === "manual" && firstMissing >= 0 && !stale && <button type="button" className="stu-btn stu-btn--secondary"
+        onClick={() => {
+          missingRow.current?.scrollIntoView({ block: "center" });
+          missingRow.current?.querySelector("button")?.focus({ preventScroll: true });
+        }}>미응답 {day.count - picked}개 · {day.first_number + firstMissing}번으로 이동</button>}
       {editing && <button type="button" className="stu-btn stu-btn--ghost" disabled={submit.isPending} onClick={() => setEditing(false)}>
         {stale ? "최신 제출본 보기" : "제출본으로 돌아가기"}
       </button>}
       {stale && !editing && <button type="button" className="stu-btn stu-btn--ghost" disabled={submit.isPending}
-        onClick={() => { submit.reset(); setDraft({ day: day.revision, response: undefined }); }}>변경 내용 확인</button>}</div>
+        onClick={() => { submit.reset(); setSaveHint(""); setDraft({ day: day.revision, response: undefined }); }}>변경 내용 확인</button>}</div>
   </div>;
 }
 
@@ -167,6 +204,7 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
   query: UseQueryResult<MyWeeklyOmrDay[]>; readOnly: boolean; sessionId: number | null; homeworkId: number | null; studentName?: string;
 }) {
   const [openDay, setOpenDay] = useState<string | null>();
+  const { user } = useAuthContext();
   const [visited, setVisited] = useState<Set<string>>(() => new Set());
   const days = query.data?.filter((d) => (!sessionId || sessionId === d.session_id) && (!homeworkId || homeworkId === d.homework_id)) ?? [];
   if (query.isSuccess && !days.length) return null;
@@ -198,7 +236,7 @@ export default function WeeklyOmrAssignments({ query, readOnly, sessionId, homew
         <span>지각 {day.class_late}명</span>{" "}
         <span>미제출 {day.class_assigned - day.class_submitted}명</span>
       </p>
-      {(open || visited.has(key)) && <DayAnswer key={`${day.first_number}:${day.count}`} day={day} open={open} readOnly={readOnly} refresh={query.refetch} />}
+      {(open || visited.has(key)) && <DayAnswer key={`${user?.id}:${readOnly}:${day.first_number}:${day.count}`} day={day} open={open} readOnly={readOnly} refresh={query.refetch} />}
       {open && <WeeklyOmrReportDetails week={day.week} homeworkId={day.homework_id} enrollmentId={day.enrollment_id} viewer="student" name={studentName}
         load={async () => (await studentApi.get<WeeklyOmrReport>(`/homeworks/${day.homework_id}/weekly-omr/report/`, { params: { enrollment_id: day.enrollment_id } })).data} />}
     </details>;

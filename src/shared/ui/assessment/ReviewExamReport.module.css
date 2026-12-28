@@ -4,6 +4,9 @@
 .panel button:focus-visible, .inputs input:focus-visible, .panel select:focus-visible { outline: 2px solid var(--color-primary, #245ca0); outline-offset: 2px; }
 .panel fieldset { min-width: 0; padding: .85rem; border: 1px solid var(--color-border, #cdd5df); border-radius: .5rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin: .8rem 0; }
+.actions label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; max-width: 100%; }
+.actions select { min-width: 0; max-width: min(100%, 28rem); text-overflow: ellipsis; }
+.draft { display: inline-block; margin: .35rem .6rem; font-size: 13px; color: var(--color-text-secondary); }
 .inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; margin: .75rem 0; }
 .inputs label { display: grid; gap: .2rem; }
 .inputs input { min-width: 0; width: 100%; }

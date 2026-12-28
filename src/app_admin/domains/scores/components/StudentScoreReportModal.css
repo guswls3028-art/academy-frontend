@@ -275,21 +275,34 @@
 
 .student-score-report-students__selection-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 5px;
   padding: 0 12px 8px;
 }
 
 .student-score-report-students__selection-actions button {
-  min-height: 28px;
+  min-height: 32px;
   padding: 0 8px;
   border: 1px solid var(--color-border-divider, #dbe2ea);
   border-radius: 6px;
   background: var(--color-bg-surface, #fff);
   color: var(--color-text-secondary, #475569);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
   cursor: pointer;
+}
+
+.student-score-report-students__selection-actions .select-matches {
+  flex: 1 0 auto;
+  color: var(--score-report-on-brand, white);
+  background: var(--score-report-brand, #14213d);
+  border-color: transparent;
+}
+
+.student-score-report-students__selection-actions button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
 }
 
 .student-score-report-students__row {

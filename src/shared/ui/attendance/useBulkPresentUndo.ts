@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
 
+// Desktop and mobile share the most recent undo receipt in this tab.
 type BulkPresentUndo = { token: string; updated: number; expiresAt: number };
 
 function readUndo(key: string): BulkPresentUndo | null {

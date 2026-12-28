@@ -48,7 +48,7 @@ import ArrivalPlanCell, { type ArrivalPlanPayload } from "./ArrivalPlanCell";
 import AttendanceStatusOptions from "./AttendanceStatusOptions";
 import AttendanceSortButtons from "./AttendanceSortButtons";
 import AttendanceStatusFilter from "./AttendanceStatusFilter";
-import { useBulkPresentUndo } from "./useBulkPresentUndo";
+import { useBulkPresentUndo } from "@/shared/ui/attendance/useBulkPresentUndo";
 import StudentLectureMemo from "@/shared/ui/enrollment/StudentLectureMemo";
 import { DEFAULT_ATTENDANCE_SORT, getStoredAttendanceSort, type AttendanceSort, type AttendanceSortColumn } from "./attendanceSort";
 import "./attendance-ui.css";

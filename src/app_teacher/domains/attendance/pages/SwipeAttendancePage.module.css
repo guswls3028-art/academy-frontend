@@ -20,6 +20,7 @@
 }
 
 .bulkButton {
+  min-height: 44px;
   padding: 6px 14px;
   border: 0;
   border-radius: 999px;
@@ -36,12 +37,42 @@
 
 .summaryBar {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--tc-space-3);
   padding: var(--tc-space-3) var(--tc-space-4);
   border: 1px solid var(--tc-border);
   border-radius: var(--tc-radius);
   background: var(--tc-surface);
   font-size: 13px;
+}
+
+.bulkReceipt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-radius: var(--tc-radius);
+  border: 1px solid var(--tc-border);
+  background: var(--tc-surface);
+  color: var(--tc-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.bulkReceipt button {
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 6px;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.bulkReceipt button:disabled { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .bulkReceipt { animation: receipt-in 150ms ease-out; }
+  @keyframes receipt-in { from { opacity: 0; transform: translateY(-3px); } }
 }
 
 .summaryPresent,

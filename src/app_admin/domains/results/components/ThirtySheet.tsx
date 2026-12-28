@@ -103,14 +103,17 @@ export default function ThirtySheet({examId,disabled,onPrepare}:{
   useLayoutEffect(() => () => { revisionGuard.current++; }, [disabled, examId, student, identical, roster.isSuccess]);
   async function scan(file:File){
     if(disabled || busy)return;
-    setBusy(true);setSource(null);setChoices([]);setMessage("");setId(0);
-    setChecked(false);setReviewOnly(false);setZoom(false);
+    setBusy(true);setMessage("");
     try {
       const result = await openScan(file);
+      // Only replace the reviewed sheet after the new scan is readable.
       setSource(result);
       setChoices(result.choices);
+      setId(0);setChecked(false);setReviewOnly(false);setZoom(false);
+    } catch(e) {
+      const problem = e instanceof Error ? e.message : "원본 파일을 다시 확인하세요.";
+      setMessage(source ? problem + " 기존 답안지와 수정 내용은 유지했습니다." : problem);
     }
-    catch(e) {setMessage(e instanceof Error ? e.message : "원본 파일을 다시 확인하세요.");}
     finally{setBusy(false);}
   }
   async function prepare(){

@@ -8,6 +8,7 @@ export {
   fetchAttendanceRoster,
   updateAttendance,
   bulkSetPresent,
+  bulkUndoPresent,
 } from "@/shared/api/contracts/attendance";
 export type {
   AttendanceListItem,

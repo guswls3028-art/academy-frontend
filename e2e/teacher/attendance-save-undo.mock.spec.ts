@@ -42,7 +42,12 @@ for (const { width, scenario } of [
         expect(request.postDataJSON()).toEqual({ session: 99 });
         currentStatus = "PRESENT";
         bulkSaved = true;
-        return route.fulfill({ json: { session: 99, updated: 1 } });
+        return route.fulfill({ json: { session: 99, updated: 1, undo_token: "attendance-99", undo_expires_in: 600 } });
+      }
+      if (path === "/lectures/attendance/bulk_undo_present/" && request.method() === "POST") {
+        expect(request.postDataJSON()).toEqual({ undo_token: "attendance-99" });
+        currentStatus = "ABSENT";
+        return route.fulfill({ json: { session: 99, restored: 1 } });
       }
       if (path === "/lectures/attendance/777/" && request.method() === "PATCH") {
         const body = request.postDataJSON();
@@ -113,6 +118,10 @@ for (const { width, scenario } of [
     await expect(page.getByRole("button", { name: "되돌리기", exact: true })).toBeVisible();
     if (scenario === "bulk-after-save") {
       await page.getByRole("button", { name: "전체출석", exact: true }).click();
+      await page.getByRole("button", { name: "취소", exact: true }).click();
+      expect(bulkSaved).toBe(false);
+      await page.getByRole("button", { name: "전체출석", exact: true }).click();
+      await page.getByRole("button", { name: "전체 현장 적용", exact: true }).click();
       await expect.poll(() => bulkSaved).toBe(true);
       try {
         await expect(page.getByText("출결 저장 중…", { exact: true })).toBeVisible();
@@ -123,9 +132,14 @@ for (const { width, scenario } of [
       } finally { releaseBulkRead(); }
       await expect(page.getByText("출석 1", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "전체출석", exact: true })).toBeEnabled();
+      expect(currentStatus).toBe("PRESENT");
       await page.reload();
       await expect(page.getByText("출석 1", { exact: true })).toBeVisible();
-      expect(currentStatus).toBe("PRESENT");
+      await page.getByRole("button", { name: "전체출석 되돌리기" }).click();
+      await expect(page.getByText("결석 1", { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByText("결석 1", { exact: true })).toBeVisible();
+      expect(currentStatus).toBe("ABSENT");
       return;
     }
     failing = scenario === "undo-error";

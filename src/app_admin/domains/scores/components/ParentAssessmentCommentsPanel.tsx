@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { assessmentCommentQueryKeys, fetchAdminParentComments, saveParentComment, type AdminParentComment, type AssessmentKind } from "@/shared/api/assessmentComments";
 import { AdminModal, ModalHeader, ModalBody, MODAL_WIDTH } from "@/shared/ui/modal";
 import { Button } from "@/shared/ui/ds";
+import { duplicateStudentNames } from "@/shared/ui/assessment/duplicateStudentNames";
 import { TeacherDraftButton } from "@/shared/ui/teacherDraft/TeacherDraftButton";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { loadExamFeedback } from "@admin/domains/results/public/examFeedback";
@@ -69,6 +70,7 @@ function ScopedCommentsPanel(props: ParentAssessmentCommentsPanelProps & { draft
   const rows = new Map(query.data?.map(row => [row.enrollment_id, row]));
   for (const [id, draft] of drafts) if (!rows.has(id)) rows.set(id, draft.row);
   for (const [id, row] of busyRows.current) if (!rows.has(id)) rows.set(id, row);
+  const duplicates = duplicateStudentNames(rows.values());
   const confirm = useConfirm();
   const close = async () => {
     if (busyIds.size) return;
@@ -85,6 +87,7 @@ function ScopedCommentsPanel(props: ParentAssessmentCommentsPanelProps & { draft
     {query.isError && <div role="alert">코멘트를 불러오지 못했습니다. <button onClick={() => void query.refetch()}>다시 시도</button></div>}
     {!query.isFetching && !query.isError && query.data?.length === 0 && <p>이 평가에 배정된 학생이 없습니다.</p>}
     {[...rows.values()].map(row => <CommentEditor key={row.enrollment_id} row={row} {...props}
+      sameName={duplicates.has(row.student_name.trim())}
       assignmentState={query.isError ? "error" : query.isPending || query.isFetching ? "checking" : assignedIds.has(row.enrollment_id) ? "assigned" : "unassigned"}
       onRecheck={() => { void query.refetch(); }} recovery={drafts.get(row.enrollment_id)}
       onDraft={(draft) => updateDraft(row.enrollment_id, draft)}
@@ -96,7 +99,7 @@ function ScopedCommentsPanel(props: ParentAssessmentCommentsPanelProps & { draft
     </ModalBody>
   </AdminModal>;
 }
-function CommentEditor({ row, sessionId, assessmentKind, assessmentId, onSaved, onDraft, onBusy, assignmentState, onRecheck, recovery }: ParentAssessmentCommentsPanelProps & { row: AdminParentComment; assignmentState: "assigned" | "unassigned" | "checking" | "error"; onRecheck: () => void; recovery?: CommentDraft; onSaved: () => void; onDraft: (draft: CommentDraft | null) => void; onBusy: (busy: boolean) => void }) {
+function CommentEditor({ row, sameName, sessionId, assessmentKind, assessmentId, onSaved, onDraft, onBusy, assignmentState, onRecheck, recovery }: ParentAssessmentCommentsPanelProps & { row: AdminParentComment; sameName: boolean; assignmentState: "assigned" | "unassigned" | "checking" | "error"; onRecheck: () => void; recovery?: CommentDraft; onSaved: () => void; onDraft: (draft: CommentDraft | null) => void; onBusy: (busy: boolean) => void }) {
   const includeReviewLabels = useJeongseongwonProgram();
   const assigned = assignmentState === "assigned";
   const [text, setText] = useState(recovery?.text ?? row.text);
@@ -152,7 +155,10 @@ function CommentEditor({ row, sessionId, assessmentKind, assessmentId, onSaved, 
     finally { pending.current = false; setRefreshing(false); onBusy(false); }
   }
   return <div className="parent-comment-row">
-    <label className="block font-medium" htmlFor={`parent-comment-${row.enrollment_id}`}>{row.student_name}</label>
+    <label className="block font-medium" htmlFor={`parent-comment-${row.enrollment_id}`}>
+      {row.student_name}
+      {sameName && <span className="parent-comment-enrollment">수강번호 {row.enrollment_id}</span>}
+    </label>
     <div className="parent-comment-editor">
     <textarea id={`parent-comment-${row.enrollment_id}`} value={text} maxLength={2000} disabled={busy} onChange={e => edit(e.target.value)} rows={3} placeholder="관찰한 사실과 가정에서 도울 행동을 적어 주세요." />
     <div className="parent-comment-actions">

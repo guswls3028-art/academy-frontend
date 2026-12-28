@@ -1,19 +1,24 @@
 import { assessmentKeys } from "@/shared/api/assessmentKeys";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { ExamPrint } from "./AcademyPrint";
 import type { Breakdown } from "@/shared/api/contracts/weeklyOmr";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import RoundStrip from "./RoundStrip";
 import { createPortal, flushSync } from "react-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import { useAuthContext } from "@/auth/context/AuthContext";
 import { useJeongseongwonProgram, useProgram } from "@/shared/program";
 import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { extractApiError } from "@/shared/utils/extractApiError";
+import { duplicateStudentNames } from "./duplicateStudentNames";
 import styles from "./ReviewExamReport.module.css";
 
-type Settings = { version: number; enabled: boolean; questions: { id: number; number: number; points: number; label: string }[] };
+export type ReviewSettings = { version: number; enabled: boolean; questions: { id: number; number: number; points: number; label: string }[] };
+type SettingsDraft = {
+  draft: ReviewSettings | null;
+  setDraft: Dispatch<SetStateAction<ReviewSettings | null>>;
+};
 type Benchmark = { count: number | null; rate: number | null };
 type Comparison = { class: Benchmark; school: Benchmark };
 export type ReadyReport = {
@@ -98,27 +103,29 @@ function Report({ url }: { url: string }) {
     {printing && createPortal(<div className={styles.print}><ExamPrint data={query.data} /></div>, document.body)}</>;
 }
 
-function SettingsEditor({ examId, onSaved }: { examId: number; onSaved: () => void }) {
+function SettingsEditor({ examId, draft, setDraft, onSaved }: SettingsDraft & { examId: number; onSaved: () => void }) {
   const url = `/results/admin/exams/${examId}/review-report/settings/`;
-  const query = useQuery({ queryKey: assessmentKeys.settings(examId), queryFn: async () => (await api.get<Settings>(url)).data, refetchOnMount: "always" });
-  const [draft, setDraft] = useState<Settings | null>(null);
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: assessmentKeys.settings(examId), queryFn: async () => (await api.get<ReviewSettings>(url)).data, refetchOnMount: "always" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const current = draft ?? query.data;
-  const change = (next: Settings) => { setDraft(next); setSaved(false); };
+  const change = (next: ReviewSettings) => { setDraft(next); setSaved(false); };
   async function save() {
     if (!current || saving) return;
     setSaving(true); setError(""); setSaved(false);
     try {
-      const result = await api.put<Settings>(url, { enabled: current.enabled, version: current.version, questions: current.questions.map(({ id, label }) => ({ id, label })) });
-      setDraft(result.data); setSaved(true); onSaved();
+      const result = await api.put<ReviewSettings>(url, { enabled: current.enabled, version: current.version, questions: current.questions.map(({ id, label }) => ({ id, label })) });
+      client.setQueryData(assessmentKeys.settings(examId), result.data);
+      setDraft(latest => latest === draft ? null : latest);
+      setSaved(true); onSaved();
     } catch (e) { setError(extractApiError(e, "유형 설정 저장에 실패했습니다. 입력 내용을 확인하고 다시 저장해 주세요.")); }
     finally { setSaving(false); }
   }
   async function reload() {
     const latest = await query.refetch();
-    if (latest.isSuccess) { setDraft(latest.data); setError(""); setSaved(false); }
+    if (latest.isSuccess) { setDraft(currentDraft => currentDraft === draft ? null : currentDraft); setError(""); setSaved(false); }
     else setError("최신 설정을 불러오지 못했습니다.");
   }
   if (!current) return query.isError ? <p role="alert">설정을 불러오지 못했습니다. <button type="button" onClick={() => void reload()}>설정 다시 불러오기</button></p> : <p role="status">설정을 불러오는 중…</p>;
@@ -133,26 +140,33 @@ function SettingsEditor({ examId, onSaved }: { examId: number; onSaved: () => vo
   </fieldset>;
 }
 
-type Roster = { enrollment_id: number; student_name: string | null };
-type StaffReportProps = { examId: number; rows: Roster[] };
+type Roster = { enrollment_id: number; student_name: string | null; lecture_title?: string | null };
+type StaffReportProps = SettingsDraft & { examId: number; rows: Roster[] };
 
 export function StaffReviewExamReport(props: StaffReportProps) {
   return useJeongseongwonProgram() ? <AuthorizedStaffReport {...props} /> : null;
 }
 
-function AuthorizedStaffReport({ examId, rows }: StaffReportProps) {
+function AuthorizedStaffReport({ examId, rows, draft, setDraft }: StaffReportProps) {
   const allowed = useReviewHost("staff");
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(false);
   const [selected, setSelected] = useState(0);
   const [revision, setRevision] = useState(0);
   if (!allowed) return null;
+  const duplicates = duplicateStudentNames(rows);
   return <section className={styles.panel} aria-label="실모 분석표"><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>실모 분석표</button>
+    {draft && (!open || !edit) && <span className={styles.draft}>작성 중인 문항 유형이 있습니다.</span>}
     {open && <><div className={styles.actions}>
       <button type="button" aria-expanded={edit} onClick={() => setEdit(!edit)}>문항 유형 설정</button>
       <label>분석할 학생 <select value={rows.some(r => r.enrollment_id === selected) ? selected : 0} onChange={e => setSelected(Number(e.target.value))}>
-        <option value={0}>학생 선택</option>{rows.map(r => <option key={r.enrollment_id} value={r.enrollment_id}>{r.student_name || `수강 ${r.enrollment_id}`}</option>)}</select></label>
-    </div>{edit && <SettingsEditor examId={examId} onSaved={() => setRevision(x => x + 1)} />}
+        <option value={0}>학생 선택</option>{rows.map(r => {
+          const name = r.student_name?.trim();
+          const label = name && !duplicates.has(name) ? name
+            : [name, `수강번호 ${r.enrollment_id}`, r.lecture_title].filter(Boolean).join(" · ");
+          return <option key={r.enrollment_id} value={r.enrollment_id}>{label}</option>;
+        })}</select></label>
+    </div>{edit && <SettingsEditor examId={examId} draft={draft} setDraft={setDraft} onSaved={() => setRevision(x => x + 1)} />}
     {rows.some(r => r.enrollment_id === selected) && <Report key={`${selected}-${revision}`} url={`/results/admin/exams/${examId}/review-report/${selected}/`} />}</>}
   </section>;
 }

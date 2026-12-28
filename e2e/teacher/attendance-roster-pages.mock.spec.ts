@@ -154,6 +154,7 @@ for (const { width, scenario } of cases) {
     await page.getByRole("button", { name: "출석 체크", exact: true }).click();
     await expect(page.getByText("총 501명", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "전체출석", exact: true }).click();
+    await page.getByRole("button", { name: "전체 현장 적용", exact: true }).click();
     await expect(page.getByText("출석 501", { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByText("출석 501", { exact: true })).toBeVisible();

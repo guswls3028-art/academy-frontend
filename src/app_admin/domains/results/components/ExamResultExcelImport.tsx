@@ -39,7 +39,7 @@ export default function ExamResultExcelImport(props: Props) {
 
 function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props) {
   const jsw = useJeongseongwonProgram();
-  const [scan, setScan] = useState(false);
+  const [scan, setScan] = useState<"idle" | "open" | "collapsed">("idle");
   const [revision,setRevision] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const importKey = adminResultsQueryKeys.examResultImport(examId);
@@ -112,6 +112,7 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
 
   const clear = () => {
     if (requestLock.current) return;
+    if (preview?.applied && revision) setScan("idle");
     setSelectedFile(null);
     setRevision(null);
     setPreview(null);
@@ -145,11 +146,13 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
   return (
     <AssessmentDisclosure title={title} summary={summary} contentClassName={styles.card}>
       {jsw && <>
-        <Button size="sm" aria-expanded={scan} onClick={()=>setScan(!scan)}>정성원 모의고사 OMR 읽기</Button>
-        {scan && <Suspense fallback={<p role="status">판독기 준비 중…</p>}>
-          <ThirtySheet examId={examId} disabled={!!selectedFile || previewMutation.isPending || importPending} onPrepare={handleFile} />
-          {selectedFile && <p>새 답안을 대조하려면 아래에서 현재 파일을 지워 주세요.</p>}
-        </Suspense>}
+        <Button size="sm" aria-expanded={scan === "open"} onClick={() => setScan(scan === "open" ? "collapsed" : "open")}>정성원 모의고사 OMR 읽기</Button>
+        {scan !== "idle" && <div hidden={scan === "collapsed"}>
+          <Suspense fallback={<p role="status">판독기 준비 중…</p>}>
+            <ThirtySheet examId={examId} disabled={!!selectedFile || previewMutation.isPending || importPending} onPrepare={handleFile} />
+            {selectedFile && <p>새 답안을 대조하려면 아래에서 현재 파일을 지워 주세요.</p>}
+          </Suspense>
+        </div>}
       </>}
       <div className={styles.header}>
         <Button
@@ -270,61 +273,7 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
           )}
 
           {!hasErrors && preview.rows.length > 0 && (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>학생</th>
-                    <th>정답</th>
-                    <th>오답 문항</th>
-                    <th>오답노트 지정</th>
-                    <th>점수</th>
-                    <th>반영 방식</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.rows.slice(0, 8).map((row) => (
-                    <tr key={row.enrollment_id}>
-                      <td>
-                        <StudentNameWithLectureChip
-                          name={row.student_name}
-                          enrollmentId={row.enrollment_id}
-                          lectures={row.lectures.map((lecture) => ({
-                            lectureName: lecture.lecture_name,
-                            color: lecture.color,
-                            chipLabel: lecture.chip_label,
-                          }))}
-                          density="compact"
-                          maxLectureChips={1}
-                          examNotSubmittedCount={row.exam_not_submitted_count}
-                        />
-                      </td>
-                      <td>{row.is_not_submitted ? "—" : `${row.correct_count}개`}</td>
-                      <td>{row.is_not_submitted ? "미응시" : formatWrongQuestions(row.wrong_questions)}</td>
-                      <td>{row.is_not_submitted ? "—" : formatWrongQuestions(row.review_questions)}</td>
-                      <td>
-                        <strong>
-                          {row.is_not_submitted
-                            ? "미응시"
-                            : `${formatScore(row.total_score)} / ${formatScore(row.max_score)}`}
-                        </strong>
-                      </td>
-                      <td>
-                        <Badge
-                          tone={row.is_not_submitted ? "neutral" : row.will_overwrite ? "warning" : "success"}
-                          size="sm"
-                        >
-                          {row.is_not_submitted ? "결시 반영" : row.will_overwrite ? "기존 결과 갱신" : "새 결과"}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {preview.rows.length > 8 && (
-                <div className={styles.moreRows}>그 밖에 {preview.rows.length - 8}명도 함께 반영됩니다.</div>
-              )}
-            </div>
+            <ResultPreviewTable key={isApplied ? "applied" : "preview"} preview={preview} />
           )}
         </div>
       )}
@@ -332,10 +281,97 @@ function ExamResultExcelImportContent({ examId, examTitle, beforeApply }: Props)
   );
 }
 
-function formatWrongQuestions(numbers: number[]): string {
+function ResultPreviewTable({ preview }: { preview: ExamResultImportPreview }) {
+  const [page, setPage] = useState(0);
+  const [updatesOnly, setUpdatesOnly] = useState(false);
+  const rows = updatesOnly ? preview.rows.filter(row => row.will_overwrite) : preview.rows;
+  const pageSize = 20;
+  const start = page * pageSize;
+  const pages = Math.ceil(rows.length / pageSize);
+  return <>
+    {(pages > 1 || preview.overwrite_count > 0) && (
+      <div className={styles.previewControls}>
+        {preview.overwrite_count > 0 && (
+          <label>
+            <input type="checkbox" checked={updatesOnly} onChange={event => {
+              setUpdatesOnly(event.target.checked);
+              setPage(0);
+            }} />
+            기존 결과 갱신만 보기 ({preview.overwrite_count}명)
+          </label>
+        )}
+        {pages > 1 && <nav aria-label="채점 결과 미리보기">
+          <Button size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>이전 학생</Button>
+          <span role="status">{start + 1}–{Math.min(start + pageSize, rows.length)} / {rows.length}명</span>
+          <Button size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>다음 학생</Button>
+        </nav>}
+      </div>
+    )}
+    {updatesOnly && !preview.applied && <p role="status" className={styles.stateLine}>
+      미리보기만 좁혔습니다. 결과는 전체 {preview.matched_count}명에게 반영됩니다.
+    </p>}
+    <div className={styles.tableWrap}>
+      <table aria-label="학생별 채점 결과" className={styles.table}>
+        <thead>
+          <tr>
+            <th>학생</th>
+            <th>정답</th>
+            <th>오답 문항</th>
+            <th>오답노트 지정</th>
+            <th>점수</th>
+            <th>반영 방식</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(start, start + pageSize).map((row) => (
+            <tr key={row.enrollment_id}>
+              <td>
+                <StudentNameWithLectureChip
+                  name={row.student_name}
+                  enrollmentId={row.enrollment_id}
+                  lectures={row.lectures.map((lecture) => ({
+                    lectureName: lecture.lecture_name,
+                    color: lecture.color,
+                    chipLabel: lecture.chip_label,
+                  }))}
+                  density="compact"
+                  maxLectureChips={1}
+                  examNotSubmittedCount={row.exam_not_submitted_count}
+                />
+              </td>
+              <td data-label="정답">{row.is_not_submitted ? "—" : `${row.correct_count}개`}</td>
+              <td data-label="오답 문항">{row.is_not_submitted ? "미응시" : <QuestionNumbers numbers={row.wrong_questions} />}</td>
+              <td data-label="오답노트 지정">{row.is_not_submitted ? "—" : <QuestionNumbers numbers={row.review_questions} />}</td>
+              <td data-label="점수">
+                <strong>
+                  {row.is_not_submitted
+                    ? "미응시"
+                    : `${formatScore(row.total_score)} / ${formatScore(row.max_score)}`}
+                </strong>
+              </td>
+              <td data-label="반영 방식">
+                <Badge
+                  tone={row.will_overwrite ? "warning" : row.is_not_submitted ? "neutral" : "success"}
+                  size="sm"
+                >
+                  {row.is_not_submitted ? (row.will_overwrite ? "기존 결과 → 결시" : "결시 반영") : row.will_overwrite ? "기존 결과 갱신" : "새 결과"}
+                </Badge>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </>;
+}
+
+function QuestionNumbers({ numbers }: { numbers: number[] }) {
   if (!numbers.length) return "없음";
-  const visible = numbers.slice(0, 8).join(", ");
-  return numbers.length > 8 ? `${visible} 외 ${numbers.length - 8}개` : visible;
+  if (numbers.length <= 8) return numbers.join(", ");
+  return <details className={styles.numbers}>
+    <summary>{numbers.length}개 문항</summary>
+    {numbers.join(", ")}
+  </details>;
 }
 
 function formatScore(value: number): string {

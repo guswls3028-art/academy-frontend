@@ -36,8 +36,13 @@ function syntheticChat(tenant: string) {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
       if (path === "/core/program/") return json({ tenantCode: tenant, learning_features_enabled: true, display_name: "QA 학원", ui_config: {}, feature_flags: {}, is_active: true });
       if (path === "/core/me/" || path === "/student/me/") return json({ id: role === "teacher" ? 12 : 13, username: "qa-" + role, name: name[role], is_staff: role === "teacher", is_student: role === "student", tenantRole: role, is_superuser: false });
-      if (path === "/community/review-chat/rooms/") return json({ rooms: [...rooms].filter(id => role === "teacher" || id !== "direct-2").map(room) });
-      if (path === "/community/review-chat/contacts/") return json({ contacts: [{ member_id: 1, name: name.student, role: "student" }, { member_id: 2, name: "QA 학생 둘", role: "student" }], has_more: false });
+      if (path === "/community/review-chat/rooms/") return json({ rooms: [
+        ...[...rooms].filter(id => role === "teacher" || id !== "direct-2").map(room),
+        ...(role === "teacher" ? [{ ...room("direct-3"), title: "QA 보호자", peer_role: "parent" }] : []),
+      ] });
+      if (path === "/community/review-chat/contacts/") return json({ contacts: [
+        { member_id: 1, name: name.student, role: "student" }, { member_id: 2, name: "QA 학생 둘", role: "student" },
+      ].filter(item => !url.searchParams.get("lecture_id") || item.member_id === 2), has_more: false });
       if (path === "/community/review-chat/direct/") {
         expect(req.postDataJSON().member_ids).toEqual([1, 2]);
         for (const id of ["direct-1", "direct-2"]) rooms.add(id);
@@ -81,9 +86,22 @@ test.describe("학원별 대화방", () => {
         await page.goto(teacher + (width === 390 ? "/workspace/mobile/chat" : "/workspace/message"), { waitUntil: "domcontentloaded" });
         const compose = page.getByRole("button", { name: "새 대화", exact: true });
         await expect(compose).toBeVisible({ timeout: 30_000 });
+        const filter = page.getByRole("group", { name: "대화방 분류" });
+        await filter.getByRole("button", { name: "학부모" }).click();
+        await expect(page.getByRole("button", { name: /QA 보호자/ })).toBeVisible();
+        await filter.getByRole("button", { name: "교직원" }).click();
+        await expect(page.getByRole("button", { name: /QA 보호자/ })).toHaveCount(0);
+        await filter.getByRole("button", { name: "전체", exact: true }).click();
         await compose.click();
         await page.getByRole("checkbox", { name: /QA 학생(?! 둘)/ }).check();
+        await page.getByRole("combobox", { name: /반 선택/ }).selectOption("7");
+        await expect(page.getByRole("checkbox", { name: /QA 학생(?! 둘)/ })).toHaveCount(0);
+        await page.getByRole("button", { name: "QA 학생 선택 해제", exact: true }).click();
+        await expect(page.getByRole("button", { name: "1:1 대화 시작" })).toBeDisabled();
+        await page.getByRole("combobox", { name: /반 선택/ }).selectOption("");
+        await page.getByRole("checkbox", { name: /QA 학생(?! 둘)/ }).check();
         await page.getByRole("checkbox", { name: /QA 학생 둘/ }).check();
+        await page.screenshot({ path: testInfo.outputPath("review-contacts-" + width + ".png"), animations: "disabled" });
         await page.getByRole("button", { name: "2명과 각각 대화 시작" }).click();
         await expect(page.getByText("2명의 개인 대화방을 열었습니다.")).toBeVisible();
         const input = page.getByRole("textbox", { name: "메시지 내용" });

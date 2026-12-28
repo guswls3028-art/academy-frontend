@@ -16,6 +16,7 @@ import { Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
+import { duplicateStudentNames } from "@/shared/ui/assessment/duplicateStudentNames";
 import { listOmrReviewIssuesPage } from "@admin/domains/results/public/omrReview";
 import { scoresQueryKeys } from "../api/queryKeys";
 import {
@@ -97,6 +98,10 @@ export default function StudentScoreReportModal({
     .filter((exam) => exam.grading_mode !== "written")
     .map((exam) => exam.exam_id), [meta.exams]);
   const reportRows = useMemo(() => REPORTABLE_ROWS(rows), [rows]);
+  const duplicates = useMemo(() => duplicateStudentNames(reportRows), [reportRows]);
+  const displayName = (row: SessionScoreRow) => duplicates.has(row.student_name.trim())
+    ? `${row.student_name} · 수강번호 ${row.enrollment_id}`
+    : row.student_name;
   // The caller mounts a new modal on every open. Refreshes must never replace a
   // teacher's explicit recipients with the first printable student.
   const [selectedReportEnrollmentIds, setSelectedReportEnrollmentIds] = useState<number[]>(() => {
@@ -174,6 +179,10 @@ export default function StudentScoreReportModal({
     [reportRows, selectedReportSet],
   );
   const unavailableCount = selectedReportEnrollmentIds.length - selectedReportRows.length;
+  const searching = Boolean(normalizeSearch(search));
+  const hiddenCount = searching
+    ? selectedReportRows.length - filteredRows.filter(row => selectedReportSet.has(row.enrollment_id)).length
+    : 0;
   const selectedOmrIds = useMemo(() => selectedReportRows.map((row) => row.enrollment_id).sort((a, b) => a - b), [selectedReportRows]);
   const omrPreflight = useQuery({
     queryKey: scoresQueryKeys.studentScoreReportOmrPreflight(omrExamIds, selectedOmrIds),
@@ -201,7 +210,7 @@ export default function StudentScoreReportModal({
   const omrIssues = (omrPreflight.data ?? []).flatMap(({ examId, page }) => page.items.map((row) => ({ examId, row })));
 
   const selectedIndex = selectedRow
-    ? reportRows.findIndex((row) => row.enrollment_id === selectedRow.enrollment_id)
+    ? filteredRows.findIndex((row) => row.enrollment_id === selectedRow.enrollment_id)
     : -1;
   const tenantName = program?.display_name?.trim() || "Academy";
   const tenantCode = program?.tenantCode?.trim() || "";
@@ -276,8 +285,7 @@ export default function StudentScoreReportModal({
   };
 
   const handleMove = (direction: -1 | 1) => {
-    if (selectedIndex < 0) return;
-    const next = reportRows[selectedIndex + direction];
+    const next = filteredRows[selectedIndex + direction];
     if (next) previewStudent(next.enrollment_id);
   };
 
@@ -290,9 +298,10 @@ export default function StudentScoreReportModal({
     );
   };
 
-  const selectAllReports = () => {
-    if (!selectedRow && reportRows.length) previewStudent(reportRows[0].enrollment_id);
-    setSelectedReportEnrollmentIds(reportRows.map((row) => row.enrollment_id));
+  const selectReports = (targets: SessionScoreRow[]) => {
+    if (!targets.length) return;
+    if (!targets.some(row => row.enrollment_id === selectedEnrollmentId)) previewStudent(targets[0].enrollment_id);
+    setSelectedReportEnrollmentIds(targets.map((row) => row.enrollment_id));
   };
 
   const clearReportSelection = () => {
@@ -495,7 +504,7 @@ export default function StudentScoreReportModal({
                   >
                     {!selectedRow && <option value="" disabled>학생 선택</option>}
                     {reportRows.map((row) => (
-                      <option key={row.enrollment_id} value={row.enrollment_id}>{row.student_name}</option>
+                      <option key={row.enrollment_id} value={row.enrollment_id}>{displayName(row)}</option>
                     ))}
                   </select>
                 </label>
@@ -584,8 +593,8 @@ export default function StudentScoreReportModal({
             {unitSettings.warning && <div className="student-score-report-option" role="alert">{unitSettings.warning}</div>}
             {selectedRow && selectedReportRows.length > 0 && !selectedReportSet.has(selectedRow.enrollment_id) && (
               <div className="student-score-report-option" role="status">
-                {selectedRow.student_name} 학생은 출력 대상에서 제외되어 있습니다. 출력 대상은 {selectedReportRows.length === 1
-                  ? selectedReportRows[0].student_name : `체크한 ${selectedReportRows.length}명`}입니다.
+                {displayName(selectedRow)} 학생은 출력 대상에서 제외되어 있습니다. 출력 대상은 {selectedReportRows.length === 1
+                  ? displayName(selectedReportRows[0]) : `체크한 ${selectedReportRows.length}명`}입니다.
               </div>
             )}
             {unavailableCount > 0 && (
@@ -653,7 +662,7 @@ export default function StudentScoreReportModal({
                   type="button"
                   aria-label="다음 학생"
                   onClick={() => handleMove(1)}
-                  disabled={downloading || selectedIndex < 0 || selectedIndex >= reportRows.length - 1}
+                  disabled={downloading || selectedIndex >= filteredRows.length - 1}
                 >
                   <ChevronRight size={16} aria-hidden />
                 </button>
@@ -670,9 +679,16 @@ export default function StudentScoreReportModal({
                 aria-label="성적표 학생 검색"
               />
             </label>
-            <p className="student-score-report-students__hint">체크한 학생만 PDF에 포함됩니다. 이름을 누르면 미리봅니다.</p>
+            <p className="student-score-report-students__hint" aria-live="polite">
+              {hiddenCount > 0 ? `검색 결과 밖의 ${hiddenCount}명도 출력 대상입니다.` : "체크한 학생만 PDF에 포함됩니다. 이름을 누르면 미리봅니다."}
+            </p>
             <div className="student-score-report-students__selection-actions">
-              <button type="button" disabled={downloading} onClick={selectAllReports}>전체 선택</button>
+              {searching && <button type="button" className="select-matches" disabled={downloading || !filteredRows.length} onClick={() => selectReports(filteredRows)}>
+                검색 결과 {filteredRows.length}명만 선택
+              </button>}
+              <button type="button" disabled={downloading || !reportRows.length} onClick={() => selectReports(reportRows)}>
+                {searching ? `전체 ${reportRows.length}명 선택` : "전체 선택"}
+              </button>
               <button type="button" disabled={downloading} onClick={clearReportSelection}>선택 해제</button>
             </div>
             <div className="student-score-report-students__list">
@@ -689,7 +705,7 @@ export default function StudentScoreReportModal({
                         type="checkbox"
                         disabled={downloading}
                         checked={reportSelected}
-                        aria-label={`${row.student_name} 성적표 출력 선택`}
+                        aria-label={`${displayName(row)} 성적표 출력 선택`}
                         onChange={() => toggleReportSelection(row.enrollment_id)}
                       />
                     </label>
@@ -701,7 +717,7 @@ export default function StudentScoreReportModal({
                       onClick={() => previewStudent(row.enrollment_id)}
                     >
                       <StudentNameWithLectureChip
-                        name={row.student_name}
+                        name={displayName(row)}
                         profilePhotoUrl={row.profile_photo_url}
                         avatarSize={28}
                         lectures={[{
@@ -750,7 +766,7 @@ export default function StudentScoreReportModal({
         left={(
           <span className="student-score-report-modal__footnote">
             {selectedReportRows.length > 0
-              ? `${selectedReportRows.length === 1 ? selectedReportRows[0].student_name : `${selectedReportRows.length}명`} 출력 · ${mode === "detailed" ? "상세" : "요약"}`
+              ? `${selectedReportRows.length === 1 ? displayName(selectedReportRows[0]) : `${selectedReportRows.length}명`} 출력 · ${mode === "detailed" ? "상세" : "요약"}`
               : "출력할 학생을 선택해 주세요"}
           </span>
         )}
