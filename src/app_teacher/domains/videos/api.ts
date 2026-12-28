@@ -113,10 +113,11 @@ export async function createYoutubeVideo(payload: {
   allow_skip?: boolean;
   max_speed?: number;
   show_watermark?: boolean;
-}): Promise<TeacherVideo> {
+}, config?: ApiRequestConfig): Promise<TeacherVideo> {
   const res = await api.post<{ video?: TeacherVideo } | TeacherVideo>(
     "/media/videos/youtube/",
     payload,
+    config,
   );
   const data = res.data;
   if (data && typeof data === "object" && "video" in data && data.video) {

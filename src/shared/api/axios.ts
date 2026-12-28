@@ -491,6 +491,36 @@ export async function fetchPresignedMediaBlob(url: string, signal: AbortSignal):
   return response.data;
 }
 
+// User-selected, cross-origin video import. These requests never enter the application API.
+export function directVideoSource(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash
+      || url.hostname === window.location.hostname || url.hostname.length > 253
+      || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname)
+      || /\.(?:local|lan|internal|home|arpa|localhost|onion|invalid|test)$/.test(url.hostname)) return null;
+    return url;
+  } catch { return null; }
+}
+
+export async function importDirectVideo(value: string, remaining: number, signal: AbortSignal) {
+  const url = directVideoSource(value);
+  const limit = Math.min(remaining, 100 * 1024 * 1024);
+  if (!url || !Number.isSafeInteger(limit) || limit <= 0 || typeof ReadableStream === "undefined") throw new Error();
+  const { data, status, headers } = await mediaPreviewTransport.get<Blob>(url.href, {
+    adapter: "fetch", signal, responseType: "blob", maxContentLength: limit,
+    fetchOptions: { mode: "cors", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-store" },
+    headers: { Accept: "video/mp4, video/webm" },
+  });
+  const type = String(headers["content-type"]).split(";")[0].toLowerCase();
+  if (status !== 200 || data.size < 12 || data.size > limit || !["video/mp4", "video/webm"].includes(type)) throw new Error();
+  const signature = new Uint8Array(await data.slice(0, 12).arrayBuffer());
+  const mp4 = type === "video/mp4" && String.fromCharCode(...signature.slice(4, 8)) === "ftyp";
+  const webm = type === "video/webm" && signature.slice(0, 4).join() === "26,69,223,163";
+  if ((!mp4 && !webm) || signal.aborted) throw new Error();
+  return new File([data], mp4 ? "영상.mp4" : "영상.webm", { type });
+}
+
 /**
  * 테넌트 코드: shared/tenant SSOT 사용 (hostname → config → X-Tenant-Code)
  * 중앙 API(api.hakwonplus.com)로 요청 시 필수.
