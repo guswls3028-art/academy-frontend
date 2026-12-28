@@ -47,6 +47,12 @@ async function noOverflow(page: Page) {
     && el.getBoundingClientRect().right <= window.innerWidth + 1)).toBe(true);
 }
 
+async function captureAssistant(page: Page, state: string) {
+  await test.info().attach("agent-" + state + "-" + page.viewportSize()!.width, {
+    body: await page.screenshot({ animations: "disabled" }), contentType: "image/png",
+  });
+}
+
 async function target(page: Page, whole = false) {
   await expect(act(page, /수학 심화/)).toBeVisible();
   await expect(act(page, /시스템 전용|전체공개영상/)).toHaveCount(0);
@@ -94,6 +100,7 @@ for (const width of [390, 1366]) {
       }
     });
     await noOverflow(page);
+    await captureAssistant(page, "entry");
     await assist(page).getByLabel("업무 요청").fill("강의 공지 올려줘");
     await expect(act(page, "보내기")).toBeDisabled();
     await assist(page).getByRole("checkbox", { name: /외부 AI/ }).check();
@@ -107,6 +114,7 @@ for (const width of [390, 1366]) {
     await act(page, "공지 미리보기").click();
     await expect(assist(page).getByText("공책과 필기구")).toBeVisible();
     await noOverflow(page);
+    await captureAssistant(page, "preview");
     expect(tokens).toHaveLength(0);
     await act(page, "확인하고 게시").click();
     await act(page, "같은 요청 다시 확인").click();
@@ -159,6 +167,7 @@ test("예약일은 연락처와 구분하고 명단 일부만 가져오면 0건�
   await expect(table.getByRole("row").nth(1)).toContainText("문가온");
   await expect(table.getByRole("row").nth(2)).toContainText("한나래");
   await noOverflow(page);
+  await captureAssistant(page, "roster");
   await assist(page).getByLabel("클리닉 날짜").fill("2027-01-06");
   await expect(assist(page).getByText("이날 확정된 예약이 없습니다.")).toBeVisible();
   expect(calls).toBe(1);
@@ -209,6 +218,7 @@ test("첨부 파일과 YouTube, 공개 영상 링크는 외부 AI 전송 없이 
   await noOverflow(page);
   await act(page, "영상 4개 등록").click();
   await expect(assist(page).getByText("영상 4개 중 4개 접수")).toBeVisible();
+  await captureAssistant(page, "video");
   expect(initialized.map(row => row.session)).toEqual([31, 31, 31]);
   expect(JSON.stringify(initialized)).not.toContain("signature");
   expect(youtube).toMatchObject([{ session: 31, title: "풀이", url: "https://youtu.be/abcdefghijk" }]);
@@ -234,6 +244,7 @@ test("OMR을 운영 시험에 연결하고 파일 선택 뒤 시험 변경을 �
   await expect(act(page, "새 대화")).toBeDisabled();
   await expect(assist(page).getByRole("link", { name: "시험별 채점 결과·검토 열기" })).toHaveAttribute("href", "/workspace/mobile/exams/55/omr");
   await noOverflow(page);
+  await captureAssistant(page, "omr");
 });
 
 test("기존 공지 삭제 요청은 새 공지 작성이나 삭제를 실행하지 않고 관리로 이어진다", async ({ page }) => {
