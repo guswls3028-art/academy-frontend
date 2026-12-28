@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { ArrowDown, ArrowRight, ArrowUpRight, Play } from "lucide-react";
 import useAuth from "@/auth/hooks/useAuth";
@@ -70,7 +70,7 @@ function SchoolAnalysis() {
             src={`https://i.ytimg.com/vi/${school.video}/maxresdefault.jpg`} onError={() => setFailed(true)} />}
           <span><Play size={ICON.xs} fill="currentColor" aria-hidden="true" /> YouTube에서 보기</span>
         </div>
-        <strong>{school.name} 1학년 중간고사 분석과 기말고사 전략</strong>
+        <strong>{school.name} 1학년 중간 분석과 기말 전략</strong>
         <small>두각학원 · 2026년 1학기</small>
       </a>
     </section>
@@ -79,25 +79,38 @@ function SchoolAnalysis() {
 
 function WritingPractice() {
   const [shown, setShown] = useState(false);
+  const attempt = useRef<HTMLInputElement>(null);
+  const toggleAnswer = () => {
+    if (shown && attempt.current) {
+      attempt.current.focus();
+      attempt.current.select();
+    }
+    setShown(!shown);
+  };
   return (
     <section id="features" data-stype="features" className={styles.practice} aria-labelledby="example-title">
       <div>
         <h2 id="example-title">한 문장, 두 가지 표현</h2>
-        <p>같은 뜻을 다른 구조로 써 볼까요?<br />첫 단어를 <b lang="en">Despite</b>로 바꾸면 뒤에 어떤 말이 올지 생각해 보세요.</p>
+        <p>같은 뜻을 다른 구조로 써 볼까요?<br />빈칸에 <b lang="en">Despite</b> 뒤에 올 말을 써 보세요.</p>
         <SourceLink href="https://www.youtube.com/watch?v=aoK32MzrrLM">대치메카 영어 공부법 특강</SourceLink>
       </div>
       <div className={styles.paper}>
         <span>서술형 연습 예문</span>
         <p lang="en"><mark>Although it rained,</mark> we kept running.</p>
+        <p lang="en">Despite <input className={styles.blank} ref={attempt} aria-label="Despite 뒤에 올 표현" maxLength={60}
+          autoComplete="off" spellCheck={false} onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) setShown(true);
+          }} />, we kept running.</p>
         <div id="answer" aria-live="polite">
-          {shown ? (
+          {shown && (
             <div className={styles.answer}>
+              <span>예시 답안</span>
               <p lang="en"><mark>Despite the rain,</mark> we kept running.</p>
               <div>‘비가 왔지만’이라는 뜻은 같아요. 접속사 <b>Although</b> 뒤의 절 <b>it rained</b>를 전치사 <b>Despite</b> 뒤에 올 수 있는 명사구 <b>the rain</b>으로 바꿨어요.</div>
             </div>
-          ) : <p lang="en">Despite <span className={styles.blank}>_____</span>, we kept running.</p>}
+          )}
         </div>
-        <button type="button" aria-controls="answer" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        <button type="button" aria-controls="answer" aria-expanded={shown} onClick={toggleAnswer}>
           {shown ? "다시 풀어보기" : "예시 답안과 해설 보기"}<ArrowDown size={ICON.sm} aria-hidden="true" />
         </button>
       </div>
@@ -119,6 +132,53 @@ function Teacher() {
       </div>
     </section>
   );
+}
+
+function SectionMenu({ contact }: { contact?: boolean }) {
+  const [active, setActive] = useState("");
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const menu = nav.current;
+    if (!menu || !("IntersectionObserver" in window)) return;
+    // Track one narrow band below the header, including short sections such as the teacher profile.
+    let observer: IntersectionObserver;
+    const observe = () => {
+      observer?.disconnect();
+      const top = Math.max(116, Math.round(window.innerHeight * 0.24));
+      observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const id = entry.target.id;
+          if (entry.isIntersecting) setActive(id);
+          else setActive((current) => current === id ? "" : current);
+        }
+      }, { rootMargin: `-${top}px 0px -${Math.max(0, window.innerHeight - top - 1)}px 0px` });
+      for (const link of menu.querySelectorAll("a")) {
+        const section = document.getElementById(link.hash.slice(1));
+        if (section) observer.observe(section);
+      }
+    };
+    observe();
+    window.addEventListener("resize", observe);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", observe);
+    };
+  }, [contact]);
+
+  const links = [
+    ["instructor_profile", "선생님", " 소개"],
+    ["schools", "학교별 분석", ""],
+    ["features", "서술형", " 연습"],
+    ["books", "교재", " 소개"],
+    ...(contact ? [["contact", "수강 상담", ""]] : []),
+  ];
+  return <nav ref={nav} aria-label="주요 메뉴">
+    {links.map(([id, label, extra]) => (
+      <a key={id} href={`#${id}`} aria-current={active === id ? "location" : undefined}>
+        {label}<span>{extra}</span>
+      </a>
+    ))}
+  </nav>;
 }
 
 function AcademyLinks() {
@@ -170,13 +230,7 @@ export default function LimglishLandingPage() {
         <a className={styles.brand} href="#hero">
           <img src="/tenants/limglish/icon.png" width="37" height="37" alt="" />{site.name}
         </a>
-        <nav aria-label="주요 메뉴">
-          <a href="#schools">학교별 분석</a>
-          <a href="#features">서술형 연습</a>
-          <a href="#books">교재 소개</a>
-          <a href="#instructor_profile">선생님 소개</a>
-          {contact && <a href="#contact">수강 상담</a>}
-        </nav>
+        <SectionMenu contact={contact} />
         <Link className={styles.login} to={login}>{user ? "내 화면" : "로그인"}</Link>
       </header>
 
@@ -223,7 +277,7 @@ export default function LimglishLandingPage() {
       </main>
       <footer className={styles.footer}>
         <div className={styles.bottom}>
-          <strong>{site.name}</strong>
+          <strong>림글리쉬</strong>
           <Link to={login}>{user ? "내 화면" : "수강생 로그인"} <ArrowRight size={ICON.sm} aria-hidden="true" /></Link>
         </div>
         {config && <AcademyLinks />}

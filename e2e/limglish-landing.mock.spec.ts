@@ -33,16 +33,21 @@ test("학교별 원문과 영상, 키보드 영작 연습, 로그인과 홈페�
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "학교별 분석 보기" }).click();
+  await expect(page.getByRole("link", { name: "학교별 분석", exact: true })).toHaveAttribute("aria-current", "location");
   const video = page.getByRole("link", { name: /YouTube에서 보기/ });
   await expect(video).toHaveAttribute("href", "https://www.youtube.com/watch?v=YukVwrIWkWE");
   await page.getByRole("button", { name: "언남고" }).press("Enter");
   await expect(video).toHaveAttribute("href", "https://www.youtube.com/watch?v=b5tDCzhnudc");
   await expect(video).toHaveAttribute("target", "_blank");
   await expect(page.getByRole("link", { name: "언남고 중간고사 회고" })).toHaveAttribute("href", /224273206074$/);
+  const attempt = page.getByLabel("Despite 뒤에 올 표현");
+  await attempt.fill("the rain");
   await page.getByRole("button", { name: "예시 답안과 해설 보기" }).press("Space");
+  await expect(attempt).toHaveValue("the rain");
   await expect(page.getByText("Despite the rain,", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "다시 풀어보기" }).click();
   await expect(page.getByText("Despite the rain,", { exact: true })).toHaveCount(0);
+  await expect(attempt).toBeFocused();
   await page.getByRole("link", { name: "수강생·학부모 로그인" }).click();
   await expect(page).toHaveURL(/\/login\/limglish$/);
   await page.reload();

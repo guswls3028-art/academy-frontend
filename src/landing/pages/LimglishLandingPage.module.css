@@ -33,13 +33,15 @@
   z-index: 12;
   justify-content: space-between;
   min-height: 78px;
-  background: rgb(255 255 255 / 96%);
+  background: white;
   border-bottom: 1px solid #e6ebf1;
 }
-.brand { gap: 10px; font-size: 21px; font-weight: 820; letter-spacing: -.05em; }
+.brand img { object-fit: contain; }
+.brand { gap: 6px; font-size: 21px; font-weight: 820; letter-spacing: -.05em; }
 .header nav { gap: clamp(22px, 2.8vw, 44px); font-size: 15px; font-weight: 640; }
 .header nav a, .source, .legal a, .academy a { line-height: 44px; }
-.header nav a:hover, .academy a:hover, .legal a:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 6px; }
+.header nav a { text-underline-offset: 6px; }
+.header nav a[aria-current], .header nav a:hover, .academy a:hover, .legal a:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 6px; }
 .login, .actions a { justify-content: center; border-radius: 99px; gap: 14px; font-weight: 720; }
 .page .login, .page .primary { color: white; background: var(--ink); }
 .login { min-height: 44px; padding: 0 24px; font-size: 15px; }
@@ -86,7 +88,7 @@
 .frame { display: grid; place-items: center; position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 16px; background: var(--ink); }
 .frame img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
 .frame span { position: absolute; bottom: 18px; left: 18px; padding: 11px 16px; gap: 9px; background: #102139ed; border-radius: 40px; font-size: 14px; font-weight: 660; color: white; }
-.video strong { display: block; font-size: 21px; line-height: 1.4; margin-block: 18px 4px; }
+.video strong { text-wrap: balance; display: block; font-size: 21px; line-height: 1.4; margin-block: 18px 4px; }
 .video small { color: var(--muted); font-size: 15px; }
 
 .practice, .consult { background: var(--paper); }
@@ -97,11 +99,23 @@
   border-left: 5px solid #325784;
   box-shadow: 0 10px 26px #1736570d, 0 2px 4px #1736570f;
 }
-.paper > span { color: var(--muted); font-size: 14px; font-weight: 650; }
+.paper span { color: var(--muted); font-size: 14px; font-weight: 650; }
 .paper p { margin-top: 18px; padding-bottom: 12px; font: 500 clamp(22px, 2.15vw, 31px)/1.4 Georgia, serif; border-bottom: 1px solid var(--line); letter-spacing: -.025em; }
 .paper mark { color: inherit; background: linear-gradient(transparent 63%, #ffe5a2 63% 92%, transparent 92%); }
 .paper .answer mark { background: linear-gradient(transparent 63%, #c9e3ff 63% 92%, transparent 92%); }
-.blank { color: var(--blue); letter-spacing: .12em; }
+.blank {
+  width: 5.4em;
+  min-height: 44px;
+  font: inherit;
+  color: var(--blue);
+  background: #edf4fc;
+  border-radius: 5px 5px 0 0;
+  border-bottom: 2px solid var(--blue);
+  text-align: center;
+}
+.answer { margin-top: 18px; }
+.answer p { margin-top: 6px; }
+.answer b { white-space: nowrap; }
 .answer > div { margin-top: 17px; line-height: 1.7; color: var(--muted); }
 .paper button { min-height: 44px; gap: 10px; margin-top: 18px; color: var(--blue); font-weight: 700; }
 .paper button svg { transition: transform .24s; }
@@ -148,12 +162,13 @@
   .paper { padding: 28px; }
 }
 @media (max-width: 900px) {
-  .page section { scroll-margin-top: 111px; }
+  .page section { scroll-margin-top: 107px; }
   .header { flex-wrap: wrap; padding-top: 12px; }
   .header nav { order: 3; width: 100%; justify-content: space-between; padding-block: 4px; }
   .copy h1 { font-size: 6.5vw; }
   .intro { font-size: 17px; }
   .actions { gap: 8px; }
+  .hero { grid-template-columns: 49% 51%; }
   .actions a { padding-inline: 15px; font-size: 14px; min-height: 49px; gap: 6px; }
   .teacher { gap: 18px; }
   .teacher p { font-size: 15px; }
@@ -168,7 +183,7 @@
   .header { padding-top: 10px; }
   .login { min-height: 44px; padding: 0 19px; font-size: 14px; }
   .header nav { flex-wrap: wrap; gap: 0 12px; font-size: 14px; }
-  .header nav a[href="#instructor_profile"] { display: none; }
+  .header nav a span { display: none; }
   .hero { grid-template-columns: minmax(0, 1fr); padding-block: 47px 30px; gap: 32px; }
   .copy { text-align: center; }
   .specialty { justify-content: center; font-size: 15px; }
@@ -181,7 +196,7 @@
   .teacher { display: grid; grid-template-columns: 86px auto; padding-top: 22px; gap: 12px 17px; }
   .teacher img { width: 86px; height: 110px; }
   .teacher h2 { font-size: 21px; }
-  .teacher p { font-size: 14px; max-width: 15em; }
+  .teacher p { font-size: 14px; max-width: 15em; text-wrap: balance; }
   .sources { margin-left: 0; grid-column: 1 / -1; flex-direction: row; gap: 8px 18px; flex-wrap: wrap; border-top: 1px solid #ffffff40; padding-block: 7px 11px; }
   .page .sources .source { font-size: 14px; gap: 3px; }
   .page h2:not(.teacher h2) { font-size: 29px; }
@@ -194,7 +209,7 @@
   .frame span { left: 11px; bottom: 11px; font-size: 12px; padding: 8px 12px; }
   .video strong { margin-top: 12px; font-size: 17px; }
   .paper { padding: 23px 18px; }
-  .paper p { font-size: clamp(21px, 6vw, 26px); }
+  .paper p { font-size: clamp(21px, 6vw, 26px); text-wrap: balance; }
   .books li { grid-template-columns: 42px 1fr; }
   .books p { font-size: 15px; }
   .bottom { font-size: 18px; }
