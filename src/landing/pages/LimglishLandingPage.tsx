@@ -97,10 +97,10 @@ function WritingPractice() {
       <div className={styles.paper}>
         <span>서술형 연습 예문</span>
         <p lang="en"><mark>Although it rained,</mark> we kept running.</p>
-        <p lang="en">Despite <input className={styles.blank} ref={attempt} aria-label="Despite 뒤에 올 표현" maxLength={60}
+        <p lang="en"><span className={styles.clause}>Despite <input className={styles.blank} ref={attempt} aria-label="Despite 뒤에 올 표현" maxLength={60}
           autoComplete="off" spellCheck={false} onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) setShown(true);
-          }} />, we kept running.</p>
+          }} />,</span> we kept running.</p>
         <div id="answer" aria-live="polite">
           {shown && (
             <div className={styles.answer}>

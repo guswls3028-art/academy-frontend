@@ -99,12 +99,15 @@
   border-left: 5px solid #325784;
   box-shadow: 0 10px 26px #1736570d, 0 2px 4px #1736570f;
 }
-.paper span { color: var(--muted); font-size: 14px; font-weight: 650; }
+.paper > span, .answer > span { color: var(--muted); font-size: 14px; font-weight: 650; }
 .paper p { margin-top: 18px; padding-bottom: 12px; font: 500 clamp(22px, 2.15vw, 31px)/1.4 Georgia, serif; border-bottom: 1px solid var(--line); letter-spacing: -.025em; }
 .paper mark { color: inherit; background: linear-gradient(transparent 63%, #ffe5a2 63% 92%, transparent 92%); }
 .paper .answer mark { background: linear-gradient(transparent 63%, #c9e3ff 63% 92%, transparent 92%); }
+.clause { display: inline-block; white-space: nowrap; }
+.paper .blank:focus-visible { outline-offset: -2px; }
 .blank {
-  width: 5.4em;
+  width: 5em;
+  margin-right: .12em;
   min-height: 44px;
   font: inherit;
   color: var(--blue);
