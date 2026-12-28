@@ -196,7 +196,7 @@ async function verifySchoolReportFlow(
 
   await requestButton.click();
   await confirm.getByRole("button", { name: "앱 알림 보내기" }).click();
-  await expect(teacherPage.getByText("요청함", { exact: true })).toBeVisible();
+  await expect(teacherPage.getByText("앱 요청함", { exact: true })).toBeVisible();
   expect(teacherRequests).toBe(1);
   await assertNoHorizontalOverflow(teacherPage);
 
@@ -267,7 +267,7 @@ async function verifySchoolReportFlow(
   await target.check();
   await requestButton.click();
   await confirm.getByRole("button", { name: "앱 알림 보내기" }).click();
-  await expect(teacherPage.getByText("요청함", { exact: true })).toBeVisible();
+  await expect(teacherPage.getByText("앱 요청함", { exact: true })).toBeVisible();
   await teacherPage.getByRole("button", { name: "재알림 1명", exact: true }).click();
   await target.check();
   await teacherPage.getByRole("button", { name: "앱으로 다시 알림" }).click();
