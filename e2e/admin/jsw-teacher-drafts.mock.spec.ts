@@ -58,6 +58,11 @@ async function install(page: Page, task: Task, width: number) {
         expect(summary).toContain("어법");
         expect(summary).toContain("복습할 문항 2");
         expect(summary).toContain("시제 · 오답 2번");
+        expect(summary).toContain("이번 2번과 같은 유형 · 이전 시험 2회에서 정답 1문항, 오답 2문항, 부분점수 1문항");
+        expect(summary).not.toContain("yesterday");
+        expect(form.get("problem_photo_confirmed")).toBe("true");
+        expect(form.get("problem_number")).toBe("2");
+        expect((form.get("image") as File).name).toBe("problem");
         expect(form.get("reference")).toBe("2번은 yesterday가 과거형의 단서입니다.");
         expect(form.get("reference_confirmed")).toBe("true");
         expect(summary).not.toMatch(/가상학생|학생 원문|goed|개인출처|기존 관찰|010-/);
@@ -100,7 +105,7 @@ async function install(page: Page, task: Task, width: number) {
       }
       const data = task === "clinic"
         ? { text: `${nextDay} 17:30 · 영어실 · 90분 · 정원 8명`, date: nextDay, start_time: "17:30", duration_minutes: 90, location: "영어실", capacity: 8 }
-        : task === "feedback" ? { text: "과거형 철자를 연습해 보세요." }
+        : task === "feedback" ? { text: "과거형 철자를 연습해 보세요.", transcript: "Yesterday I ___ home." }
         : jobIds.get(id) === 1 ? { text: "사진을 확인해 주세요.", score: null, transcript: "", confidence: "low" }
         : { text: "시제는 맞지만 불규칙 변화에 주의해 주세요.", score: 10, transcript: "I goed home.", confidence: "high" };
       return json({ status: "DONE", job_id: id, result: { task, review_status: "teacher_review_required", ...data } });
@@ -179,6 +184,10 @@ async function install(page: Page, task: Task, width: number) {
     if (path === "/results/admin/exams/9101/review-report/settings/") return json({
       enabled: true, version: 1, questions: [{ id: 101, label: "어법 | 개인출처 010-0000-0000" }],
     });
+    if (path === detail + "feedback-context/") return json({
+      history: [{ numbers: [2], exams: 2, correct: 1, wrong: 2, partial: 1 }],
+      references: ["2번 · yesterday가 과거형의 단서입니다."],
+    });
     if (path === detail) return json({
       target_type: "exam", target_id: 9101, enrollment_id: 9201, attempt_id: 13, total_score: 80 + state.score,
       max_score: 100, is_provisional: false, passed: true, correct_answers: { "101": "2", "102": "I went home." },
@@ -204,7 +213,7 @@ async function generate(page: Page) {
   await generateButton.click();
 }
 
-async function fits(page: Page) {
+async function fits(page: Page, variant = "teacher-ai") {
   const original = page.viewportSize()!;
   const dialog = page.getByRole("dialog", { name: /^AI .*Beta/ });
   await expect(dialog).toHaveCSS("opacity", "1");
@@ -214,7 +223,7 @@ async function fits(page: Page) {
     await expect(action).toBeInViewport({ ratio: 1 });
     await expect.poll(() => dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: test.info().outputPath(`teacher-ai-${original.width}-${width}.png`) });
+    await page.screenshot({ path: test.info().outputPath(`${variant}-${original.width}-${width}.png`) });
   }
   await page.setViewportSize(original);
 }
@@ -241,16 +250,44 @@ test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 �
   await button.click();
   const summary = page.getByRole("textbox", { name: "성적 요약", exact: true });
   await expect(summary).toHaveValue(/어법.*응답 2.*정답 2/);
+  await expect(summary).toHaveValue(/2번과 같은 유형 · 이전 시험 2회/);
   await expect(summary).not.toHaveValue(/가상학생|개인출처|학생 원문|goed|기존 관찰|010-/);
   await fits(page);
   expect(state.jobs).toBe(0);
-  await page.getByRole("textbox", { name: /검토한 해설 근거/ }).fill("2번은 yesterday가 과거형의 단서입니다.");
+  await page.getByText("문제 사진 추가 (선택)", { exact: true }).click();
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 600; canvas.height = 120;
+    const ctx = canvas.getContext("2d")!;
+    ctx.font = "36px sans-serif"; ctx.fillText("Yesterday I ___ home.", 20, 70);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByLabel("문제 사진", { exact: true }).setInputFiles({
+    name: "private.png", mimeType: "image/png", buffer: Buffer.from(image, "base64"),
+  });
+  const number = page.getByLabel("문항 번호", { exact: true });
+  const photoConsent = page.getByRole("checkbox", { name: /한 문항만 담겼으며/ });
+  await number.fill("99");
+  await expect(photoConsent).toBeDisabled();
+  await number.fill("2");
+  await photoConsent.check();
+  await number.fill("1");
+  await expect(photoConsent).not.toBeChecked();
+  await number.fill("2");
+  await photoConsent.check();
+  await fits(page, "teacher-ai-problem");
+  const reference = page.getByRole("textbox", { name: /검토한 해설 근거/ });
+  await expect(reference).toHaveValue("");
+  await page.getByRole("button", { name: "등록 해설 가져오기" }).click();
+  await expect(reference).toHaveValue("2번 · yesterday가 과거형의 단서입니다.");
+  await reference.fill("2번은 yesterday가 과거형의 단서입니다.");
   const verified = page.getByRole("checkbox", { name: /문제와 해설/ });
   await expect(verified).not.toBeChecked();
   await verified.check();
   await generate(page);
   const review = page.getByRole("textbox", { name: "검토할 초안", exact: true });
   await expect(review).toHaveValue("과거형 철자를 연습해 보세요.");
+  await expect(page.getByText("Yesterday I ___ home.", { exact: true })).toBeVisible();
   await review.fill("틀린 동사의 과거형을 두 번씩 써 봅시다.");
   await page.getByRole("button", { name: "입력란에 적용" }).click();
   const combined = "기존 관찰\n\n틀린 동사의 과거형을 두 번씩 써 봅시다.";

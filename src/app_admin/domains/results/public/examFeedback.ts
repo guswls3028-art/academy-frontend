@@ -28,13 +28,20 @@ async function confirmedTypes(examId: number) {
   return skills;
 }
 
-export async function loadExamFeedback(examId: number, enrollmentId: number, includeReviewLabels = false): Promise<string> {
-  const [detail, confirmed, settings] = await Promise.all([
+type FeedbackContext = {
+  history: { numbers: number[]; exams: number; correct: number; wrong: number; partial: number }[];
+  references: string[];
+};
+
+export async function loadExamFeedback(examId: number, enrollmentId: number, includeReviewLabels = false) {
+  const [detail, confirmed, settings, context] = await Promise.all([
     fetchAdminExamResultDetail(examId, enrollmentId),
     confirmedTypes(examId).catch(() => null),
     includeReviewLabels ? api.get<{ enabled: boolean; questions: { id: number; label: string }[] }>(
       `/results/admin/exams/${examId}/review-report/settings/`,
     ).then(({ data }) => data).catch(() => null) : null,
+    api.get<FeedbackContext>(`/results/admin/exams/${examId}/enrollments/${enrollmentId}/feedback-context/`)
+      .then(({ data }) => data).catch(() => null),
   ]);
   if (detail.target_id !== examId || detail.enrollment_id !== enrollmentId || detail.is_provisional ||
       detail.grading_status === "subjective_pending" || detail.manual_review?.required || !detail.items?.length) {
@@ -48,6 +55,7 @@ export async function loadExamFeedback(examId: number, enrollmentId: number, inc
   const partial: number[] = [];
   const byType = new Map<string, { wrong: number[]; partial: number[]; correct: number[] }>();
   const lines: string[] = [];
+  const graded = new Set<number>();
   for (const item of detail.items) {
     const q = questions.get(item.question_id);
     const number = item.question_number ?? q?.number;
@@ -68,6 +76,7 @@ export async function loadExamFeedback(examId: number, enrollmentId: number, inc
     if (status === "correct") strengths.push(number);
     if (status === "wrong") weaknesses.push(number);
     if (status === "partial") partial.push(number);
+    if (status) graded.add(number);
     if (kind === "choice") {
       const selected = choices(item.answer);
       const key = choices(item.correct_answer ?? detail.correct_answers?.[String(item.question_id)] ?? "");
@@ -90,5 +99,14 @@ export async function loadExamFeedback(examId: number, enrollmentId: number, inc
     ...lines,
   ].filter(Boolean).join("\n");
   if (summary.length > 8000) throw new Error("분석할 문항이 너무 많습니다. 문항 수가 적은 시험을 선택해 주세요.");
-  return summary;
+  // A reference stays outside the submitted summary until the teacher explicitly reviews it.
+  const history = context?.history.filter(item => item.numbers.length && item.numbers.every(n => graded.has(n)))
+    .map(item => `이번 ${item.numbers.join(", ")}번과 같은 유형 · 이전 시험 ${item.exams}회에서 정답 ${item.correct}문항, 오답 ${item.wrong}문항, 부분점수 ${item.partial}문항`) ?? [];
+  const combined = [...history, summary].join("\n");
+  const fits = combined.length <= 8000;
+  const notice = !context ? "이전 시험과 등록 해설을 불러오지 못했습니다. 이번 성적으로 작성하거나 창을 다시 열어 주세요."
+    : !fits ? "전송할 내용이 길어 이번 시험만 포함했습니다."
+    : history.length ? "같은 수강생의 이전 시험 최대 5회에서 유형이 일치하는 문항을 포함했습니다."
+    : "비교할 이전 문항이 없어 이번 시험만 포함했습니다.";
+  return { summary: fits ? combined : summary, reference: context?.references.join("\n") ?? "", notice };
 }

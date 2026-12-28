@@ -12,7 +12,7 @@ const labels = { feedback: "AI 피드백", grading: "AI 서술형 채점", reply
 export type TeacherDraftProps = {
   task: TeacherTask;
   source: string;
-  loadText?: () => Promise<string>;
+  loadText?: () => Promise<{ summary: string; reference: string; notice: string }>;
   initialText?: string;
   maxScore?: number;
   answerKey?: string;
