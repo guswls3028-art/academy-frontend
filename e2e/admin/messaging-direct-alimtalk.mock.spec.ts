@@ -1,3 +1,4 @@
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import type { Locator, Page, Route } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
@@ -35,11 +36,11 @@ if (process.env.GUIDE_MEDIA_CAPTURE === "1") {
   });
 }
 
-function localJwt(): string {
+function localJwt(tenantCode = "hakwonplus"): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${encode({ alg: "none" })}.${encode({
     exp: Math.floor(Date.now() / 1000) + 3600,
-    tenant_code: "hakwonplus",
+    tenant_code: tenantCode,
     user_id: 12,
   })}.sig`;
 }
@@ -73,6 +74,7 @@ type MockSend = {
 async function installMocks(
   page: Page,
   options: {
+    tenantCode?: string;
     available?: boolean;
     canManageMessaging?: boolean;
     missingStudentPhone?: boolean;
@@ -87,7 +89,7 @@ async function installMocks(
     requests: [],
     actorId: 12,
     role: "owner",
-    tenantCode: "hakwonplus",
+    tenantCode: options.tenantCode ?? "hakwonplus",
     sends: [],
     receipts: new Map(),
     failure: "none",
@@ -98,12 +100,12 @@ async function installMocks(
     traceQueries: [],
   };
 
-  await page.addInitScript((token) => {
+  await page.addInitScript(({ token, tenantCode }) => {
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", `${token}-refresh`);
-    localStorage.setItem("tenant_code", "hakwonplus");
-    sessionStorage.setItem("tenantCode", "hakwonplus");
-  }, localJwt());
+    localStorage.setItem("tenant_code", tenantCode);
+    sessionStorage.setItem("tenantCode", tenantCode);
+  }, { token: localJwt(state.tenantCode), tenantCode: state.tenantCode });
 
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({
     status,
@@ -567,8 +569,8 @@ async function writeDirectDraft(page: Page): Promise<void> {
   await editor.fill("#{학생이름} 학생의 안내 사항입니다.");
 }
 
-async function openSendDraft(page: Page): Promise<void> {
-  await gotoAndSettle(page, `${BASE}/workspace/students/home?compose=alimtalk`, { timeout: 30_000 });
+async function openSendDraft(page: Page, origin = BASE): Promise<void> {
+  await gotoAndSettle(page, `${origin}/workspace/students/home?compose=alimtalk`, { timeout: 30_000 });
   await page.getByRole("checkbox", { name: "김알림 선택" }).check();
   await page.getByRole("button", { name: "알림톡 보내기", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "안내문", exact: true })).toBeVisible();
@@ -585,6 +587,32 @@ async function confirmSend(page: Page, review?: (confirmation: Locator) => Promi
   await review?.(confirmation);
   await confirmation.getByRole("button", { name: "발송하기", exact: true }).click();
 }
+
+test.describe("정성원영어 개별 알림톡", () => {
+  test.use({ serviceWorkers: "block" });
+  for (const [width, target] of [[1366, "student"], [390, "parent"]] as const) {
+    test("학생 단독 기본값과 명시적인 학부모 선택 " + width + "px @jsw-contact-role", async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const origin = await installPreviewOrigin(page, BASE);
+      const state = await installMocks(page, { tenantCode: "jeongseongwon-lab" });
+      await openSendDraft(page, origin);
+      const student = page.getByRole("radio", { name: "학생", exact: true });
+      const parent = page.getByRole("radio", { name: "학부모", exact: true });
+      await expect(student).toBeChecked();
+      await expect(parent).not.toBeChecked();
+      if (target === "parent") {
+        await parent.check();
+        await expect(student).not.toBeChecked();
+      }
+      await confirmSend(page, async confirmation => {
+        await expect(confirmation).toContainText(target === "student" ? "010****2222" : "010****4444");
+        await expect(confirmation).not.toContainText(target === "student" ? "010****4444" : "010****2222");
+      });
+      await expect(page.getByRole("button", { name: "이번 발송 결과 보기", exact: true })).toBeVisible();
+      expect(state.sends.map(send => send.send_to)).toEqual([target]);
+    });
+  }
+});
 
 for (const width of [1366, 1100, 390]) {
   test(`본인 번호가 없으면 보호자만 접수하고 제외 건수를 표시한다 ${width}px`, async ({ page }, testInfo) => {

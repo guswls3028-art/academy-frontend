@@ -261,7 +261,9 @@ export default function ClinicPage() {
       if ((data.notification?.failed ?? 0) > 0) {
         studentToast.info("예약 취소가 저장되었습니다. 안내 알림톡은 자동 재시도 대기 중입니다.");
       } else {
-        studentToast.success("예약 취소가 저장되었습니다. 학생·학부모 안내 알림톡도 접수되었습니다.");
+        studentToast.success(data.notification?.send_to === "student"
+          ? "예약 취소가 저장되었습니다. 학생 안내 알림톡도 접수되었습니다."
+          : "예약 취소가 저장되었습니다. 학생·학부모 안내 알림톡도 접수되었습니다.");
       }
       return refreshAfterSave();
     },

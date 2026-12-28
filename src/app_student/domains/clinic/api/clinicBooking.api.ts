@@ -395,7 +395,7 @@ export type ClinicCancellationResult = {
   notification?: {
     requested: number;
     failed: number;
-    send_to: "both";
+    send_to: "student" | "both";
     targets: Array<{ target: "student" | "parent"; requested: boolean }>;
   };
 };

@@ -164,7 +164,6 @@ export default function EditStudentModal({
     if (!String(form.name || "").trim()) return "이름은 필수 입력입니다.";
     if (!String(form.psNumber || "").trim()) return "아이디(PS 번호)는 필수 입력입니다.";
 
-    // 학생 전화번호는 선택사항 (식별자 학생은 전화번호 없음)
     const phone = String(form.studentPhone || "").trim();
     if (phone && !/^010\d{8}$/.test(phone)) return "학생 전화번호는 010 뒤 8자리 숫자여야 합니다.";
 
@@ -212,7 +211,7 @@ export default function EditStudentModal({
         ...form,
         parentInitialPassword: form.parentPhone ? form.parentInitialPassword : undefined,
         customFields: activeCustomFields,
-        noPhone,
+        noPhone: jsw ? noPhone : undefined,
       });
       onSuccess();
       onClose();
@@ -239,6 +238,21 @@ export default function EditStudentModal({
       setBusy(false);
     }
   }
+
+  const studentPhoneField = (
+    <div className="modal-phone-row">
+      <span className="modal-phone-label">학생 전화번호{jsw && " (필수)"}</span>
+      <span className="modal-phone-desc">학생 본인 번호(010 포함 11자리)를 입력하세요.</span>
+      <PhoneInput010Blocks
+        value={form.studentPhone ?? ""}
+        onChange={(v) => handlePhoneChange("studentPhone", v)}
+        disabled={busy}
+        blockClassName="modal-phone-block"
+        inputClassName="modal-phone-block-input"
+        aria-label="학생 전화"
+      />
+    </div>
+  );
 
   return (
     <AdminModal open={open} onClose={onClose} closeDisabled={busy} type="action" width={MODAL_WIDTH.md} onEnterConfirm={!busy && customFieldsQuery.isSuccess ? handleSubmit : undefined}>
@@ -277,20 +291,7 @@ export default function EditStudentModal({
               setWithoutPhone(checked);
               if (checked) handlePhoneChange("studentPhone", "");
             }} />}
-            {!withoutPhone && (
-            <div className="modal-phone-row">
-              <span className="modal-phone-label">학생 전화번호{jsw && " (필수)"}</span>
-              <span className="modal-phone-desc">학생 본인 번호(010 포함 11자리)를 입력하세요.</span>
-              <PhoneInput010Blocks
-                value={form.studentPhone ?? ""}
-                onChange={(v) => handlePhoneChange("studentPhone", v)}
-                disabled={busy}
-                blockClassName="modal-phone-block"
-                inputClassName="modal-phone-block-input"
-                aria-label="학생 전화"
-              />
-            </div>
-            )}
+            {jsw && !withoutPhone && studentPhoneField}
             <div className="modal-phone-row">
               <span className="modal-phone-label">{jsw && !withoutPhone ? "학부모 전화번호 (선택)" : "학부모 전화번호 (필수)"}</span>
               <span className="modal-phone-desc">{jsw ? withoutPhone ? "학생 대신 연락받을 번호입니다." : "학부모를 선택한 경우에만 연락합니다." : "알림톡·연락 수신용입니다."}</span>
@@ -334,6 +335,7 @@ export default function EditStudentModal({
               ) : null}
             </div>
             )}
+            {!jsw && studentPhoneField}
           </div>
 
           {/* 선택 입력 — 강조색 없음, 입체감만 유지 (Create와 동일) */}
