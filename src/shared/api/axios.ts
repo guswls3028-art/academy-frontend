@@ -9,10 +9,12 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
+import type { TenantRole } from "@/auth/context/AuthContext";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus/asyncStatusStore";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import { captureApiError } from "@/shared/lib/sentryContext";
 import { isPublicVideoLocation } from "@/shared/auth/publicVideoLocation";
+import { loginReturnPath } from "../auth/loginReturnPath";
 import { isSessionEnding, markSessionEnding } from "@/shared/auth/sessionEnding";
 export { isSessionEnding, markSessionEnding, resetSessionEnding } from "@/shared/auth/sessionEnding";
 import {
@@ -166,7 +168,7 @@ export function clearTokens(expectedGeneration?: string | null) {
   if (isStudentSupportWindow()) {
     endStudentSupportSession();
     removeSessionItem("session_expired");
-    removeSessionItem("session_return_path");
+    clearReturnPath();
     removeSessionItem("product_analytics_session_id");
     window.dispatchEvent(new Event("product-analytics-session-reset"));
     return;
@@ -183,7 +185,7 @@ export function clearTokens(expectedGeneration?: string | null) {
     // 선택 자녀는 인증정보가 아니라 테넌트·학부모별 사용자 선호다. 로그아웃 뒤에도
     // 보존하되 다음 학부모 로그인에서 연결된 자녀인지 다시 검증한다.
     removeSessionItem("session_expired");
-    removeSessionItem("session_return_path");
+    clearReturnPath();
     // tenantCode is non-auth routing context. Keep the exact tenant through
     // logout so public bootstrap requests stay tenant-scoped on same-origin
     // localhost runtimes. Preview runtimes intentionally remain path/env-only.
@@ -195,27 +197,28 @@ export function clearTokens(expectedGeneration?: string | null) {
   }
 }
 
-/** 세션 만료 시 현재 경로를 저장하여 재로그인 후 복귀할 수 있게 한다 */
+function clearReturnPath() {
+  removeSessionItem("session_return_path");
+  removeSessionItem("session_return_tenant");
+}
+
+/** 로그인 전의 현재 주소를 이 탭과 학원 안에서만 보존한다. */
 export function saveReturnPath() {
-  if (isStudentSupportWindow()) return;
-  try {
-    const path = window.location.pathname + window.location.search + window.location.hash;
-    // /login 자체이거나 빈 경로는 저장하지 않음
-    if (path && path !== "/login" && !path.startsWith("/login")) {
-      setSessionItem("session_return_path", path);
-    }
-  } catch { /* ignore */ }
+  if (isStudentSupportWindow() || window.location.pathname.startsWith("/login")) return;
+  clearReturnPath();
+  const tenant = getTenantCodeForApiRequest();
+  if (!tenant) return;
+  setSessionItem("session_return_tenant", tenant);
+  setSessionItem("session_return_path", window.location.pathname + window.location.search + window.location.hash);
 }
 
 /** 저장된 복귀 경로를 꺼내고 삭제 (1회용) */
-export function consumeReturnPath(): string | null {
-  try {
-    const path = getSessionItem("session_return_path");
-    removeSessionItem("session_return_path");
-    return path || null;
-  } catch {
-    return null;
-  }
+export function consumeReturnPath(tenant: string | undefined, role: TenantRole | null | undefined): string | null {
+  const path = getSessionItem("session_return_path");
+  const savedTenant = getSessionItem("session_return_tenant");
+  clearReturnPath();
+  if (!tenant || tenant !== savedTenant || tenant !== getTenantCodeForApiRequest() || isStudentSupportWindow()) return null;
+  return loginReturnPath(path, role);
 }
 
 function getExpiredSessionLoginPath(): string {

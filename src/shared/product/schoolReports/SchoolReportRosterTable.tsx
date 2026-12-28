@@ -59,6 +59,7 @@ function Scores({ student, period }: { student: Student; period: SchoolReportPer
 
 type Props = {
   rows: Student[];
+  requestedToday: Set<number>;
   period: SchoolReportPeriod;
   selectable: Set<number>;
   selected: Set<number>;
@@ -69,8 +70,8 @@ type Props = {
   onOpen: (student: Student) => void;
 };
 
-function StudentRow({ row, period, canSelect, checked, showSelection, frozen, locked, onToggle, onOpen }: {
-  row: Student; canSelect: boolean; checked: boolean; onToggle: () => void;
+function StudentRow({ row, period, requestedToday, canSelect, checked, showSelection, frozen, locked, onToggle, onOpen }: {
+  row: Student; requestedToday: boolean; canSelect: boolean; checked: boolean; onToggle: () => void;
 } & Pick<Props, "period" | "showSelection" | "frozen" | "locked" | "onOpen">) {
   const [expanded, setExpanded] = useState(false);
   const submitted = row.status === "submitted";
@@ -97,8 +98,9 @@ function StudentRow({ row, period, canSelect, checked, showSelection, frozen, lo
         <td className={styles.group}>{group.join(" · ") || <span className={styles.unknown}>—</span>}</td>
         <td className={styles.status}>
           <Badge size="md" tone={submitted ? "success" : needsAccount ? "warning" : requested ? "info" : "muted"}>
-            {submitted ? `제출 · ${row.score_count}과목` : needsAccount ? "학생 계정 필요" : requested ? "요청함" : "미제출"}
+            {submitted ? `제출 · ${row.score_count}과목` : needsAccount ? "학생 계정 필요" : requested ? "앱 요청함" : "미제출"}
           </Badge>
+          {requestedToday && <span className={styles.today}>오늘 알림톡 요청</span>}
           {row.has_evidence != null && hasScores && <span className={styles.kind}>
             {row.has_evidence ? "원본" : row.require_evidence ? "원본 필요" : "점수만"}
           </span>}
@@ -126,7 +128,7 @@ function StudentRow({ row, period, canSelect, checked, showSelection, frozen, lo
 }
 
 export default function SchoolReportRosterTable({
-  rows, period, selectable, selected, showSelection, frozen, locked, onSelection, onOpen,
+  rows, period, requestedToday, selectable, selected, showSelection, frozen, locked, onSelection, onOpen,
 }: Props) {
   const checkbox = useRef<HTMLInputElement>(null);
   const onPage = rows.map(row => row.student_id).filter(id => selectable.has(id));
@@ -167,7 +169,7 @@ export default function SchoolReportRosterTable({
       </thead>
       <tbody>
         {rows.map(row => (
-          <StudentRow key={row.student_id} row={row} period={period}
+          <StudentRow key={row.student_id} row={row} period={period} requestedToday={requestedToday.has(row.student_id)}
             canSelect={selectable.has(row.student_id)} checked={selected.has(row.student_id)}
             showSelection={showSelection} frozen={frozen} locked={locked} onOpen={onOpen}
             onToggle={() => toggle([row.student_id], selected.has(row.student_id))} />

@@ -89,6 +89,7 @@ async function installClockApp(
     localStorage.setItem("tenant_code", "hakwonplus");
     sessionStorage.setItem("tenantCode", "hakwonplus");
     sessionStorage.setItem("session_return_path", path);
+    sessionStorage.setItem("session_return_tenant", "hakwonplus");
   }, { path: returnPath });
 
   await page.route("**/api/v1/**", async (route: Route) => {
