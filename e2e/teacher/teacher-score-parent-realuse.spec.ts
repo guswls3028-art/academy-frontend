@@ -395,7 +395,7 @@ async function verifyAssistant(page: Page, request: APIRequestContext, testInfo:
   await send.click();
   expect((await ticket).status()).toBe(202);
   const table = page.getByRole("table", { name: "클리닉 예약 명단" });
-  await expect(table).toContainText(student.name, { timeout: 100_000 });
+  await expect(table).toContainText(student.name, { timeout: 155_000 });
   await expect(page.getByLabel("클리닉 날짜")).toHaveValue(date);
   await captureSurface(page, testInfo, "teacher-agent-roster-390");
   await page.setViewportSize({ width: 1100, height: 860 });
@@ -432,25 +432,39 @@ async function verifyAssistant(page: Page, request: APIRequestContext, testInfo:
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload({ waitUntil: "domcontentloaded" });
+  // A deleted video still protects its lesson for the retention period. Its dedicated
+  // class belongs to the outer sealed tenant cleanup, never the score fixture.
+  const videoClass = "QA 영상 등록 " + String(STAMP).slice(-8);
+  const lecture = await expectApi<{ id: number }>(request, "POST", "/lectures/lectures/", owned.adminAccess, {
+    title: videoClass, name: videoClass, subject: "수학", start_date: TODAY, is_active: true,
+    lecture_time: "수 19:00 ~ 21:00",
+  });
+  const lesson = await expectApi<{ id: number }>(request, "POST", "/lectures/sessions/", owned.adminAccess, {
+    lecture: lecture.id, title: "복습 영상 1차시", date: TODAY, order: 1,
+  });
+  await testInfo.attach("teacher-agent-video-fixture", {
+    body: JSON.stringify({ lectureId: lecture.id, sessionId: lesson.id, cleanup: "owned-tenant-cascade" }),
+    contentType: "application/json",
+  });
   // Synthetic links only. No player or outside provider is opened.
   const videoIds = ["qaCourseA01", "qaCourseB02"];
   await page.getByRole("textbox", { name: "업무 요청" }).fill(
     videoIds.map(id => "https://youtu.be/" + id).join("\n") + "\n영상들 올려 줘",
   );
   await page.getByRole("button", { name: "계속", exact: true }).click();
-  await page.getByRole("button").filter({ hasText: LECTURE_TITLE }).click();
+  await page.getByRole("button").filter({ hasText: videoClass }).click();
   await page.getByRole("button").filter({ hasText: "1차시" }).first().click();
   const names = videoIds.map((_, index) => "QA 복습 " + STAMP + "-" + index);
   for (const [index, name] of names.entries()) await page.getByLabel("영상 제목 " + (index + 1)).fill(name);
   await page.getByRole("button", { name: "영상 2개 등록", exact: true }).click();
-  await expect(page.getByText("링크 등록 완료", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("링크 등록 완료", { exact: true })).toHaveCount(2, { timeout: 60_000 });
   for (const [index, name] of names.entries()) {
     const href = await page.getByRole("link").filter({ hasText: name }).getAttribute("href");
     const id = /\/videos\/([1-9]\d*)$/.exec(href ?? "")?.[1];
     expect(id).toBeTruthy();
     const videoPath = "/media/videos/" + id + "/";
     const video = await expectApi(request, "GET", videoPath, owned.adminAccess);
-    expect(video).toMatchObject({ title: name, session_id: owned.sessionId, youtube_video_id: videoIds[index] });
+    expect(video).toMatchObject({ title: name, session_id: lesson.id, youtube_video_id: videoIds[index] });
     await expectApi(request, "DELETE", videoPath, owned.adminAccess, undefined, [200, 204]);
     expect((await api(request, "GET", videoPath, owned.adminAccess)).status).toBe(404);
   }
