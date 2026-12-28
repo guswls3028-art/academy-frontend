@@ -2,7 +2,7 @@ import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useRef, useState } from "react";
 import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
 import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
-import { getStudentSupportSessionInfo } from "@/shared/auth/supportPreviewSession";
+import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
 import type { MyWeeklyOmrDay, WeeklyOmrReport, WeeklyOmrResult } from "@/shared/api/contracts/weeklyOmr";
@@ -31,7 +31,7 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ day: day.revision, response: day.response?.revision });
   const stale = draft.day !== day.revision || draft.response !== day.response?.revision;
-  const canStore = !readOnly && user?.tenantRole === "student" && !getStudentSupportSessionInfo() && day.online && !day.teacher_locked;
+  const canStore = !readOnly && user?.tenantRole === "student" && !isStudentSupportWindow() && day.online && !day.teacher_locked;
   const storageKey = canStore && day.revision ? getTenantUserLocalKey(
     `weekly-omr:${day.enrollment_id}:${day.homework_id}:${day.first_number}:${day.count}:${day.revision}:${day.response?.revision ?? "new"}`, user?.id,
   ) : null;

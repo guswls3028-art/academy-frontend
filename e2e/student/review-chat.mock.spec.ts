@@ -73,6 +73,40 @@ function syntheticChat(tenant: string) {
 test.describe("학원별 대화방", () => {
   test.skip(!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base), "합성 개발 주소 전용");
   test.use({ serviceWorkers: "block" });
+  test("전송 응답 전에 같은 대화방으로 돌아와 입력한 글은 지우지 않는다", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 860 });
+    const origin = await syntheticChat("jeongseongwon-lab")(page, "teacher");
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let requested = false;
+    const messages: Stored[] = [];
+    await page.route("**/review-chat/rooms/lecture-7/messages/", async route => {
+      if (route.request().method() === "POST") {
+        requested = true;
+        await gate;
+        messages.push({ id: 1, sender_role: "teacher", sender_name: name.teacher,
+          body: route.request().postDataJSON().body, created_at: new Date().toISOString() });
+        return route.fulfill({ status: 201, json: { ...messages[0], mine: true } });
+      }
+      if (route.request().method() !== "GET") return route.fallback();
+      return route.fulfill({ json: { messages: messages.map(message => ({ ...message, mine: true })), has_more: false } });
+    });
+    await page.goto(origin + "/workspace/mobile/chat", { waitUntil: "domcontentloaded" });
+    const room = page.getByRole("button", { name: /QA 영어반/ });
+    const input = page.getByRole("textbox", { name: "메시지 내용" });
+    await room.click();
+    await input.fill("첫 공지");
+    await page.getByRole("button", { name: "보내기", exact: true }).click();
+    try {
+      await expect.poll(() => requested).toBe(true);
+      await page.getByRole("button", { name: "대화 목록으로" }).click();
+      await room.click();
+      await input.fill("두 번째 공지 작성 중");
+    } finally { release(); }
+    await expect(page.locator("article p").filter({ hasText: "첫 공지" })).toBeVisible();
+    await expect(input).toHaveValue("두 번째 공지 작성 중");
+  });
+
   for (const width of [1366, 390]) {
     test(width + "px 학생과 교직원 대화·읽음·응답 유실 후 재전송", async ({ browser, page }, testInfo) => {
       const install = syntheticChat(width === 390 ? "hakwonplus" : "jeongseongwon-lab");

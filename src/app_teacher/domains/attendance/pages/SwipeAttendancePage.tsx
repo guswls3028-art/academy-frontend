@@ -56,9 +56,10 @@ export default function SwipeAttendancePage() {
   const [batch, setBatch] = useBulkPresentUndo(tenantCode, user?.id, sid, schedule);
   const scope = useRef(0);
   useEffect(() => {
+    const revision = scope.current;
     setSheetRecord(null);
     setUndoItem(null);
-    return () => { scope.current++; };
+    return () => { scope.current = revision + 1; };
   }, [tenantCode, user?.id, sid, schedule]);
 
   const { data: result, isLoading, isFetching, isError, error, refetch } = useQuery({
@@ -112,19 +113,22 @@ export default function SwipeAttendancePage() {
     qc.invalidateQueries({ queryKey: teacherAttendanceQueryKeys.matrices }),
   ]);
   const bulkMut = useMutation({
-    mutationFn: async ({ token, session, selectedDay }: { token?: string; scopeId: number; session: number; selectedDay?: string }) =>
+    mutationFn: async ({ token, session, selectedDay }: {
+      token?: string; scopeId: number; session: number; selectedDay?: string; saveReceipt: typeof setBatch;
+    }) =>
       token ? bulkUndoPresent(token) : runTrackedTask("attendance.bulk-present", () => bulkSetPresent(session, selectedDay)),
     onSuccess: async (data, request) => {
+      // Keep the response with the initiating session even after navigation.
+      if ("restored" in data) request.saveReceipt(null);
+      else if (data.updated) request.saveReceipt(data.undo_token ? {
+        token: data.undo_token, updated: data.updated,
+        expiresAt: Date.now() + (data.undo_expires_in ?? 600) * 1000,
+      } : null);
       if (scope.current === request.scopeId) {
         setUndoItem(null);
         if ("restored" in data) {
-          setBatch(null);
           feedback.success(`${data.restored}명의 이전 출결을 복구했습니다.`);
         } else if (data.updated) {
-          setBatch(data.undo_token ? {
-            token: data.undo_token, updated: data.updated,
-            expiresAt: Date.now() + (data.undo_expires_in ?? 600) * 1000,
-          } : null);
           feedback.success(`${data.updated}명 출석 처리`);
         } else feedback.info("이미 전원 현장 출석입니다.");
       }
@@ -132,8 +136,8 @@ export default function SwipeAttendancePage() {
     },
     onError: async (e, request) => {
       const conflict = getApiErrorStatus(e) === 409;
+      if (conflict && request.token) request.saveReceipt(null);
       if (scope.current === request.scopeId) {
-        if (conflict && request.token) setBatch(null);
         feedback.error(extractApiError(e, request.token ? "전체출석을 되돌리지 못했습니다. 다시 시도해 주세요." : "전체 출석 실패"));
       }
       if (conflict) await refreshAttendance(request.session);
@@ -153,7 +157,7 @@ export default function SwipeAttendancePage() {
       },
       confirmText: "전체 현장 적용",
     });
-    if (approved && scope.current === scopeId) bulkMut.mutate({ scopeId, session: sid, selectedDay: schedule });
+    if (approved && scope.current === scopeId) bulkMut.mutate({ scopeId, session: sid, selectedDay: schedule, saveReceipt: setBatch });
   }
 
   useEffect(() => {
@@ -263,7 +267,7 @@ export default function SwipeAttendancePage() {
       {batch && <div className={styles.bulkReceipt}>
         <span role="status">{batch.updated}명 현장 출석 적용 · {new Date(batch.expiresAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}까지</span>
         <button type="button" disabled={bulkMut.isPending || updateMut.isPending}
-          onClick={() => bulkMut.mutate({ token: batch.token, scopeId: scope.current, session: sid })}>
+          onClick={() => bulkMut.mutate({ token: batch.token, scopeId: scope.current, session: sid, saveReceipt: setBatch })}>
           전체출석 되돌리기
         </button>
       </div>}

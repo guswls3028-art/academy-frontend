@@ -38,6 +38,7 @@ export default function ReviewChat({ userId, staff }: { userId: number; staff: b
       <div className={styles.bar}><h2>대화방</h2><button type="button" className={styles.primary} onClick={() => { setPicking(true); setCreated(0); }}>새 대화</button></div>
       {staff && <div className={styles.filters} role="group" aria-label="대화방 분류">{[["all", "전체"], ["student", "학생"], ["parent", "학부모"], ["staff", "교직원"]].map(([key, label]) =>
         <button key={key} type="button" aria-pressed={filter === key} onClick={() => {
+          if (key === filter) return;
           setFilter(key);
           if (selected && !picking) choose(null);
         }}>{label}</button>)}</div>}
@@ -52,7 +53,10 @@ export default function ReviewChat({ userId, staff }: { userId: number; staff: b
       {created > 1 && <p role="status">{created}명의 개인 대화방을 열었습니다.</p>}
       {picking ? <ContactPicker userId={userId} staff={staff} rooms={rooms} onOpen={opened} onCancel={() => setPicking(false)} /> :
         active && query.isSuccess ? <RoomConversation key={active.id} userId={userId} room={active} draft={drafts[active.id]}
-          onDraft={value => setDrafts(previous => ({ ...previous, [active.id]: value }))} onBack={() => choose(null)} /> :
+          onDraft={value => setDrafts(previous => ({ ...previous, [active.id]: value }))}
+          onSent={clientId => setDrafts(previous => previous[active.id]?.clientId === clientId
+            ? { ...previous, [active.id]: undefined } : previous)}
+          onBack={() => choose(null)} /> :
         selected ? <p role="status">{query.isPending ? "대화방을 확인하고 있습니다." : "이 대화방을 확인할 수 없습니다."} <button type="button" onClick={() => choose(null)}>목록으로</button></p> :
         <p className={styles.placeholder}>목록에서 대화방을 선택하세요.</p>}
     </div>

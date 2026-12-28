@@ -8,8 +8,8 @@ import styles from "./ReviewChat.module.css";
 export type Draft = { text: string; clientId: string };
 const messageClock = new Intl.DateTimeFormat("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
 
-export default function RoomConversation({ userId, room, draft, onDraft, onBack }: {
-  userId: number; room: Room; draft?: Draft; onDraft: (draft?: Draft) => void; onBack: () => void;
+export default function RoomConversation({ userId, room, draft, onDraft, onSent, onBack }: {
+  userId: number; room: Room; draft?: Draft; onDraft: (draft: Draft) => void; onSent: (clientId: string) => void; onBack: () => void;
 }) {
   const cache = useQueryClient();
   const [history, setHistory] = useState<number[]>([]);
@@ -53,8 +53,8 @@ export default function RoomConversation({ userId, room, draft, onDraft, onBack 
   }, [latest, before, room.id, room.unread_count, userId, cache, readRetry, current.isSuccess]);
   const send = useMutation({
     mutationFn: (item: Draft) => sendMessage(room.id, item.clientId, item.text.trim()),
-    onSuccess: async () => {
-      onDraft();
+    onSuccess: async (_, sent) => {
+      onSent(sent.clientId);
       if (alive.current) { setHistory([]); followTail.current = true; setSendError(""); }
       await Promise.all([cache.invalidateQueries({ queryKey: messagesKey(userId, room.id) }), cache.invalidateQueries({ queryKey: roomsKey(userId) })]);
     },
