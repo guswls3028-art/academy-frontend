@@ -543,6 +543,8 @@ test.describe("student video CDN service errors", () => {
     await expect(page.getByRole("heading", { name: "정책 전환 재생 영상" })).toBeVisible({
       timeout: 30_000,
     });
+    // The heading can render before the separately loaded iframe SDK installs its controls.
+    await page.waitForFunction(() => "__academyYouTubeFixture" in window, undefined, { timeout: 10_000 });
     await expect.poll(async () => (await youtube.snapshot()).players[0]?.ready).toBe(true);
     expect((await youtube.snapshot()).players[0].controls).toBe(1);
     releasePolicyDrift();
