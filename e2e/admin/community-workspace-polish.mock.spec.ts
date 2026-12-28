@@ -2,6 +2,7 @@ import { devices, type Page, type Route } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
 import { homeworkHeic, installHomeworkHeicPreview } from "../helpers/homeworkHeicFixture";
 import { installLocalAuthApiStubs } from "../helpers/localAuthApiStubs";
+import { emptyArrivalOverview } from "../helpers/workspaceReadApiStubs";
 import { gotoAndSettle, waitForRenderSettled } from "../helpers/wait";
 import {
   deleteCommunityPost,
@@ -67,6 +68,7 @@ async function withArrivalRead(page: Page, navigate: () => Promise<unknown>) {
   ]);
   expect(response.ok()).toBe(true);
   expect(await response.finished()).toBeNull();
+  expect(await response.json()).toEqual(emptyArrivalOverview);
 }
 
 async function installApi(page: Page) {
@@ -151,16 +153,8 @@ async function installApi(page: Page) {
       }] : []);
     }
     if (path === "/students/20/") return json({ id: 20, name: "천예지", enrollments: [] });
-    if (path === "/lectures/attendance/arrival-overview/") {
-      return json({
-        today: "2026-08-23",
-        tomorrow: "2026-08-24",
-        range_end: "2026-08-30",
-        range_days: 7,
-        summary: { soon: 0, today: 0, tomorrow: 0, upcoming: 0, time_unset: 0, overdue: 0 },
-        items: [],
-      });
-    }
+    // A malformed 200 triggers an attendance retry during the resource settings reload.
+    if (path === "/lectures/attendance/arrival-overview/") return json(emptyArrivalOverview);
     if (path === "/results/admin/teacher-dashboard-counts/") return json({ video_failed: 0, qna_pending: answered ? 0 : 1, counsel_pending: 0, submission_pending: 0, homework_review_pending: 0, homework_review_by_homework: {} });
     if (path.includes("pending-count") || path.includes("unread-count")) return json({ count: 0 });
     return json({ count: 0, results: [] });
