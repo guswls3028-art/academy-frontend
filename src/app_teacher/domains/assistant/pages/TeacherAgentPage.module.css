@@ -96,9 +96,17 @@
 .dialogue { gap: 22px; }
 .bubble { max-width: 88%; justify-self: end; color: var(--tc-primary-contrast); background: var(--tc-primary); padding: 12px 17px; border-radius: 18px 18px 3px 18px; white-space: pre-wrap; }
 .answer { min-width: 0; border-left: 3px solid var(--tc-primary); padding: 0 0 0 18px; animation: answer .18s ease-out; }
-.paper { padding: 18px; background: var(--tc-surface); border-radius: var(--tc-radius); border: 1px solid var(--tc-border-strong); }
-.paper b { color: var(--tc-primary); font-size: 14px; }
-.paper p { white-space: pre-wrap; }
+.paper {
+  margin: 0;
+  padding: 16px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  background: var(--tc-surface);
+  border-radius: var(--tc-radius);
+  border: 1px solid var(--tc-border-strong);
+}
+.paper dt { font-size: 13px; line-height: 23px; color: var(--tc-text-secondary); }
+.paper dd { margin: 0; white-space: pre-wrap; }
+.paper strong { color: var(--tc-primary); }
 .input {
   display: block;
   box-sizing: border-box;
@@ -131,7 +139,9 @@
   .compose .row { align-items: end; }
   .primary, .secondary { padding-inline: 12px; }
   .choice { padding-block: 11px; }
-  .table th, .table td { padding-inline: 5px; }
+  .table th, .table td { padding: 8px 5px; }
+  .table th:first-child { width: 21%; }
+  .table th:nth-child(2) { width: 45%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .answer { animation: none; }

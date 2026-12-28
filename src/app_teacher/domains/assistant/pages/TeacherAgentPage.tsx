@@ -201,7 +201,7 @@ function Workspace({ scope }: { scope: TeacherTaskScope }) {
       <h2>어떤 일을 도와드릴까요?</h2>
       <label className={s.composer}>
         <textarea aria-label="업무 요청" maxLength={1000} rows={3} value={draft} disabled={posting}
-          placeholder="예) 내일 클리닉 예약 학생을 시간순으로 보여줘"
+          placeholder="예) 금요일 수업에 공책을 챙겨 오라는 공지를 써 줘"
           onChange={event => { setDraft(event.target.value); setApproved(false); setError(""); }} />
       </label>
       <div className={s.row}>

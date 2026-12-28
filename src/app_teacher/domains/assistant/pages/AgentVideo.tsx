@@ -8,6 +8,7 @@ import { FolderPlus, Paperclip, X } from "@teacher/shared/ui/Icons";
 import { ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { directVideoSource, importDirectVideo, isApiError } from "@/shared/api/axios";
 import { extractApiError } from "@/shared/utils/extractApiError";
+import { createRandomUuid } from "@/shared/utils/randomUuid";
 import { SelectTarget, type Audience } from "./SelectTarget";
 import { youtubeLink } from "../source";
 import s from "./TeacherAgentPage.module.css";
@@ -22,6 +23,7 @@ export default function AgentVideo({ scope, links, sources, lock }: {
   scope: TeacherTaskScope; links: string[]; sources: string[]; lock: (value: boolean) => void;
 }) {
   const cache = useQueryClient();
+  const [batchId] = useState(() => "assistant-" + createRandomUuid());
   const [target, setTarget] = useState<Audience>();
   const [items, setItems] = useState<Item[]>(() => links.map(asLink));
   const [link, setLink] = useState(sources[0] || "");
@@ -121,6 +123,8 @@ export default function AgentVideo({ scope, links, sources, lock }: {
               const file = row.file;
               init ??= await initVideoUpload({
                 sessionId: session, file, title, showWatermark: true, allowSkip: false, maxSpeed: 1,
+                // Progress is visible here. Keep the global workbox available without covering the list.
+                batchId, itemId: createRandomUuid(),
               }, scope.config);
               update({ init });
               if (!scope.current()) break;

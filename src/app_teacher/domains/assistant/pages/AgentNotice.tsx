@@ -68,13 +68,16 @@ export default function AgentNotice({ scope, plan, lock }: {
   if (!target) return <SelectTarget allowWhole scope={scope} onPick={setTarget} />;
   return <div className={s.stack}>
     {preview ? <>
-      <h2>이대로 공지에 게시할까요?</h2>
-      <div className={s.paper}>
-        <b>{preview.lecture_title} · {preview.session_id === null ? "강의 전체"
-          : [preview.session_title || preview.order + "차시", preview.date].filter(Boolean).join(" · ")}</b>
-        <h3>{preview.title}</h3><p>{preview.content}</p>
-      </div>
-      <p className={s.hint}>{preview.session_id === null ? "강의 전체에 게시합니다." : "차시는 게시 위치입니다."} 이 강의 수강생 전체와 연결된 학부모가 볼 수 있습니다. 알림톡은 따로 발송하지 않습니다.</p>
+      <h2>이 공지를 게시할까요?</h2>
+      <dl className={s.paper}>
+        <dt>강의</dt><dd>{preview.lecture_title}</dd>
+        <dt>게시 위치</dt><dd>{preview.session_id === null ? "강의 전체"
+          : "차시 · " + [preview.session_title || preview.order + "차시", preview.date].filter(Boolean).join(" · ")}</dd>
+        <dt>공개 대상</dt>
+        <dd><strong>이 강의 수강생 전체와 연결된 학부모</strong><span className={s.hint}>알림톡은 따로 발송하지 않습니다.</span></dd>
+        <dt>제목</dt><dd><b>{preview.title}</b></dd>
+        <dt>내용</dt><dd>{preview.content}</dd>
+      </dl>
     </> : <>
       <div className={s.row}><b>{target.label}</b><button className={s.link} disabled={busy}
         onClick={() => { setError(""); setTarget(undefined); }}>대상 변경</button></div>

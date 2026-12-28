@@ -36,6 +36,7 @@ async function open(page: Page, width: number, handler: Handler) {
     }
     const result = handler(path, route, url.searchParams);
     if (result) return result;
+    if (path === "/submissions/submissions/omr/batches/") return json([]);
     return json({ count: 0, results: [] });
   });
   await page.goto(entry, { waitUntil: "domcontentloaded" });
@@ -109,6 +110,8 @@ for (const width of [390, 1366]) {
     await expect(assist(page).getByLabel("공지 내용")).toHaveValue("공책");
     await act(page, "공지 미리보기").click();
     await expect(assist(page).getByText(/강의 수강생 전체/)).toBeVisible();
+    await expect(assist(page).getByText(whole ? "강의 전체" : "차시 · 미분", { exact: true })).toBeVisible();
+    await expect(assist(page).getByText("공개 대상", { exact: true })).toBeVisible();
     await act(page, "수정").click();
     await assist(page).getByLabel("공지 내용").fill(post.content);
     await act(page, "공지 미리보기").click();
@@ -191,6 +194,12 @@ test("첨부 파일과 YouTube, 공개 영상 링크는 외부 AI 전송 없이 
     const json = (body: unknown) => route.fulfill({ json: body });
     if (path === job) { plans++; return json({}); }
     if (path === "/media/videos/youtube/") { youtube.push(route.request().postDataJSON()); return json({ video: { id: 41 } }); }
+    const progress = path.match(/^\/media\/videos\/(42|43|44)\/progress\/$/);
+    if (progress) {
+      const id = Number(progress[1]);
+      const ready = finished.includes("/media/videos/" + id + "/upload/complete/");
+      return json({ id, status: ready ? "READY" : "PROCESSING", encoding_progress: ready ? 100 : 50 });
+    }
     if (path === "/media/videos/upload/init/") {
       initialized.push(route.request().postDataJSON());
       const id = 41 + initialized.length;
@@ -218,7 +227,19 @@ test("첨부 파일과 YouTube, 공개 영상 링크는 외부 AI 전송 없이 
   await noOverflow(page);
   await act(page, "영상 4개 등록").click();
   await expect(assist(page).getByText("영상 4개 중 4개 접수")).toBeVisible();
+  const workbox = page.getByRole("region", { name: "작업박스" });
+  const done = workbox.getByRole("button", { name: "3건 완료" });
+  await expect(done).toBeVisible({ timeout: 20_000 });
+  await expect(done).toHaveAttribute("aria-expanded", "false");
+  await expect(assist(page).getByText("전송 완료 · 처리 상태 확인", { exact: true })).toHaveCount(3);
+  for (const id of [41, 42, 43, 44]) {
+    await expect(assist(page).locator('a[href="/workspace/mobile/videos/' + id + '"]')).toBeVisible();
+  }
   await captureAssistant(page, "video");
+  await done.click();
+  await expect(workbox.locator(".async-status-bar__status-badge")).toHaveText(["완료", "완료", "완료"]);
+  await expect(workbox.getByRole("alert")).toHaveCount(0);
+  await workbox.getByRole("button", { name: "접기" }).click();
   expect(initialized.map(row => row.session)).toEqual([31, 31, 31]);
   expect(JSON.stringify(initialized)).not.toContain("signature");
   expect(youtube).toMatchObject([{ session: 31, title: "풀이", url: "https://youtu.be/abcdefghijk" }]);
@@ -239,9 +260,27 @@ test("OMR을 운영 시험에 연결하고 파일 선택 뒤 시험 변경을 �
   await act(page, "OMR 등록하고 채점해 줘").click();
   await act(page, /수학 모의시험/).click();
   const box = assist(page).locator(".admin-omr-upload__zone");
-  await box.locator("input[type=file]").setInputFiles({ name: "수학.jpg", mimeType: "image/jpeg", buffer: Buffer.from([255,216,255,217]) });
+  const scan = await page.evaluate(() => {
+    const sheet = document.createElement("canvas");
+    sheet.width = 96;
+    sheet.height = 128;
+    const ctx = sheet.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 96, 128);
+    ctx.fillStyle = "black";
+    for (let row = 0; row < 6; row++) {
+      for (let col = 0; col < 5; col++) {
+        ctx.beginPath();
+        ctx.arc(16 + col * 16, 20 + row * 16, 4, 0, 2 * Math.PI);
+        if (col === row % 5) ctx.fill(); else ctx.stroke();
+      }
+    }
+    return sheet.toDataURL().split(",")[1];
+  });
+  await box.locator("input[type=file]").setInputFiles({ name: "수학.png", mimeType: "image/png", buffer: Buffer.from(scan, "base64") });
   await expect(act(page, "올리고 채점하기")).toBeEnabled();
   await expect(act(page, "새 대화")).toBeDisabled();
+  await expect(assist(page).getByRole("alert")).toHaveCount(0);
   await expect(assist(page).getByRole("link", { name: "시험별 채점 결과·검토 열기" })).toHaveAttribute("href", "/workspace/mobile/exams/55/omr");
   await noOverflow(page);
   await captureAssistant(page, "omr");
