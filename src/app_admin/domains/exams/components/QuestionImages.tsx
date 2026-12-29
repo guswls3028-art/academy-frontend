@@ -30,7 +30,7 @@ function SavedImage({ examId, row, kind }: { examId: number; row: ImageRow; kind
     return () => observer.disconnect();
   }, []);
   const image = useQuery({
-    queryKey: ["exam-image-preview", examId, row.id, row.image_version, kind],
+    queryKey: keys.imagePreview(examId, row.id, row.image_version, kind),
     queryFn: () => getImageFile(examId, row, kind, "current"),
     enabled: visible, retry: 1, staleTime: Infinity, gcTime: 30_000,
   });

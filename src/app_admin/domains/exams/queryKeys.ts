@@ -19,6 +19,8 @@ export const adminExamsQueryKeys = {
   examDetail: (examId: number | null | undefined) => ["exam-detail", examId] as const,
   adminExam: (examId: number | null | undefined) => ["admin-exam", examId] as const,
   examAssets: (examId: number | null | undefined) => ["exam-assets", examId] as const,
+  imagePreview: (examId: number, itemId: number, version: string, kind: "problem" | "explanation") =>
+    ["exam-image-preview", examId, itemId, version, kind] as const,
   questionImages: (examId: number) => ["exam-question-images", examId] as const,
   segmentationReview: (examId: number) => ["exam-segmentation-review", examId] as const,
   examEnrollment: (examId: number | undefined, sessionId: number | undefined) =>
