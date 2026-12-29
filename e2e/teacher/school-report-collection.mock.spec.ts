@@ -407,6 +407,7 @@ test("원본 필수 대상은 사진 개인 링크로 안내하고 점수만 있
   await page.getByRole("button", { name: "알림톡 미리보기" }).click();
   const dialog = page.getByRole("dialog", { name: "학교 성적표 제출 요청 발송" });
   await expect(dialog).toContainText("/report-photo#PERSONAL-LINK");
+  await expect(dialog).toContainText("발송할 때 학생별 개인 링크로 바뀝니다.");
   expect(state.alimtalkPreviews).toEqual([{ trigger: "school_report_request", send_to: "student", context_source: {
     ...finalPeriod, student_ids: [12], type: "school_report_memo", teacher_memo: text, photo_link: true,
   } }]);

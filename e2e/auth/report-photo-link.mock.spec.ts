@@ -65,6 +65,7 @@ for (const width of [390, 1366]) {
     await expect(page.getByTestId("login-submit")).toHaveCount(0);
     await expect(page.getByRole("textbox")).toHaveCount(0);
     expect(await page.evaluate(() => document.body.innerHTML.includes("A".repeat(43)))).toBe(false);
+    expect(await page.evaluate(() => JSON.stringify(history.state).includes("A".repeat(43)))).toBe(false);
     await page.screenshot({ path: info.outputPath("photo-entry-" + width + ".png") });
     await page.reload();
     const camera = page.getByLabel("성적표 촬영", { exact: true });
@@ -103,6 +104,10 @@ for (const width of [390, 1366]) {
     await expect(page.getByRole("alert")).toContainText("만료");
     await expect(page).toHaveURL(entry);
     await expect(page.getByText("성적표 제출 완료")).toHaveCount(0);
+    await page.evaluate(() => { location.hash = "malformed%3F-unsafe"; });
+    await expect(page.getByRole("alert")).toContainText("개인 제출 링크");
+    await expect(page).toHaveURL(entry);
+    expect(await page.evaluate(() => sessionStorage.getItem("academy:report-photo"))).toBeNull();
     expect(uploads).toBe(2);
     expect(tokensInUrls).toEqual([]);
     expect(foreignApi).toEqual([]);
