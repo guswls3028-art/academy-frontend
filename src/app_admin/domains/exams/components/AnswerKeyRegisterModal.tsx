@@ -911,17 +911,7 @@ export default function AnswerKeyRegisterModal({
     setExplanationSaveBusy(true);
     try {
       const items = sortedQuestions
-        .filter((q) => {
-          const d = explanationDraft[q.id];
-          return d && (
-            d.text ||
-            d.imageUrl ||
-            d.imageKey ||
-            d.problemImageUrl ||
-            d.problemImageKey ||
-            (q.image_key && !d.problemImageKey)
-          );
-        })
+        .filter((q) => explanationDraft[q.id]?.dirty)
         .map((q) => {
           const d = explanationDraft[q.id];
           const item: {
@@ -1468,7 +1458,7 @@ export default function AnswerKeyRegisterModal({
                     <tbody>
                       {sortedQuestions.map((q) => (
                         <ExplanationRow
-                          readBlocked={readBlocked || cutBusy}
+                          readBlocked={readBlocked || cutBusy || explanationSaveBusy}
                           key={q.id}
                           displayLabel={questionLabel(q)}
                           examId={examId}
@@ -1864,6 +1854,7 @@ function ImageCell({
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const uploadAndSet = useCallback(async (file: File) => {
     if (readBlocked) return;
@@ -1919,7 +1910,18 @@ function ImageCell({
           onChange={handleFile}
         />
         <div className="answer-key-explanation-cell__image-wrap">
-          <img src={imageUrl} alt={label} className="answer-key-explanation-cell__img" />
+          <button type="button" className="answer-key-explanation-cell__preview" aria-label={label + " 확대"}
+            onClick={() => setPreviewOpen(true)}>
+            <img src={imageUrl} alt={label} className="answer-key-explanation-cell__img" />
+          </button>
+          {previewOpen && (
+            <AdminModal open type="inspect" width={MODAL_WIDTH.full} zIndex={1200}
+              onClose={() => setPreviewOpen(false)} trapFocus noMinimize>
+              <ModalHeader type="inspect" title={label + " 확대"} />
+              <ModalBody><img src={imageUrl} alt={label + " 확대 보기"} className="w-full" /></ModalBody>
+              <ModalFooter right={<Button onClick={() => setPreviewOpen(false)}>닫기</Button>} />
+            </AdminModal>
+          )}
           <div className="answer-key-explanation-cell__image-actions">
             <Button type="button" intent="ghost" size="sm" onClick={openFilePicker}>
               변경

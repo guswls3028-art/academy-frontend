@@ -2640,3 +2640,82 @@ for (const width of [390, 1366]) {
     await expect(page.getByText("3. OMR 답안지 다운로드")).toBeVisible();
   });
 }
+
+
+for (const width of [1366, 1100, 390]) {
+  test(`${width}px 워크북 캡처 등록과 개별 해설 교체는 오류 후에도 문항을 보존한다`, async ({ page }, testInfo) => {
+    const homework = { title: "합성 영어 문제집", max_score: 20, cutline_mode: "COUNT", cutline_value: 15,
+      source_exam_id: 9988, source_status: "none" };
+    await page.setViewportSize({ width, height: 880 });
+    await openLecture(page, { supplementTitle: "보강", patchTitles: [], createdHomeworkPayloads: [homework] });
+    const path = `${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${REGULAR_SESSION_ID}/assignments?assessment=homework%3A9961`;
+    const png = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 560; canvas.height = 160;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "white"; context.fillRect(0, 0, 560, 160);
+      context.fillStyle = "black"; context.font = "21px sans-serif";
+      context.fillText("1. Select the correct phrase.", 30, 42);
+      context.fillText("She reads the book every evening.", 30, 92);
+      context.fillRect(73, 98, 50, 2);
+      return canvas.toDataURL().split(",")[1];
+    }), "base64");
+    let version = 0;
+    const row = () => ({ id: 12, number: 1, page_index: 0, image_version: String(version),
+      problem_image_url: "captured", explanation_image_url: version > 1 ? "saved" : "" });
+    let failed = false;
+    await page.route("**/exams/9988/question-images/**", async route => {
+      if (route.request().method() === "GET") {
+        if (new URL(route.request().url()).searchParams.has("kind")) {
+          return route.fulfill({ contentType: "image/png", body: png });
+        }
+        return route.fulfill({ json: { status: homework.source_status, sources: [], items: version ? [row()] : [] } });
+      }
+      const body = route.request().postDataBuffer()!.toString("latin1");
+      expect(body).toContain('name="file"');
+      expect(body).toContain(version ? "explanation" : "problem");
+      if (!failed) {
+        failed = true;
+        return route.fulfill({ status: 400, json: { detail: "선택한 이미지를 다시 확인해 주세요." } });
+      }
+      version++;
+      homework.source_status = "review_required";
+      return route.fulfill({ json: { id: 12, number: 1, status: homework.source_status } });
+    });
+    await page.route("**/exams/9988/segmentation-review/", route => route.fulfill({
+      json: { exam_id: 9988, status: homework.source_status, grading_mode: "written", items: [{
+        ...row(), position: 1, engine: "manual", manual_images: true, included: true,
+        problem_image_url: "data:image/png;base64," + png.toString("base64"), explanation_image_url: "",
+      }] },
+    }));
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await openAssessmentWorkAction(page, "materials", "source");
+    const open = page.getByRole("button", { name: "캡처 등록·수정" });
+    await open.click();
+    const modal = page.getByRole("dialog").filter({ hasText: /문제·해설 이미지|새 문항 문제 이미지|1번 (문제|해설) 이미지/ });
+    await modal.getByRole("button", { name: "문항 추가" }).click();
+    const file = { name: "capture.png", mimeType: "image/png", buffer: png };
+    await modal.locator('input[type="file"]').setInputFiles(file);
+    const save = modal.getByRole("button", { name: "이미지 저장" });
+    await save.click();
+    await expect(modal.getByRole("alert")).toContainText("선택한 이미지를 다시 확인해 주세요.");
+    await expect(modal.getByAltText("1번 문제")).toBeVisible();
+    await save.click();
+    await modal.getByRole("button", { name: "1번 해설 등록" }).click();
+    await modal.locator('input[type="file"]').setInputFiles(file);
+    await modal.getByRole("button", { name: "이 이미지 자르기" }).click();
+    await modal.getByRole("button", { name: "영역 초기화" }).click();
+    await expect.poll(() => modal.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    await modal.screenshot({ path: testInfo.outputPath("crop.png") });
+    await modal.getByRole("button", { name: "선택 영역 저장" }).click();
+    await expect(modal.getByRole("button", { name: "1번 해설 확대·수정" })).toBeVisible();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openAssessmentWorkAction(page, "materials", "source");
+    await open.click();
+    await modal.getByRole("button", { name: "1번 문제 확대·수정" }).click();
+    await modal.getByRole("button", { name: "두 배로 확대" }).click();
+    await expect(modal.getByAltText("1번 문제")).toBeVisible();
+    await expect.poll(() => modal.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    expect(version).toBe(2);
+  });
+}

@@ -2,6 +2,9 @@ import api from "@/shared/api/axios";
 
 export type SegmentationReviewItem = {
   id: number;
+  image_version: string;
+  manual_images?: boolean;
+  manual_explanation?: boolean;
   position: number;
   number: number;
   detected_number: number | null;
@@ -79,6 +82,7 @@ export async function fetchSegmentationReview(examId: number) {
     items: (data.items ?? []).map((item) => ({
       ...item,
       id: Number(item.id),
+      image_version: String(item.image_version ?? ""),
       position: Number(item.position),
       number: Number(item.number),
       detected_number: item.detected_number == null ? null : Number(item.detected_number),
@@ -109,6 +113,7 @@ export async function approveSegmentationReview(
   examId: number,
   items: Array<{
     id: number;
+    image_version?: string;
     number: number;
     included: boolean;
     problem_crop_ratio?: number;
