@@ -88,7 +88,8 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
     {state.isError && <p role="alert">{extractApiError(state.error, "설정을 불러오지 못했습니다.")}</p>}
     {mutation.isError && <p role="alert" className={styles.error}>{extractApiError(mutation.error, "저장하지 못했습니다. 최신 상태를 확인해 주세요.")}</p>}
     {mutation.isPending && <p role="status">저장 중입니다…</p>}
-    {mutation.isSuccess && <p role="status">저장했습니다.</p>}
+    {mutation.isSuccess && <p role="status">{mutation.variables.method === "patch" ? "사진 채점 결과를 저장했습니다." : "Day 설정을 저장했습니다."}</p>}
+    {draft && !mutation.isPending && !stale && <p role="status">아직 저장하지 않은 Day 설정이 있습니다.</p>}
     {stale && day && <div className={styles.conflict}>
       <p role="alert">다른 곳에서 설정을 변경했습니다. 입력한 내용은 아래에 그대로 있습니다.</p>
       <details><summary>최신 설정과 비교하기</summary>
@@ -105,7 +106,7 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
     {payload && <Settings key={initialDay?.revision ?? "new"} day={initialDay} revision={revision} stale={stale}
       edit={() => {
         if (!draft) setDraft({ day: initialDay, revision });
-        if (!mutation.isPending) mutation.reset();
+        if (mutation.isSuccess || mutation.isError) mutation.reset();
       }}
       pending={mutation.isPending} save={(data) => mutation.mutate({ method: "put", data })} />}
     {payload && day && <>
