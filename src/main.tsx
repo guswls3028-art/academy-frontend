@@ -1,6 +1,7 @@
 // PATH: src/main.tsx
 // App Entry Point — Sentry 초기화 + 앱 마운트
 
+import { isReportPhotoPage } from "@/features/reportPhoto/link";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router";
@@ -32,7 +33,7 @@ import "./index.css";
 
 (window as Window & { __HPLUS_APP_BOOTSTRAPPED__?: boolean }).__HPLUS_APP_BOOTSTRAPPED__ = true;
 
-bootstrapStudentSupportSession();
+if (!isReportPhotoPage) bootstrapStudentSupportSession();
 stripHardReloadParam();
 
 /**
@@ -78,12 +79,12 @@ function installChunkReloadHandler() {
     reportClientException((e as PromiseRejectionEvent).reason?.name || "UnhandledRejection");
   });
 }
-installChunkReloadHandler();
+if (!isReportPhotoPage) installChunkReloadHandler();
 
 // ── Sentry 초기화 (production only) ──
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
-if (sentryDsn && import.meta.env.PROD) {
+if (!isReportPhotoPage && sentryDsn && import.meta.env.PROD) {
   Sentry.init({
     dsn: sentryDsn,
     environment: import.meta.env.MODE || "production",
@@ -129,7 +130,14 @@ if (sentryDsn && import.meta.env.PROD) {
   });
 }
 
-const RoutedAppContent = (
+// A recipient may already have a different account open in this browser.
+// Never mount the login, session renewal, analytics or role providers here.
+const ReportPhotoPage = React.lazy(() => import("@/features/reportPhoto/ReportPhotoPage"));
+const RoutedAppContent = isReportPhotoPage ? (
+  <React.Suspense fallback={<p role="status">성적표 제출 화면을 여는 중…</p>}>
+    <ReportPhotoPage />
+  </React.Suspense>
+) : (
   <ThemeProvider>
     <BrowserRouter>
       <QueryProvider>

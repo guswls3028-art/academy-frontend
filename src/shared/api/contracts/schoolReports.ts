@@ -12,6 +12,8 @@ type Ranks = { subject_rank?: number | null; school_rank?: number | null };
 export type ReportEvidence = {
   id: number; r2_key: string; original_name: string; size_bytes: number; content_type: string;
   status: "pending" | "verified";
+  photo_ocr_status?: "pending" | "completed" | "failed" | null;
+  photo_ocr_text?: string | null;
 };
 type EvidenceState = {
   require_evidence?: boolean; has_evidence?: boolean; evidence_files?: ReportEvidence[];
@@ -42,6 +44,26 @@ export type SchoolReportRosterFilters = {
 };
 
 const endpoint = "/results/school-reports/";
+export async function retryReportPhotoOcr(fileId: number) {
+  const { data } = await api.post<{ status: "pending" | "completed" }>(endpoint + "photo-ocr/" + fileId + "/retry/");
+  if (!["pending", "completed"].includes(data.status)) throw new Error("사진 읽기를 다시 시작하지 못했습니다.");
+  return data;
+}
+
+export async function submitReportPhoto(period: SchoolReportPeriod, file: File, signal: AbortSignal, childId?: number) {
+  if (period.source) throw new Error("학교 시험을 선택해 주세요.");
+  const body = new FormData();
+  body.append("file", file);
+  body.append("academic_year", String(period.academic_year));
+  body.append("semester", String(period.semester));
+  body.append("exam_round", period.exam_round);
+  if (childId != null) body.append("selected_student_id", String(childId));
+  const { data } = await api.post<{ status: "submitted"; exam_label: string }>(endpoint + "me/photo/", body, {
+    signal, timeout: 90_000, headers: childId == null ? undefined : { "X-Student-Id": String(childId) },
+  });
+  if (data.status !== "submitted") throw new Error("사진 접수를 확인하지 못했어요. 다시 시도해 주세요.");
+}
+
 export const schoolReportKeys = {
   all: ["school-reports"] as const,
   outstanding: (userId: number) => [...schoolReportKeys.outstandingRoot, userId] as const,

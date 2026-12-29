@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileText, Image as Photo } from "lucide-react";
 import { fetchPresignedMediaBlob } from "@/shared/api/axios";
 import { getPresignedUrl } from "@/shared/api/contracts/storage";
-import type { ReportEvidence } from "@/shared/api/contracts/schoolReports";
+import { retryReportPhotoOcr, schoolReportKeys, type ReportEvidence } from "@/shared/api/contracts/schoolReports";
+import { ICON } from "@/shared/ui/ds/iconSize";
 import styles from "./Roster.module.css";
 
 export default function ReportOriginal({ file }: { file: ReportEvidence }) {
+  const qc = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => retryReportPhotoOcr(file.id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: schoolReportKeys.all }),
+  });
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
-  const image = ["image/jpeg", "image/png"].includes(file.content_type);
+  const image = ["image/jpeg", "image/png", "image/webp"].includes(file.content_type);
   const Icon = image ? Photo : FileText;
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
@@ -49,9 +56,9 @@ export default function ReportOriginal({ file }: { file: ReportEvidence }) {
   return <div className={styles.original}>
     <button type="button" className={styles.expand} disabled={busy} onClick={() => void open()}
       aria-expanded={image ? !!url : undefined} aria-label={file.original_name + " " + action}>
-      <Icon size={15} aria-hidden />{file.original_name} · {busy ? "불러오는 중…" : action}
+      <Icon size={ICON.sm} aria-hidden />{file.original_name} · {busy ? "불러오는 중…" : action}
     </button>
-    <span>{file.status === "verified" ? "확인 완료" : "확인 대기"}</span>
+    <span>{file.photo_ocr_status ? "사진 접수" : file.status === "verified" ? "확인 완료" : "확인 대기"}</span>
     {url && <>
       <a href={url} download={file.original_name}>원본 저장</a>
       <img src={url} alt={file.original_name + " 원본"} onError={() => {
@@ -59,5 +66,20 @@ export default function ReportOriginal({ file }: { file: ReportEvidence }) {
       }} />
     </>}
     {error && <span role="alert">{error}</span>}
+    {file.photo_ocr_status === "pending" && <span role="status">점수 읽는 중</span>}
+    {file.photo_ocr_status === "failed" && <>
+      <span>사진은 접수됐지만 점수를 읽지 못했습니다.</span>
+      <button type="button" className={styles.expand} disabled={retry.isPending} onClick={() => retry.mutate()}>
+        {retry.isPending ? "다시 요청하는 중…" : "사진 다시 읽기"}
+      </button>
+      {retry.isError && <span role="alert">다시 읽기를 요청하지 못했습니다. 연결을 확인해 주세요.</span>}
+    </>}
+    {file.photo_ocr_status === "completed" && (
+      file.photo_ocr_text?.trim() ? <details className={styles.ocr}>
+        <summary>인식한 내용 보기 · 확인 전 초안</summary>
+        <p>원본과 대조해 주세요. 점수와 통계에 자동 반영되지 않습니다.</p>
+        <pre>{file.photo_ocr_text}</pre>
+      </details> : <span>읽은 내용이 없습니다. 사진 원본을 확인해 주세요.</span>
+    )}
   </div>;
 }

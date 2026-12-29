@@ -14,7 +14,7 @@ import RosterFilters, { type Criteria } from "./RosterFilters";
 import SchoolReportPeriodPicker from "./SchoolReportPeriodPicker";
 import { periodKey, schoolReportPeriodLabel } from "./period";
 import SchoolReportRosterTable from "./SchoolReportRosterTable";
-import SchoolReportChannels, { type AlimtalkReview } from "./SchoolReportChannels";
+import SchoolReportChannels, { type AlimtalkReview, type ReportMessage } from "./SchoolReportChannels";
 import AttachmentDownloads from "@/shared/ui/surveys/AttachmentDownloads";
 import styles from "./Roster.module.css";
 
@@ -22,6 +22,7 @@ const NotificationPreviewModal = lazy(() => import("@/shared/ui/notifications/No
 type Dispatch = { original: number[]; ids: number[]; key?: string; sent: number; skipped: number };
 type Student = { id: number; name: string; period: SchoolReportPeriod };
 const empty = { lectures: [], schools: [], grades: [], classes: [], tags: [] };
+const initialPhotoMemo = "로그인 없이 아래 개인 링크를 열고 성적표 사진 한 장을 제출해 주세요. 링크는 7일간 유효하며 다른 사람에게 전달하지 마세요.";
 
 export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   onOpenStudent: (student: Student) => void;
@@ -47,7 +48,8 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   const [includeToday, setIncludeToday] = useState(false);
   const [reviewed, setReviewed] = useState(new Set<number>());
   const [memo, setMemo] = useState("");
-  const [custom, setCustom] = useState(false);
+  const [photoMemo, setPhotoMemo] = useState(initialPhotoMemo);
+  const [messageChoice, setMessageChoice] = useState<ReportMessage>();
   const filters = { ...criteria, search: settled, status, page, ...(requireEvidence ? { require_evidence: true } : {}) };
   const roster = useQuery({
     queryKey: schoolReportKeys.roster(period, filters),
@@ -64,7 +66,8 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   })));
   const firstIds = data?.eligible_ids ?? rows.filter(row => row.can_request).map(row => row.student_id);
   const reminderIds = data?.remindable_ids ?? [];
-  const canTalk = !period.source && !requireEvidence && !!data?.alimtalk_available;
+  const canTalk = !period.source && !!data?.alimtalk_available && (!requireEvidence || !!data.alimtalk_memo_available);
+  const message = requireEvidence ? "photo" : messageChoice ?? (data?.alimtalk_memo_available ? "photo" : "standard");
   const currentPageOnly = !!data && !Array.isArray(data.alimtalk_eligible_ids) &&
     (data.count > rows.length || !!data.previous || !!data.next);
   const talkIds = Array.isArray(data?.alimtalk_eligible_ids) ? data.alimtalk_eligible_ids :
@@ -102,7 +105,8 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
     reset();
     setMode("first");
     setReviewed(new Set());
-    setCustom(false);
+    setMessageChoice(undefined);
+    setPhotoMemo(initialPhotoMemo);
     setMemo("");
     setOriginals(false);
     changePeriod(next);
@@ -238,12 +242,18 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
                   onApp={() => void dispatch()} onPreview={review => setAlimtalk({
                     ...review, reviewedToday: data.alimtalk_requested_today_ids && review.ids.filter(id => today.has(id)),
                   })} ids={alimtalkIds}
-                  unavailable={period.source ? "모의고사는 학생 앱에서 요청하세요." : requireEvidence
+                  unavailable={period.source ? "모의고사는 학생 앱에서 요청하세요." : requireEvidence && !canTalk
                     ? "원본 필수 요청은 학생 앱에서만 보냅니다." : !canTalk
                     ? "이 학원에서는 승인된 알림톡 양식을 사용할 수 없습니다." : ""}
                   currentPageOnly={currentPageOnly}
-                  memoAvailable={!!data.alimtalk_memo_available} custom={custom} setCustom={setCustom}
-                  memo={memo} setMemo={setMemo} reviewedCount={reviewed.size}
+                  memoAvailable={!!data.alimtalk_memo_available} message={message} setMessage={setMessageChoice}
+                  photoOnly={requireEvidence} memo={message === "photo" ? photoMemo : memo}
+                  setMemo={value => {
+                    if (message === "photo") {
+                      setPhotoMemo(value);
+                      if (!requireEvidence) setMessageChoice("photo");
+                    } else setMemo(value);
+                  }} reviewedCount={reviewed.size}
                 />
               </div>
             )}
@@ -264,7 +274,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
         <Suspense fallback={<p role="status">알림톡 미리보기를 여는 중…</p>}>
           <NotificationPreviewModal mode="manual" open label="학교 성적표 제출 요청" trigger="school_report_request" sendTo="student"
             contextSource={{ ...period, student_ids: alimtalk.ids, reviewed_today_ids: alimtalk.reviewedToday, ...(alimtalk.memo
-              ? { type: "school_report_memo", teacher_memo: alimtalk.memo }
+              ? { type: "school_report_memo", teacher_memo: alimtalk.memo, ...(alimtalk.photo ? { photo_link: true } : {}) }
               : { type: "school_report_request" }) }}
             onClose={() => {
               setAlimtalk(null);

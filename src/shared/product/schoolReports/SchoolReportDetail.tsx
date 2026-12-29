@@ -3,6 +3,7 @@ import { fetchSchoolReport, schoolReportKeys, type SchoolReportPeriod } from "@/
 import { Button, EmptyState } from "@/shared/ui/ds";
 import SchoolReportPeriodPicker from "./SchoolReportPeriodPicker";
 import SchoolReportScoreList from "./SchoolReportScoreList";
+import ReportOriginal from "./ReportOriginal";
 import { schoolReportPeriodLabel } from "./period";
 import styles from "./SchoolReports.module.css";
 
@@ -17,6 +18,7 @@ export default function SchoolReportDetail({ studentId, period, onChange, action
   const detail = useQuery({
     queryKey: schoolReportKeys.detail(studentId, period),
     queryFn: ({ signal }) => fetchSchoolReport(studentId, period, signal),
+    refetchInterval: query => query.state.data?.evidence_files?.some(file => file.photo_ocr_status === "pending") ? 15_000 : false,
   });
   const report = detail.data;
   const label = schoolReportPeriodLabel(period);
@@ -30,10 +32,12 @@ export default function SchoolReportDetail({ studentId, period, onChange, action
         <section className={styles.reveal} aria-label={report.student_name + " " + label + " 성적표"}>
           <div className={styles.heading}>
             <h3>{label} 성적표</h3>
-            <b>{report.status === "submitted" ? `${report.scores.length}과목 제출` : report.requested_at ? "요청함" : "미제출"}</b>
+            <b>{report.status === "submitted" ? report.scores.length ? `${report.scores.length}과목 제출` : "원본 제출 완료" : report.requested_at ? "요청함" : "미제출"}</b>
             {report.submitted_at && <small>마지막 제출 {moment.format(new Date(report.submitted_at))}</small>}
           </div>
-          {report.scores.length > 0 ? <SchoolReportScoreList report={report} staff /> :
+          {report.evidence_files?.filter(file => file.photo_ocr_status || !report.scores.length).map(file =>
+            <ReportOriginal key={file.id} file={file} />)}
+          {report.scores.length > 0 ? <SchoolReportScoreList report={report} staff /> : !report.has_evidence &&
             <p className={styles.empty}>{report.requested_at ? moment.format(new Date(report.requested_at)) + "에 요청했습니다. 아직 제출한 점수가 없습니다." : "이 시험에 제출한 점수가 없습니다."}</p>}
         </section>
       )}

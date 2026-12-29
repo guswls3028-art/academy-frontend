@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
 import {
-  fetchOwnSchoolReport, saveOwnSchoolReport, schoolReportKeys,
+  fetchOwnSchoolReport, saveOwnSchoolReport, schoolReportKeys, submitReportPhoto,
   type SchoolReportPeriod, type SchoolReportSubject,
 } from "@/shared/api/contracts/schoolReports";
 import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
+import { getParentStudentId } from "@/shared/api/parentStudentSelection";
+import ReportPhotoForm from "@/features/reportPhoto/ReportPhotoForm";
 import SchoolReportPeriodPicker from "@/shared/product/schoolReports/SchoolReportPeriodPicker";
 import { useReportPeriod } from "@/shared/product/schoolReports/useReportPeriod";
 import { periodKey, schoolReportPeriodLabel } from "@/shared/product/schoolReports/period";
@@ -29,19 +31,54 @@ export default function SchoolReportEntryPage() {
   const { user } = useAuth();
   const [period, setPeriod] = useReportPeriod();
   const filePath = "/student/submit/score?" + periodKey(period);
-  if (user?.tenantRole === "parent") return <Navigate to={filePath} replace />;
+  const parent = user?.tenantRole === "parent";
+  if (parent && period.source) return <Navigate to={filePath} replace />;
   return (
     <StudentPageShell
       title="학교 성적표 제출"
       actions={!period.source && <Link className="stu-btn stu-btn--secondary" to={filePath}>파일로 제출</Link>}
     >
-      <SchoolReportEntry
+      {parent ? <ParentPhoto key={periodKey(period)} period={period} onPeriodChange={setPeriod} /> : <SchoolReportEntry
         key={periodKey(period)}
         period={period}
         onPeriodChange={setPeriod}
-      />
+      />}
     </StudentPageShell>
   );
+}
+
+function ParentPhoto({ period, onPeriodChange }: {
+  period: SchoolReportPeriod; onPeriodChange: (next: SchoolReportPeriod) => void;
+}) {
+  const { user } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const child = user?.linkedStudents?.find(item => item.id === getParentStudentId());
+  return <div className={styles.page}>
+    <SchoolReportPeriodPicker period={period} disabled={busy} onChange={onPeriodChange} />
+    <section className={`stu-panel ${styles.panel}`}>
+      {child && !isStudentSupportWindow() ? <>
+        <h2>{child.name} 학생 · {schoolReportPeriodLabel(period)} 성적표</h2>
+        <PhotoUpload period={period} childId={child.id} onBusy={setBusy} />
+        {!busy && <Link className="stu-btn stu-btn--secondary" to={"/student/submit/score?" + periodKey(period)}>점수와 함께 사진·PDF 제출</Link>}
+      </> : <p role="alert">제출할 자녀를 먼저 선택해 주세요.</p>}
+    </section>
+  </div>;
+}
+
+function PhotoUpload({ period, childId, onBusy }: {
+  period: SchoolReportPeriod; childId?: number; onBusy: (busy: boolean) => void;
+}) {
+  const qc = useQueryClient();
+  return <ReportPhotoForm embedded onBusy={onBusy} upload={async (photo, signal) => {
+    if (isStudentSupportWindow() || childId !== (getParentStudentId() ?? undefined)) throw new Error("제출할 학생을 다시 확인해 주세요.");
+    try {
+      await submitReportPhoto(period, photo, signal, childId);
+    } catch (failure) {
+      throw new Error(extractApiError(failure, "사진을 보내지 못했어요. 연결을 확인하고 다시 시도해 주세요."));
+    }
+    void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
+    void qc.invalidateQueries({ queryKey: ["student-inventory"] });
+  }} />;
 }
 
 function SchoolReportEntry({ period, onPeriodChange }: {
@@ -56,6 +93,7 @@ function SchoolReportEntry({ period, onPeriodChange }: {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [sendingPhoto, setSendingPhoto] = useState(false);
   const report = useQuery({
     queryKey: schoolReportKeys.own(period),
     queryFn: ({ signal }) => fetchOwnSchoolReport(period, signal),
@@ -129,7 +167,7 @@ function SchoolReportEntry({ period, onPeriodChange }: {
 
   return (
     <div className={styles.page}>
-      <SchoolReportPeriodPicker available={report.data?.available_periods} period={period} disabled={save.isPending} onChange={(next) => void changePeriod(next)} />
+      <SchoolReportPeriodPicker available={report.data?.available_periods} period={period} disabled={save.isPending || sendingPhoto} onChange={(next) => void changePeriod(next)} />
       {report.isPending ? <p role="status" className={styles.muted}>성적표를 불러오는 중…</p>
         : report.isError ? (
           <EmptyState title="성적표를 불러오지 못했습니다" onRetry={() => void report.refetch()} />
@@ -218,20 +256,19 @@ function SchoolReportEntry({ period, onPeriodChange }: {
             ) : (
               <>
                 {!period.source && !readOnly && <div className={styles.photo}>
-                  <strong>{report.data.require_evidence && !report.data.has_evidence ? "선생님이 성적표 원본을 요청했어요" : "사진이나 PDF로 제출"}</strong>
-                  <span>{report.data.require_evidence && !report.data.has_evidence
-                    ? "점수만 저장하면 미제출로 남아요. 원본과 점수를 함께 보내세요."
-                    : "성적표에서 점수와 석차를 읽고 직접 수정할 수 있어요."}</span>
-                  <Link className="stu-btn stu-btn--primary" to={`/student/submit/score?${periodKey(period)}`}>
+                  <strong>{report.data.require_evidence && !report.data.has_evidence ? "선생님이 성적표 원본을 요청했어요" : report.data.has_evidence ? "성적표 원본을 받았어요" : "사진 한 장으로 제출"}</strong>
+                  {!report.data.has_evidence && <PhotoUpload period={period} onBusy={setSendingPhoto} />}
+                  {!sendingPhoto && <span>점수도 직접 보내거나 PDF를 올리려면 아래에서 제출하세요.</span>}
+                  {!sendingPhoto && <Link className="stu-btn stu-btn--secondary" to={`/student/submit/score?${periodKey(period)}`}>
                     {report.data.has_evidence ? "새 성적표 원본 제출" : "성적표 사진·PDF 제출"}
-                  </Link>
+                  </Link>}
                 </div>}
                 {report.data.scores.length > 0
                   ? <SchoolReportScoreList report={report.data} />
                   : period.source && <p className={styles.muted}>성적표 원본과 영역별 점수를 함께 제출해 주세요.</p>}
                 {!readOnly && (period.source ?
                   <Link className="stu-btn stu-btn--primary" to={`/student/submit/score?${periodKey(period)}`}>모의고사 성적표 제출</Link> :
-                  !report.data.require_evidence && <button type="button" className="stu-btn stu-btn--secondary" onClick={startEditing}>
+                  !sendingPhoto && !report.data.require_evidence && <button type="button" className="stu-btn stu-btn--secondary" onClick={startEditing}>
                     {report.data.direct_scores.length > 0 ? "입력한 점수 수정" : "점수 직접 입력"}
                   </button>
                 )}
