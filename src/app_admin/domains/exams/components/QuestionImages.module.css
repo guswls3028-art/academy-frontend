@@ -1,0 +1,31 @@
+.body { display:grid; gap:14px; min-width:0; color:var(--color-text-primary); font-size:14px; line-height:1.55; }
+.body > * { min-width:0; overflow-wrap:anywhere; }
+.body p { margin:0; color:var(--color-text-secondary); }
+.actions, .number { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.actions > span { color:var(--color-text-secondary); font-size:13px; }
+.number { font-weight:700; }
+.number input { width:90px; border:1px solid var(--color-border-divider); border-radius:8px; padding:8px; }
+.body .notice { padding:12px; background:var(--color-bg-surface); color:var(--color-brand-primary); font-weight:700; }
+.body .error { color:var(--color-error, #bb2734); }
+.pair { display:grid; grid-template-columns:54px repeat(2,minmax(0,1fr)); align-items:center; gap:12px; padding-block:12px; border-bottom:1px solid var(--color-border-divider); }
+.tile, .inspect { min-width:0; background:var(--color-bg-surface); color:var(--color-brand-primary); cursor:zoom-in; padding:0; border:1px solid var(--color-border-divider); border-radius:10px; overflow:hidden; transition:border-color .15s,transform .15s; }
+.tile { display:grid; gap:8px; align-content:center; min-height:80px; padding:10px; font-weight:700; }
+.saved { display:grid; min-height:80px; place-items:center; }
+.tile img { width:100%; height:150px; object-fit:contain; }
+.inspect { display:block; width:100%; }
+.tile:is(:hover,:focus-visible), .inspect:is(:hover,:focus-visible) { border-color:var(--color-brand-primary); transform:translateY(-1px); }
+.viewport { overflow:auto; max-height:55dvh; border:1px solid var(--color-border-divider); background:white; border-radius:10px; }
+.image { width:100%; }
+.image[data-zoom="true"] { width:200%; }
+.image img, .image svg { width:100%; height:auto; max-height:none; display:block; }
+@media (max-width:600px) {
+  .pair { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .pair strong { grid-column:1/-1; }
+  .tile { font-size:12px; }
+  .tile img { height:100px; }
+  .actions button { min-height:42px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .tile, .inspect { transition:none; }
+  .tile:is(:hover,:focus-visible), .inspect:is(:hover,:focus-visible) { transform:none; }
+}

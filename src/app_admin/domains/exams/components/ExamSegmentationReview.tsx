@@ -13,6 +13,8 @@ import {
   type SegmentationReviewItem,
 } from "../api/segmentationReview";
 import { adminExamsQueryKeys } from "../queryKeys";
+import QuestionImages from "./QuestionImages";
+import imageStyles from "./QuestionImages.module.css";
 import styles from "./ExamSegmentationReview.module.css";
 
 type ExplanationVariant = "reconstructed" | "source_attachment";
@@ -159,7 +161,7 @@ export default function ExamSegmentationReview({
         </div>
       )}
       <ReviewForm
-        key={JSON.stringify([examId, data.items.map((item) => item.id)])}
+        key={JSON.stringify([examId, data.items[0]?.id])}
         examId={examId}
         data={data}
         readError={review.isError}
@@ -176,6 +178,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
   onApproved?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<{ row: DraftItem; kind: "problem" | "explanation" } | null>(null);
   const [edits, setEdits] = useState<Record<number, Partial<DraftItem>>>({});
   const [mixedEdit, setMixedEdit] = useState<{ previous: number; input: string } | null>(null);
   const [failedPreviews, setFailedPreviews] = useState<Record<number, string>>({});
@@ -189,6 +192,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
     explanationVariant: "reconstructed",
     includeExplanationText: !item.explanation_text_requires_review,
     ...edits[item.id],
+    ...(!item.crop_adjustable ? { problem_crop_ratio: item.problem_crop_ratio } : {}),
   }));
   const issues = reviewIssues(data);
   const needsCheck = data.requires_segmentation_acknowledgement;
@@ -196,7 +200,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
   const warnings = needsCheck ? JSON.stringify([
     issues, data.grading_mode, data.choice_question_count,
     data.items.map((item) => [
-      item.id, item.number, item.detected_number, item.page_index, item.included,
+      item.id, item.image_version, item.number, item.detected_number, item.page_index, item.included,
       item.answer, item.explanation_text, item.problem_crop_ratio, item.quality_flags,
     ]),
   ]) : null;
@@ -253,6 +257,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
         examId,
         items.map((item, index) => ({
           id: item.id,
+          image_version: item.image_version || undefined,
           number: item.included ? Number(item.numberInput) : item.number,
           included: item.included,
           problem_crop_ratio: item.included && item.crop_adjustable &&
@@ -307,6 +312,22 @@ function ReviewForm({ examId, data, readError, onApproved }: {
 
   return (
     <section className={styles.review} aria-labelledby="segmentation-review-title">
+      {editing && <QuestionImages examId={examId}
+        initial={{
+          ...editing,
+          attachment: editing.kind === "explanation" && editing.row.explanationVariant === "source_attachment"
+            ? editing.row.source_attachment_image_url : undefined,
+          preview: editing.kind === "problem" && editing.row.crop_adjustable && !previewFailed(editing.row)
+            ? <ProblemCropPreview item={editing.row} failed={false} onFailure={() => setFailedPreviews(current => ({
+              ...current, [editing.row.id]: editing.row.explanation_image_url,
+            }))} /> : undefined,
+        }}
+        onSaved={(id, kind) => {
+          update(id, kind === "explanation" ? { explanationVariant: "reconstructed" } : {});
+          feedback.success("검수 이미지가 저장됐습니다. 문항을 확인한 뒤 확정해 주세요.");
+        }}
+        onClose={() => setEditing(null)}
+      />}
       <header className={styles.reviewHeader}>
         <div>
           <span className={styles.eyebrow}>확정 전 마지막 확인</span>
@@ -323,11 +344,14 @@ function ReviewForm({ examId, data, readError, onApproved }: {
       </header>
 
       <div className={styles.sourceLine}>
-        <Badge tone="info" shape="square">원본 보존</Badge>
+        <Badge tone="info" shape="square">{data.source_filename ? "원본 보존" : "직접 등록"}</Badge>
         {usesHangulBodyEndnotes && (
           <Badge tone="success" shape="square">한글 본문·미주 분리</Badge>
         )}
-        <span>{data.source_filename || "업로드 시험지"}</span>
+        {data.source_filename && <span>{data.source_filename}</span>}
+        {items.some(item => item.manual_images) && (
+          <span>직접 수정한 이미지가 있어 원본 재인식은 잠깁니다. 빠진 문항은 확정 전에 추가하세요. 확정 후에도 이미지 교체는 가능합니다.</span>
+        )}
       </div>
 
       {(data.paired_source_status === "partial" || needsCheck || issues.length > 0) && (
@@ -453,8 +477,12 @@ function ReviewForm({ examId, data, readError, onApproved }: {
             <figure className={styles.proofPane}>
               <figcaption>
                 문제 이미지
+                <Button type="button" size="sm" intent="secondary" disabled={readError || approve.isPending}
+                  onClick={() => setEditing({ row: item, kind: "problem" })}>
+                  {item.problem_image_url ? "확대·수정" : "문제 등록"}
+                </Button>
                 <span className={styles.sourceNumber}>
-                  원본 {item.page_index + 1}쪽
+                  {item.engine === "manual" ? "직접 등록" : `원본 ${item.page_index + 1}쪽`}
                   {item.detected_number != null && !item.quality_flags.includes("number_unverified")
                     ? ` · ${item.detected_number}번` : ""}
                 </span>
@@ -465,6 +493,8 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                 )}
               </figcaption>
               {item.problem_image_url ? (
+                <button className={imageStyles.inspect} type="button" disabled={approve.isPending || readError}
+                  aria-label={`${item.numberInput}번 문제 확대·수정`} onClick={() => setEditing({ row: item, kind: "problem" })}>
                 <ProblemCropPreview
                   item={item}
                   failed={previewFailed(item)}
@@ -473,6 +503,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                     setAcknowledged(null);
                   }}
                 />
+                </button>
               ) : <div className={styles.missing}>문제 이미지 없음</div>}
               {previewFailed(item) ? (
                 <div role="alert" className={styles.cropControl}>
@@ -516,8 +547,12 @@ function ReviewForm({ examId, data, readError, onApproved }: {
             <figure className={`${styles.proofPane} ${styles.explanationPane}`}>
               <figcaption>
                 {item.explanationVariant === "source_attachment"
-                  ? "삽입 그림 원본"
-                  : "번호 확정 원문 해설"}
+                  ? item.source_render_mode === "source_region_preserved" ? "원본 페이지" : "삽입 그림 원본"
+                  : item.manual_explanation ? "직접 등록한 해설" : "번호 확정 원문 해설"}
+                <Button type="button" size="sm" intent="secondary" disabled={readError || approve.isPending}
+                  onClick={() => setEditing({ row: item, kind: "explanation" })}>
+                  {item.explanation_image_url ? "확대·수정" : "해설 등록"}
+                </Button>
                 {item.has_teacher_explanation && <Badge tone="success" size="sm">보존됨</Badge>}
                 {item.explanation_missing && <Badge tone="warning" size="sm">미인식</Badge>}
               </figcaption>
@@ -529,7 +564,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                     disabled={!item.included || approve.isPending}
                     onClick={() => update(item.id, { explanationVariant: "reconstructed" })}
                   >
-                    본문·수식 <small>권장</small>
+                    {item.manual_explanation ? "직접 등록" : item.source_render_mode === "source_region_preserved" ? "해설 영역" : "본문·수식"} <small>권장</small>
                   </button>
                   <button
                     type="button"
@@ -537,13 +572,15 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                     disabled={!item.included || approve.isPending}
                     onClick={() => update(item.id, { explanationVariant: "source_attachment" })}
                   >
-                    삽입 그림 <small>직접 확인</small>
+                    {item.source_render_mode === "source_region_preserved" ? "원본 페이지" : "삽입 그림"} <small>직접 확인</small>
                   </button>
                 </div>
               )}
               {(item.explanationVariant === "source_attachment"
                 ? item.source_attachment_image_url
                 : item.explanation_image_url) ? (
+                <button className={imageStyles.inspect} type="button" disabled={approve.isPending || readError}
+                  aria-label={`${item.numberInput}번 해설 확대·수정`} onClick={() => setEditing({ row: item, kind: "explanation" })}>
                 <img
                   src={item.explanationVariant === "source_attachment"
                     ? item.source_attachment_image_url
@@ -551,6 +588,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                   alt={`${item.numberInput}번 ${item.explanationVariant === "source_attachment" ? "삽입 그림" : "번호 확정 원문 해설"}`}
                   loading="lazy"
                 />
+                </button>
               ) : item.explanation_text ? (
                 <div className={styles.ocrText}>
                   <Badge tone="warning" size="sm">원본 자동 인식 · 검수 필요</Badge>
@@ -570,7 +608,10 @@ function ReviewForm({ examId, data, readError, onApproved }: {
               )}
               {item.source_attachment_image_url && (
                 <small className={styles.explanationGuidance} data-warning={item.explanationVariant === "source_attachment" ? "" : undefined}>
-                  {item.explanationVariant === "source_attachment"
+                  {item.source_render_mode === "source_region_preserved"
+                    ? "해설 영역에 빠진 풀이가 있으면 원본 페이지와 대조해 잘라 주세요."
+                    : item.manual_explanation ? "저장한 해설과 원본을 대조해 주세요."
+                    : item.explanationVariant === "source_attachment"
                     ? "삽입 그림에는 표지나 인접 문항이 섞일 수 있습니다. 왼쪽 문제와 같을 때만 확정하세요."
                     : "한글 미주 번호에 직접 연결된 본문과 수식을 재현했습니다."}
                 </small>

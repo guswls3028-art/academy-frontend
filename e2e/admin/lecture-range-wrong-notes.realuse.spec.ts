@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import JSZip from "jszip";
 import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
+import { openAssessmentWorkAction } from "../helpers/openAssessmentWorkAction";
 import { verifyStudentHomeAppearance } from "../helpers/studentHomeAppearance";
 import { openRangeWrongNotes } from "../helpers/openRangeWrongNotes";
 import { writeWrongNoteEntryObservation } from "../helpers/wrongNoteEntryObservation";
@@ -39,9 +40,10 @@ async function paper(title: string) {
 
 async function approvePaper(request: APIRequestContext, examId: number, title: string, answers: number[]) {
   scope.uploads.push(examId);
+  const original = await paper(title);
   const upload = await request.post(`${QA_API}/api/v1/exams/pdf-extract/`, {
     headers: { Authorization: `Bearer ${scope.token}`, "X-Tenant-Code": QA_TENANT },
-    multipart: { exam_id: String(examId), file: { name: "qa-paper.pdf", mimeType: "application/pdf", buffer: await paper(title) } },
+    multipart: { exam_id: String(examId), file: { name: "qa-paper.pdf", mimeType: "application/pdf", buffer: original } },
   });
   expect(upload.status()).toBe(202);
   const reviewPath = `/exams/${examId}/segmentation-review/`;
@@ -62,6 +64,57 @@ async function approvePaper(request: APIRequestContext, examId: number, title: s
   expect(keys.results.map(key => key.answers)).toEqual([
     Object.fromEntries(questions.map(q => [q.id, String(answers[q.number - 1])])),
   ]);
+  return { original, firstId: questions.find(q => q.number === 1)!.id };
+}
+
+async function reviseFirstProblem(
+  page: Page, examId: number, paper: Awaited<ReturnType<typeof approvePaper>>,
+) {
+  const path = `/api/v1/exams/${examId}/question-images/`;
+  const tile = page.getByRole("button", { name: "1번 문제 확대·수정", exact: true });
+  const preview = tile.locator("img");
+  async function openImages() {
+    await openAssessmentWorkAction(page, "materials", "source");
+    await page.getByRole("button", { name: "문항 이미지 확인·수정", exact: true }).click();
+    await expect(preview).toBeVisible({ timeout: 30_000 });
+    return preview.evaluate(async (image: HTMLImageElement) => {
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    });
+  }
+  const previous = await openImages();
+  await tile.click();
+  const original = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === "GET" && url.pathname === path
+      && url.searchParams.get("source") === "original" && url.searchParams.get("kind") === "problem";
+  });
+  await page.getByRole("button", { name: "등록 원본에서 자르기", exact: true }).click();
+  expect((await (await original).body()).equals(paper.original)).toBe(true);
+  const editor = page.getByRole("region", { name: "이미지 직접 자르기" });
+  await editor.getByRole("button", { name: "영역 초기화" }).click();
+  // The 595×842pt fixture has a title at 40pt and stems at 90pt and 233pt.
+  // Keep the first stem, diagram and choices with a distinct margin.
+  await editor.getByLabel("너비 %").fill("39");
+  await editor.getByLabel("높이 %").fill("15");
+  await editor.getByLabel("위 %").fill("8");
+  const size = await editor.locator("canvas").evaluate((canvas: HTMLCanvasElement) => [
+    Math.round(canvas.width * .39), Math.round(canvas.height * .15),
+  ]);
+  expect(size).not.toEqual(previous);
+  const saved = page.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname === path);
+  await editor.getByRole("button", { name: "선택 영역 저장" }).click();
+  expect(await (await saved).json()).toMatchObject({ id: paper.firstId, number: 1, status: "ready" });
+  await expect(page.getByText("1번 문제 이미지를 저장했습니다.", { exact: true })).toBeVisible();
+  await expect(preview).toHaveJSProperty("naturalWidth", size[0], { timeout: 30_000 });
+  await expect(preview).toHaveJSProperty("naturalHeight", size[1]);
+  await assertNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await openImages()).toEqual(size);
+  await assertNoHorizontalOverflow(page);
+  return size;
 }
 
 test.afterEach(async ({ request }) => {
@@ -112,12 +165,17 @@ test("선생님이 1~2차시 시험·과제에서 번호를 입력해 학생별 
   });
   const book = await expectApi<{ source_exam_id: number }>(request, "POST", `/homeworks/${hw.id}/source-exam/`, scope.token);
   await expectApi(request, "PUT", `/homework/assignments/?homework_id=${hw.id}`, scope.token, { enrollment_ids: ids });
-  await approvePaper(request, exam.id, "Synthetic exam", [1, 2, 3, 4, 5]);
+  const approved = await approvePaper(request, exam.id, "Synthetic exam", [1, 2, 3, 4, 5]);
   await approvePaper(request, book.source_exam_id, "Synthetic workbook", [5, 4, 3, 2, 1]);
 
   await seedBrowserAuth(page, tokens);
   await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto(`${QA_BASE}/workspace/lectures/${lecture.id}/sessions/${sessions[0]}/scores`);
+  const session = `${QA_BASE}/workspace/lectures/${lecture.id}/sessions/${sessions[0]}`;
+  await page.goto(`${session}/exams?examId=${exam.id}&examTab=assets`);
+  await acknowledgeInitialAccountPromptsIfVisible(page);
+  const [editedWidth, editedHeight] = await reviseFirstProblem(page, exam.id, approved);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto(`${session}/scores`);
   await acknowledgeInitialAccountPromptsIfVisible(page);
   async function open(width: 390 | 1366) {
     try {
@@ -216,7 +274,7 @@ test("선생님이 1~2차시 시험·과제에서 번호를 입력해 학생별 
   expect(download.suggestedFilename()).toBe("1-2차시_학생별_오답노트.zip");
   const archive = await JSZip.loadAsync(await readFile((await download.path())!));
   expect(Object.keys(archive.files)).toHaveLength(2);
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const { getDocument, OPS } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   for (const student of [first, second]) {
     const enrollment = enrolled.find(e => e.student.id === student.id)!;
     const entry = archive.file(`${student.name}_${enrollment.id}_오답노트.pdf`);
@@ -225,11 +283,17 @@ test("선생님이 1~2차시 시험·과제에서 번호를 입력해 학생별 
     try {
       const pdf = await task.promise;
       const pages: string[] = [];
+      let editedImages = 0;
       for (let i = 1; i <= pdf.numPages; i++) {
-        const content = await (await pdf.getPage(i)).getTextContent();
+        const sheet = await pdf.getPage(i);
+        const content = await sheet.getTextContent();
+        const ops = await sheet.getOperatorList();
+        editedImages += ops.fnArray.filter((op, index) => op === OPS.paintImageXObject
+          && ops.argsArray[index][1] === editedWidth && ops.argsArray[index][2] === editedHeight).length;
         pages.push(content.items.flatMap(item => "str" in item ? [item.str] : []).join(" "));
       }
       const all = pages.join("\n");
+      expect(editedImages).toBe(student.id === first.id ? 1 : 0);
       expect(all).toContain(student.name);
       expect(all).not.toContain(student.id === first.id ? second.name : first.name);
       expect([...all.matchAll(/정답\s+([1-5])(?:\s|$)/g)].map(match => match[1]))

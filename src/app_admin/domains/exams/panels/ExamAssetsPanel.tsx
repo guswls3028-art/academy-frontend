@@ -6,9 +6,11 @@ import formStyles from "@/shared/ui/assessment/AssessmentSetupForm.module.css";
 import { extractApiError } from "@/shared/utils/extractApiError";
 
 import { useAdminExam } from "../hooks/useAdminExam";
+import { useHasManualReview } from "../hooks/useHasManualReview";
 import { useExamAssets } from "../hooks/useExamAssets";
 import AssetUploadSection from "../components/assets/AssetUploadSection";
 import ExamPdfUploadModal from "../components/ExamPdfUploadModal";
+import QuestionImages from "../components/QuestionImages";
 import ExamSegmentationReview from "../components/ExamSegmentationReview";
 import BlockReason from "../components/BlockReason";
 
@@ -18,19 +20,21 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
   const { data: exam, isError, isFetching, refetch } = useAdminExam(examId);
   const assetsQuery = useExamAssets(examId);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [imagesOpen, setImagesOpen] = useState(false);
   const [cutOpen, setCutOpen] = useState(false);
   const learning = useLearningFeatures();
+  const hasManualReview = useHasManualReview(examId);
 
   if (!exam) return null;
 
   const isTemplate = exam.exam_type === "template";
   const canUploadRegularSource =
-    !isTemplate && ["none", "failed", "conversion_required", "review_required"].includes(exam.segmentation_status);
+    !isTemplate && !hasManualReview && ["none", "failed", "conversion_required", "review_required"].includes(exam.segmentation_status);
   const status = exam.segmentation_status;
   const statusCopy = status === "processing"
     ? "문항을 분리하고 있습니다. 완료되면 이 화면에 반영됩니다."
     : status === "review_required"
-      ? "자동 분리된 문제·정답·선생님 원본 해설을 확인하세요. 빠진 자료는 원본을 보완해 다시 인식할 수 있습니다."
+      ? "자동 분리된 문제·정답·선생님 원본 해설을 확인하세요. 이미지를 눌러 확대하거나 해당 문항만 수정할 수 있습니다."
     : status === "ready"
       ? `${exam.source_filename || "원본 시험지"}의 문항 분리가 완료되었습니다.`
       : status === "conversion_required"
@@ -87,6 +91,18 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
             </Button>
           )}
         </div>
+
+        {!isTemplate && status !== "processing" && (exam.structure_owner_id ?? exam.id) === exam.id && (
+          <div className={formStyles.inlineStatus}>
+            <div><strong>문제·해설 이미지</strong>
+              <p>캡처를 붙여넣거나 PDF에서 필요한 문항만 잘라 등록합니다.</p>
+            </div>
+            <Button size="sm" type="button" intent="secondary" disabled={isError} onClick={() => setImagesOpen(true)}>
+              {status === "ready" ? "문항 이미지 확인·수정" : "캡처 등록·수정"}
+            </Button>
+          </div>
+        )}
+        {imagesOpen && <QuestionImages key={examId} examId={examId} onClose={() => setImagesOpen(false)} />}
 
         {learning && status !== "processing" && (
           <div className={formStyles.inlineStatus}>
