@@ -7,19 +7,25 @@ import WeeklyOmrReportDetails from "@/shared/ui/assessment/WeeklyOmrReportDetail
 import { photoMarkCounts, photoMarks } from "@/shared/ui/assessment/weeklyOmrChoices";
 import { Button } from "@/shared/ui/ds";
 import WeeklyOmrPhotoReview from "./WeeklyOmrPhotoReview";
+import { WeeklyOmrSettingsDiff } from "./WeeklyOmrSettingsDiff";
 import styles from "@/shared/ui/assessment/WeeklyOmr.module.css";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { downloadWeeklyOmrReport } from "./downloadWeeklyOmrReport";
 
 type StaffDay = NonNullable<WeeklyOmrStaffState["day"]>;
 
-function Settings({ day, revision, edit, save, pending, stale }: {
+function Settings({ day, revision, edit, save, pending, conflict }: {
   day: StaffDay | null; revision: string | null; edit: () => void;
-  save: (values: Record<string, unknown>) => void; pending: boolean; stale: boolean;
+  save: (values: Record<string, unknown>) => void; pending: boolean;
+  conflict?: { latest: StaffDay; resume: () => void; discard: () => void };
 }) {
-  return <form onChange={edit} onSubmit={(event) => {
+  const [values, setValues] = useState<FormData>();
+  return <form onChange={event => {
+    setValues(new FormData(event.currentTarget));
+    edit();
+  }} onSubmit={(event) => {
     event.preventDefault();
-    if (pending || stale) return;
+    if (pending || conflict) return;
     const data = new FormData(event.currentTarget);
     const answerKey = String(data.get("answer_key") ?? "").replace(/\s/g, "");
     const input = event.currentTarget.elements.namedItem("question_types") as HTMLTextAreaElement;
@@ -39,6 +45,17 @@ function Settings({ day, revision, edit, save, pending, stale }: {
       question_types: labels.length ? Array.from(answerKey, (_, i) => labels[i] ?? "") : [],
     });
   }}>
+    {conflict && values && <div className={styles.conflict}>
+      <p role="alert">다른 곳에서 설정을 변경했습니다. 입력한 내용은 아래에 그대로 있습니다.</p>
+      <details><summary>최신 설정과 비교하기</summary>
+        <WeeklyOmrSettingsDiff values={values} latest={conflict.latest} />
+        <p>내 입력으로 계속하면 다음 저장 시 최신 설정 전체를 바꾸고 다시 채점합니다.</p>
+        <div className={styles.actions}>
+          <Button type="button" size="sm" disabled={pending} onClick={conflict.resume}>내 입력으로 편집 계속</Button>
+          <Button type="button" size="sm" disabled={pending} onClick={conflict.discard}>내 입력을 버리고 최신 설정 사용</Button>
+        </div>
+      </details>
+    </div>}
     <fieldset aria-label="Day OMR 설정" className={styles.day} disabled={pending}>
       <div className={styles.fields}>
         <label>주차<input name="week" type="number" defaultValue={day?.week ?? 1} min="1" max="52" required /></label>
@@ -53,7 +70,7 @@ function Settings({ day, revision, edit, save, pending, stale }: {
         </label>
       </details>
       <label><input name="online" type="checkbox" defaultChecked={day?.online ?? true} /> 온라인 OMR 제출 허용</label>
-      <div><Button type="submit" intent="primary" disabled={pending || stale}>{revision ? "정답 저장·재채점" : "Day OMR 등록"}</Button></div>
+      <div><Button type="submit" intent="primary" disabled={pending || !!conflict}>{revision ? "정답 저장·재채점" : "Day OMR 등록"}</Button></div>
     </fieldset>
   </form>;
 }
@@ -86,24 +103,16 @@ export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
     <header className={styles.header}><h2>주간지 숙제 OMR</h2><Button size="sm" disabled={mutation.isPending || state.isFetching} onClick={() => void state.refetch()}>새로고침</Button></header>
     {state.isPending && <p role="status">설정을 불러오는 중…</p>}
     {state.isError && <p role="alert">{extractApiError(state.error, "설정을 불러오지 못했습니다.")}</p>}
-    {mutation.isError && <p role="alert" className={styles.error}>{extractApiError(mutation.error, "저장하지 못했습니다. 최신 상태를 확인해 주세요.")}</p>}
+    {mutation.isError && !stale && <p role="alert" className={styles.error}>{extractApiError(mutation.error, "저장하지 못했습니다. 최신 상태를 확인해 주세요.")}</p>}
     {mutation.isPending && <p role="status">저장 중입니다…</p>}
     {mutation.isSuccess && <p role="status">{mutation.variables.method === "patch" ? "사진 채점 결과를 저장했습니다." : "Day 설정을 저장했습니다."}</p>}
     {draft && !mutation.isPending && !stale && <p role="status">아직 저장하지 않은 Day 설정이 있습니다.</p>}
-    {stale && day && <div className={styles.conflict}>
-      <p role="alert">다른 곳에서 설정을 변경했습니다. 입력한 내용은 아래에 그대로 있습니다.</p>
-      <details><summary>최신 설정과 비교하기</summary>
-        <p>{day.week}주차 · Day {day.day} · {day.first_number}번부터 · 달성 기준 {day.threshold}% · 온라인 제출 {day.online ? "허용" : "마감"}</p>
-        <p>정답 {day.answer_key}</p>
-        <ol start={day.first_number}>{Array.from(day.answer_key, (_, i) => <li key={i}>{day.question_types?.[i] || "미지정"}</li>)}</ol>
-        <p>내 입력으로 계속하면 다음 저장 시 최신 설정 전체를 바꾸고 다시 채점합니다.</p>
-        <div className={styles.actions}>
-          <Button size="sm" disabled={mutation.isPending} onClick={() => { mutation.reset(); setDraft({ day: initialDay, revision: day.revision }); }}>내 입력으로 편집 계속</Button>
-          <Button size="sm" disabled={mutation.isPending} onClick={() => { mutation.reset(); setDraft(undefined); }}>내 입력을 버리고 최신 설정 사용</Button>
-        </div>
-      </details>
-    </div>}
-    {payload && <Settings key={initialDay?.revision ?? "new"} day={initialDay} revision={revision} stale={stale}
+    {payload && <Settings key={initialDay?.revision ?? "new"} day={initialDay} revision={revision}
+      conflict={stale && day ? {
+        latest: day,
+        resume: () => { mutation.reset(); setDraft({ day: initialDay, revision: day.revision }); },
+        discard: () => { mutation.reset(); setDraft(undefined); },
+      } : undefined}
       edit={() => {
         if (!draft) setDraft({ day: initialDay, revision });
         if (mutation.isSuccess || mutation.isError) mutation.reset();
