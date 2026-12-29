@@ -2,7 +2,8 @@ import { useId } from "react";
 import { Button } from "@/shared/ui/ds";
 import styles from "./Roster.module.css";
 
-export type AlimtalkReview = { ids: number[]; remaining: number[]; memo?: string; reviewedToday?: number[] };
+export type AlimtalkReview = { ids: number[]; remaining: number[]; memo?: string; reviewedToday?: number[]; photo?: boolean };
+export type ReportMessage = "photo" | "standard" | "custom";
 
 type Props = {
   mode: "first" | "reminder" | "alimtalk";
@@ -14,8 +15,9 @@ type Props = {
   ids: number[];
   reviewedCount: number;
   memoAvailable: boolean;
-  custom: boolean;
-  setCustom: (value: boolean) => void;
+  photoOnly: boolean;
+  message: ReportMessage;
+  setMessage: (value: ReportMessage) => void;
   memo: string;
   setMemo: (value: string) => void;
   onApp: () => void;
@@ -35,15 +37,17 @@ function memoError(value: string) {
 
 export default function SchoolReportChannels({
   mode, selectedCount, disabled, busy, unavailable, currentPageOnly, ids, reviewedCount,
-  memoAvailable, custom, setCustom, memo, setMemo, onApp, onPreview,
+  memoAvailable, photoOnly, message, setMessage, memo, setMemo, onApp, onPreview,
 }: Props) {
   const helpId = useId();
+  const photo = message === "photo";
+  const custom = message !== "standard";
   const error = !custom ? "" : memoAvailable ? memoError(memo) : "직접 작성 양식을 사용할 수 없습니다. 기본 문구를 선택하세요.";
   const count = Math.min(limit, ids.length);
   const excluded = selectedCount - ids.length;
   const preview = (
     <Button size="sm" intent={mode === "alimtalk" || custom ? "primary" : "secondary"} disabled={disabled || !count || !!error}
-      onClick={() => onPreview({ ids: ids.slice(0, limit), remaining: ids.slice(limit), memo: custom ? memo.trim() : undefined })}>
+      onClick={() => onPreview({ ids: ids.slice(0, limit), remaining: ids.slice(limit), memo: custom ? memo.trim() : undefined, photo })}>
       알림톡 미리보기{ids.length > limit ? " · " + count + "명" : ""}
     </Button>
   );
@@ -71,10 +75,14 @@ export default function SchoolReportChannels({
           {currentPageOnly && <p className={styles.warning}>이 페이지의 학생만 알림톡으로 보낼 수 있습니다. 다른 페이지는 따로 확인하세요.</p>}
           {ids.length > limit && <p className={styles.notice}>이번에는 앞 100명만 확인합니다. 남은 {ids.length - limit}명은 다음 미리보기에서 따로 확정하세요.</p>}
           {!!reviewedCount && <p className={styles.notice}>이 시험에서 발송을 확정한 {reviewedCount}명은 이번 선택에서 제외했습니다.</p>}
-          {(memoAvailable || custom) && <div className={styles.modes} role="group" aria-label="알림톡 문구">
-            <button type="button" aria-pressed={!custom} disabled={disabled} onClick={() => setCustom(false)}>기본 문구</button>
-            <button type="button" aria-pressed={custom} disabled={disabled || !memoAvailable} onClick={() => setCustom(true)}>직접 작성</button>
+          {(memoAvailable || custom) && !photoOnly && <div className={styles.modes} role="group" aria-label="알림톡 문구">
+            <button type="button" aria-pressed={photo} disabled={disabled || !memoAvailable} onClick={() => setMessage("photo")}>사진 한 장</button>
+            <button type="button" aria-pressed={!custom} disabled={disabled} onClick={() => setMessage("standard")}>기본 문구</button>
+            <button type="button" aria-pressed={message === "custom"} disabled={disabled || !memoAvailable} onClick={() => setMessage("custom")}>직접 작성</button>
           </div>}
+          <p className={styles.notice}>{photo
+            ? "학생이나 학부모가 로그인 후 사진 한 장을 제출합니다. 점수 입력은 필요하지 않습니다."
+            : "학생 앱에 로그인한 뒤 사진을 제출하거나 점수를 입력합니다."}</p>
         </>}
       </section>
       {!unavailable && custom && <div className={styles.memo}>

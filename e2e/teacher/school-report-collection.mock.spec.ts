@@ -68,7 +68,7 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "admi
         preview_token: "school-report-preview-token" + (state.alimtalkPreviews.length === 1 ? "" : "-" + state.alimtalkPreviews.length),
         total_count: previewCount, excluded_count: 0,
         recipients: student_ids.map(id => ({ student_id: id, student_name: "미제출 학생" + id, phone: "010****1234", excluded: false,
-          full_message_body: teacher_memo ? "2학기 기말 성적표 제출 안내\n" + teacher_memo + "\nhttps://qa.invalid/student/submit/school-report"
+          full_message_body: teacher_memo ? "2학기 기말 성적표 제출 안내\n" + teacher_memo + "\nhttps://qa.invalid/student/submit/school-report?" + finalQuery
             : "2학기 중간 성적표 제출을 부탁드립니다." })),
       });
     }
@@ -381,6 +381,95 @@ test("학생이 파일 없이 0점과 소수점을 제출하며 시험 구분이
 
 const finalPeriod = { academic_year: 2026, semester: 2, exam_round: "second" };
 const finalQuery = "academic_year=2026&semester=2&exam_round=second";
+
+test("원본 필수 대상에게 학생·학부모 로그인 후 제출할 시험 링크를 안내한다", async ({ page }) => {
+  const state = await mockSchoolReports(page, "admin", true);
+  await page.route("**/results/school-reports/?**", route => route.fulfill({ json: {
+    total_count: 1, count: 1, submitted_count: 0, missing_count: 1, evidence_count: 0, evidence_missing_count: 1,
+    score_only_count: 1, eligible_ids: [], remindable_ids: [12], alimtalk_available: true, alimtalk_memo_available: true,
+    alimtalk_eligible_ids: [12], results: [{ student_id: 12, name: "점수 학생", status: "missing", score_count: 1, has_evidence: false }],
+  } }));
+  await gotoAndSettle(page, base + "/workspace/students/surveys/collection?" + finalQuery);
+  const photo = page.getByRole("button", { name: "사진 한 장", exact: true });
+  await expect(photo).toHaveAttribute("aria-pressed", "true");
+  const memo = page.getByRole("textbox", { name: /성적표 제출 안내/ });
+  await expect(memo).toHaveValue("아래 링크를 열고 학생 또는 학부모 계정으로 로그인한 뒤 성적표 사진 한 장을 제출해 주세요. 점수 입력은 필요하지 않습니다.");
+  const text = "이번 주까지 사진 한 장을 제출해 주세요.";
+  await memo.fill(text);
+  await page.getByRole("button", { name: "직접 작성" }).click();
+  await expect(memo).toHaveValue("");
+  await photo.click();
+  await expect(memo).toHaveValue(text);
+  await page.getByRole("checkbox", { name: "원본 필수" }).check();
+  await expect(page.getByRole("button", { name: "기본 문구" })).toHaveCount(0);
+  await page.getByRole("button", { name: "알림톡 대상 1명" }).click();
+  await page.getByRole("checkbox", { name: "점수 학생 선택" }).check();
+  await page.getByRole("button", { name: "알림톡 미리보기" }).click();
+  const dialog = page.getByRole("dialog", { name: "학교 성적표 제출 요청 발송" });
+  await expect(dialog).toContainText("/student/submit/school-report?" + finalQuery);
+  expect(state.alimtalkPreviews).toEqual([{ trigger: "school_report_request", send_to: "student", context_source: {
+    ...finalPeriod, student_ids: [12], type: "school_report_memo", teacher_memo: text, photo_only: true,
+  } }]);
+  await dialog.getByRole("button", { name: "취소" }).click();
+  expect(state.alimtalkConfirms).toEqual([]);
+});
+
+test("점수 없는 제출도 원본을 열고 저장하며 인식 실패 후 재시도한 초안을 구분한다", async ({ page }, info) => {
+  await mockSchoolReports(page, "admin");
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII=", "base64");
+  let status = "pending";
+  let retries = 0;
+  const original = () => ({
+    id: 16, r2_key: "qa/photo.png", original_name: "photo.png", content_type: "image/png", size_bytes: bytes.length,
+    status: "pending", photo_ocr_status: status, photo_ocr_text: status === "completed" ? "과학 90 <검증>" : "",
+  });
+  await page.route("**/results/school-reports/?**", route => route.fulfill({ json: {
+    total_count: 1, count: 1, submitted_count: 1, missing_count: 0, eligible_ids: [], remindable_ids: [],
+    results: [{ student_id: 13, name: "사진 학생", status: "submitted", score_count: 0, has_evidence: true, evidence_files: [original()] }],
+  } }));
+  await page.route("**/results/school-reports/13/?**", route => route.fulfill({ json: {
+    student_name: "사진 학생", status: "submitted", scores: [], has_evidence: true, evidence_files: [original()],
+  } }));
+  await page.route("**/results/school-reports/photo-ocr/16/retry/", route => {
+    expect(route.request().method()).toBe("POST");
+    if (++retries === 1) return route.fulfill({ status: 503, json: {} });
+    status = "completed";
+    return route.fulfill({ json: { status } });
+  });
+  await page.route("**/storage/inventory/presign/", route => {
+    expect(route.request().postDataJSON()).toMatchObject({ file_id: 16, r2_key: "qa/photo.png", download: true });
+    return route.fulfill({ json: { url: base + "/qa/report.png" } });
+  });
+  await page.route("**/qa/report.png", route => route.fulfill({ body: bytes, contentType: "image/png" }));
+  await gotoAndSettle(page, base + "/workspace/students/surveys/collection?" + finalQuery);
+  const table = page.getByRole("table", { name: "학생별 제출 현황" });
+  await expect(table).toContainText("원본 제출 완료");
+  await expect(table).not.toContainText("0과목");
+  const expand = table.getByRole("button", { name: "사진 학생 원본 보기" });
+  await expand.click();
+  await expect(table).toContainText("점수 읽는 중");
+  await table.getByRole("button", { name: "photo.png 미리보기" }).click();
+  await expect(table.getByRole("img", { name: "photo.png 원본" })).toBeVisible();
+  await expect(table.getByRole("link", { name: "원본 저장" })).toHaveAttribute("download", "photo.png");
+  status = "failed";
+  await page.reload();
+  await expand.click();
+  const retry = table.getByRole("button", { name: "사진 다시 읽기" });
+  await retry.click();
+  await expect(table.getByRole("alert")).toContainText("다시 읽기를 요청하지 못했습니다");
+  await retry.click();
+  await table.getByText("인식한 내용 보기 · 확인 전 초안").click();
+  await expect(table).toContainText("과학 90 <검증>");
+  await expect(table).not.toContainText("0과목");
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    await table.getByText("과학 90 <검증>").scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    // Later bundle checks reset test-results on this shard. Keep the image with its test.
+    await info.attach("photo-staff-" + width, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+  }
+  expect(retries).toBe(2);
+});
 
 for (const width of [1366, 1100, 390]) {
   test("학생 앱 요청 후 같은 명단의 미제출자만 알림톡으로 별도 확인 · " + width, async ({ page }, testInfo) => {

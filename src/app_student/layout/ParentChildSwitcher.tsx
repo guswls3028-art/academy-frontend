@@ -2,7 +2,7 @@
  * 학부모 자녀 스위처 — 헤더 바로 아래
  *
  * 표시 조건: 로그인 사용자가 학부모이고, linkedStudents가 2명 이상.
- * 동작: 칩 클릭 시 setParentStudentId + queryClient 캐시 클리어 + 홈으로 이동.
+ * 동작: 칩 클릭 시 자녀 선택과 캐시 분리 후 홈으로 이동. 성적표는 같은 시험을 유지한다.
  *      자녀 1명일 때는 노출하지 않음(공간 낭비).
  *
  * 캐시 격리: 자녀 전환은 X-Student-Id 헤더에 의존하므로 학생 스코프 쿼리를
@@ -57,6 +57,9 @@ export default function ParentChildSwitcher({
       qc.removeQueries({ predicate: studentScopePredicate });
       setParentStudentId(id, user.id);
       onSelectionChange(id);
+      // School-report links identify an exam, never a child. StudentLayout remounts
+      // the form for the selected child, discarding the previous child's photo.
+      if (/^\/student\/submit\/school-report\/?$/.test(location.pathname)) return;
       const targetChild = new URLSearchParams(location.search).get("student");
       if (!(/^\/student\/weekly-reports\/[1-9]\d*\/?$/.test(location.pathname) && targetChild === String(id))) {
         navigate("/student/dashboard");
