@@ -2,7 +2,7 @@
 .body > * { min-width:0; overflow-wrap:anywhere; }
 .body p { margin:0; color:var(--color-text-secondary); }
 .actions, .number { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
-.actions span { color:var(--color-text-secondary); font-size:13px; }
+.actions > span { color:var(--color-text-secondary); font-size:13px; }
 .number { font-weight:700; }
 .number input { width:90px; border:1px solid var(--color-border-divider); border-radius:8px; padding:8px; }
 .body .notice { padding:12px; background:var(--color-bg-surface); color:var(--color-brand-primary); font-weight:700; }

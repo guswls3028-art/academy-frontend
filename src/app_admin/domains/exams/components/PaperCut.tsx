@@ -15,6 +15,7 @@ type Props = {
   onBusy: (busy: boolean) => void;
   onImage: (id: number, key: string, url: string) => void;
 };
+const cropLabels = { x:"왼쪽", y:"위", w:"너비", h:"높이" };
 type Point = { x: number; y: number };
 
 export default function PaperCut({ examId, initialFile, initialPage, items, busy, onBusy, onImage, onSaveCut }: Props) {
@@ -131,10 +132,10 @@ export default function PaperCut({ examId, initialFile, initialPage, items, busy
     </div>
     {file && !ready && !error && <p role="status">이미지 준비 중…</p>}
     {ready && <Button size="sm" disabled={busy} onClick={()=>setBox({x:.05,y:.05,w:.9,h:.9,pageIndex:page-1})}>영역 초기화</Button>}
-    {box && <div className={styles.tools}>{(["x","y","w","h"] as const).map(k=><label key={k}>{{x:"왼쪽",y:"위",w:"너비",h:"높이"}[k]} %
-      <input type="number" min="0" max="100" disabled={busy} value={Math.round(100*box[k])}
+    {box && <div className={styles.metrics}>{(["x","y","w","h"] as const).map(k=><label key={k}>{cropLabels[k]}
+      <input aria-label={cropLabels[k]+" %"} type="number" min="0" max="100" disabled={busy} value={Math.round(100*box[k])}
         onChange={e=>{const n=clamp01(Number(e.target.value)/100); const limit={x:1-box.w,y:1-box.h,w:1-box.x,h:1-box.y};
-          setBox({...box,[k]:Math.min(n,limit[k])});}} /></label>)}</div>}
+          setBox({...box,[k]:Math.min(n,limit[k])});}} />%</label>)}</div>}
     </>}
     {error && <p role="alert">{error}</p>}
   </section>;
