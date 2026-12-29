@@ -18,6 +18,8 @@ import {
   type ReplyReview,
 } from "@/shared/api/contracts/community";
 
+export { teacherCommsQueryKeys } from "../queryKeys";
+
 /* ─── Types ─── */
 export interface Post {
   qna_assignment?: QuestionAssignment | null;

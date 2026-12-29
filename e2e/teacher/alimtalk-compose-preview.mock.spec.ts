@@ -252,7 +252,17 @@ for (const width of [390, 1366]) {
     await expect(review.getByRole("alert")).toContainText("접수 응답 유실");
     expect(attempts).toHaveLength(1);
     expect(attempts[0].client_request_id).toMatch(/^[a-f0-9-]{36}$/i);
-    await review.getByRole("button", { name: "문구 수정" }).click();
+    const pendingKeys = () => page.evaluate(() =>
+      Object.keys(sessionStorage).filter((key) => key.startsWith("teacher:alimtalk:pending:"))
+        .map((key) => [key, sessionStorage.getItem(key)]));
+    expect(await pendingKeys()).toEqual([[expect.stringMatching(/^teacher:alimtalk:pending:[a-f0-9]{64}$/), attempts[0].client_request_id]]);
+    if (isScheduled) {
+      await review.getByRole("button", { name: "문구 수정" }).click();
+    } else {
+      await page.reload();
+      await openTeacherAlimtalkComposer(page, names);
+      await editor.fill("수업 시간을 확인해 주세요.");
+    }
     await preview.click();
     const retry = review.getByRole("button", { name: "같은 요청 다시 시도" });
     await retry.click();
@@ -263,6 +273,7 @@ for (const width of [390, 1366]) {
     await expect(receipt.getByRole("button", { name: "발송 내역 보기" })).toBeVisible();
     expect(await receipt.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     expect(attempts).toEqual([attempts[0], attempts[0], attempts[0]]);
+    expect(await pendingKeys()).toEqual([]);
     await receipt.getByRole("button", { name: "닫기", exact: true }).click();
     await openTeacherAlimtalkComposer(page, names);
     await editor.fill("다음 주 안내입니다.");

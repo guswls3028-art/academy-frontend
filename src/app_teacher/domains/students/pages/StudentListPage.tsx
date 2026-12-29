@@ -11,6 +11,8 @@ import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tansta
 import { EmptyState , ICON } from "@/shared/ui/ds";
 import { formatPhone } from "@/shared/utils/formatPhone";
 import { createRandomUuid } from "@/shared/utils/randomUuid";
+import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
+import { resolveTenantCodeString } from "@/shared/tenant";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import { Search, Filter, ChevronRight, Plus, Download, Upload, Check, X, Trash2, Tag, MessageSquare, Lock } from "@teacher/shared/ui/Icons";
 import { Badge } from "@teacher/shared/ui/Badge";
@@ -27,8 +29,10 @@ import {
 import type { ClientStudent } from "@/shared/api/contracts/students";
 import CreateStudentSheet from "../components/CreateStudentSheet";
 import { teacherStudentsQueryKeys } from "../queryKeys";
-import { fetchAllTemplates, preflightMessage, sendMessage, type MessageSendDraft, type MessageSendPreflight } from "@teacher/domains/comms/api";
-import { teacherCommsQueryKeys } from "@teacher/domains/comms/queryKeys";
+import {
+  fetchAllTemplates, preflightMessage, sendMessage, teacherCommsQueryKeys,
+  type MessageSendDraft, type MessageSendPreflight,
+} from "@teacher/domains/comms/api";
 import { teacherMessageTemplatesQueryKey } from "@/shared/notifications/messageTemplateQueryKey";
 import { stripInternalAlimtalkMemoToken } from "@/shared/notifications/teacherMemo";
 import MessageBodyEditor from "@/shared/messaging/MessageBodyEditor";
@@ -53,8 +57,22 @@ type MessageReview = {
   preflight: MessageSendPreflight;
   payload: Parameters<typeof sendMessage>[0];
   key: string;
+  recoveryKey: string | null;
   retry: boolean;
 };
+
+// Persist only an opaque, account-scoped draft fingerprint and request UUID.
+async function messageRecoveryKey(scope: string | null, key: string): Promise<string | null> {
+  if (!scope || !globalThis.crypto?.subtle) return null;
+  try {
+    const bytes = new TextEncoder().encode(JSON.stringify([scope, key]));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return "teacher:alimtalk:pending:" + Array.from(new Uint8Array(digest),
+      (byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
 type SelectModeIntent = "bulk" | "message" | "scheduled";
 type StudentListLocationState = {
   startSelectMode?: boolean;
@@ -82,6 +100,8 @@ export default function StudentListPage() {
   const location = useLocation();
   const { user } = useAuth();
   const canSend = canSendManualAlimtalk(user?.tenantRole);
+  const tenant = resolveTenantCodeString();
+  const messageScope = user?.id && tenant !== "unknown" ? JSON.stringify([tenant, user.id]) : null;
   const qc = useQueryClient();
   const [showRemoval, setShowRemoval] = useState(false);
   const [search, setSearch] = useState("");
@@ -474,7 +494,7 @@ export default function StudentListPage() {
 
       {/* Bulk action sheets */}
       {canSend && (
-        <BulkMessageSheet open={bulkAction === "message"} onClose={() => setBulkAction(null)}
+        <BulkMessageSheet key={messageScope} scope={messageScope} open={bulkAction === "message"} onClose={() => setBulkAction(null)}
           students={selectedStudents} initialSendTiming={preferredMessageTiming} onDone={exitSelectMode} />
       )}
       <BulkTagSheet open={bulkAction === "tag"} onClose={() => setBulkAction(null)}
@@ -674,7 +694,8 @@ function BulkBtn({ icon, label, onClick, tone }: { icon: React.ReactNode; label:
 }
 
 /* ─── Bulk Message Sheet ─── */
-function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }: {
+function BulkMessageSheet({ scope, open, onClose, students, initialSendTiming, onDone }: {
+  scope: string | null;
   open: boolean; onClose: () => void; students: ClientStudent[]; initialSendTiming: SendTiming; onDone: () => void;
 }) {
   const navigate = useNavigate();
@@ -693,7 +714,7 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
   const [previewStudentId, setPreviewStudentId] = useState<number | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
-  // Keep only unconfirmed sends in memory while the student list is mounted.
+  // Fallback for browsers where session storage or Web Crypto is unavailable.
   const unresolvedRequests = useRef(new Map<string, string>());
   const [checking, setChecking] = useState(false);
   const requestIdRef = useRef(0);
@@ -774,6 +795,9 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
     },
     onSuccess: (res) => {
       if (review) unresolvedRequests.current.delete(review.key);
+      if (review?.recoveryKey && getSessionItem(review.recoveryKey) === review.payload.client_request_id) {
+        removeSessionItem(review.recoveryKey);
+      }
       setSendError(null);
       if (res.enqueue_failed || res.cancelled_count || res.skipped_no_phone
         || res.accepted_count !== review?.preflight.recipient.valid_phone
@@ -822,9 +846,12 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
     setCheckError(null);
     setPreflight(null);
     setChecking(true);
+    // Match the server's normalization of the selected IDs and memo.
+    const key = JSON.stringify({ ...payload, student_ids: [...payload.student_ids].sort((a, b) => a - b), raw_body: body.trim() });
     let checked: MessageSendPreflight;
+    let recoveryKey: string | null;
     try {
-      checked = await preflightMessage(payload);
+      [checked, recoveryKey] = await Promise.all([preflightMessage(payload), messageRecoveryKey(scope, key)]);
     } catch (error) {
       if (requestId === requestIdRef.current && requestKey === draftKeyRef.current) {
         setCheckError(`발송 전 확인에 실패했습니다. 아직 발송되지 않았습니다. ${extractApiError(error, "발송 준비 상태를 확인하지 못했습니다.")}`);
@@ -849,12 +876,13 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
     }
     setPreviewStudentId(checked.preview_recipients.find((recipient) => !recipient.excluded)?.student_id ?? null);
     setSendError(null);
-    // Match the server's normalization of the selected IDs and memo.
-    const key = JSON.stringify({ ...payload, student_ids: [...payload.student_ids].sort((a, b) => a - b), raw_body: body.trim() });
-    const pendingId = unresolvedRequests.current.get(key);
+    const stored = recoveryKey ? getSessionItem(recoveryKey) : null;
+    const pendingId = unresolvedRequests.current.get(key)
+      ?? (stored && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(stored) ? stored : null);
     setReview({
       preflight: checked,
       key,
+      recoveryKey,
       retry: Boolean(pendingId),
       payload: { ...payload, client_request_id: pendingId ?? createRandomUuid() },
     });
@@ -917,6 +945,7 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
               if (sendRequestRef.current) return;
               sendRequestRef.current = true;
               unresolvedRequests.current.set(review.key, review.payload.client_request_id);
+              if (review.recoveryKey) setSessionItem(review.recoveryKey, review.payload.client_request_id);
               sendMut.mutate(review.payload);
             }} disabled={sendMut.isPending}
               className="flex-1 text-sm font-bold" style={{ padding: "12px", borderRadius: "var(--tc-radius)", border: "none", background: "var(--tc-primary)", color: "var(--tc-primary-contrast)" }}>
