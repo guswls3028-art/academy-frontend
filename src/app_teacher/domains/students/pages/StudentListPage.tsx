@@ -10,6 +10,7 @@ import { canSendManualAlimtalk } from "@/shared/messaging/messagePermissions";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { EmptyState , ICON } from "@/shared/ui/ds";
 import { formatPhone } from "@/shared/utils/formatPhone";
+import { createRandomUuid } from "@/shared/utils/randomUuid";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import { Search, Filter, ChevronRight, Plus, Download, Upload, Check, X, Trash2, Tag, MessageSquare, Lock } from "@teacher/shared/ui/Icons";
 import { Badge } from "@teacher/shared/ui/Badge";
@@ -26,7 +27,8 @@ import {
 import type { ClientStudent } from "@/shared/api/contracts/students";
 import CreateStudentSheet from "../components/CreateStudentSheet";
 import { teacherStudentsQueryKeys } from "../queryKeys";
-import { fetchAllTemplates, preflightMessage, sendMessage, type MessageSendPreflight } from "@teacher/domains/comms/api";
+import { fetchAllTemplates, preflightMessage, sendMessage, type MessageSendDraft, type MessageSendPreflight } from "@teacher/domains/comms/api";
+import { teacherCommsQueryKeys } from "@teacher/domains/comms/queryKeys";
 import { teacherMessageTemplatesQueryKey } from "@/shared/notifications/messageTemplateQueryKey";
 import { stripInternalAlimtalkMemoToken } from "@/shared/notifications/teacherMemo";
 import MessageBodyEditor from "@/shared/messaging/MessageBodyEditor";
@@ -50,6 +52,8 @@ type SendTiming = "now" | "scheduled";
 type MessageReview = {
   preflight: MessageSendPreflight;
   payload: Parameters<typeof sendMessage>[0];
+  key: string;
+  retry: boolean;
 };
 type SelectModeIntent = "bulk" | "message" | "scheduled";
 type StudentListLocationState = {
@@ -674,6 +678,7 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
   open: boolean; onClose: () => void; students: ClientStudent[]; initialSendTiming: SendTiming; onDone: () => void;
 }) {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [body, setBody] = useState("");
   const jsw = useJeongseongwonProgram();
   const [sendTo, setSendTo] = useState<MessageRecipient>(jsw ? "student" : "parent");
@@ -687,6 +692,9 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
   const [review, setReview] = useState<MessageReview | null>(null);
   const [previewStudentId, setPreviewStudentId] = useState<number | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
+  // Keep only unconfirmed sends in memory while the student list is mounted.
+  const unresolvedRequests = useRef(new Map<string, string>());
   const [checking, setChecking] = useState(false);
   const requestIdRef = useRef(0);
   const sendRequestRef = useRef(false);
@@ -745,31 +753,54 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
     setCheckError(null);
     setReview(null);
     setSendError(null);
+    setReceiptNotice(null);
   }, [initialSendTiming, open]);
+
+  const finishSend = () => {
+    setBody("");
+    setSelectedTemplateId(null);
+    setReview(null);
+    setReceiptNotice(null);
+    onDone();
+    onClose();
+  };
 
   const sendMut = useMutation({
     mutationFn: sendMessage,
-    onSuccess: (res) => {
+    retry: false,
+    onSettled: () => {
       sendRequestRef.current = false;
-      const accepted = (res.enqueued ?? 0) + (res.scheduled ?? 0);
-      teacherToast.success(sendTiming === "scheduled"
-        ? `${res.scheduled ?? accepted}건 예약되었습니다.`
-        : `${accepted}건 발송 요청이 접수되었습니다.`);
-      setBody("");
-      setSelectedTemplateId(null);
-      setReview(null);
-      onDone();
-      onClose();
+      void qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.messageLog });
+    },
+    onSuccess: (res) => {
+      if (review) unresolvedRequests.current.delete(review.key);
+      setSendError(null);
+      if (res.enqueue_failed || res.cancelled_count || res.skipped_no_phone
+        || res.accepted_count !== review?.preflight.recipient.valid_phone
+        || res.enqueued + res.scheduled !== res.accepted_count) {
+        setReceiptNotice([
+          `발송 요청 접수 ${res.accepted_count}건`,
+          res.enqueued && `발송 준비 완료 ${res.enqueued}건`,
+          res.scheduled && `대기 ${res.scheduled}건`,
+          res.enqueue_failed && `발송 준비 실패 ${res.enqueue_failed}건`,
+          res.cancelled_count && `예약 취소 ${res.cancelled_count}건`,
+          res.skipped_no_phone && `연락처 없음 ${res.skipped_no_phone}건`,
+        ].filter(Boolean).join(" · "));
+        return;
+      }
+      teacherToast.success(res.scheduled === res.accepted_count && sendTiming === "scheduled"
+        ? `${res.scheduled}건 예약되었습니다.`
+        : `${res.accepted_count}건 발송 요청이 접수되었습니다.`);
+      finishSend();
     },
     onError: (error) => {
-      sendRequestRef.current = false;
       setSendError(extractApiError(error, "요청 상태를 확인할 수 없습니다."));
-      teacherToast.error("발송 결과를 확인하지 못했습니다. 발송 내역에서 상태를 확인해 주세요.");
     },
   });
 
   const closeSheet = () => {
-    if (sendMut.isPending) return;
+    if (sendRequestRef.current || sendMut.isPending) return;
+    if (receiptNotice) return finishSend();
     requestIdRef.current += 1;
     setReview(null);
     setChecking(false);
@@ -778,7 +809,7 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
 
   const requestSend = async () => {
     if (!body.trim() || sendMut.isPending || checking || tooManyRecipients || scheduleError) return;
-    const payload: Parameters<typeof sendMessage>[0] = {
+    const payload: MessageSendDraft = {
       student_ids: students.map((student) => student.id),
       send_to: sendTo,
       message_mode: "alimtalk",
@@ -818,12 +849,27 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
     }
     setPreviewStudentId(checked.preview_recipients.find((recipient) => !recipient.excluded)?.student_id ?? null);
     setSendError(null);
-    setReview({ preflight: checked, payload });
+    // Match the server's normalization of the selected IDs and memo.
+    const key = JSON.stringify({ ...payload, student_ids: [...payload.student_ids].sort((a, b) => a - b), raw_body: body.trim() });
+    const pendingId = unresolvedRequests.current.get(key);
+    setReview({
+      preflight: checked,
+      key,
+      retry: Boolean(pendingId),
+      payload: { ...payload, client_request_id: pendingId ?? createRandomUuid() },
+    });
   };
 
   return (
-    <BottomSheet open={open} onClose={closeSheet} title={review ? "보내기 전 마지막 확인" : `${students.length}명에게 알림톡`}>
-      {review ? (
+    <BottomSheet open={open} onClose={closeSheet} closeDisabled={sendMut.isPending}
+      title={receiptNotice ? "알림톡 접수 결과" : review ? "보내기 전 마지막 확인" : `${students.length}명에게 알림톡`}>
+      {receiptNotice ? (
+        <div className="flex flex-col gap-3 py-3">
+          <p role="alert" className="text-sm font-semibold" style={{ color: "var(--tc-danger)" }}>{receiptNotice}</p>
+          <p className="text-xs">발송 내역에서 처리 상태를 먼저 확인해 주세요. 이미 접수된 학생에게 같은 안내를 다시 보내면 중복될 수 있습니다.</p>
+          <EmptyActionButton onClick={() => { closeSheet(); navigate("/workspace/mobile/message-log"); }}>발송 내역 보기</EmptyActionButton>
+        </div>
+      ) : review ? (
         <div className="flex flex-col gap-3" style={{ padding: "var(--tc-space-3) 0" }}>
           <p className="text-xs" style={{ color: "var(--tc-text-secondary)" }}>
             {recipientLabel} {review.preflight.recipient.valid_phone}건 · {sendTiming === "scheduled" ? `${scheduleLabel} 예약` : "지금 발송"}
@@ -859,21 +905,22 @@ function BulkMessageSheet({ open, onClose, students, initialSendTiming, onDone }
           <p className="text-[11px]" style={{ color: "var(--tc-text-muted)" }}>
             현재 수신자 정보로 서버가 조립한 문구입니다. 카카오톡 화면 배치는 기기에 따라 다를 수 있습니다.
           </p>
-          {sendError && <p role="alert" className="text-xs" style={{ color: "var(--tc-danger)" }}>
-            발송 요청 결과를 확인하지 못했습니다. 중복 발송을 막기 위해 자동으로 다시 보내지 않습니다. {sendError}
+          {(sendError || review.retry) && <p role="alert" className="text-xs" style={{ color: "var(--tc-danger)" }}>
+            발송 요청 결과를 확인하지 못했습니다. {sendError} 같은 요청을 다시 시도하면 이미 접수된 건은 다시 보내지 않습니다. 내용을 바꾸면 새 요청으로 접수됩니다.
           </p>}
-          {sendError && <button type="button" onClick={() => { closeSheet(); navigate("/workspace/mobile/message-log"); }}
+          {(sendError || review.retry) && <button type="button" disabled={sendMut.isPending} onClick={() => { closeSheet(); navigate("/workspace/mobile/message-log"); }}
             className="text-xs font-semibold underline self-start" style={{ color: "var(--tc-primary)" }}>발송 내역 보기</button>}
           <div className="flex gap-2">
             <button type="button" onClick={() => setReview(null)} disabled={sendMut.isPending}
               className="flex-1 text-sm font-semibold" style={{ padding: "12px", borderRadius: "var(--tc-radius)", border: "1px solid var(--tc-border-strong)" }}>문구 수정</button>
             <button type="button" onClick={() => {
-              if (sendRequestRef.current || sendError) return;
+              if (sendRequestRef.current) return;
               sendRequestRef.current = true;
+              unresolvedRequests.current.set(review.key, review.payload.client_request_id);
               sendMut.mutate(review.payload);
-            }} disabled={sendMut.isPending || !!sendError}
+            }} disabled={sendMut.isPending}
               className="flex-1 text-sm font-bold" style={{ padding: "12px", borderRadius: "var(--tc-radius)", border: "none", background: "var(--tc-primary)", color: "var(--tc-primary-contrast)" }}>
-              {sendMut.isPending ? "접수 중…" : sendTiming === "scheduled"
+              {sendMut.isPending ? "접수 중…" : (sendError || review.retry) ? "같은 요청 다시 시도" : sendTiming === "scheduled"
                 ? `${recipientLabel} ${review.preflight.recipient.valid_phone}건 예약 확정`
                 : `${recipientLabel} ${review.preflight.recipient.valid_phone}건 발송하기`}
             </button>

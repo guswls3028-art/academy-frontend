@@ -25,6 +25,8 @@ test.describe("선생님 자동 발송 시점 초기화", () => {
     let templateBody = "클리닉 시작 안내입니다.";
     let failPreview = false;
     let canManage = true;
+    let disabled = false;
+    let failSettings = false;
 
     await page.route("**/api/v1/**", async (route) => {
       const request = route.request();
@@ -57,9 +59,10 @@ test.describe("선생님 자동 발송 시점 초기화", () => {
       if (path === "/messaging/info/") {
         return json({
           messaging_provider: "solapi",
-          alimtalk_available: true,
+          alimtalk_available: !disabled,
           delivery_policy: "verified_tenant_or_common_alimtalk",
-          messaging_disabled: false,
+          messaging_disabled: disabled,
+          messaging_disabled_reason: disabled ? "안내 발송 중지 상태입니다." : "",
           can_manage_messaging: canManage,
         });
       }
@@ -73,6 +76,7 @@ test.describe("선생님 자동 발송 시점 초기화", () => {
         if ("minutes_before" in config) minutesBefore = config.minutes_before ?? null;
       }
       if (path === "/messaging/auto-send/") {
+        if (failSettings) return json({ configs: null }, scenario.unit === 1 ? 404 : 200);
         if (request.method() === "GET" && failPreview) return json({ detail: "미리보기 연결 실패" }, 503);
         return json([{
           id: 501,
@@ -193,6 +197,19 @@ test.describe("선생님 자동 발송 시점 초기화", () => {
     await page.getByRole("button", { name: "미리보기", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "템플릿 미리보기" }).getByLabel("카카오톡 실제 발송 미리보기"))
       .toContainText("다른 화면에서 방금 저장한 안내입니다.");
+    disabled = true;
+    failSettings = true;
+    if (scenario.unit === 1440) await page.setViewportSize({ width: 1366, height: 900 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByText("안내 발송 중지 상태입니다.")).toBeVisible();
+    await expect(page.getByText("현재 알림톡을 보낼 수 없습니다.")).toBeVisible();
+    await expect(page.getByText("공용 카카오 채널로 알림톡을 보낼 수 있습니다.")).toHaveCount(0);
+    await expect(page.getByText("자동 발송 설정을 불러오지 못했습니다")).toBeVisible();
+    failSettings = false;
+    await page.getByRole("button", { name: "자동 발송 설정 다시 불러오기" }).click();
+    await expect(autoToggle).toBeDisabled();
+    await expect(page.getByText("자동 발송 설정을 불러오지 못했습니다")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     expect(savedBody).toEqual(lastSaved);
   });
   }

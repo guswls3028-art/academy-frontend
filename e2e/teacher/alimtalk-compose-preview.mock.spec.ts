@@ -99,8 +99,12 @@ async function installMessagingMocks(
       } });
     }
     if (path === "/messaging/send/" && request.method() === "POST") {
-      onSend(request.postDataJSON() as Record<string, unknown>);
-      return route.fulfill({ json: { detail: "accepted", enqueued: request.postDataJSON().student_ids.length } });
+      const payload = request.postDataJSON();
+      onSend(payload);
+      return route.fulfill({ json: {
+        request_id: payload.client_request_id, accepted_count: payload.student_ids.length,
+        enqueued: payload.student_ids.length, scheduled: 0, enqueue_failed: 0, cancelled_count: 0, skipped_no_phone: 0,
+      } });
     }
     return route.fulfill({ json: { count: 0, results: [] } });
   });
@@ -217,6 +221,61 @@ test("조교는 저장 문구를 수정하고 서버의 학생별 전체 문구�
 });
 
 for (const width of [390, 1366]) {
+  test(`선생님 알림톡 응답 유실 뒤 같은 요청을 유지하고 일부 실패를 구분한다 ${width}px`, async ({ page }) => {
+    test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), "로컬 route-mock 전용");
+    await page.setViewportSize({ width, height: 900 });
+    const attempts: Record<string, unknown>[] = [];
+    await installMessagingMocks(page, () => false, () => {}, "teacher");
+    await page.route("**/api/v1/messaging/send/", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const payload = route.request().postDataJSON();
+      attempts.push(payload);
+      if (attempts.length === 1) return route.fulfill({ status: 503, json: { detail: "접수 응답 유실" } });
+      const allFailed = attempts.length === 4;
+      return route.fulfill({ status: allFailed ? 503 : 200, json: {
+        request_id: attempts.length === 2 ? "다른 요청" : payload.client_request_id,
+        accepted_count: 2, enqueued: allFailed ? 0 : 1, scheduled: 0, enqueue_failed: allFailed ? 2 : 1,
+        skipped_no_phone: 0, cancelled_count: 0,
+      } });
+    });
+    await page.goto(`${BASE}/workspace/mobile/students`);
+    const names = STUDENTS.map((student) => student.name);
+    const compose = await openTeacherAlimtalkComposer(page, names);
+    const editor = compose.getByLabel("선생님 안내문 (자유롭게 수정)");
+    await editor.fill("수업 시간을 확인해 주세요.");
+    const isScheduled = width === 390;
+    if (isScheduled) await compose.getByRole("button", { name: "예약", exact: true }).click();
+    const preview = compose.getByRole("button", { name: "수신자별 발송 문구 확인", exact: true });
+    await preview.click();
+    const review = page.getByRole("dialog", { name: "보내기 전 마지막 확인" });
+    await review.getByRole("button", { name: isScheduled ? "학부모 2건 예약 확정" : "학부모 2건 발송하기" }).click();
+    await expect(review.getByRole("alert")).toContainText("접수 응답 유실");
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0].client_request_id).toMatch(/^[a-f0-9-]{36}$/i);
+    await review.getByRole("button", { name: "문구 수정" }).click();
+    await preview.click();
+    const retry = review.getByRole("button", { name: "같은 요청 다시 시도" });
+    await retry.click();
+    await expect(review.getByRole("alert")).toContainText("이번 발송 요청의 접수 내역을 확인하지 못했습니다.");
+    await retry.click();
+    const receipt = page.getByRole("dialog", { name: "알림톡 접수 결과" });
+    await expect(receipt.getByRole("alert")).toContainText("발송 요청 접수 2건 · 발송 준비 완료 1건 · 발송 준비 실패 1건");
+    await expect(receipt.getByRole("button", { name: "발송 내역 보기" })).toBeVisible();
+    expect(await receipt.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    expect(attempts).toEqual([attempts[0], attempts[0], attempts[0]]);
+    await receipt.getByRole("button", { name: "닫기", exact: true }).click();
+    await openTeacherAlimtalkComposer(page, names);
+    await editor.fill("다음 주 안내입니다.");
+    await preview.click();
+    await review.getByRole("button", { name: "학부모 2건 발송하기" }).click();
+    await expect(receipt.getByRole("alert")).toContainText("발송 준비 실패 2건");
+    expect(attempts).toHaveLength(4);
+    expect(attempts[3].client_request_id).not.toBe(attempts[0].client_request_id);
+    await receipt.getByRole("button", { name: "발송 내역 보기" }).click();
+    await expect(page.getByRole("heading", { name: "발송 내역" })).toBeVisible();
+    expect(attempts).toHaveLength(4);
+  });
+
   test(`문구 불러오기와 편집 상태 변경은 본문을 되돌리지 않는다 ${width}px`, async ({ page }) => {
     test.skip(!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(BASE), "로컬 route-mock 전용");
     await page.setViewportSize({ width, height: 900 });
