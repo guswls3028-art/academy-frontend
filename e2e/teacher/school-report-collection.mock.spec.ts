@@ -465,7 +465,8 @@ test("점수 없는 제출도 원본을 열고 저장하며 인식 실패 후 �
     await page.setViewportSize({ width, height: 844 });
     await table.getByText("과학 90 <검증>").scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    await page.screenshot({ path: info.outputPath("photo-staff-" + width + ".png") });
+    // Later bundle checks reset test-results on this shard. Keep the image with its test.
+    await info.attach("photo-staff-" + width, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
   }
   expect(retries).toBe(2);
 });

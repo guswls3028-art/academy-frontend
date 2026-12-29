@@ -58,7 +58,7 @@ function ParentPhoto({ period, onPeriodChange }: {
     <SchoolReportPeriodPicker period={period} disabled={busy} onChange={onPeriodChange} />
     <section className={`stu-panel ${styles.panel}`}>
       {child && !isStudentSupportWindow() ? <>
-        <h2>{child.name} 학생 · {schoolReportPeriodLabel(period)} 성적표</h2>
+        <header className={styles.panelHeading}><h2>{child.name} · {schoolReportPeriodLabel(period)} 성적표</h2></header>
         <ChildPhoto period={period} childId={child.id} onBusy={setBusy} />
         {!busy && <Link className="stu-btn stu-btn--secondary" to={"/student/submit/score?" + periodKey(period)}>점수와 함께 사진·PDF 제출</Link>}
       </> : <p role="alert">제출할 자녀를 먼저 선택해 주세요.</p>}
@@ -280,7 +280,8 @@ function SchoolReportEntry({ period, onPeriodChange }: {
                 {!period.source && !readOnly && <div className={styles.photo}>
                   <strong>{report.data.require_evidence && !report.data.has_evidence ? "선생님이 성적표 원본을 요청했어요" : report.data.has_evidence ? "성적표 원본을 받았어요" : "사진 한 장으로 제출"}</strong>
                   {!report.data.has_evidence && <PhotoUpload period={period} onBusy={setSendingPhoto} />}
-                  {!sendingPhoto && <span>점수도 직접 보내거나 PDF를 올리려면 아래에서 제출하세요.</span>}
+                  {report.data.has_evidence && !report.data.scores.length && <span>제출이 끝났어요. 점수는 선생님이 확인한 뒤 반영돼요.</span>}
+                  {!sendingPhoto && !report.data.has_evidence && <span>점수도 직접 보내거나 PDF를 올리려면 아래에서 제출하세요.</span>}
                   {!sendingPhoto && <Link className="stu-btn stu-btn--secondary" to={`/student/submit/score?${periodKey(period)}`}>
                     {report.data.has_evidence ? "새 성적표 원본 제출" : "성적표 사진·PDF 제출"}
                   </Link>}

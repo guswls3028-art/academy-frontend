@@ -286,6 +286,10 @@ for (const role of ["student", "parent"] as const) {
       for (const width of [1366, 390]) {
         await page.setViewportSize({ width, height: 844 });
         await expect(target).toBeVisible();
+        if (stage !== "-receipt") {
+          const primary = stage ? send : page.getByRole("button", { name: "사진 촬영" });
+          await expect(primary).not.toHaveCSS("background-color", /transparent|rgba\(0, 0, 0, 0\)/);
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await target.scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath("photo-" + role + stage + "-" + width + ".png") });
@@ -303,12 +307,24 @@ for (const role of ["student", "parent"] as const) {
     await album.setInputFiles(picture);
     const preview = page.getByRole("img", { name: "제출할 성적표 사진 미리보기" });
     await expect(preview).toBeVisible();
-    const first = await preview.getAttribute("src");
+    const replacement = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 240;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "white";
+      context.fillRect(0, 0, 480, 240);
+      context.fillStyle = "#142943";
+      context.font = "28px sans-serif";
+      context.fillText("연결 학생 · 2학기 기말", 34, 60);
+      context.fillText("수학 89 / 100", 34, 130);
+      context.fillText("영어 90 / 100", 34, 190);
+      return canvas.toDataURL("image/jpeg").split(",")[1];
+    });
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "사진 변경" }).click();
-    await (await chooser).setFiles({ ...picture, name: "replacement.png" });
-    await expect(preview).toBeVisible();
-    await expect(preview).not.toHaveAttribute("src", first!);
+    await (await chooser).setFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer: Buffer.from(replacement, "base64") });
+    await expect(preview).toHaveJSProperty("naturalWidth", 480);
     await capture(send, "-preview");
     expect(uploads).toBe(0);
     await send.click();

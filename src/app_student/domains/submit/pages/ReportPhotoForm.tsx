@@ -84,14 +84,14 @@ export default function ReportPhotoForm({ upload, onBusy }: Props) {
     <p className={styles.tip} aria-live="polite">{state === "checking" ? "사진을 확인하는 중…" : selected
       ? "이름과 점수가 선명하게 보이나요?" : "이름과 점수가 한 장에 보이도록 찍어 주세요."}</p>
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    {selected && <button type="button" disabled={busy} className={styles.primary} onClick={send}>
+    {selected && <button type="button" disabled={busy} className="stu-btn stu-btn--primary" onClick={send}>
       <Upload size={ICON_FOR_BUTTON.xl} aria-hidden />{state === "sending" ? "사진 제출 중…" : error ? "다시 제출하기" : "이 사진 제출하기"}
     </button>}
     <div className={styles.pickers}>
-      <button type="button" disabled={busy} className={selected ? styles.secondary : styles.primary} onClick={() => camera.current?.click()}>
+      <button type="button" disabled={busy} className={selected ? "stu-btn stu-btn--secondary" : "stu-btn stu-btn--primary"} onClick={() => camera.current?.click()}>
         <Camera size={ICON_FOR_BUTTON.xl} aria-hidden />{selected ? "다시 촬영" : "사진 촬영"}
       </button>
-      <button type="button" disabled={busy} className={styles.secondary} onClick={() => album.current?.click()}>
+      <button type="button" disabled={busy} className="stu-btn stu-btn--secondary" onClick={() => album.current?.click()}>
         <ImagePlus size={ICON_FOR_BUTTON.xl} aria-hidden />{selected ? "사진 변경" : "앨범에서 선택"}
       </button>
     </div>

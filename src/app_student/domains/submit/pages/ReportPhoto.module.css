@@ -15,39 +15,25 @@
   text-align: center;
   word-break: keep-all;
   line-height: 1.5;
-  --submit: var(--color-primary, #086753);
-  --secondary: var(--color-bg-surface, #fff);
-  --border: var(--color-border-divider, #aecbc4);
-  --accent: var(--color-text-primary, #125848);
 }
 .form input[hidden] { display: none; }
 .form .tip { font-size: 15px; margin: 2px 0 4px; letter-spacing: -.02em; }
 .form small { color: var(--color-text-secondary); font-size: 13px; }
-.pickers { display: grid; gap: 10px; }
-.form .pickers {
+.pickers {
+  display: grid;
+  gap: 8px;
   grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
 }
-.primary, .secondary {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 7px;
+.form button:global(.stu-btn) {
+  gap: 5px;
   min-height: 48px;
-  padding: 10px 8px;
-  color: #fff;
-  background: var(--submit, #086753);
-  border: 1px solid transparent;
-  border-radius: 13px;
-  font-size: 15px;
+  padding: 10px 5px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
-  cursor: pointer;
-  transition: transform .12s, opacity .12s;
+  white-space: normal;
 }
-.secondary { color: var(--accent); background: var(--secondary); border-color: var(--border); }
-.primary:disabled, .secondary:disabled { cursor: wait; opacity: .72; }
-.primary:focus-visible, .secondary:focus-visible { outline: 3px solid #1885c5; outline-offset: 3px; }
-.primary:enabled:active, .secondary:enabled:active { transform: scale(.98); }
+.form button:enabled:active { transform: scale(.98); }
 .received { display: grid; text-align: center; gap: 12px; padding-block: 28px; animation: reveal .18s ease-out; }
 .received span {
   margin: 0 auto 4px;
@@ -64,7 +50,7 @@
 .error { background: #fff0e9; color: #8c311a; border-radius: 10px; padding: 12px; font-size: 15px; }
 @keyframes reveal { from { opacity: .55; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) {
-  .primary, .secondary { transition: none; }
-  .primary:enabled:active, .secondary:enabled:active { transform: none; }
+  .form button:global(.stu-btn) { transition: none; }
+  .form button:enabled:active { transform: none; }
   .received, .preview { animation: none; }
 }
