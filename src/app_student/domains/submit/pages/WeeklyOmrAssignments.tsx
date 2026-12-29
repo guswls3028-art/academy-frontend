@@ -1,9 +1,9 @@
 import { assessmentKeys } from "@/shared/api/assessmentKeys";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
 import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
 import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 
 import type { MyWeeklyOmrDay, WeeklyOmrReport, WeeklyOmrResult } from "@/shared/api/contracts/weeklyOmr";
 import { useAuthContext } from "@/auth/context/AuthContext";
@@ -20,14 +20,25 @@ import studentApi from "@student/shared/api/student.api";
 import { fetchHomeworkMedia, fetchHomeworkMediaPreview } from "../api/homeworkMedia.api";
 import { uploadHomeworkFile } from "../api/uploadHomeworkFile";
 
+type WeeklyAnswer = {
+  enrollment_id: number;
+  revision: string;
+  previous_revision?: string;
+  choices?: string;
+  photo_id?: number;
+};
+
 function restoreAnswers(key: string | null, count: number) {
   const stored = key && getSessionItem(key);
   return stored && stored.length === count && /^[1-5_]+$/.test(stored) ? manualChoices(stored, count) : null;
 }
 
-function DayAnswer({ day, readOnly, open, refresh }: {
-  day: MyWeeklyOmrDay; readOnly: boolean; open: boolean; refresh: UseQueryResult<MyWeeklyOmrDay[]>["refetch"];
-}) {
+function refreshResults(qc: QueryClient) {
+  return Promise.all([qc.invalidateQueries({ queryKey: assessmentKeys.weekly("student") }),
+    qc.invalidateQueries({ queryKey: studentQueryKeys.gradesSummary })]);
+}
+
+function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; readOnly: boolean; open: boolean; refresh: () => Promise<unknown> }) {
   const qc = useQueryClient();
   const { user } = useAuthContext();
   const canStore = !readOnly && user?.tenantRole === "student" && !isStudentSupportWindow() && day.online && !day.teacher_locked;
@@ -37,9 +48,21 @@ function DayAnswer({ day, readOnly, open, refresh }: {
   const [initial] = useState(() => day.response ? null : restoreAnswers(storageKey, day.count));
   const [editing, setEditing] = useState(Boolean(initial));
   const [unsent, setUnsent] = useState(Boolean(initial));
+  const [unconfirmed, setUnconfirmed] = useState<WeeklyAnswer | null>(null);
   const [draft, setDraft] = useState({ day: day.revision, response: day.response?.revision, storageKey });
   const stale = draft.day !== day.revision || draft.response !== day.response?.revision;
+  // A POST and its first readback can both fail. Reconcile on the next successful read,
+  // without losing edits made since the failed attempt.
+  const changed = unconfirmed && day.response && day.response.revision !== draft.response ? day.response : null;
+  const confirmed = Boolean(changed && unconfirmed && day.revision === draft.day && (changed.mode === "manual"
+    ? changed.choices === unconfirmed.choices : changed.photo_id != null && changed.photo_id === unconfirmed.photo_id));
+  useEffect(() => {
+    if (!changed?.revision) return;
+    if (confirmed && draft.storageKey) removeSessionItem(draft.storageKey);
+    void refreshResults(qc);
+  }, [changed?.revision, confirmed, draft.storageKey, qc]);
   function markEdited() {
+    setUnconfirmed(null);
     setEditing(true);
     setUnsent(true);
   }
@@ -68,9 +91,10 @@ function DayAnswer({ day, readOnly, open, refresh }: {
   const media = useQuery({
     queryKey: assessmentKeys.media(day.homework_id, day.enrollment_id),
     queryFn: () => fetchHomeworkMedia(day.homework_id, day.enrollment_id),
-    enabled: open && !readOnly && (!day.response || editing) && day.online && !day.teacher_locked && mode === "photo",
+    enabled: open && !readOnly && (!day.response || (editing && !confirmed)) && day.online && !day.teacher_locked && mode === "photo",
   });
-  async function send(payload: Record<string, unknown>) {
+  async function send() {
+    const payload: WeeklyAnswer = { enrollment_id: day.enrollment_id, revision: draft.day };
     if (draft.response) payload.previous_revision = draft.response;
     if (mode === "manual") {
       payload.choices = choices.join("");
@@ -96,33 +120,17 @@ function DayAnswer({ day, readOnly, open, refresh }: {
     } else {
       payload.photo_id = Number(existingId);
     }
-    return (await studentApi.post<WeeklyOmrResult>(`/homeworks/${day.homework_id}/weekly-omr/submit/`, payload)).data;
-  }
-  function refreshResults() {
-    return Promise.all([qc.invalidateQueries({ queryKey: assessmentKeys.weekly("student") }),
-      qc.invalidateQueries({ queryKey: studentQueryKeys.gradesSummary })]);
+    try {
+      return (await studentApi.post<WeeklyOmrResult>(`/homeworks/${day.homework_id}/weekly-omr/submit/`, payload)).data;
+    } catch (error) {
+      setUnconfirmed(payload);
+      throw error;
+    }
   }
   const submit = useMutation({
-    mutationFn: async () => {
-      const payload: Record<string, unknown> = { enrollment_id: day.enrollment_id, revision: draft.day };
-      try {
-        return { saved: await send(payload), reloaded: false };
-      } catch (error) {
-        // The server can commit before the connection drops. Only reconcile this exact answer.
-        const latest = await refresh();
-        const current = latest.isSuccess && latest.data.find(item =>
-          item.homework_id === day.homework_id && item.enrollment_id === day.enrollment_id);
-        if (current && current.response && current.response.revision !== draft.response) {
-          const saved = current.response;
-          const matches = saved.mode === "manual" ? saved.choices === payload.choices
-            : saved.photo_id != null && saved.photo_id === payload.photo_id;
-          if (current.revision === draft.day && matches) return { saved, reloaded: true };
-          await refreshResults();
-        }
-        throw error;
-      }
-    },
-    onSuccess: async ({ saved, reloaded }) => {
+    mutationFn: send,
+    onSuccess: async (saved) => {
+      setUnconfirmed(null);
       if (draft.storageKey) removeSessionItem(draft.storageKey);
       setSaveHint("");
       if (saved?.revision && user) {
@@ -134,17 +142,24 @@ function DayAnswer({ day, readOnly, open, refresh }: {
       setFile(null);
       setUnsent(false);
       setEditing(false);
-      await Promise.all([!reloaded && refresh(), refreshResults()]);
+      await Promise.all([refresh(), refreshResults(qc)]);
     },
-    onError: () => { if (mode === "photo") void media.refetch(); },
+    onError: async () => { if (mode === "photo") void media.refetch(); await refresh(); },
   });
   function resume() {
+    setUnconfirmed(null);
     if (draft.storageKey && draft.storageKey !== storageKey) removeSessionItem(draft.storageKey);
     setDraft({ day: day.revision, response: day.response?.revision, storageKey });
     if (unsent && choices.some(Boolean)) persistAnswers(choices);
     else setSaveHint("");
     submit.reset();
     setEditing(true);
+  }
+  // Retire a recovered draft once, even if a later fetch returns another attempt.
+  if (confirmed && (unsent || editing)) {
+    setUnsent(false);
+    setEditing(false);
+    setFile(null);
   }
   if (day.response && (!editing || day.teacher_locked || !day.online || readOnly)) {
     const r = day.response;

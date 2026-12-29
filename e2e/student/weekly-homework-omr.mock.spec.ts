@@ -315,6 +315,7 @@ for (const width of [390, 1366]) {
       class_assigned: 2, class_late: 0, past_due: false, teacher_locked: false,
     };
     let posts = 0;
+    let offline = false;
     const first = { choices: "444", revision: "r1", correct: 0, attempt: 1, achieved: false };
     const second = { choices: "125", revision: "r2", correct: 3, attempt: 2, achieved: true };
     await page.route("**/api/v1/**", async (route) => {
@@ -325,6 +326,7 @@ for (const width of [390, 1366]) {
       if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
       if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
       if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [{ ...day, is_weekly_omr: true }] } });
+      if (path === "/homeworks/weekly-omr/mine/" && offline) return route.fulfill({ status: 503, json: { detail: "조회 중단" } });
       if (path === "/homeworks/weekly-omr/mine/") return route.fulfill({ json: [{
         ...day, class_submitted: Number(posts > 0), response: posts ? {
           ...(posts === 1 ? first : second), mode: "manual", photo_id: null, submitted_at: "2026-12-04T01:00:00Z", late: false,
@@ -332,6 +334,7 @@ for (const width of [390, 1366]) {
       }] });
       if (path === "/homeworks/33/weekly-omr/submit/") {
         posts++;
+        offline = posts === 2 && width === 390;
         expect(route.request().postDataJSON()).toEqual({
           enrollment_id: 71, revision: "q1", choices: "125", ...(posts > 1 ? { previous_revision: "r1" } : {}),
         });
@@ -373,6 +376,12 @@ for (const width of [390, 1366]) {
     await expect(row).toContainText("0/3");
     expect(posts).toBe(1);
     await submit.click();
+    if (width === 390) {
+      await expect(panel.getByText(/주간지 과제를 불러오지 못했습니다/)).toBeVisible({ timeout: 25_000 });
+      await expect(pick(5, 2)).toHaveAttribute("aria-pressed", "true");
+      offline = false;
+      await panel.getByRole("button", { name: "새로고침", exact: true }).click();
+    }
     await expect(panel).toContainText("3/3문항 정답 · Day 달성");
     await expect(row).toContainText("3/3");
     await expect(panel.getByLabel("제출한 답안")).toHaveText("4번 1 · 5번 2 · 6번 5");
