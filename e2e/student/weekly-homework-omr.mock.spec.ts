@@ -305,6 +305,94 @@ for (const width of [390, 1366]) {
   });
 }
 
+for (const width of [390, 1366]) {
+  test(`주간지 첫 제출 충돌·전체 목록 전환·응답 유실 복구 ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 850 });
+    const origin = await installStudent(page, tenant);
+    const day = {
+      homework_id: 33, enrollment_id: 71, session_id: 51, lecture: "QA 영어", title: "모의 과제",
+      week: 1, day: 1, first_number: 4, count: 3, threshold: 60, online: true, revision: "q1",
+      class_assigned: 2, class_late: 0, past_due: false, teacher_locked: false,
+    };
+    let posts = 0;
+    let offline = false;
+    const first = { choices: "444", revision: "r1", correct: 0, attempt: 1, achieved: false };
+    const second = { choices: "125", revision: "r2", correct: 3, attempt: 2, achieved: true };
+    await page.route("**/api/v1/**", async (route) => {
+      const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/community/review-chat/rooms/") return route.fulfill({ json: { rooms: [] } });
+      if (path === "/core/program/") return route.fulfill({ json: { tenantCode: tenant, display_name: "QA", is_active: true, ui_config: {}, feature_flags: {} } });
+      if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
+      if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
+      if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [{ ...day, is_weekly_omr: true }] } });
+      if (path === "/homeworks/weekly-omr/mine/" && offline) return route.fulfill({ status: 503, json: { detail: "조회 중단" } });
+      if (path === "/homeworks/weekly-omr/mine/") return route.fulfill({ json: [{
+        ...day, class_submitted: Number(posts > 0), response: posts ? {
+          ...(posts === 1 ? first : second), mode: "manual", photo_id: null, submitted_at: "2026-12-04T01:00:00Z", late: false,
+        } : null,
+      }] });
+      if (path === "/homeworks/33/weekly-omr/submit/") {
+        posts++;
+        offline = posts === 2 && width === 390;
+        expect(route.request().postDataJSON()).toEqual({
+          enrollment_id: 71, revision: "q1", choices: "125", ...(posts > 1 ? { previous_revision: "r1" } : {}),
+        });
+        return route.fulfill({ status: posts === 1 ? 409 : 503, json: { detail: "제출본 확인 필요" } });
+      }
+      if (path === "/homeworks/33/weekly-omr/report/") return route.fulfill({ json: {
+        lecture: day.lecture, week: day.week, enrollment_id: 71, wrong: [], types: [], weak_types: [],
+        days: [{ ...day, correct: posts === 2 ? 3 : 0, personal_pct: posts === 2 ? 100 : 0, class_average_pct: 50, class_graded: 2 }],
+      } });
+      return route.fulfill({ json: { results: [], count: 0 } });
+    });
+    await page.goto(origin + "/student/submit/assignment?sessionId=51&homeworkId=33");
+    const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
+    await panel.getByLabel("답안지 전체 사진").setInputFiles({
+      name: "모의답안.jpg", mimeType: "image/jpeg", buffer: Buffer.from("synthetic"),
+    });
+    await page.getByRole("link", { name: "전체 목록 보기" }).click();
+    await expect(panel).toContainText("WEEK 1 주간지");
+    if (!(await panel.getByLabel("답안지 전체 사진").isVisible())) await panel.getByText(day.title, { exact: true }).click();
+    await expect.soft(panel.getByText("모의답안.jpg")).toBeVisible();
+    await panel.getByRole("button", { name: "직접 입력" }).click();
+    const pick = (number: number, choice: number) => panel.getByRole("group", { name: `${number}번`, exact: true })
+      .getByRole("button", { name: String(choice), exact: true });
+    for (const [q, choice] of [[4, 1], [5, 2], [6, 5]]) await pick(q, choice).click();
+    const submit = panel.getByRole("button", { name: "Day 답안 제출하기" });
+    await submit.click();
+    await expect(panel.getByRole("alert")).toContainText("최신 제출본");
+    await expect(submit).toBeDisabled();
+    await expect(pick(5, 2)).toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: "최신 제출본 보기" }).click();
+    await expect(panel.getByLabel("제출한 답안")).toHaveText("4번 4 · 5번 4 · 6번 4");
+    await expect(panel).toContainText("제출하지 않은 답안");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await panel.screenshot({ path: testInfo.outputPath(`jsw-student-conflict-${width}.png`), animations: "disabled" });
+    await panel.getByRole("button", { name: "내 답안 이어서 작성" }).click();
+    await expect(pick(6, 5)).toHaveAttribute("aria-pressed", "true");
+    await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
+    const row = panel.getByRole("row", { name: /Day 1/ });
+    await expect(row).toContainText("0/3");
+    expect(posts).toBe(1);
+    await submit.click();
+    if (width === 390) {
+      await expect(panel.getByText(/주간지 과제를 불러오지 못했습니다/)).toBeVisible({ timeout: 25_000 });
+      await expect(pick(5, 2)).toHaveAttribute("aria-pressed", "true");
+      offline = false;
+      await panel.getByRole("button", { name: "새로고침", exact: true }).click();
+    }
+    await expect(panel).toContainText("3/3문항 정답 · Day 달성");
+    await expect(row).toContainText("3/3");
+    await expect(panel.getByLabel("제출한 답안")).toHaveText("4번 1 · 5번 2 · 6번 5");
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.includes("weekly-omr:")))).toEqual([]);
+    await page.reload();
+    await panel.getByText(day.title, { exact: true }).click();
+    await expect(panel).toContainText("2차 제출");
+    expect(posts).toBe(2);
+  });
+}
+
 test("학원플러스 과제 제출에는 정성원영어 주간지 조회와 답안이 없다", async ({ page }) => {
   const code = "hakwonplus";
   const origin = await installStudent(page, code, "hakwonplus.com");

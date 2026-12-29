@@ -17,21 +17,23 @@ type Props = {
   load: () => Promise<WeeklyOmrReport>;
 };
 
-function SessionComment({ data, homeworkId }: { data: WeeklyOmrReport; homeworkId: number }) {
+type Draft = { text: string; version: number } | null;
+
+function useCommentEditor(homeworkId: number) {
   const client = useQueryClient();
-  const [draft, setDraft] = useState<{ text: string; version: number } | null>(null);
+  const [draft, setDraft] = useState<Draft>(null);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
-  const conflict = draft && draft.version !== data.comment_version;
-  async function save() {
-    if (!draft || saving || conflict) return;
+  async function save(data: WeeklyOmrReport) {
+    if (!draft || saving || draft.version !== data.comment_version) return;
     setSaving(true);
+    setStatus("");
     try {
       const updated = (await api.put<WeeklyOmrReport>('/homeworks/' + homeworkId + '/weekly-omr/report/', {
         enrollment_id: data.enrollment_id, comment: draft.text, comment_version: draft.version,
       })).data;
-      client.setQueryData(["weekly-omr-report", "staff", homeworkId, data.enrollment_id], updated);
-      setDraft(null);
+      client.setQueryData(assessmentKeys.report("staff", homeworkId, data.enrollment_id), updated);
+      setDraft(current => current === draft ? null : current);
       setStatus("저장했습니다. 학생과 학부모가 이 차시의 코멘트를 볼 수 있습니다.");
       void client.invalidateQueries({ queryKey: assessmentKeys.weekly("staff") });
     } catch (error) {
@@ -41,21 +43,33 @@ function SessionComment({ data, homeworkId }: { data: WeeklyOmrReport; homeworkI
       } else setStatus("저장하지 못했습니다. 입력한 내용을 확인하고 다시 시도해 주세요.");
     } finally { setSaving(false); }
   }
+  function edit(next: Draft) {
+    setDraft(next);
+    setStatus("");
+  }
+  return { draft, saving, status, edit, save };
+}
+
+type Editor = ReturnType<typeof useCommentEditor>;
+
+function SessionComment({ data, editor }: { data: WeeklyOmrReport; editor: Editor }) {
+  const { draft, saving, status, edit, save } = editor;
+  const conflict = draft && draft.version !== data.comment_version;
   return <div className={styles.day}>
     <label>차시별 코멘트 · 학생과 학부모에게 공개
       <textarea className={styles.comment} rows={4} maxLength={2000} value={draft?.text ?? data.comment ?? ""}
-        disabled={saving} onChange={e => { setDraft({ text: e.target.value, version: draft?.version ?? data.comment_version }); setStatus(""); }} />
+        disabled={saving} onChange={e => edit({ text: e.target.value, version: draft?.version ?? data.comment_version })} />
     </label>
     {conflict && <div role="alert">최신 내용 · {data.comment || "내용 없음"}
-      <button type="button" onClick={() => setDraft(null)}>최신 내용 불러오기</button>
-      <button type="button" onClick={() => setDraft({ ...draft, version: data.comment_version })}>내 수정본으로 계속</button></div>}
-    <div><button type="button" className={styles.retry} disabled={!draft || saving || !!conflict} onClick={() => void save()}>
+      <button type="button" disabled={saving} onClick={() => edit(null)}>최신 내용 불러오기</button>
+      <button type="button" disabled={saving} onClick={() => edit({ ...draft, version: data.comment_version })}>내 수정본으로 계속</button></div>}
+    <div><button type="button" className={styles.retry} disabled={!draft || saving || !!conflict} onClick={() => void save(data)}>
       {saving ? "저장 중…" : "코멘트 저장"}</button></div>
     <span role="status">{status}</span>
   </div>;
 }
 
-function Report({ homeworkId, enrollmentId, viewer, name, load }: Props) {
+function Report({ homeworkId, enrollmentId, viewer, name, load, editor }: Props & { editor: Editor }) {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     if (!printing) return;
@@ -103,7 +117,7 @@ function Report({ homeworkId, enrollmentId, viewer, name, load }: Props) {
     {data.comment && <div className={styles.commentText}><h4>선생님 코멘트</h4>{data.comment}</div>}
   </div>;
   return <>{content}
-    {viewer === "staff" && <SessionComment data={data} homeworkId={homeworkId} />}<button type="button" className={styles.retry} onClick={() => {
+    {viewer === "staff" && <SessionComment data={data} editor={editor} />}<button type="button" className={styles.retry} onClick={() => {
     flushSync(() => setPrinting(true));
     window.print();
   }}>주간 분석표 인쇄·PDF 저장</button>
@@ -112,9 +126,15 @@ function Report({ homeworkId, enrollmentId, viewer, name, load }: Props) {
 }
 
 export default function WeeklyOmrReportDetails(props: Props) {
+  return <Disclosure key={`${props.viewer}-${props.homeworkId}-${props.enrollmentId}`} {...props} />;
+}
+
+function Disclosure(props: Props) {
   const [open, setOpen] = useState(false);
+  // Closing a report or retrying a failed refresh must not discard unsaved staff feedback.
+  const editor = useCommentEditor(props.homeworkId);
   return <details className={styles.disclosure} onToggle={(e) => setOpen(e.currentTarget.open)}>
-    <summary>Week {props.week} 주간 분석표</summary>
-    {open && <Report {...props} />}
+    <summary>Week {props.week} 주간 분석표{!open && editor.draft && (editor.saving ? " · 코멘트 저장 중" : " · 코멘트 작성 중")}</summary>
+    {open && <Report {...props} editor={editor} />}
   </details>;
 }

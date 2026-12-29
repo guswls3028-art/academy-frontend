@@ -56,6 +56,22 @@
 .ledger th, .ledger td { padding: .45rem; border-bottom: 1px solid var(--stu-border, var(--color-border-divider, #d6dce4)); text-align: start; }
 .error { color: var(--stu-danger, var(--color-status-danger, #9e332f)); }
 .day { display: grid; gap: .8rem; margin-top: .5rem; }
+fieldset.day { min-inline-size: 0; padding: 0; margin-inline: 0; border: 0; }
+fieldset.day .key { display:block; box-sizing:border-box; width:min(100%, 44ch); margin-top:.35rem; font-variant-numeric:tabular-nums; }
+.conflict { display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; border-inline-start: 3px solid currentColor; padding-inline-start: .8rem; }
+.conflict summary { cursor: pointer; padding-block: .4rem; font-weight: 600; }
+.differences { max-height: 13rem; overflow: auto; margin-block: .5rem; max-width: 42rem; }
+.differences table { width: 100%; table-layout: fixed; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.differences caption { text-align: left; padding-bottom: .35rem; }
+.differences td, .differences th { padding: .4rem; text-align: left; border-bottom: 1px solid var(--color-border-divider, #d6dce4); }
+.differences td { white-space: pre-wrap; }
+.differences thead th { position: sticky; top: 0; background: var(--color-bg-surface, white); }
+.differences td:nth-child(2) { background: color-mix(in srgb, currentColor 6%, transparent); font-weight: 650; }
+.conflict .actions { margin-top: .6rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .conflict { animation: showConflict .15s ease-out; }
+  @keyframes showConflict { from { opacity: 0; transform: translateY(-3px); } }
+}
 .report { display: grid; gap: .85rem; min-width: 0; margin-top: .5rem; }
 .report h4, .report ul { margin: 0; }
 .report ul { padding-inline-start: 1.2rem; }

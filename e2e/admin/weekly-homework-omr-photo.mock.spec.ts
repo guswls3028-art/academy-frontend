@@ -51,6 +51,7 @@ async function seed(page: Page, origin: string, { tenant = "jeongseongwon-lab", 
   };
   await page.route("**/qa-weekly-sheet.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: samplePhoto(sheet) }));
   let comment = ""; let version = 0;
+  let reportUnavailable = false;
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/v1", "");
@@ -73,10 +74,17 @@ async function seed(page: Page, origin: string, { tenant = "jeongseongwon-lab", 
       return json({ url: origin + "/qa-weekly-sheet.svg", original_filename: "qa-sheet.svg", mime_type: "image/svg+xml" });
     }
     if (path === "/homeworks/83/weekly-omr/report/") {
+      if (reportUnavailable) return json({ detail: "QA 조회 실패" }, 503);
       if(request.method() === "PUT"){
         const body=request.postDataJSON();
         expect(body.enrollment_id).toBe(84);
         expect(body.comment_version).toBe(version);
+        if (version === 0) {
+          comment = "다른 반 선생님의 안내";
+          version++;
+          reportUnavailable = true;
+          return json({ detail: "QA 동시 수정" }, 409);
+        }
         comment=body.comment; version++;
       } else expect(new URL(request.url()).searchParams.get("enrollment_id")).toBe("84");
       const correct = state().rows[0].response.correct;
@@ -107,7 +115,11 @@ async function seed(page: Page, origin: string, { tenant = "jeongseongwon-lab", 
     }
     return json({ count: 0, results: [] });
   });
-  return () => { failPreview = false; };
+  return {
+    restorePreview: () => { failPreview = false; },
+    restoreReport: () => { reportUnavailable = false; },
+    saveElsewhere: () => { key = "5".repeat(30); configVersion++; },
+  };
 }
 
 test.use({ serviceWorkers: "block" });
@@ -117,7 +129,7 @@ for (const width of [1366, 1100, 390]) {
     const origin = await installPreviewOrigin(page, base);
     const special = width !== 1100;
     const score = special ? 28 : 30;
-    const restorePreview = await seed(page, origin, { sheet: special ? withPhotoMarks : answers });
+    const { restorePreview, restoreReport, saveElsewhere } = await seed(page, origin, { sheet: special ? withPhotoMarks : answers });
     async function openPolicy() {
       await page.goto(origin + path, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "QA 주간지 과제", exact: true })).toBeVisible({timeout: 30_000});
@@ -129,6 +141,8 @@ for (const width of [1366, 1100, 390]) {
     await panel.getByText("분석표에 사용할 문항 유형", { exact: true }).click();
     await panel.getByLabel("문항별 유형").fill([...Array(20).fill("주제"), "빈칸"].join("\n"));
     await panel.getByRole("button", { name: "Day OMR 등록" }).click();
+    await expect(panel.getByText("Day 설정을 저장했습니다.")).toBeVisible();
+    await panel.getByLabel("Day 달성 기준 (%)").fill("81");
     await panel.locator("summary").filter({ hasText: "QA 학생 · 사진 확인 대기" }).click();
     await panel.getByRole("button", { name: "OMR 사진 대조·채점" }).click();
     const dialog = page.getByRole("dialog", { name: "OMR 사진 대조·채점" });
@@ -184,6 +198,9 @@ for (const width of [1366, 1100, 390]) {
     await save.click();
     await expect(dialog).toBeHidden();
     await expect(panel).toContainText(`${score}/30 · 달성`);
+    await expect(panel).toContainText("사진 채점 결과를 저장했습니다.");
+    await expect(panel).toContainText("아직 저장하지 않은 Day 설정이 있습니다.");
+    await expect(panel.getByLabel("Day 달성 기준 (%)")).toHaveValue("81");
     await page.reload();
     await openAssessmentWorkAction(page, "policy", "settings");
     await expect(panel).toContainText(`${score}/30 · 달성`);
@@ -207,17 +224,93 @@ for (const width of [1366, 1100, 390]) {
       await expect(panel.getByRole("row", { name: /^23번 / }).getByRole("cell")).toHaveText(["0","0","0","0","0","0","1","0%"]);
       await expect(panel.getByRole("row", { name: /^24번 / }).getByRole("cell").last()).toHaveText("100%");
     }
-    await panel.getByLabel("OMR 정답").fill(answers.slice(0, 20) + "2" + answers.slice(21));
-    await panel.getByRole("button", { name: "정답 저장·재채점" }).click();
+    const answerField = panel.getByLabel("OMR 정답");
+    const regrade = panel.getByRole("button", { name: "정답 저장·재채점" });
+    const edited = answers.slice(0, 20) + "2" + answers.slice(21);
+    await answerField.fill(edited);
+    let release!: () => void;
+    const saveDelay = new Promise<void>(resolve => { release = resolve; });
+    let failed = false;
+    await page.route("**/homeworks/83/weekly-omr/", async route => {
+      if (route.request().method() !== "PUT" || failed) return route.fallback();
+      failed = true;
+      await saveDelay;
+      return route.fulfill({ status: 503, json: { detail: "설정을 다시 저장해 주세요." } });
+    });
+    await regrade.click();
+    try {
+      await expect(answerField).toBeDisabled();
+      await expect(panel.getByLabel("온라인 OMR 제출 허용")).toBeDisabled();
+      await expect(panel.getByText("저장 중입니다…", { exact: true })).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(answerField).toBeEnabled();
+    await expect(answerField).toHaveValue(edited);
+    await expect(panel.getByRole("alert").filter({ hasText: "설정을 다시 저장" })).toBeVisible();
+    saveElsewhere();
+    await panel.getByRole("button", { name: "새로고침", exact: true }).click();
+    await panel.getByText("최신 설정과 비교하기", { exact: true }).click();
+    const diff = panel.getByRole("table", { name: "설정 차이" });
+    await expect(diff.getByRole("row", { name: /^21번 정답/ }).getByRole("cell")).toHaveText(["2", "5"]);
+    await expect(diff.getByRole("row", { name: /^5번 정답/ })).toHaveCount(0);
+    await panel.getByLabel("Day 달성 기준 (%)").fill("90");
+    await expect(diff.getByRole("row", { name: /달성 기준/ }).getByRole("cell")).toHaveText(["90", "80"]);
+    await panel.getByLabel("Day 달성 기준 (%)").fill("80");
+    await expect(diff.getByRole("row", { name: /달성 기준/ })).toHaveCount(0);
+    await expect(regrade).toBeDisabled();
+    await expect(answerField).toHaveValue(edited);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await diff.getByRole("row", { name: /^21번 정답/ }).scrollIntoViewIfNeeded();
+    await panel.getByText("최신 설정과 비교하기", { exact: true }).evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: testInfo.outputPath(`jsw-conflict-${width}.png`), animations: "disabled" });
+    await panel.getByRole("button", { name: "내 입력으로 편집 계속" }).click();
+    await regrade.click();
+    await expect(panel.getByText("최신 설정과 비교하기")).toHaveCount(0);
     await expect(panel).toContainText(`${score - 1}/30 · 달성`);
     await expect(item.getByRole("cell").last()).toHaveText("0%");
     await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
     await expect(panel).toContainText("Day 1 · 21번 · 빈칸");
     await panel.getByLabel(/차시별 코멘트/).fill("구문 분석을 다시 해 보세요.");
+    await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
+    await panel.getByText("Week 1 주간 분석표 · 코멘트 작성 중", { exact: true }).click();
+    await expect(panel.getByLabel(/차시별 코멘트/)).toHaveValue("구문 분석을 다시 해 보세요.");
+    await panel.getByRole("button", { name: "코멘트 저장" }).click();
+    const reloadReport = panel.getByRole("button", { name: "분석표 다시 불러오기" });
+    await expect(reloadReport).toBeVisible({ timeout: 15_000 });
+    restoreReport();
+    await reloadReport.click();
+    await expect(panel.getByRole("alert").filter({ hasText: "다른 반 선생님의 안내" })).toBeVisible();
+    await expect(panel.getByLabel(/차시별 코멘트/)).toHaveValue("구문 분석을 다시 해 보세요.");
+    await panel.getByRole("button", { name: "내 수정본으로 계속" }).click();
+    let finishComment!: () => void;
+    const slowComment = new Promise<void>(resolve => { finishComment = resolve; });
+    await page.route("**/homeworks/83/weekly-omr/report/", async route => {
+      if (route.request().method() === "PUT") await slowComment;
+      return route.fallback();
+    });
     await panel.getByRole("button",{name:"코멘트 저장"}).click();
+    try {
+      await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
+      await panel.getByText("Week 1 주간 분석표 · 코멘트 저장 중", { exact: true }).click();
+      await expect(panel.getByLabel(/차시별 코멘트/)).toBeDisabled();
+      await expect(panel.getByRole("button", { name: "저장 중…", exact: true })).toBeDisabled();
+    } finally {
+      finishComment();
+    }
     await expect(panel).toContainText("학생과 학부모가 이 차시의 코멘트를 볼 수 있습니다.");
     await page.reload();
     await openAssessmentWorkAction(page, "policy", "settings");
+    await expect(answerField).toHaveValue(edited);
+    await answerField.fill("4".repeat(30));
+    saveElsewhere();
+    await panel.getByRole("button", { name: "새로고침", exact: true }).click();
+    await panel.getByText("최신 설정과 비교하기", { exact: true }).click();
+    await panel.getByRole("button", { name: "내 입력을 버리고 최신 설정 사용" }).click();
+    await expect(answerField).toHaveValue("5".repeat(30));
+    await answerField.fill(edited);
+    await regrade.click();
+    await expect(panel).toContainText(`${score - 1}/30 · 달성`);
     await panel.locator("summary").filter({ hasText: `QA 학생 · ${score - 1}/30` }).click();
     await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
     await expect(panel.getByLabel(/차시별 코멘트/)).toHaveValue("구문 분석을 다시 해 보세요.");
