@@ -56,7 +56,12 @@
 .ranges table:last-child th:nth-child(2) { width: 34%; }
 .sheet .keys h3 { text-align: left; border-left: 1.8mm solid #454545; border-bottom: .25mm solid #454545; padding: 1mm 3mm; font-weight: 600; }
 .sheet .keys tr { height: 4.45mm; }
-.sheet .keys th:nth-child(3) { width: 37%; }
+.sheet .keys > table { table-layout: fixed; }
+.sheet .keys > table th:nth-child(1) { width: 14%; }
+.sheet .keys > table th:nth-child(2) { width: 20%; }
+.sheet .keys > table th:nth-child(3) { width: 15%; }
+.sheet .keys > table th:nth-child(5) { width: 22%; }
+.sheet .keys > table td:nth-child(2) { font-weight:600; }
 .sheet .keys div { display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; }
 .sheet .keys div table { margin-bottom: 0; }
 .sheet .comments { position: relative; }

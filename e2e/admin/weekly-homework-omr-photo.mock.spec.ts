@@ -107,7 +107,10 @@ async function seed(page: Page, origin: string, { tenant = "jeongseongwon-lab", 
     }
     return json({ count: 0, results: [] });
   });
-  return () => { failPreview = false; };
+  return {
+    restorePreview: () => { failPreview = false; },
+    saveElsewhere: () => { key = "5".repeat(30); configVersion++; },
+  };
 }
 
 test.use({ serviceWorkers: "block" });
@@ -117,7 +120,7 @@ for (const width of [1366, 1100, 390]) {
     const origin = await installPreviewOrigin(page, base);
     const special = width !== 1100;
     const score = special ? 28 : 30;
-    const restorePreview = await seed(page, origin, { sheet: special ? withPhotoMarks : answers });
+    const { restorePreview, saveElsewhere } = await seed(page, origin, { sheet: special ? withPhotoMarks : answers });
     async function openPolicy() {
       await page.goto(origin + path, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "QA 주간지 과제", exact: true })).toBeVisible({timeout: 30_000});
@@ -207,8 +210,42 @@ for (const width of [1366, 1100, 390]) {
       await expect(panel.getByRole("row", { name: /^23번 / }).getByRole("cell")).toHaveText(["0","0","0","0","0","0","1","0%"]);
       await expect(panel.getByRole("row", { name: /^24번 / }).getByRole("cell").last()).toHaveText("100%");
     }
-    await panel.getByLabel("OMR 정답").fill(answers.slice(0, 20) + "2" + answers.slice(21));
-    await panel.getByRole("button", { name: "정답 저장·재채점" }).click();
+    const answerField = panel.getByLabel("OMR 정답");
+    const regrade = panel.getByRole("button", { name: "정답 저장·재채점" });
+    const edited = answers.slice(0, 20) + "2" + answers.slice(21);
+    await answerField.fill(edited);
+    let release!: () => void;
+    const saveDelay = new Promise<void>(resolve => { release = resolve; });
+    let failed = false;
+    await page.route("**/homeworks/83/weekly-omr/", async route => {
+      if (route.request().method() !== "PUT" || failed) return route.fallback();
+      failed = true;
+      await saveDelay;
+      return route.fulfill({ status: 503, json: { detail: "설정을 다시 저장해 주세요." } });
+    });
+    await regrade.click();
+    try {
+      await expect(answerField).toBeDisabled();
+      await expect(panel.getByLabel("온라인 OMR 제출 허용")).toBeDisabled();
+      await expect(panel.getByText("저장 중입니다…", { exact: true })).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(answerField).toBeEnabled();
+    await expect(answerField).toHaveValue(edited);
+    await expect(panel.getByRole("alert").filter({ hasText: "설정을 다시 저장" })).toBeVisible();
+    saveElsewhere();
+    await panel.getByRole("button", { name: "새로고침", exact: true }).click();
+    await panel.getByText("최신 설정과 비교하기", { exact: true }).click();
+    await expect(panel.getByText("정답 " + "5".repeat(30))).toBeVisible();
+    await expect(regrade).toBeDisabled();
+    await expect(answerField).toHaveValue(edited);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await panel.getByRole("group", { name: "Day OMR 설정" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`jsw-conflict-${width}.png`), animations: "disabled" });
+    await panel.getByRole("button", { name: "내 입력으로 편집 계속" }).click();
+    await regrade.click();
+    await expect(panel.getByText("최신 설정과 비교하기")).toHaveCount(0);
     await expect(panel).toContainText(`${score - 1}/30 · 달성`);
     await expect(item.getByRole("cell").last()).toHaveText("0%");
     await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
@@ -218,6 +255,16 @@ for (const width of [1366, 1100, 390]) {
     await expect(panel).toContainText("학생과 학부모가 이 차시의 코멘트를 볼 수 있습니다.");
     await page.reload();
     await openAssessmentWorkAction(page, "policy", "settings");
+    await expect(answerField).toHaveValue(edited);
+    await answerField.fill("4".repeat(30));
+    saveElsewhere();
+    await panel.getByRole("button", { name: "새로고침", exact: true }).click();
+    await panel.getByText("최신 설정과 비교하기", { exact: true }).click();
+    await panel.getByRole("button", { name: "내 입력을 버리고 최신 설정 사용" }).click();
+    await expect(answerField).toHaveValue("5".repeat(30));
+    await answerField.fill(edited);
+    await regrade.click();
+    await expect(panel).toContainText(`${score - 1}/30 · 달성`);
     await panel.locator("summary").filter({ hasText: `QA 학생 · ${score - 1}/30` }).click();
     await panel.getByText("Week 1 주간 분석표", { exact: true }).click();
     await expect(panel.getByLabel(/차시별 코멘트/)).toHaveValue("구문 분석을 다시 해 보세요.");

@@ -62,7 +62,9 @@ async function install(page: Page, role: "student" | "teacher", hostname?: strin
       if (failRead) return json({ detail: "QA 조회 지연" }, 503);
       return json({ status: "ready", student_name: "QA 학생", lecture: lecture.title, school: "QA 학교", exam: exam.title,
         rounds: [{number:1,complete:false},{number:2,complete:true}], trends: [1, 2].map(n => ({ exam_id: n, round: n, title: `QA 시험 ${n}`, score: 50, max_score: 100, rate: 50, class: cohort, school: { count: null, rate: null } })),
-        questions: [{ number: 1, label: label || "어법", points: 10, correct: false, class: cohort, school: { count: null, rate: null } }],
+        questions: [false, true, null].map((correct, i) => ({
+          number: i + 1, label: i ? "독해" : label || "어법", points: 10, correct, class: cohort, school: { count: null, rate: null },
+        })),
         types: [{ label: label || "어법", attempted: 1, correct: 0, cumulative_correct: 1, cumulative_attempted: 2 }] });
     }
     if (["/lectures/sections/", "/enrollments/", "/enrollments/session-enrollments/", "/staffs/currently-working/"].includes(path)) return json([]);
@@ -72,7 +74,7 @@ async function install(page: Page, role: "student" | "teacher", hostname?: strin
 }
 
 test.use({ serviceWorkers: "block" });
-for (const width of [1366, 390]) {
+for (const width of [1366, 1100, 390]) {
   for (const role of ["teacher", "student"] as const) {
     test(`@jsw-real-exam-report ${role} 확정 회차·문항 분석과 인쇄 ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 850 });
@@ -130,11 +132,16 @@ for (const width of [1366, 390]) {
       await expect(report).toContainText(/집중 복습 유형.*누적 오답 1\/2문항/);
       await expect(report.getByRole("row", { name: /2차시/ })).toContainText("75% (4명)");
       await expect(report.getByRole("row", { name: /1번/ })).toContainText(role === "teacher" ? "구문 해석" : "어법");
+      await expect(report.getByRole("row", { name: /3번/ })).toContainText("미기록");
       expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await page.evaluate(() => { window.print = () => {}; });
       await panel.getByRole("button", { name: "실모 분석표 인쇄·PDF 저장" }).click();
       await page.emulateMedia({ media: "print" });
       await expect(page.getByRole("article", { name: "개인 실모 분석표" })).toHaveCount(1);
+      const grading = page.getByRole("table", { name: /^문항 채점표 / });
+      await expect(grading.locator("tbody tr td:first-child").filter({ hasText: /\d/ })).toHaveText(["1", "2", "3"]);
+      await expect(grading.locator("tbody tr td:nth-child(2)").filter({ hasText: /\S/ })).toHaveText(["오답", "정답", "미기록"]);
+      await grading.first().screenshot({ path: testInfo.outputPath(`jsw-marks-${role}-${width}.png`), animations: "disabled" });
       if (width === 1366) {
         const pdf = await page.pdf({ format: "A4", printBackground: true, path: testInfo.outputPath("synthetic-exam-report.pdf") });
         expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(2);

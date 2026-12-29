@@ -56,6 +56,15 @@
 .ledger th, .ledger td { padding: .45rem; border-bottom: 1px solid var(--stu-border, var(--color-border-divider, #d6dce4)); text-align: start; }
 .error { color: var(--stu-danger, var(--color-status-danger, #9e332f)); }
 .day { display: grid; gap: .8rem; margin-top: .5rem; }
+fieldset.day { min-inline-size: 0; padding: 0; margin-inline: 0; border: 0; }
+.conflict { display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; border-inline-start: 3px solid currentColor; padding-inline-start: .8rem; }
+.conflict summary { cursor: pointer; padding-block: .4rem; font-weight: 600; }
+.conflict ol { max-height: 12rem; overflow: auto; padding-inline-start: 2.4rem; }
+.conflict .actions { margin-top: .6rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .conflict { animation: showConflict .15s ease-out; }
+  @keyframes showConflict { from { opacity: 0; transform: translateY(-3px); } }
+}
 .report { display: grid; gap: .85rem; min-width: 0; margin-top: .5rem; }
 .report h4, .report ul { margin: 0; }
 .report ul { padding-inline-start: 1.2rem; }

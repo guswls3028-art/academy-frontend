@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
@@ -12,11 +13,13 @@ import { downloadWeeklyOmrReport } from "./downloadWeeklyOmrReport";
 
 type StaffDay = NonNullable<WeeklyOmrStaffState["day"]>;
 
-function Settings({ day, save, pending }: {
-  day: StaffDay | null; save: (values: Record<string, unknown>) => void; pending: boolean;
+function Settings({ day, revision, edit, save, pending, stale }: {
+  day: StaffDay | null; revision: string | null; edit: () => void;
+  save: (values: Record<string, unknown>) => void; pending: boolean; stale: boolean;
 }) {
-  return <form className={styles.day} onSubmit={(event) => {
+  return <form onChange={edit} onSubmit={(event) => {
     event.preventDefault();
+    if (pending || stale) return;
     const data = new FormData(event.currentTarget);
     const answerKey = String(data.get("answer_key") ?? "").replace(/\s/g, "");
     const input = event.currentTarget.elements.namedItem("question_types") as HTMLTextAreaElement;
@@ -31,49 +34,80 @@ function Settings({ day, save, pending }: {
     }
     save({
       week: Number(data.get("week")), day: Number(data.get("day")), first_number: Number(data.get("first_number")),
-      threshold: Number(data.get("threshold")), online: data.has("online"), revision: day?.revision ?? null,
+      threshold: Number(data.get("threshold")), online: data.has("online"), revision,
       answer_key: answerKey,
       question_types: labels.length ? Array.from(answerKey, (_, i) => labels[i] ?? "") : [],
     });
   }}>
-    <div className={styles.fields}>
-      <label>주차<input name="week" type="number" defaultValue={day?.week ?? 1} min="1" max="52" required /></label>
-      <label>Day<input name="day" type="number" defaultValue={day?.day ?? 1} min="1" max="7" required /></label>
-      <label>시작 문항 번호<input name="first_number" type="number" defaultValue={day?.first_number ?? 1} min="1" max="9900" required /></label>
-      <label>Day 달성 기준 (%)<input name="threshold" type="number" defaultValue={day?.threshold ?? 80} min="0" max="100" required /></label>
-    </div>
-    <label>문항 순서대로 정답 입력 <input className={styles.key} name="answer_key" aria-label="OMR 정답" defaultValue={day?.answer_key ?? ""} placeholder="예: 1 3 2 5 4" pattern="[1-5 ]+" required /></label>
-    <details className={styles.paste}><summary>분석표에 사용할 문항 유형</summary>
-      <label>첫 문항부터 한 줄에 한 유형을 입력하세요. 출처는 유형 뒤에 넣어 주세요. 예) 어법 | 고2 11월 29번
-        <textarea className={styles.typeInput} rows={5} name="question_types" aria-label="문항별 유형" defaultValue={day?.question_types?.join("\n") ?? ""} placeholder={"주제\n빈칸\n어법"} />
-      </label>
-    </details>
-    <label><input name="online" type="checkbox" defaultChecked={day?.online ?? true} /> 온라인 OMR 제출 허용</label>
-    <div><Button type="submit" intent="primary" disabled={pending}>{day ? "정답 저장·재채점" : "Day OMR 등록"}</Button></div>
+    <fieldset aria-label="Day OMR 설정" className={styles.day} disabled={pending}>
+      <div className={styles.fields}>
+        <label>주차<input name="week" type="number" defaultValue={day?.week ?? 1} min="1" max="52" required /></label>
+        <label>Day<input name="day" type="number" defaultValue={day?.day ?? 1} min="1" max="7" required /></label>
+        <label>시작 문항 번호<input name="first_number" type="number" defaultValue={day?.first_number ?? 1} min="1" max="9900" required /></label>
+        <label>Day 달성 기준 (%)<input name="threshold" type="number" defaultValue={day?.threshold ?? 80} min="0" max="100" required /></label>
+      </div>
+      <label>문항 순서대로 정답 입력 <input className={styles.key} name="answer_key" aria-label="OMR 정답" defaultValue={day?.answer_key ?? ""} placeholder="예: 1 3 2 5 4" pattern="[1-5 ]+" required /></label>
+      <details className={styles.paste}><summary>분석표에 사용할 문항 유형</summary>
+        <label>첫 문항부터 한 줄에 한 유형을 입력하세요. 출처는 유형 뒤에 넣어 주세요. 예) 어법 | 고2 11월 29번
+          <textarea className={styles.typeInput} rows={5} name="question_types" aria-label="문항별 유형" defaultValue={day?.question_types?.join("\n") ?? ""} placeholder={"주제\n빈칸\n어법"} />
+        </label>
+      </details>
+      <label><input name="online" type="checkbox" defaultChecked={day?.online ?? true} /> 온라인 OMR 제출 허용</label>
+      <div><Button type="submit" intent="primary" disabled={pending || stale}>{revision ? "정답 저장·재채점" : "Day OMR 등록"}</Button></div>
+    </fieldset>
   </form>;
 }
 
 export default function WeeklyOmrPanel({ homeworkId }: { homeworkId: number }) {
   const qc = useQueryClient();
+  // Keep the form's original values and key while a teacher compares newer server settings.
+  const [draft, setDraft] = useState<{ day: StaffDay | null; revision: string | null }>();
   const url = `/homeworks/${homeworkId}/weekly-omr/`;
   const key = ["weekly-omr-staff", homeworkId] as const;
   const state = useQuery({ queryKey: key, queryFn: async () => (await api.get<WeeklyOmrStaffState>(url)).data });
   const mutation = useMutation({
     mutationFn: async ({ method, data }: { method: "put" | "patch"; data: Record<string, unknown> }) =>
       (await api.request<WeeklyOmrStaffState>({ method, url, data })).data,
-    onSuccess: (value) => { qc.setQueryData(key, value); void qc.invalidateQueries({ queryKey: assessmentKeys.weekly("staff") }); },
+    onSuccess: async (value, { method }) => {
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      qc.setQueryData(key, value);
+      if (method === "put") setDraft(undefined);
+      void qc.invalidateQueries({ queryKey: assessmentKeys.weekly("staff") });
+    },
   });
   const payload = state.data;
   const day = payload?.day;
+  const initialDay = draft ? draft.day : day ?? null;
+  const revision = draft ? draft.revision : day?.revision ?? null;
+  const stale = !!draft && revision !== (day?.revision ?? null);
   const graded = payload?.rows.filter((row) => row.response?.correct != null).length ?? 0;
   const achieved = payload?.rows.filter((row) => row.response?.achieved).length ?? 0;
   return <section className={styles.panel} aria-label="주간지 숙제 OMR">
-    <header className={styles.header}><h2>주간지 숙제 OMR</h2><Button size="sm" onClick={() => void state.refetch()}>새로고침</Button></header>
+    <header className={styles.header}><h2>주간지 숙제 OMR</h2><Button size="sm" disabled={mutation.isPending || state.isFetching} onClick={() => void state.refetch()}>새로고침</Button></header>
     {state.isPending && <p role="status">설정을 불러오는 중…</p>}
     {state.isError && <p role="alert">{extractApiError(state.error, "설정을 불러오지 못했습니다.")}</p>}
     {mutation.isError && <p role="alert" className={styles.error}>{extractApiError(mutation.error, "저장하지 못했습니다. 최신 상태를 확인해 주세요.")}</p>}
+    {mutation.isPending && <p role="status">저장 중입니다…</p>}
     {mutation.isSuccess && <p role="status">저장했습니다.</p>}
-    {payload && <Settings key={day?.revision ?? "new"} day={day ?? null} pending={mutation.isPending} save={(data) => mutation.mutate({ method: "put", data })} />}
+    {stale && day && <div className={styles.conflict}>
+      <p role="alert">다른 곳에서 설정을 변경했습니다. 입력한 내용은 아래에 그대로 있습니다.</p>
+      <details><summary>최신 설정과 비교하기</summary>
+        <p>{day.week}주차 · Day {day.day} · {day.first_number}번부터 · 달성 기준 {day.threshold}% · 온라인 제출 {day.online ? "허용" : "마감"}</p>
+        <p>정답 {day.answer_key}</p>
+        <ol start={day.first_number}>{Array.from(day.answer_key, (_, i) => <li key={i}>{day.question_types?.[i] || "미지정"}</li>)}</ol>
+        <p>내 입력으로 계속하면 다음 저장 시 최신 설정 전체를 바꾸고 다시 채점합니다.</p>
+        <div className={styles.actions}>
+          <Button size="sm" disabled={mutation.isPending} onClick={() => { mutation.reset(); setDraft({ day: initialDay, revision: day.revision }); }}>내 입력으로 편집 계속</Button>
+          <Button size="sm" disabled={mutation.isPending} onClick={() => { mutation.reset(); setDraft(undefined); }}>내 입력을 버리고 최신 설정 사용</Button>
+        </div>
+      </details>
+    </div>}
+    {payload && <Settings key={initialDay?.revision ?? "new"} day={initialDay} revision={revision} stale={stale}
+      edit={() => {
+        if (!draft) setDraft({ day: initialDay, revision });
+        if (!mutation.isPending) mutation.reset();
+      }}
+      pending={mutation.isPending} save={(data) => mutation.mutate({ method: "put", data })} />}
     {payload && day && <>
       <h3>Day {day.day} 제출·채점</h3>
       <div className={styles.actions}>

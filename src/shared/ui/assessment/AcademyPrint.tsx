@@ -111,7 +111,7 @@ export function ExamPrint({ data }: { data: ReadyReport }) {
   const classScore = (t: ReadyReport["trends"][number]) => t.class.rate == null ? null : t.class.rate*t.max_score/100;
   const comment = data.types.filter(t => t.label && t.correct < t.attempted).map(t => t.label);
   const notes = comment.length ? "집중 복습 유형 " + comment.join(" · ") : "";
-  const split = Math.max(27,Math.ceil(data.questions.length / 2));
+  const split = Math.ceil(data.questions.length / 2);
   return <article className={css.sheet} aria-label="개인 실모 분석표">
     <Band name={data.student_name} course={data.lecture} number={last?.round} />
     <div className={css.pair}><Info data={data} name={data.student_name} />
@@ -130,16 +130,18 @@ export function ExamPrint({ data }: { data: ReadyReport }) {
     <div className={css.next}>
       <Section title="취약 범위 분석" tone="ink"><BreakdownRows rows={data.sources ?? []} min={19} range /></Section>
       <Section title="문항 채점표" tone="ink"><div className={css.keys}>
-        {[0,split].map(start => <table key={start}><thead><tr><th>문항</th><th>배점</th><th>유형</th><th>오답률</th></tr></thead>
-          <tbody>{Array.from({length:split},(_,i) => {
-            const q = data.questions[start+i];
-            return <tr key={i} data-wrong={q?.correct === false}><td>{q?.number ?? start+i+1}</td>
+        {[0,split].map((start, column) => <table key={column} aria-label={`문항 채점표 ${column + 1}`}>
+          <thead><tr><th>문항</th><th>결과</th><th>배점</th><th>유형</th><th>오답률</th></tr></thead>
+          <tbody>{Array.from({length:Math.max(27, split)},(_,i) => {
+            const q = i < split ? data.questions[start+i] : undefined;
+            return <tr key={i} aria-hidden={!q} data-wrong={q?.correct === false}><td>{q?.number}</td>
+              <td>{q && (q.correct == null ? "미기록" : q.correct ? "정답" : "오답")}</td>
               <td>{q?.points}</td><td>{q?.label}</td><td>{q ? pct(q.class.rate) : ""}</td></tr>;
           })}</tbody>
         </table>)}
-        <div><Ranking title="정성원 Bilboard" scores={data.leaders} />
+        <div><Ranking title="정성원 상위 점수" scores={data.leaders} />
           <Grid labels={["상위 퍼센트 기준","점수컷"]} rows={[10,20,30,50].map(n => [n+"%",data.percentiles?.[n]])} />
-          <Ranking title="정성원 누적 Bilboard" scores={data.cumulative_leaders} />
+          <Ranking title="정성원 누적 상위 점수" scores={data.cumulative_leaders} />
         </div>
       </div></Section>
       <Comments text={notes} />
