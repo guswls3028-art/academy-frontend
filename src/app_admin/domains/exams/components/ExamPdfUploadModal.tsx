@@ -89,6 +89,10 @@ export default function ExamPdfUploadModal({ open, onClose, examId, sourceKind =
           <Button intent="secondary" size="lg" className="h-11" disabled={readPending} onClick={onRetryRead}>다시 시도</Button>
         </div>}
         <div className={`modal-scroll-body modal-scroll-body--compact ${styles.body}`}>
+          <p className="text-sm">
+            <strong>밑줄·서식은 PDF를 권장합니다.</strong> 한글에서 PDF로 저장하면 글자 위치와 지면 배치가 유지됩니다.
+            HWP·HWPX는 미주 번호로 연결하며 글꼴과 줄바꿈이 달라질 수 있습니다. 스캔본은 인식 후 문항 경계를 확인해 주세요.
+          </p>
           <div className={styles.sourceModes} aria-label="지원하는 자료 구성">
             <div>
               <strong>한 파일</strong>

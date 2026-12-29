@@ -8,19 +8,22 @@ import styles from "./PaperCut.module.css";
 type Props = {
   examId: number;
   initialFile?: File;
+  initialPage?: number;
+  onSaveCut?: (file: File) => Promise<void>;
   items: { id: number; label: string; existing: boolean }[];
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onImage: (id: number, key: string, url: string) => void;
 };
+const cropLabels = { x:"왼쪽", y:"위", w:"너비", h:"높이" };
 type Point = { x: number; y: number };
 
-export default function PaperCut({ examId, initialFile, items, busy, onBusy, onImage }: Props) {
+export default function PaperCut({ examId, initialFile, initialPage, items, busy, onBusy, onImage, onSaveCut }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{start: Point; mode: DragMode; box: DraftBox} | null>(null);
   const [file,setFile] = useState<File | null>(initialFile ?? null);
-  const [page,setPage] = useState(1);
+  const [page,setPage] = useState(initialPage ?? 1);
   const [count,setCount] = useState(0);
   const [ready,setReady] = useState(false);
   const [message,setMessage] = useState("");
@@ -43,6 +46,7 @@ export default function PaperCut({ examId, initialFile, items, busy, onBusy, onI
         if (!active) return void doc.loadingTask.destroy();
         dispose = () => void doc.loadingTask.destroy();
         setCount(doc.numPages);
+        if (page > doc.numPages) { setPage(1); return; }
         const source = await doc.getPage(page);
         const base = source.getViewport({ scale:1 });
         const viewport = source.getViewport({ scale: Math.min(3, 3200 / Math.max(base.width, base.height)) });
@@ -88,7 +92,9 @@ export default function PaperCut({ examId, initialFile, items, busy, onBusy, onI
       out.getContext("2d")!.drawImage(source,source.width*box.x,source.height*box.y,out.width,out.height,0,0,out.width,out.height);
       const blob=await new Promise<Blob|null>(resolve=>out.toBlob(resolve,"image/png"));
       if (!blob) throw new Error();
-      const result = await uploadExamImage(examId,new File([blob],"question-"+item.id+".png",{type:"image/png"}));
+      const png = new File([blob],"question-"+item.id+".png",{type:"image/png"});
+      if (onSaveCut) return await onSaveCut(png);
+      const result = await uploadExamImage(examId,png);
       onImage(item.id,result.image_key,result.image_url);
       setMessage(item.label+" 문항에 넣었습니다. 아래에서 이미지를 확인한 후 이미지·해설을 저장하세요.");
       const next=items.find(q=>q.id!==id&&!q.existing);
@@ -97,19 +103,19 @@ export default function PaperCut({ examId, initialFile, items, busy, onBusy, onI
     } catch { setError("영역이 너무 작거나 업로드하지 못했습니다. 자른 부분을 확인하고 다시 시도하세요."); }
     finally { onBusy(false); }
   }
-  return <section className={styles.editor} aria-label="문제지 직접 자르기">
-    <label>문제지 PDF 또는 사진 <input disabled={busy} type="file" accept="application/pdf,image/png,image/jpeg"
-      onChange={e=>{const next=e.target.files?.[0]; if(next){setPage(1); setCount(0); setFile(next);} e.target.value="";}} /></label>
+  return <section className={styles.editor} aria-label={onSaveCut ? "이미지 직접 자르기" : "문제지 직접 자르기"}>
+    {!onSaveCut && <label>문제지 PDF 또는 사진 <input disabled={busy} type="file" accept="application/pdf,image/png,image/jpeg"
+      onChange={e=>{const next=e.target.files?.[0]; if(next){setPage(1); setCount(0); setFile(next);} e.target.value="";}} /></label>}
     {file && <p className="break-all">열린 파일 · {file.name}</p>}
-    <p>문항을 선택하고 영역을 드래그하세요. 모서리로 크기를 조절하고 안쪽을 끌어 옮길 수 있습니다.</p>
+    <p>{onSaveCut ? "저장할 영역을 드래그하세요." : "문항을 선택하고 영역을 드래그하세요."} 모서리로 크기를 조절하고 안쪽을 끌어 옮길 수 있습니다.</p>
     {file && <><div className={styles.tools}>
-      <Button size="sm" disabled={busy||page===1} onClick={()=>setPage(page-1)}>이전 쪽</Button>
+      {(!onSaveCut || count > 1) && <><Button size="sm" disabled={busy||page===1} onClick={()=>setPage(page-1)}>이전 쪽</Button>
       <span>{page} / {count || "…"}</span>
-      <Button size="sm" disabled={busy||page>=count} onClick={()=>setPage(page+1)}>다음 쪽</Button>
-      <select aria-label="잘라 넣을 문항" value={id} disabled={busy} onChange={e=>setId(Number(e.target.value))}>
+      <Button size="sm" disabled={busy||page>=count} onClick={()=>setPage(page+1)}>다음 쪽</Button></>}
+      {!onSaveCut && <select aria-label="잘라 넣을 문항" value={id} disabled={busy} onChange={e=>setId(Number(e.target.value))}>
         {items.map(q=><option key={q.id} value={q.id}>{q.label}{q.existing?" · 이미지 있음":""}</option>)}
-      </select>
-      <Button intent="primary" size="sm" disabled={busy||!ready||!item||item.existing||!box||box.w<.01||box.h<.01} onClick={()=>void attach()}>선택 문항에 넣기</Button>
+      </select>}
+      <Button intent="primary" size="sm" disabled={busy||!ready||!item||item.existing||!box||box.w<.01||box.h<.01} onClick={()=>void attach()}>{onSaveCut ? "선택 영역 저장" : "선택 문항에 넣기"}</Button>
     </div>
     {item?.existing && <p>기존 이미지가 있습니다. 교체하려면 아래 목록에서 해당 이미지를 먼저 해제하세요.</p>}
     {message && <p role="status">{message}</p>}
@@ -124,11 +130,12 @@ export default function PaperCut({ examId, initialFile, items, busy, onBusy, onI
           <span key={k} data-handle={k} onPointerDown={e=>start(e,k)} />)}
       </div>}
     </div>
+    {file && !ready && !error && <p role="status">이미지 준비 중…</p>}
     {ready && <Button size="sm" disabled={busy} onClick={()=>setBox({x:.05,y:.05,w:.9,h:.9,pageIndex:page-1})}>영역 초기화</Button>}
-    {box && <div className={styles.tools}>{(["x","y","w","h"] as const).map(k=><label key={k}>{{x:"왼쪽",y:"위",w:"너비",h:"높이"}[k]} %
-      <input type="number" min="0" max="100" disabled={busy} value={Math.round(100*box[k])}
+    {box && <div className={styles.metrics}>{(["x","y","w","h"] as const).map(k=><label key={k}>{cropLabels[k]}
+      <input aria-label={cropLabels[k]+" %"} type="number" min="0" max="100" disabled={busy} value={Math.round(100*box[k])}
         onChange={e=>{const n=clamp01(Number(e.target.value)/100); const limit={x:1-box.w,y:1-box.h,w:1-box.x,h:1-box.y};
-          setBox({...box,[k]:Math.min(n,limit[k])});}} /></label>)}</div>}
+          setBox({...box,[k]:Math.min(n,limit[k])});}} />%</label>)}</div>}
     </>}
     {error && <p role="alert">{error}</p>}
   </section>;

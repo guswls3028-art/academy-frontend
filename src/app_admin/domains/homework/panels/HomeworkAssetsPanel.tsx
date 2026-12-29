@@ -8,6 +8,8 @@ import { extractApiError } from "@/shared/utils/extractApiError";
 import {
   ExamPdfUploadModal,
   ExamSegmentationReview,
+  QuestionImages,
+  useHasManualReview,
 } from "@admin/domains/exams/public/workbookSource";
 
 import { ensureHomeworkSourceExam } from "../api/adminHomework";
@@ -18,6 +20,8 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
   const queryClient = useQueryClient();
   const homeworkQuery = useAdminHomework(homeworkId);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [imagesOpen, setImagesOpen] = useState(false);
+  const hasManualReview = useHasManualReview(homeworkQuery.data?.source_exam_id);
   const sourceStatus = homeworkQuery.data?.source_status;
   const refetchHomework = homeworkQuery.refetch;
 
@@ -30,10 +34,11 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
   }, [sourceStatus, refetchHomework]);
 
   const ensureSource = useMutation({
-    mutationFn: () => ensureHomeworkSourceExam(homeworkId),
-    onSuccess: (data) => {
+    mutationFn: async (mode: "file" | "images") => ({ mode, data: await ensureHomeworkSourceExam(homeworkId) }),
+    onSuccess: ({ data, mode }) => {
       queryClient.setQueryData(QUERY_KEYS.ADMIN_HOMEWORK(homeworkId), data);
-      setUploadOpen(true);
+      if (mode === "images") setImagesOpen(true);
+      else setUploadOpen(true);
     },
     onError: (error: unknown) => {
       feedback.error(extractApiError(error, "워크북 자료 등록을 시작하지 못했습니다."));
@@ -50,7 +55,7 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
 
   const status = homework.source_status;
   const sourceExamId = homework.source_exam_id;
-  const canUpload = ["none", "failed", "conversion_required", "review_required"].includes(status);
+  const canUpload = !hasManualReview && ["none", "failed", "conversion_required", "review_required"].includes(status);
   const badge = status === "ready"
     ? { tone: "success" as const, label: "문항 준비됨" }
     : status === "review_required"
@@ -61,9 +66,9 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
   const statusText = status === "ready"
     ? `${homework.source_filename || "워크북 원본"}에서 ${homework.source_question_count}개 문항을 확정했습니다.`
     : status === "review_required"
-      ? "미주 번호로 연결한 문제와 선생님 원본 해설을 확인한 뒤 확정해 주세요."
+      ? "이미지를 눌러 확대하거나 수정한 뒤 문항을 확정해 주세요."
       : status === "processing"
-        ? "미주 번호와 문제·해설 원본을 맞추고 있습니다. 완료되면 검수 화면이 열립니다."
+        ? "문항 번호에 맞춰 문제와 해설을 분리하고 있습니다. 완료되면 검수 화면이 열립니다."
         : status === "conversion_required"
           ? "원본은 형식 그대로 보관했습니다. 자동 분리가 완전하지 않으면 문항과 해설을 직접 등록해 검수해 주세요."
           : status === "failed"
@@ -75,7 +80,7 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
       <div className={formStyles.header}>
         <div>
           <h2 className={formStyles.title}>워크북 원본과 문항</h2>
-          <p className={formStyles.description}>미주 번호를 기준으로 문제와 선생님 필기 해설을 보존해 연결합니다.</p>
+          <p className={formStyles.description}>밑줄과 지문 배치를 유지하려면 한글에서 PDF로 저장해 올려 주세요.</p>
         </div>
         <Badge tone={badge.tone} size="md" shape="square">{badge.label}</Badge>
       </div>
@@ -92,7 +97,7 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
               intent="primary"
               size="sm"
               loading={ensureSource.isPending}
-              onClick={() => ensureSource.mutate()}
+              onClick={() => ensureSource.mutate("file")}
             >
               워크북 자료 올리기
             </Button>
@@ -103,10 +108,28 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
           ) : null}
         </div>
 
+        {status !== "processing" && (
+          <div className={formStyles.inlineStatus}>
+            <div>
+              <strong>문제·해설 이미지</strong>
+              <p>파일 전체를 올리지 않고 캡처를 붙여넣거나 한 문항씩 잘라 등록합니다.</p>
+            </div>
+            <Button type="button" intent="secondary" size="sm" disabled={homeworkQuery.isError || ensureSource.isPending}
+              onClick={() => sourceExamId ? setImagesOpen(true) : ensureSource.mutate("images")}>
+              {status === "ready" ? "문항 이미지 확인·수정" : "캡처 등록·수정"}
+            </Button>
+          </div>
+        )}
+        {imagesOpen && sourceExamId && <QuestionImages key={sourceExamId} examId={sourceExamId}
+          onClose={() => setImagesOpen(false)} onSaved={() => void homeworkQuery.refetch()} />}
+
         {sourceExamId && status === "review_required" && (
           <ExamSegmentationReview
             examId={sourceExamId}
-            onApproved={() => { void homeworkQuery.refetch(); }}
+            onApproved={() => {
+              void homeworkQuery.refetch();
+              void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.WORKBOOK_QUESTION_GRADING(homeworkId) });
+            }}
           />
         )}
       </div>
