@@ -1,5 +1,6 @@
 // PATH: src/app_teacher/domains/comms/api/index.ts
 // 소통 도메인 API — community + registration + messaging
+import { isAxiosError } from "axios";
 import api from "@/shared/api/axios";
 import { countFromApiResponse, listFromApiResponse } from "@/shared/api/response";
 import {
@@ -16,6 +17,8 @@ import {
   type ReplyPhotoBatch,
   type ReplyReview,
 } from "@/shared/api/contracts/community";
+
+export { teacherCommsQueryKeys } from "../queryKeys";
 
 /* ─── Types ─── */
 export interface Post {
@@ -212,7 +215,7 @@ export async function fetchMessageTemplates(): Promise<MessageTemplate[]> {
   return listFromApiResponse<MessageTemplate>(res.data);
 }
 
-export async function sendMessage(payload: {
+export interface MessageSendDraft {
   student_ids: number[];
   send_to: "student" | "parent";
   message_mode: "alimtalk";
@@ -221,9 +224,34 @@ export async function sendMessage(payload: {
   template_id?: number;
   block_category?: string;
   scheduled_send_at?: string | null;
-}): Promise<{ detail: string; enqueued: number; scheduled?: number; enqueue_failed?: number; skipped_no_phone?: number }> {
-  const res = await api.post("/messaging/send/", payload);
-  return res.data;
+}
+
+export interface MessageSendReceipt {
+  request_id: string;
+  accepted_count: number;
+  enqueued: number;
+  scheduled: number;
+  enqueue_failed: number;
+  cancelled_count: number;
+  skipped_no_phone: number;
+}
+
+export async function sendMessage(payload: MessageSendDraft & { client_request_id: string }): Promise<MessageSendReceipt> {
+  let receipt: MessageSendReceipt;
+  try {
+    receipt = (await api.post<MessageSendReceipt>("/messaging/send/", payload)).data;
+  } catch (error) {
+    // A committed request with only failed outboxes has a receipt even on HTTP 503.
+    if (!isAxiosError<MessageSendReceipt>(error) || error.response?.status !== 503
+      || !error.response.data?.enqueue_failed) throw error;
+    receipt = error.response.data;
+  }
+  if (receipt?.request_id !== payload.client_request_id || receipt.accepted_count < 1 ||
+      ![receipt.accepted_count, receipt.enqueued, receipt.scheduled, receipt.enqueue_failed,
+        receipt.cancelled_count, receipt.skipped_no_phone].every((n) => Number.isSafeInteger(n) && n >= 0)) {
+    throw new Error("이번 발송 요청의 접수 내역을 확인하지 못했습니다.");
+  }
+  return receipt;
 }
 
 export interface MessageSendPreflight {
@@ -254,7 +282,7 @@ export interface MessageSendPreflight {
   warnings: Array<{ code: string; title: string; detail: string }>;
 }
 
-export async function preflightMessage(payload: Parameters<typeof sendMessage>[0]): Promise<MessageSendPreflight> {
+export async function preflightMessage(payload: MessageSendDraft): Promise<MessageSendPreflight> {
   const res = await api.post<MessageSendPreflight>("/messaging/send/preflight/", payload);
   return res.data;
 }
@@ -402,14 +430,12 @@ export async function deleteTemplate(id: number): Promise<void> {
 
 /* ─── Auto-send configs (데스크탑과 동일 계약) ─── */
 export async function fetchAutoSendConfigs(): Promise<AutoSendConfig[]> {
-  try {
-    const res = await api.get("/messaging/auto-send/");
-    const raw = res.data;
-    return Array.isArray(raw?.configs) ? raw.configs : Array.isArray(raw) ? raw : [];
-  } catch (e: unknown) {
-    if (isHttp404(e)) return [];
-    throw e;
+  const { data } = await api.get("/messaging/auto-send/");
+  const configs = Array.isArray(data) ? data : data?.configs;
+  if (!Array.isArray(configs) || configs.some((config) => typeof config?.trigger !== "string")) {
+    throw new Error("자동 발송 설정 응답 형식이 올바르지 않습니다.");
   }
+  return configs;
 }
 
 /** 자동발송 설정 일괄 업데이트. payload 필드명은 백엔드가 기대하는 형식: template_id, minutes_before 등 */
@@ -443,12 +469,6 @@ function templateIdFromRef(template: AutoSendConfig["template"] | undefined): nu
   if (typeof template === "number") return template;
   if (template && typeof template === "object") return template.id ?? null;
   return null;
-}
-
-function isHttp404(error: unknown): boolean {
-  if (!error || typeof error !== "object" || !("response" in error)) return false;
-  const response = (error as { response?: { status?: number } }).response;
-  return response?.status === 404;
 }
 
 export const AUTO_SEND_TRIGGER_LABELS: Record<string, string> = {

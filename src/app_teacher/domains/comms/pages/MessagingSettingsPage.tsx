@@ -40,19 +40,22 @@ export default function MessagingSettingsPage() {
     queryFn: fetchMessagingInfo,
   });
 
-  const { data: autoConfigs, isError: autoConfigsError } = useQuery({
+  const { data: autoConfigs, isError: autoConfigsError, isFetching: loadingConfigs, refetch: reloadConfigs } = useQuery({
     queryKey: teacherCommsQueryKeys.autoSendConfigs,
     queryFn: fetchAutoSendConfigs,
+    retry: false,
   });
 
-  const alimtalkAvailable = Boolean(info?.alimtalk_available);
   const messagingDisabled = Boolean(info?.messaging_disabled);
+  const alimtalkAvailable = !messagingDisabled && Boolean(info?.alimtalk_available);
   const customChannelActive = info?.custom_channel_status === "active";
   const customChannelPending = info?.custom_channel_status === "pending_templates";
   const customChannelSuspended = info?.custom_channel_status === "suspended";
   const channelNeedsAttention = customChannelPending || customChannelSuspended;
   let channelLabel = "공용 채널";
-  let channelSummary = "공용 카카오 채널로 알림톡을 보낼 수 있습니다.";
+  let channelSummary = alimtalkAvailable
+    ? "공용 카카오 채널로 알림톡을 보낼 수 있습니다."
+    : "공용 카카오 채널의 발송 상태를 확인해 주세요.";
   let channelBadge = alimtalkAvailable ? "연결됨" : "확인 필요";
   let channelStatusLabel: string | undefined;
   let noticeTitle = "알림톡 상태를 확인해 주세요.";
@@ -63,7 +66,9 @@ export default function MessagingSettingsPage() {
     channelBadge = "준비 중";
     channelStatusLabel = "준비 중";
     noticeTitle = "우리 학원 채널 양식을 준비 중입니다.";
-    noticeMessage = `보낼 수 있는 양식 ${info?.custom_channel_approved_templates ?? 0}/${info?.custom_channel_required_templates ?? 0}개 · 준비가 끝나기 전에는 공용 카카오 채널로 보낼 수 있습니다.`;
+    noticeMessage = alimtalkAvailable
+      ? "준비가 끝나기 전에는 공용 카카오 채널로 보낼 수 있습니다."
+      : "현재 공용 카카오 채널로도 발송할 수 없습니다.";
   }
   if (customChannelSuspended) {
     channelLabel = "채널 사용 중지";
@@ -75,10 +80,11 @@ export default function MessagingSettingsPage() {
   }
   if (customChannelActive) {
     channelLabel = "우리 학원 채널";
-    channelSummary = `${info?.custom_channel_reference || "우리 학원 채널"} · 전용 발송`;
+    channelSummary = `${info?.custom_channel_reference || "우리 학원 채널"} · ${alimtalkAvailable ? "전용 발송" : "발송 상태 확인 필요"}`;
   }
   if (messagingDisabled) {
     channelLabel = "운영 중지";
+    channelSummary = "현재 알림톡을 보낼 수 없습니다.";
     channelBadge = "운영 중지";
     channelStatusLabel = "중지";
     noticeTitle = "알림톡 발송이 중지되어 있습니다.";
@@ -107,7 +113,7 @@ export default function MessagingSettingsPage() {
         />
       )}
 
-      {!isLoading && info && (
+      {!isLoading && !isError && info && (
         <>
           {(!alimtalkAvailable || customChannelPending || customChannelSuspended) && (
             <div className={styles.setupNotice}>
@@ -143,21 +149,24 @@ export default function MessagingSettingsPage() {
             </button>
           </Card>
 
-          {Array.isArray(autoConfigs) && autoConfigs.length > 0 && (
+          {loadingConfigs && !autoConfigs && <EmptyState scope="panel" tone="loading" title="자동 발송 설정을 불러오는 중…" />}
+          {autoConfigs && autoConfigs.length > 0 && (
             <Card>
               <SectionHeader icon={<Send size={ICON.sm} />} title="자동 발송" desc="승인 양식이 준비된 알림만 켤 수 있습니다." badge={`${readyAutoCount}/${autoConfigs.length} 준비`} />
               {!info?.can_manage_messaging && <p className={`${styles.mutedText} text-[12px]`}>
                 자동발송 여부와 발송 시점은 대표 또는 관리자만 변경할 수 있습니다. 연결된 문구와 발송 형태는 확인할 수 있습니다.
               </p>}
               <div className="flex flex-col gap-1.5">
-                {autoConfigs.map((cfg, i) => (
-                  <AutoSendRow key={cfg.id ?? i} config={cfg} operationalDisabled={messagingDisabled} canManage={Boolean(info?.can_manage_messaging)} />
+                {autoConfigs.map((cfg) => (
+                  <AutoSendRow key={cfg.trigger} config={cfg} operationalDisabled={messagingDisabled} canManage={!autoConfigsError && Boolean(info?.can_manage_messaging)} />
                 ))}
               </div>
             </Card>
           )}
           {autoConfigsError && (
-            <EmptyState scope="panel" tone="error" title="자동 발송 설정을 불러오지 못했습니다" />
+            <EmptyState scope="panel" tone="error" title="자동 발송 설정을 불러오지 못했습니다"
+              actions={<button type="button" className={styles.secondaryButton} disabled={loadingConfigs}
+                onClick={() => void reloadConfigs()}>자동 발송 설정 다시 불러오기</button>} />
           )}
         </>
       )}
@@ -410,7 +419,7 @@ function AutoSendEditSheet({ open, onClose, config, canManage }: { open: boolean
             </div>
           </div>
 
-          {canEditTiming && (
+          {canEditTiming && showMinutesBefore && (
             <button type="button" onClick={() => saveMut.mutate()} disabled={saveMut.isPending || invalidTiming}
               className={`${styles.fullSaveButton} w-full text-sm font-bold cursor-pointer mt-1`}>
               {saveMut.isPending ? "저장 중…" : "발송 시점 저장"}
