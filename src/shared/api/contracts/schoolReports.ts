@@ -45,6 +45,15 @@ export async function retryReportPhotoOcr(fileId: number) {
   return data;
 }
 
+export async function fetchChildPhotoStatus(period: SchoolReportPeriod, childId: number, signal: AbortSignal) {
+  const { data } = await api.get<SchoolReportSchemas["PhotoResult"]>(endpoint + "me/photo/", {
+    params: { ...period, selected_student_id: childId }, signal,
+    headers: { "X-Student-Id": String(childId) },
+  });
+  if (data.status !== "submitted" && data.status !== "ready") throw new Error("사진 접수 상태를 확인하지 못했어요.");
+  return data.status;
+}
+
 export async function submitReportPhoto(period: SchoolReportPeriod, file: File, signal: AbortSignal, childId?: number) {
   if (period.source) throw new Error("학교 시험을 선택해 주세요.");
   const body = new FormData();

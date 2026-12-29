@@ -187,6 +187,20 @@ for (const role of ["student", "parent"] as const) {
     const inventoryStudents: (string | undefined)[] = [];
     let ownReports = 0;
     let submitted = false;
+    let failStatus = true;
+    await page.route("**/api/v1/results/school-reports/me/photo/?*", route => {
+      const request = route.request();
+      const child = request.headers()["x-student-id"];
+      expect(role).toBe("parent");
+      expect(request.method()).toBe("GET");
+      expect(request.headers().authorization).toBe("Bearer " + state.access);
+      expect(["902", "903"]).toContain(child);
+      expect(Object.fromEntries(new URL(request.url()).searchParams)).toEqual({
+        academic_year: "2026", semester: "2", exam_round: "second", selected_student_id: child,
+      });
+      if (failStatus) return route.fulfill({ status: 400, json: {} });
+      return route.fulfill({ json: { status: submitted && child === "902" ? "submitted" : "ready", exam_label: "2학기 기말" } });
+    });
     await page.route("**/api/v1/results/school-reports/me/?*", route => {
       ownReports++;
       return route.fulfill({ json: { status: submitted ? "submitted" : "missing", has_evidence: submitted, scores: [], direct_scores: [] } });
@@ -225,6 +239,10 @@ for (const role of ["student", "parent"] as const) {
       await expect(album).toHaveCount(0);
       await page.getByRole("tab", { name: "둘째 학생" }).click();
       await expect(page.getByRole("heading", { name: /둘째 학생.*2학기 기말/ })).toBeVisible();
+      await expect(page.getByText("성적표 접수 여부를 확인하지 못했어요")).toBeVisible();
+      await expect(album).toHaveCount(0);
+      failStatus = false;
+      await page.getByRole("button", { name: "다시 시도", exact: true }).click();
       await album.setInputFiles(picture);
       await expect(send).toBeEnabled();
       await page.getByRole("tab", { name: "연결 학생" }).click();
@@ -264,15 +282,19 @@ for (const role of ["student", "parent"] as const) {
       return route.fulfill({ json: { status: "submitted", exam_label: "2학기 기말" } });
     });
     await gotoAndSettle(page, BASE + "/student/submit/school-report" + query);
-    for (const width of [1366, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      const form = page.getByRole("region", { name: "성적표 사진 한 장 제출" });
-      await expect(form.getByRole("button", { name: "앨범에서 선택" })).toBeEnabled();
-      await expect(form.getByRole("button", { name: "사진 촬영" })).toBeEnabled();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-      await form.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: info.outputPath("photo-" + role + "-" + width + ".png") });
-    }
+    const capture = async (target: typeof album, stage = "") => {
+      for (const width of [1366, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(target).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await target.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: info.outputPath("photo-" + role + stage + "-" + width + ".png") });
+      }
+    };
+    const form = page.getByRole("region", { name: "성적표 사진 한 장 제출" });
+    await expect(form.getByRole("button", { name: "앨범에서 선택" })).toBeEnabled();
+    await expect(form.getByRole("button", { name: "사진 촬영" })).toBeEnabled();
+    await capture(form);
     await expect(page.getByLabel("성적표 촬영", { exact: true })).toHaveAttribute("capture", "environment");
     await album.setInputFiles({ ...picture, buffer: Buffer.alloc(0) });
     await expect(page.getByText(/빈 사진이에요/)).toBeVisible();
@@ -281,6 +303,13 @@ for (const role of ["student", "parent"] as const) {
     await album.setInputFiles(picture);
     const preview = page.getByRole("img", { name: "제출할 성적표 사진 미리보기" });
     await expect(preview).toBeVisible();
+    const first = await preview.getAttribute("src");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "사진 변경" }).click();
+    await (await chooser).setFiles({ ...picture, name: "replacement.png" });
+    await expect(preview).toBeVisible();
+    await expect(preview).not.toHaveAttribute("src", first!);
+    await capture(send, "-preview");
     expect(uploads).toBe(0);
     await send.click();
     const retry = page.getByRole("button", { name: "다시 제출하기" });
@@ -290,14 +319,21 @@ for (const role of ["student", "parent"] as const) {
       (button as HTMLButtonElement).click();
       (button as HTMLButtonElement).click();
     });
+    const receipt = page.getByText(role === "parent" ? "성적표 제출 완료" : "성적표 원본을 받았어요", { exact: true });
+    await expect(receipt).toBeVisible();
+    await page.reload();
+    await capture(receipt, "-receipt");
+    await expect(album).toHaveCount(0);
     if (role === "parent") {
-      await expect(page.getByText("성적표 제출 완료", { exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "둘째 학생" }).click();
+      await expect(album).toHaveCount(1);
+      await expect(receipt).toHaveCount(0);
+      await page.getByRole("tab", { name: "연결 학생" }).click();
+      await expect(receipt).toBeVisible();
+      await expect(album).toHaveCount(0);
       expect(ownReports).toBe(0);
-    } else {
-      await expect(page.getByText("성적표 원본을 받았어요")).toBeVisible();
-      await page.reload();
-      await expect(page.getByText("성적표 원본을 받았어요")).toBeVisible();
     }
+    await expect(page).toHaveURL(BASE + entry);
     expect(uploads).toBe(2);
   });
 }

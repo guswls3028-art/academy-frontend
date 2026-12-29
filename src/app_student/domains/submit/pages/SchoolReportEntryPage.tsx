@@ -3,12 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
 import {
-  fetchOwnSchoolReport, saveOwnSchoolReport, schoolReportKeys, submitReportPhoto,
+  fetchChildPhotoStatus, fetchOwnSchoolReport, saveOwnSchoolReport, schoolReportKeys, submitReportPhoto,
   type SchoolReportPeriod, type SchoolReportSubject,
 } from "@/shared/api/contracts/schoolReports";
 import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
-import ReportPhotoForm from "./ReportPhotoForm";
+import ReportPhotoForm, { PhotoReceived } from "./ReportPhotoForm";
 import { studentQueryKeys } from "@student/shared/api/queryKeys";
 import SchoolReportPeriodPicker from "@/shared/product/schoolReports/SchoolReportPeriodPicker";
 import { useReportPeriod } from "@/shared/product/schoolReports/useReportPeriod";
@@ -59,12 +59,25 @@ function ParentPhoto({ period, onPeriodChange }: {
     <section className={`stu-panel ${styles.panel}`}>
       {child && !isStudentSupportWindow() ? <>
         <h2>{child.name} 학생 · {schoolReportPeriodLabel(period)} 성적표</h2>
-        <p className={styles.muted}>먼저 접수된 원본이 있으면 유지됩니다. 다른 원본은 점수와 함께 제출해 주세요.</p>
-        <PhotoUpload period={period} childId={child.id} onBusy={setBusy} />
+        <ChildPhoto period={period} childId={child.id} onBusy={setBusy} />
         {!busy && <Link className="stu-btn stu-btn--secondary" to={"/student/submit/score?" + periodKey(period)}>점수와 함께 사진·PDF 제출</Link>}
       </> : <p role="alert">제출할 자녀를 먼저 선택해 주세요.</p>}
     </section>
   </div>;
+}
+
+function ChildPhoto({ period, childId, onBusy }: {
+  period: SchoolReportPeriod; childId: number; onBusy: (busy: boolean) => void;
+}) {
+  const status = useQuery({
+    queryKey: studentQueryKeys.reportPhoto(childId, periodKey(period)),
+    queryFn: ({ signal }) => fetchChildPhotoStatus(period, childId, signal),
+    staleTime: 0, gcTime: 0, refetchOnWindowFocus: true, retry: false,
+  });
+  if (status.isPending) return <p role="status">성적표 접수 여부를 확인하는 중…</p>;
+  if (status.isError) return <EmptyState title="성적표 접수 여부를 확인하지 못했어요" onRetry={() => void status.refetch()} />;
+  if (status.data === "submitted") return <PhotoReceived />;
+  return <PhotoUpload period={period} childId={childId} onBusy={onBusy} />;
 }
 
 function PhotoUpload({ period, childId, onBusy }: {
@@ -77,6 +90,13 @@ function PhotoUpload({ period, childId, onBusy }: {
       await submitReportPhoto(period, photo, signal, childId);
     } catch (failure) {
       throw new Error(extractApiError(failure, "사진을 보내지 못했어요. 연결을 확인하고 다시 시도해 주세요."));
+    }
+    if (childId != null) {
+      const key = studentQueryKeys.reportPhoto(childId, periodKey(period));
+      await qc.cancelQueries({ queryKey: key });
+      if (signal.aborted) return;
+      onBusy(false);
+      qc.setQueryData(key, "submitted");
     }
     void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
     void qc.invalidateQueries({ queryKey: studentQueryKeys.inventoryRoot });

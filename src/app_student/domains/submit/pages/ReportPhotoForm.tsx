@@ -4,7 +4,7 @@ import { ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds/iconSize";
 import { preparePhoto } from "./preparePhoto";
 import styles from "./ReportPhoto.module.css";
 
-function PhotoReceived() {
+export function PhotoReceived() {
   return <div role="status" className={styles.received}>
     <span><Check size={ICON.xl} aria-hidden /></span>
     <strong>성적표 제출 완료</strong>

@@ -34,9 +34,8 @@ export async function submitSyntheticReportPhoto(page: Page, entry: PhotoEntry, 
   expect(Object.keys(receipt).sort()).toEqual(["exam_label", "status"]);
   expect(receipt.status).toBe("submitted");
   await expect(page.getByText(/성적표 제출 완료|성적표 원본을 받았어요|^제출 완료$/).first()).toBeVisible();
-  if (entry.kind === "student") {
-    await page.reload();
-    await expect(page.getByText("성적표 원본을 받았어요", { exact: true })).toBeVisible();
-    await expect(picker).toHaveCount(0);
-  }
+  await page.reload();
+  const confirmation = entry.kind === "parent" ? "성적표 제출 완료" : "성적표 원본을 받았어요";
+  await expect(page.getByText(confirmation, { exact: true })).toBeVisible();
+  await expect(picker).toHaveCount(0);
 }

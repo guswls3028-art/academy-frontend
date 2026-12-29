@@ -10611,7 +10611,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["school_report_account_photo_status"];
         put?: never;
         post: operations["school_report_account_photo"];
         delete?: never;
@@ -21033,10 +21033,11 @@ export interface components {
             status: components["schemas"]["PhotoResultStatusEnum"];
         };
         /**
-         * @description * `submitted` - submitted
+         * @description * `ready` - ready
+         *     * `submitted` - submitted
          * @enum {string}
          */
-        PhotoResultStatusEnum: "submitted";
+        PhotoResultStatusEnum: "ready" | "submitted";
         /**
          * @description * `all` - 전체 기능
          * @enum {string}
@@ -44444,6 +44445,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchoolReportOutstanding"];
+                };
+            };
+        };
+    };
+    school_report_account_photo_status: {
+        parameters: {
+            query: {
+                academic_year: number;
+                /**
+                 * @description * `first` - first
+                 *     * `second` - second
+                 */
+                exam_round: "first" | "second";
+                selected_student_id?: number;
+                semester: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoResult"];
                 };
             };
         };

@@ -24,6 +24,7 @@ export const studentQueryKeys = {
   dashboard: ["student-dashboard"] as const,
   communityUnread: ["student", "community-unread"] as const,
   inventoryRoot: ["student-inventory"] as const,
+  reportPhoto: (childId: number, period: string) => ["student", "school-report", childId, period, "receipt"] as const,
   inventory: (ps: string, selectedStudentId?: number) =>
     ["student-inventory", selectedStudentId ?? null, ps] as const,
   storageQuota: (selectedStudentId?: number) =>
