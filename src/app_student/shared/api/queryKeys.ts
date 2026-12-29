@@ -23,6 +23,7 @@ export const studentQueryKeys = {
     ["student-homework-media-preview", homeworkId, enrollmentId, mediaId] as const,
   dashboard: ["student-dashboard"] as const,
   communityUnread: ["student", "community-unread"] as const,
+  inventoryRoot: ["student-inventory"] as const,
   inventory: (ps: string, selectedStudentId?: number) =>
     ["student-inventory", selectedStudentId ?? null, ps] as const,
   storageQuota: (selectedStudentId?: number) =>

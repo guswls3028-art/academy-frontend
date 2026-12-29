@@ -9,6 +9,7 @@ import {
 import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
 import ReportPhotoForm from "@/features/reportPhoto/ReportPhotoForm";
+import { studentQueryKeys } from "@student/shared/api/queryKeys";
 import SchoolReportPeriodPicker from "@/shared/product/schoolReports/SchoolReportPeriodPicker";
 import { useReportPeriod } from "@/shared/product/schoolReports/useReportPeriod";
 import { periodKey, schoolReportPeriodLabel } from "@/shared/product/schoolReports/period";
@@ -58,6 +59,7 @@ function ParentPhoto({ period, onPeriodChange }: {
     <section className={`stu-panel ${styles.panel}`}>
       {child && !isStudentSupportWindow() ? <>
         <h2>{child.name} 학생 · {schoolReportPeriodLabel(period)} 성적표</h2>
+        <p className={styles.muted}>먼저 접수된 원본이 있으면 유지됩니다. 다른 원본은 점수와 함께 제출해 주세요.</p>
         <PhotoUpload period={period} childId={child.id} onBusy={setBusy} />
         {!busy && <Link className="stu-btn stu-btn--secondary" to={"/student/submit/score?" + periodKey(period)}>점수와 함께 사진·PDF 제출</Link>}
       </> : <p role="alert">제출할 자녀를 먼저 선택해 주세요.</p>}
@@ -77,7 +79,7 @@ function PhotoUpload({ period, childId, onBusy }: {
       throw new Error(extractApiError(failure, "사진을 보내지 못했어요. 연결을 확인하고 다시 시도해 주세요."));
     }
     void qc.invalidateQueries({ queryKey: schoolReportKeys.all });
-    void qc.invalidateQueries({ queryKey: ["student-inventory"] });
+    void qc.invalidateQueries({ queryKey: studentQueryKeys.inventoryRoot });
   }} />;
 }
 

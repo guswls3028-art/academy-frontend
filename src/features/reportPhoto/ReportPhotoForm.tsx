@@ -8,7 +8,7 @@ export function PhotoReceived() {
   return <div role="status" className={styles.received}>
     <span><Check size={ICON.xl} aria-hidden /></span>
     <strong>성적표 제출 완료</strong>
-    <p>사진을 받았어요. 점수는 선생님이 확인한 뒤 반영돼요.</p>
+    <p>성적표가 접수됐어요. 점수는 선생님이 확인한 뒤 반영돼요.</p>
   </div>;
 }
 

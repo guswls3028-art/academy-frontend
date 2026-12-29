@@ -91,6 +91,7 @@ export default defineConfig({
         matchSpec("e2e/student/video-watch-journey.mock.spec.ts"),
         matchSpec("e2e/teacher/video-preview-playback.mock.spec.ts"),
         matchSpec("e2e/auth/iphone-safari-login.mock.spec.ts"),
+        matchSpec("e2e/auth/report-photo-link.mock.spec.ts"),
         matchSpec("e2e/auth/safari-browser-support.mock.spec.ts"),
         matchSpec("e2e/shared/api-document-exit.mock.spec.ts"),
         matchSpec("e2e/admin/community-workspace-polish.mock.spec.ts"),

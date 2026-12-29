@@ -19,7 +19,7 @@ export function takePhotoLink(): string {
   } catch {
     return "";
   }
-  if (!/^[A-Za-z0-9._:-]{1,2048}$/.test(fragment)) return "";
+  if (!/^[A-Za-z0-9_-]{43}$/.test(fragment)) return "";
   setSessionItem(storageKey, id + "/" + fragment);
   return fragment;
 }

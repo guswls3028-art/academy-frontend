@@ -1,6 +1,8 @@
 import { currentApiTenantCode, getTenantCodeFromHostname } from "@/shared/tenant";
+import { postReportPhotoLink } from "@/shared/api/axios";
+import type { components } from "@/shared/api/generated/schema";
 
-export type PhotoReceipt = { status: "ready" | "submitted"; exam_label: string };
+export type PhotoReceipt = components["schemas"]["PhotoResult"];
 
 export class PhotoError extends Error {
   constructor(message: string, readonly invalidLink = false) { super(message); }
@@ -16,36 +18,23 @@ function photoTenant() {
 }
 
 export const tenant = photoTenant();
-const api = String(import.meta.env.VITE_API_BASE_URL || "").trim();
 
 // Deliberately isolated from the signed-in client and its refresh/expiry handlers.
 // The token belongs only in the POST body, including the read-only status check.
 export async function requestPhotoLink(token: string, signal: AbortSignal, file?: File): Promise<PhotoReceipt> {
   if (!tenant || !token) throw new PhotoError("받은 알림톡에서 개인 제출 링크를 다시 열어 주세요.", true);
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  const timer = window.setTimeout(abort, file ? 90_000 : 15_000);
-  signal.addEventListener("abort", abort, { once: true });
-  const headers: Record<string, string> = {
-    "X-Tenant-Code": tenant, "X-Client": "academyfront",
-    "X-Client-Version": typeof __BUILD_TIMESTAMP__ !== "undefined" ? __BUILD_TIMESTAMP__ : String(import.meta.env.VITE_APP_VERSION || "dev"),
-  };
-  let body: FormData | string;
+  let body: FormData | { token: string };
   if (file) {
     body = new FormData();
     body.append("token", token);
     body.append("file", file);
   } else {
-    headers["Content-Type"] = "application/json";
-    body = JSON.stringify({ token });
+    body = { token };
   }
   try {
-    const response = await fetch(api + "/api/v1/results/school-reports/photo-link/", {
-      method: "POST", body, headers, credentials: "omit", cache: "no-store",
-      redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal,
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
+    const response = await postReportPhotoLink(tenant, body, signal);
+    const data = response.data;
+    if (response.status !== 200) {
       const invalid = [404, 410].includes(response.status) || (!file && response.status === 400);
       const detail = typeof data?.detail === "string" && !data.detail.includes(token) && data.detail.length < 250
         && [400, 404, 410].includes(response.status) ? data.detail : "";
@@ -63,8 +52,5 @@ export async function requestPhotoLink(token: string, signal: AbortSignal, file?
     throw new PhotoError(file
       ? "제출 결과를 확인할 수 없어요. 연결을 확인하고 같은 사진으로 다시 시도해 주세요."
       : "제출 링크를 확인할 수 없어요. 연결을 확인하고 다시 시도해 주세요.");
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", abort);
   }
 }

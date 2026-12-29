@@ -4023,6 +4023,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exams/{exam_id}/question-images/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exams_question_images_retrieve"];
+        put?: never;
+        post: operations["exams_question_images_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exams/{exam_id}/questions/": {
         parameters: {
             query?: never;
@@ -10588,6 +10604,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/school-reports/me/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["school_report_account_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/school-reports/photo-link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["school_report_photo_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/school-reports/photo-ocr/{file_id}/retry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["school_report_photo_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/school-reports/requests/": {
         parameters: {
             query?: never;
@@ -14892,6 +14956,14 @@ export interface components {
          * @enum {string}
          */
         AccountStateEnum: "ACTIVE" | "INACTIVE" | "DELETED" | "UNLINKED";
+        AccountUploadRequest: {
+            academic_year: number;
+            exam_round: components["schemas"]["ExamRoundEnum"];
+            /** Format: binary */
+            file: string;
+            selected_student_id?: number;
+            semester: number;
+        };
         /**
          * @description * `A` - A
          *     * `B` - B
@@ -18479,6 +18551,11 @@ export interface components {
             staff_memo: string;
             student_request_memo: string;
         };
+        LinkUploadRequest: {
+            /** Format: binary */
+            file?: string;
+            token: string;
+        };
         /**
          * @description * `GRADING` - 채점중
          *     * `PUBLISHED` - 게시됨
@@ -18737,6 +18814,9 @@ export interface components {
             question_id: number;
             question_number: number;
             type_id: number | null;
+        };
+        OcrResponse: {
+            status: components["schemas"]["Status6d6Enum"];
         };
         OmrRotateRescanConflict: {
             code: string;
@@ -20963,6 +21043,23 @@ export interface components {
             y: number;
         };
         /**
+         * @description * `pending` - pending
+         *     * `completed` - completed
+         *     * `failed` - failed
+         * @enum {string}
+         */
+        PhotoOcrStatusEnum: "pending" | "completed" | "failed";
+        PhotoResult: {
+            exam_label: string;
+            status: components["schemas"]["PhotoResultStatusEnum"];
+        };
+        /**
+         * @description * `ready` - ready
+         *     * `submitted` - submitted
+         * @enum {string}
+         */
+        PhotoResultStatusEnum: "ready" | "submitted";
+        /**
          * @description * `all` - 전체 기능
          * @enum {string}
          */
@@ -21870,6 +21967,38 @@ export interface components {
             score?: number;
             sheet: number;
         };
+        QuestionImageList: {
+            items: components["schemas"]["QuestionImageRow"][];
+            sources: string[];
+            status: string;
+        };
+        QuestionImageRow: {
+            explanation_image_url: string;
+            id: number;
+            image_version: string;
+            number: number;
+            page_index: number;
+            problem_image_url: string;
+        };
+        QuestionImageSaved: {
+            id: number;
+            number: number;
+            status: string;
+        };
+        /**
+         * @description * `problem` - problem
+         *     * `explanation` - explanation
+         * @enum {string}
+         */
+        QuestionImageUploadKindEnum: "problem" | "explanation";
+        QuestionImageUploadRequest: {
+            /** Format: binary */
+            file: string;
+            id?: number;
+            image_version?: string;
+            kind: components["schemas"]["QuestionImageUploadKindEnum"];
+            number?: number;
+        };
         /**
          * @description * `choice` - 객관식
          *     * `essay` - 단답형
@@ -22714,6 +22843,8 @@ export interface components {
             content_type: string;
             id: number;
             original_name: string;
+            photo_ocr_status?: components["schemas"]["PhotoOcrStatusEnum"];
+            photo_ocr_text?: string;
             r2_key: string;
             size_bytes: number;
             status: components["schemas"]["SchoolReportScoreResponseStatusEnum"];
@@ -24317,6 +24448,13 @@ export interface components {
          * @enum {string}
          */
         Status3a9Enum: "draft" | "published" | "archived";
+        /**
+         * @description * `pending` - pending
+         *     * `completed` - completed
+         *     * `failed` - failed
+         * @enum {string}
+         */
+        Status6d6Enum: "pending" | "completed" | "failed";
         /**
          * @description * `PENDING` - 미납
          *     * `PARTIAL` - 부분납
@@ -32691,6 +32829,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExamOnlineAccessList"];
+                };
+            };
+        };
+    };
+    exams_question_images_retrieve: {
+        parameters: {
+            query?: {
+                id?: number;
+                image_version?: string;
+                kind?: "explanation" | "problem";
+                source?: "attachment" | "current" | "original";
+            };
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImageList"];
+                    "application/pdf": string;
+                    "image/*": string;
+                };
+            };
+        };
+    };
+    exams_question_images_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["QuestionImageUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImageSaved"];
                 };
             };
         };
@@ -44275,6 +44466,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchoolReportOutstanding"];
+                };
+            };
+        };
+    };
+    school_report_account_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AccountUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoResult"];
+                };
+            };
+        };
+    };
+    school_report_photo_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkUploadRequest"];
+                "multipart/form-data": components["schemas"]["LinkUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoResult"];
+                };
+            };
+        };
+    };
+    school_report_photo_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrResponse"];
                 };
             };
         };
