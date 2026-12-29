@@ -53,7 +53,6 @@ export const routeMockSpecs = [
   "e2e/auth/first-login-guide.mock.spec.ts",
   "e2e/auth/subscription-notice.mock.spec.ts",
   "e2e/auth/iphone-safari-login.mock.spec.ts",
-  "e2e/auth/report-photo-link.mock.spec.ts",
   "e2e/auth/safari-browser-support.mock.spec.ts",
   "e2e/auth/godmin-login-visual.mock.spec.ts",
   "e2e/auth/parkhong-branding.mock.spec.ts",

@@ -10620,22 +10620,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/results/school-reports/photo-link/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["school_report_photo_link"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/results/school-reports/photo-ocr/{file_id}/retry/": {
         parameters: {
             query?: never;
@@ -18551,11 +18535,6 @@ export interface components {
             staff_memo: string;
             student_request_memo: string;
         };
-        LinkUploadRequest: {
-            /** Format: binary */
-            file?: string;
-            token: string;
-        };
         /**
          * @description * `GRADING` - 채점중
          *     * `PUBLISHED` - 게시됨
@@ -21054,11 +21033,10 @@ export interface components {
             status: components["schemas"]["PhotoResultStatusEnum"];
         };
         /**
-         * @description * `ready` - ready
-         *     * `submitted` - submitted
+         * @description * `submitted` - submitted
          * @enum {string}
          */
-        PhotoResultStatusEnum: "ready" | "submitted";
+        PhotoResultStatusEnum: "submitted";
         /**
          * @description * `all` - 전체 기능
          * @enum {string}
@@ -44480,30 +44458,6 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["AccountUploadRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PhotoResult"];
-                };
-            };
-        };
-    };
-    school_report_photo_link: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LinkUploadRequest"];
-                "multipart/form-data": components["schemas"]["LinkUploadRequest"];
             };
         };
         responses: {

@@ -62,13 +62,13 @@ async function mockSchoolReports(page: Page, role: "teacher" | "student" | "admi
     if (path === "/messaging/manual-notification/preview/") {
       const payload = request.postDataJSON();
       state.alimtalkPreviews.push(payload);
-      const { student_ids, teacher_memo, photo_link } = payload.context_source as { student_ids: number[]; teacher_memo?: string; photo_link?: boolean };
+      const { student_ids, teacher_memo } = payload.context_source as { student_ids: number[]; teacher_memo?: string };
       previewCount = student_ids.length;
       return reply({
         preview_token: "school-report-preview-token" + (state.alimtalkPreviews.length === 1 ? "" : "-" + state.alimtalkPreviews.length),
         total_count: previewCount, excluded_count: 0,
         recipients: student_ids.map(id => ({ student_id: id, student_name: "미제출 학생" + id, phone: "010****1234", excluded: false,
-          full_message_body: teacher_memo ? "2학기 기말 성적표 제출 안내\n" + teacher_memo + "\nhttps://qa.invalid" + (photo_link ? "/report-photo#PERSONAL-LINK" : "/student/submit/school-report")
+          full_message_body: teacher_memo ? "2학기 기말 성적표 제출 안내\n" + teacher_memo + "\nhttps://qa.invalid/student/submit/school-report?" + finalQuery
             : "2학기 중간 성적표 제출을 부탁드립니다." })),
       });
     }
@@ -382,7 +382,7 @@ test("학생이 파일 없이 0점과 소수점을 제출하며 시험 구분이
 const finalPeriod = { academic_year: 2026, semester: 2, exam_round: "second" };
 const finalQuery = "academic_year=2026&semester=2&exam_round=second";
 
-test("원본 필수 대상은 사진 개인 링크로 안내하고 점수만 있는 학생도 명시적으로 확인한다", async ({ page }) => {
+test("원본 필수 대상에게 학생·학부모 로그인 후 제출할 시험 링크를 안내한다", async ({ page }) => {
   const state = await mockSchoolReports(page, "admin", true);
   await page.route("**/results/school-reports/?**", route => route.fulfill({ json: {
     total_count: 1, count: 1, submitted_count: 0, missing_count: 1, evidence_count: 0, evidence_missing_count: 1,
@@ -393,7 +393,7 @@ test("원본 필수 대상은 사진 개인 링크로 안내하고 점수만 있
   const photo = page.getByRole("button", { name: "사진 한 장", exact: true });
   await expect(photo).toHaveAttribute("aria-pressed", "true");
   const memo = page.getByRole("textbox", { name: /성적표 제출 안내/ });
-  await expect(memo).toHaveValue(/로그인 없이.*사진 한 장.*7일/);
+  await expect(memo).toHaveValue("아래 링크를 열고 학생 또는 학부모 계정으로 로그인한 뒤 성적표 사진 한 장을 제출해 주세요. 점수 입력은 필요하지 않습니다.");
   const text = "이번 주까지 사진 한 장을 제출해 주세요.";
   await memo.fill(text);
   await page.getByRole("button", { name: "직접 작성" }).click();
@@ -406,10 +406,9 @@ test("원본 필수 대상은 사진 개인 링크로 안내하고 점수만 있
   await page.getByRole("checkbox", { name: "점수 학생 선택" }).check();
   await page.getByRole("button", { name: "알림톡 미리보기" }).click();
   const dialog = page.getByRole("dialog", { name: "학교 성적표 제출 요청 발송" });
-  await expect(dialog).toContainText("/report-photo#PERSONAL-LINK");
-  await expect(dialog).toContainText("발송할 때 학생별 개인 링크로 바뀝니다.");
+  await expect(dialog).toContainText("/student/submit/school-report?" + finalQuery);
   expect(state.alimtalkPreviews).toEqual([{ trigger: "school_report_request", send_to: "student", context_source: {
-    ...finalPeriod, student_ids: [12], type: "school_report_memo", teacher_memo: text, photo_link: true,
+    ...finalPeriod, student_ids: [12], type: "school_report_memo", teacher_memo: text, photo_only: true,
   } }]);
   await dialog.getByRole("button", { name: "취소" }).click();
   expect(state.alimtalkConfirms).toEqual([]);

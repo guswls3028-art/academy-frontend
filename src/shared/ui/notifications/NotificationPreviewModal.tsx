@@ -279,9 +279,7 @@ function NotificationPreviewSession(props: Props & { selectRecipient?: (recipien
                   <div className="notification-preview__section-head">
                     <div>
                       <strong>카카오톡으로 이렇게 가요</strong>
-                      <span>{props.mode === "manual" && props.contextSource?.type === "school_report_memo" && props.contextSource.photo_link === true
-                        ? "아래 주소는 예시입니다. 발송할 때 학생별 개인 링크로 바뀝니다."
-                        : "선택한 학생에게 적용된 최종 문구입니다."}</span>
+                      <span>선택한 학생에게 적용된 최종 문구입니다.</span>
                     </div>
                     <StudentNameWithLectureChip
                       name={selectedPreviewRecipient.student_name}

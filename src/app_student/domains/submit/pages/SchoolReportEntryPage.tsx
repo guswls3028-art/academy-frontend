@@ -8,7 +8,7 @@ import {
 } from "@/shared/api/contracts/schoolReports";
 import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
 import { getParentStudentId } from "@/shared/api/parentStudentSelection";
-import ReportPhotoForm from "@/features/reportPhoto/ReportPhotoForm";
+import ReportPhotoForm from "./ReportPhotoForm";
 import { studentQueryKeys } from "@student/shared/api/queryKeys";
 import SchoolReportPeriodPicker from "@/shared/product/schoolReports/SchoolReportPeriodPicker";
 import { useReportPeriod } from "@/shared/product/schoolReports/useReportPeriod";
@@ -71,7 +71,7 @@ function PhotoUpload({ period, childId, onBusy }: {
   period: SchoolReportPeriod; childId?: number; onBusy: (busy: boolean) => void;
 }) {
   const qc = useQueryClient();
-  return <ReportPhotoForm embedded onBusy={onBusy} upload={async (photo, signal) => {
+  return <ReportPhotoForm onBusy={onBusy} upload={async (photo, signal) => {
     if (isStudentSupportWindow() || childId !== (getParentStudentId() ?? undefined)) throw new Error("제출할 학생을 다시 확인해 주세요.");
     try {
       await submitReportPhoto(period, photo, signal, childId);

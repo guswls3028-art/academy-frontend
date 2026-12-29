@@ -81,13 +81,13 @@ export default function SchoolReportChannels({
             <button type="button" aria-pressed={message === "custom"} disabled={disabled || !memoAvailable} onClick={() => setMessage("custom")}>직접 작성</button>
           </div>}
           <p className={styles.notice}>{photo
-            ? "개인 링크로 7일간 로그인 없이 사진 한 장을 제출합니다. 점수는 접수 후 읽습니다."
+            ? "학생이나 학부모가 로그인 후 사진 한 장을 제출합니다. 점수 입력은 필요하지 않습니다."
             : "학생 앱에 로그인한 뒤 사진을 제출하거나 점수를 입력합니다."}</p>
         </>}
       </section>
       {!unavailable && custom && <div className={styles.memo}>
         <label htmlFor={helpId}>성적표 제출 안내 <span>{Array.from(memo).length} / 800자</span></label>
-        <p id={helpId + "-help"}>학원명·학생명·시험 정보와 제출 링크가 자동으로 들어갑니다. {photo ? "발송할 때 학생마다 다른 개인 링크가 만들어집니다." : "답장 대신 하단 링크로 제출하도록 안내하세요."}</p>
+        <p id={helpId + "-help"}>학원명·학생명·시험 정보와 제출 링크가 자동으로 들어갑니다. 답장 대신 하단 링크로 제출하도록 안내하세요.</p>
         <textarea id={helpId} rows={3} value={memo} disabled={busy || !memoAvailable}
           aria-describedby={helpId + "-help " + helpId + "-error"} aria-invalid={!!memo && !!error}
           onChange={event => setMemo(event.target.value)}

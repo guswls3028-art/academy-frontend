@@ -22,7 +22,7 @@ const NotificationPreviewModal = lazy(() => import("@/shared/ui/notifications/No
 type Dispatch = { original: number[]; ids: number[]; key?: string; sent: number; skipped: number };
 type Student = { id: number; name: string; period: SchoolReportPeriod };
 const empty = { lectures: [], schools: [], grades: [], classes: [], tags: [] };
-const initialPhotoMemo = "로그인 없이 아래 개인 링크를 열고 성적표 사진 한 장을 제출해 주세요. 링크는 7일간 유효하며 다른 사람에게 전달하지 마세요.";
+const initialPhotoMemo = "아래 링크를 열고 학생 또는 학부모 계정으로 로그인한 뒤 성적표 사진 한 장을 제출해 주세요. 점수 입력은 필요하지 않습니다.";
 
 export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
   onOpenStudent: (student: Student) => void;
@@ -274,7 +274,7 @@ export default function SchoolReportRoster({ onOpenStudent, mobile = false }: {
         <Suspense fallback={<p role="status">알림톡 미리보기를 여는 중…</p>}>
           <NotificationPreviewModal mode="manual" open label="학교 성적표 제출 요청" trigger="school_report_request" sendTo="student"
             contextSource={{ ...period, student_ids: alimtalk.ids, reviewed_today_ids: alimtalk.reviewedToday, ...(alimtalk.memo
-              ? { type: "school_report_memo", teacher_memo: alimtalk.memo, ...(alimtalk.photo ? { photo_link: true } : {}) }
+              ? { type: "school_report_memo", teacher_memo: alimtalk.memo, ...(alimtalk.photo ? { photo_only: true } : {}) }
               : { type: "school_report_request" }) }}
             onClose={() => {
               setAlimtalk(null);

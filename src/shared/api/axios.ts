@@ -478,17 +478,6 @@ const api: AxiosInstance = axios.create({
   withCredentials: false,
 });
 
-// This capability must never inherit account credentials, refresh on failure or follow a redirect.
-export function postReportPhotoLink(tenant: string, body: FormData | { token: string }, signal: AbortSignal) {
-  return axios.post(`${API_BASE}/api/v1/results/school-reports/photo-link/`, body, {
-    adapter: "fetch", withCredentials: false, withXSRFToken: false, signal,
-    timeout: body instanceof FormData ? 90_000 : 15_000,
-    headers: { "X-Tenant-Code": tenant, "X-Client": "academyfront", "X-Client-Version": CLIENT_VERSION },
-    fetchOptions: { credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer" },
-    validateStatus: () => true,
-  });
-}
-
 // Signed storage URLs authorize themselves. Never use the business API's
 // JWT/tenant interceptors or cookie/XSRF credentials for these requests.
 const mediaPreviewTransport = axios.create({
