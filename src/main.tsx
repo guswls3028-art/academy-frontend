@@ -2,6 +2,7 @@
 // App Entry Point — Sentry 초기화 + 앱 마운트
 
 import { isReportPhotoPage } from "@/features/reportPhoto/link";
+import ReportPhotoRoot from "@/features/reportPhoto/ReportPhotoRoot";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router";
@@ -132,12 +133,7 @@ if (!isReportPhotoPage && sentryDsn && import.meta.env.PROD) {
 
 // A recipient may already have a different account open in this browser.
 // Never mount the login, session renewal, analytics or role providers here.
-const ReportPhotoPage = React.lazy(() => import("@/features/reportPhoto/ReportPhotoPage"));
-const RoutedAppContent = isReportPhotoPage ? (
-  <React.Suspense fallback={<p role="status">성적표 제출 화면을 여는 중…</p>}>
-    <ReportPhotoPage />
-  </React.Suspense>
-) : (
+const RoutedAppContent = isReportPhotoPage ? <ReportPhotoRoot /> : (
   <ThemeProvider>
     <BrowserRouter>
       <QueryProvider>

@@ -163,7 +163,7 @@ test("로그인 복귀는 내부 주소와 역할을 확인하고 기존 링크�
 });
 
 for (const role of ["student", "parent"] as const) {
-  test("신과함께 성적표 링크에서 로그인 재시도 후 같은 시험에 파일을 제출할 수 있다 · " + role, async ({ page }) => {
+  test("신과함께 성적표 링크에서 로그인 재시도 후 같은 시험에 파일을 제출할 수 있다 · " + role, async ({ page }, info) => {
     await page.setViewportSize({ width: role === "parent" ? 1366 : 390, height: 844 });
     await page.addInitScript(() => sessionStorage.setItem("tenantCode", "godmin"));
     const state = await stubLoginFlow(page, role);
@@ -229,6 +229,15 @@ for (const role of ["student", "parent"] as const) {
       return route.fulfill({ json: { status: "submitted", exam_label: "2학기 기말" } });
     });
     await gotoAndSettle(page, BASE + "/student/submit/school-report" + query);
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const form = page.getByRole("region", { name: "성적표 사진 한 장 제출" });
+      await expect(form.getByRole("button", { name: "앨범에서 선택" })).toBeEnabled();
+      await expect(form.getByRole("button", { name: "사진 촬영" })).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await form.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("photo-" + role + "-" + width + ".png") });
+    }
     await page.getByLabel("성적표 사진 선택", { exact: true }).setInputFiles({
       name: "qa.png", mimeType: "image/png",
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII=", "base64"),

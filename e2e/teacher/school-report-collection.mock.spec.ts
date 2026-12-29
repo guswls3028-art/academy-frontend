@@ -415,7 +415,7 @@ test("원본 필수 대상은 사진 개인 링크로 안내하고 점수만 있
   expect(state.alimtalkConfirms).toEqual([]);
 });
 
-test("점수 없는 제출도 원본을 열고 저장하며 인식 실패 후 재시도한 초안을 구분한다", async ({ page }) => {
+test("점수 없는 제출도 원본을 열고 저장하며 인식 실패 후 재시도한 초안을 구분한다", async ({ page }, info) => {
   await mockSchoolReports(page, "admin");
   const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII=", "base64");
   let status = "pending";
@@ -462,7 +462,12 @@ test("점수 없는 제출도 원본을 열고 저장하며 인식 실패 후 �
   await table.getByText("인식한 내용 보기 · 확인 전 초안").click();
   await expect(table).toContainText("과학 90 <검증>");
   await expect(table).not.toContainText("0과목");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    await table.getByText("과학 90 <검증>").scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.screenshot({ path: info.outputPath("photo-staff-" + width + ".png") });
+  }
   expect(retries).toBe(2);
 });
 
