@@ -254,8 +254,24 @@ export async function logoutStudentApp(page: Page): Promise<void> {
   await page.getByRole("button", { name: "메뉴 열기" }).click();
   const drawer = page.getByRole("dialog", { name: "메뉴" });
   await drawer.getByRole("button", { name: "로그아웃" }).click();
-  await confirmStudentLogout(page);
-  await expect(page).toHaveURL(`${QA_BASE}/`, { timeout: 45_000 });
+  // RootRedirect replaces "/" immediately. Observe the commit before clicking,
+  // then wait for the anonymous screen before a subsequent login navigates away.
+  const origin = QA_BASE || "http://127.0.0.1:5174";
+  expect(new URL(page.url()).origin).toBe(origin);
+  await Promise.all([
+    page.waitForURL(`${origin}/`, { waitUntil: "commit", timeout: 45_000 }),
+    confirmStudentLogout(page),
+  ]);
+  await expect(page).toHaveURL(`${origin}/login`, { timeout: 45_000 });
+  await expect(page.getByTestId("login-username")).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => {
+    const pointer = localStorage.getItem("academy:auth-active-generation:v1");
+    return {
+      activeEnvelope: pointer !== null && localStorage.getItem(`academy:auth-tokens:v1:${pointer}`) !== null,
+      legacyAccess: localStorage.getItem("access") !== null,
+      legacyRefresh: localStorage.getItem("refresh") !== null,
+    };
+  })).toEqual({ activeEnvelope: false, legacyAccess: false, legacyRefresh: false });
 }
 
 export async function createQaFamily(
