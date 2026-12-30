@@ -7,10 +7,10 @@ import {
   patchAssessmentCorrection,
   type ScoreBlock,
   type SessionScoresResponse,
-} from "@admin/domains/scores/api/sessionScores";
-import { scoresQueryKeys } from "@admin/domains/scores/api/queryKeys";
+} from "@/shared/api/contracts/sessionScores";
+import { scoresQueryKeys } from "@/shared/api/queryKeys/scores";
 import { adminStudentsQueryKeys } from "../queryKeys";
-import { studentDetailGradesQuery } from "./studentDetailGradesQuery";
+import { readStudentExamCorrection } from "./studentDetailGradesQuery";
 import type { StudentExamGrade } from "@/shared/api/contracts/studentGrades";
 import { achievementLabel, achievementTone } from "@/shared/scoring/achievement";
 import { useWrongCompletionDisplay, wrongCompletionLabel } from "@/shared/scoring/assessmentStatusDisplay";
@@ -100,12 +100,7 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
     if (legacy) {
       return exactExamBlock((await correctionQuery.refetch({ throwOnError: true })).data, exam);
     }
-    const detail = studentDetailGradesQuery(studentId);
-    await qc.cancelQueries({ queryKey: detail.queryKey });
-    const fresh = await qc.fetchQuery({ ...detail, staleTime: 0 });
-    const matches = fresh.exams.filter((row) => row.exam_id === exam.exam_id
-      && row.enrollment_id === exam.enrollment_id && row.session_id === exam.session_id);
-    return matches.length === 1 ? matches[0].correction : null;
+    return readStudentExamCorrection(qc, studentId, exam);
   };
 
   const refresh = useMutation({
@@ -307,7 +302,7 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
               intent="secondary"
               aria-pressed={status === "PENDING"}
               onClick={() => saveStatus(false)}
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || refresh.isPending}
               loading={mutation.isPending && mutation.variables?.completed === false}
             >
               오답 미완료로 저장
@@ -317,7 +312,7 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
               intent="primary"
               aria-pressed={status === "COMPLETED"}
               onClick={() => saveStatus(true)}
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || refresh.isPending}
               loading={mutation.isPending && mutation.variables?.completed === true}
             >
               오답 완료로 저장
@@ -342,7 +337,7 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
                 setNote(event.target.value);
                 if (event.target.value.trim().length >= 2) setReasonRequested(false);
               }}
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || refresh.isPending}
             />
           </label>
           <footer className={styles.footer}>

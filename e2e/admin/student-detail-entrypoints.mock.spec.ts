@@ -781,6 +781,10 @@ for (const width of [1366, 390]) {
     let latest: { correction_status: string; correction_note: string; correction_updated_at: string | null } = {
       correction_status: "PENDING", correction_note: "", correction_updated_at: null,
     };
+    let third = { ...latest };
+    let holdingFirst = false;
+    let releaseFirst!: () => void;
+    const firstResponse = new Promise<void>((resolve) => { releaseFirst = resolve; });
     await page.route("**/results/admin/**", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -791,10 +795,14 @@ for (const width of [1366, 390]) {
           session_id: 701 + i, enrollment_id: 2001, exam_id: 301 + i, lecture_id: 441,
           session_type: "REGULAR", title: `정규 확인 시험 ${i + 1}회`,
           total_score: 84, max_score: 100, achievement: "PASS",
-          correction: i === 0 ? latest : i === 1 ? null : {
+          correction: i === 0 ? latest : i === 1 ? null : i === 2 ? third : {
             correction_status: "PENDING", correction_note: "", correction_updated_at: null,
           },
         }));
+        if (width === 1366 && edits.length === 2 && !holdingFirst) {
+          holdingFirst = true;
+          await firstResponse;
+        }
         return route.fulfill({ json: { exams, homeworks: [], exam_trend: [] } });
       }
       if (url.pathname.endsWith("/scores/")) {
@@ -810,6 +818,11 @@ for (const width of [1366, 390]) {
         }
         latest = { correction_status: "COMPLETED", correction_note: payload.note, correction_updated_at: "2026-07-19T10:00:00+09:00" };
         return route.fulfill({ json: latest });
+      }
+      if (url.pathname.endsWith("/703/score-correction/") && request.method() === "PATCH") {
+        third = { correction_status: "COMPLETED", correction_note: request.postDataJSON().note,
+          correction_updated_at: "2026-07-19T10:00:01+09:00" };
+        return route.fulfill({ json: third });
       }
       return route.fallback();
     });
@@ -835,6 +848,22 @@ for (const width of [1366, 390]) {
     await expect(reason).toHaveValue("재확인 중");
     await reason.fill("재풀이 확인");
     await complete.click();
+    if (width === 1366) {
+      // The delayed first read still carries a pending row for the third exam.
+      const other = overlay.locator("[data-correction-status]").filter({ hasText: "정규 확인 시험 3회" });
+      try {
+        await expect.poll(() => holdingFirst).toBe(true);
+        await other.getByRole("button", { name: "오답 수정" }).click();
+        const another = overlay.getByRole("region", { name: /정규 확인 시험 3회 테스트 오답 수정/ });
+        await another.getByRole("textbox", { name: "오답 확인 사유" }).fill("두 번째 확인");
+        await another.getByRole("button", { name: "오답 완료로 저장" }).click();
+        await expect(other).toHaveAttribute("data-correction-status", "completed");
+      } finally {
+        releaseFirst();
+      }
+      await expect(complete).toBeEnabled();
+      await expect(other).toHaveAttribute("data-correction-status", "completed");
+    }
     await expect(first).toHaveAttribute("data-correction-status", "completed");
     await expect(complete).toBeEnabled();
     expect(edits).toHaveLength(2);

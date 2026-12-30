@@ -15,6 +15,7 @@ export const adminStudentsQueryKeys = {
   student: ["student"] as const,
   studentDetail: (studentId: number) => ["student", studentId] as const,
   studentGrades: (studentId: number) => ["student", studentId, "grades"] as const,
+  studentGradeCorrections: (studentId: number) => ["student", studentId, "grades", "exam-corrections"] as const,
   studentClinic: (studentId: number) => ["student", studentId, "clinic"] as const,
   studentQuestions: (studentId: number) => ["student", studentId, "questions"] as const,
   studentClinicPages: (studentId: number) => ["student", studentId, "clinic", "pages"] as const,
