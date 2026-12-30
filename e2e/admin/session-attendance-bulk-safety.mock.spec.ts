@@ -272,7 +272,9 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
         rows.sort((a, b) => (ordering === "-name" ? -1 : 1) * a.name.localeCompare(b.name, "ko") || a.id - b.id);
       }
       const enrollment = url.searchParams.get("enrollment");
+      const search = url.searchParams.get("search")?.trim();
       const visibleRows = rows.filter((row) => !state.deletedAttendanceIds.includes(row.id)
+        && (!search || [row.name, row.parent_phone, row.student_phone].some(value => value.includes(search)))
         && (enrollment === null || String(row.enrollment_id) === enrollment));
       return json({
         count: visibleRows.length,
@@ -1055,6 +1057,22 @@ test("이전 상태순 설정은 이름순으로 복구하고 출결 저장 뒤�
 });
 
 for (const width of [1366, 390]) {
+  test(`출결 검색 응답 후 다시 누르지 않고 이름을 이어 쓴다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openAttendance(page, createState(), { letterSuffixNames: true, includePresentStudent: true });
+    const search = page.getByPlaceholder("이름 / 전화번호 검색", { exact: true });
+    const names = page.locator('tbody a[aria-label$=" 학생 상세 열기"]');
+    await expect(names).toHaveCount(3);
+    await search.fill("김");
+    await expect(names).toHaveCount(2);
+    await expect(search).toBeFocused();
+    await page.keyboard.insertText("가온A");
+    await expect(search).toHaveValue("김가온A");
+    await expect(names).toHaveCount(1);
+    await expect(names).toHaveAttribute("aria-label", "김가온A 학생 상세 열기");
+    await expect(search).toBeFocused();
+  });
+
   test(`A·B 접미사 이름은 가나다순으로 복귀하고 새로고침 후 유지한다 (${width}px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
     const state = createState();

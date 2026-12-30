@@ -277,11 +277,9 @@ export default function SessionAttendancePage({
     <Button type="button" intent="secondary" size="lg" onClick={() => navigate(sessionsPath)}>차시 선택</Button>
   ) : null;
 
-  if ((isLoading || recoveryPage !== null) && attendanceView !== "sessions") return (
-    <div ref={contentRef} className="flex flex-col gap-3">{chooseSessionAction}<EmptyState scope="panel" tone="loading" title="불러오는 중…" /></div>
-  );
+  const rosterLoading = isLoading || recoveryPage !== null;
   const readErrorDescription = "저장된 출결은 유지됩니다. 같은 검색·필터·정렬로 다시 불러와 주세요.";
-  if ((isError || attendanceResult == null) && attendanceView !== "sessions") return (
+  if (!rosterLoading && (isError || attendanceResult == null) && attendanceView !== "sessions") return (
     <div ref={contentRef} className="flex flex-col gap-3">
       <EmptyState
         scope="panel"
@@ -559,8 +557,8 @@ export default function SessionAttendancePage({
   const primaryAction = (
     <div className="flex flex-wrap items-center gap-2">
       {chooseSessionAction}
-      <Button type="button" intent="secondary" size="lg" aria-haspopup="dialog" onClick={openTools}>출결 도구</Button>
-      {onOpenEnrollModal && <Button type="button" intent="primary" size="lg" onClick={onOpenEnrollModal}>수강생 등록</Button>}
+      <Button type="button" intent="secondary" size="lg" aria-haspopup="dialog" onClick={openTools} disabled={rosterLoading}>출결 도구</Button>
+      {onOpenEnrollModal && <Button type="button" intent="primary" size="lg" onClick={onOpenEnrollModal} disabled={rosterLoading}>수강생 등록</Button>}
     </div>
   );
 
@@ -646,7 +644,7 @@ export default function SessionAttendancePage({
         <AttendanceSessionPage listPath={listPath} notice={safetyRecord}>{sessionSelector}</AttendanceSessionPage>
       ) : <>
       <DomainListToolbar
-        totalLabel={isLoading ? "…" : `총 ${totalCount}명`}
+        totalLabel={rosterLoading ? "…" : `총 ${totalCount}명`}
         searchSlot={
           enrollmentFilter !== undefined ? (
             <Button type="button" intent="secondary" size="sm" onClick={() => {
@@ -664,11 +662,13 @@ export default function SessionAttendancePage({
         }
         filterSlot={filterSlot}
         primaryAction={primaryAction}
-        belowSlot={(selection.size > 0 || totalPages > 1) ? <>{selectionSummary}{pagination}</> : undefined}
+        belowSlot={!rosterLoading && (selection.size > 0 || totalPages > 1) ? <>{selectionSummary}{pagination}</> : undefined}
       />
-      {safetyRecord}
-      <div className="overflow-x-auto w-full attendance-memo-container">
-        {pageData.length === 0 ? (
+      {!rosterLoading && safetyRecord}
+      <div className="overflow-x-auto w-full attendance-memo-container" aria-busy={rosterLoading}>
+        {rosterLoading ? (
+          <EmptyState scope="panel" tone="loading" title="불러오는 중…" />
+        ) : pageData.length === 0 ? (
           <EmptyState
             scope="panel"
             tone="empty"
@@ -843,7 +843,7 @@ export default function SessionAttendancePage({
       </div>
 
       </>}
-      {attendanceView === "list" && (
+      {attendanceView === "list" && !rosterLoading && (
         <AttendanceToolsDialog
           open={toolsOpen}
           onClose={closeTools}
