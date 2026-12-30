@@ -21,6 +21,7 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
   const assetsQuery = useExamAssets(examId);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [imagesOpen, setImagesOpen] = useState(false);
+  const [reviewId, setReviewId] = useState<number>();
   const [cutOpen, setCutOpen] = useState(false);
   const learning = useLearningFeatures();
   const hasManualReview = useHasManualReview(examId);
@@ -102,7 +103,8 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
             </Button>
           </div>
         )}
-        {imagesOpen && <QuestionImages key={examId} examId={examId} onClose={() => setImagesOpen(false)} />}
+        {imagesOpen && <QuestionImages key={examId} examId={examId} onClose={() => setImagesOpen(false)}
+          onReview={status === "ready" ? () => { setImagesOpen(false); setReviewId(examId); } : undefined} />}
 
         {learning && status !== "processing" && (
           <div className={formStyles.inlineStatus}>
@@ -121,8 +123,8 @@ export default function ExamAssetsPanel({ examId }: { examId: number }) {
           />
         )}
 
-        {status === "review_required" && (
-          <ExamSegmentationReview examId={examId} />
+        {(status === "review_required" || (status === "ready" && reviewId === examId)) && (
+          <ExamSegmentationReview examId={examId} onApproved={() => setReviewId(undefined)} />
         )}
       </div>
 

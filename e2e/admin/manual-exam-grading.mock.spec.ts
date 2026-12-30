@@ -3,6 +3,7 @@ import { revealScoreManagement } from "../helpers/revealScoreManagement";
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { guideRecording } from "../helpers/guideRecording";
 import { gotoAndSettle } from "../helpers/wait";
+import { PDFDocument } from "pdf-lib";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
 const LECTURE_ID = 501;
@@ -2818,6 +2819,107 @@ test.describe("문항별 직접 채점", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`${width}px 통합 PDF 해설 쪽으로 이동해 다시 자르면 원본 페이지 선택을 해제하고 답안을 보존한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const scenario = { id: 3001, approved: false };
+      await installApi(page, { segmentationStatus: "review_required", segmentationWarnings: scenario });
+      const pdf = await PDFDocument.create();
+      for (const w of [210, 220, 230, 240, 250]) pdf.addPage([w, 360]);
+      const bytes = Buffer.from(await pdf.save());
+      const icon = "data:image/svg+xml," + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="white"/></svg>',
+      );
+      let version = 1;
+      let downloads = 0;
+      const row = () => ({
+        id: 3001, number: 3, engine: "pdf", position: 1, included: true, image_version: String(version),
+        page_index: 1, explanation_page_index: 3, answer: "4",
+        problem_image_url: icon, explanation_image_url: icon, source_attachment_image_url: icon,
+        source_render_mode: "source_region_preserved", manual_explanation: version > 1,
+        explanation_text: version === 1 ? "확인하지 않은 자동 인식 내용" : "",
+        explanation_text_requires_review: version === 1,
+      });
+      await page.route(`**/exams/${EXAM_ID}/segmentation-review/`, route => route.fulfill({ json: {
+        exam_id: EXAM_ID, status: "review_required", grading_mode: "written", items: [row()],
+      } }));
+      await page.route(`**/exams/${EXAM_ID}/question-images/**`, route => {
+        if (route.request().method() === "POST") {
+          const body = route.request().postDataBuffer()!.toString("latin1");
+          expect(body).toContain('name="kind"\r\n\r\nexplanation');
+          expect(body).toContain('name="image_version"\r\n\r\n1');
+          version++;
+          return route.fulfill({ json: { id: 3001, number: 3, status: "review_required" } });
+        }
+        const source = new URL(route.request().url()).searchParams.get("source");
+        if (source === "original") {
+          downloads++;
+          return route.fulfill({ contentType: "application/pdf", body: bytes });
+        }
+        if (source) return route.fulfill({ contentType: "image/svg+xml", body: decodeURIComponent(icon.split(",")[1]) });
+        return route.fulfill({ json: { status: "review_required", sources: ["problem", "explanation"],
+          explanation_uses_problem_source: true, items: [row()] } });
+      });
+      const writes: unknown[] = [];
+      await page.route(`**/exams/${EXAM_ID}/segmentation-review/approve/`, route => {
+        writes.push(route.request().postDataJSON());
+        scenario.approved = true;
+        return route.fulfill({ json: { exam_id: EXAM_ID, status: "ready", total_questions: 1 } });
+      });
+      await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`, {
+        waitUntil: "domcontentloaded",
+      });
+      await openAssessmentWorkAction(page, "materials", "source");
+      const review = page.getByRole("region", { name: "문항·정답·해설 맞춤 확인" });
+      await expect(review.getByText("해설 원본 4쪽")).toBeVisible();
+      const ocr = review.getByRole("checkbox", { name: /이 텍스트가 원본과 같을 때만/ });
+      await expect(ocr).toBeVisible();
+      await expect(ocr).not.toBeChecked();
+      await review.getByRole("textbox", { name: "3번 정답" }).fill("2");
+      await review.getByRole("button", { name: /원본 페이지 직접 확인/ }).click();
+      await review.getByRole("button", { name: "3번 해설 확대·수정" }).click();
+      const modal = page.getByRole("dialog").filter({ hasText: /문제·해설 이미지|3번 (문제|해설) 이미지/ });
+      const original = modal.getByRole("button", { name: "등록 원본에서 자르기" });
+      const canvas = modal.locator("canvas");
+      await original.click();
+      await expect(canvas).toHaveJSProperty("width", 720);
+      await modal.getByRole("button", { name: "선택 취소" }).click();
+      await modal.getByRole("button", { name: "닫기", exact: true }).last().click();
+      await page.getByRole("button", { name: "캡처 등록·수정" }).click();
+      await modal.getByRole("button", { name: "3번 문제 확대·수정" }).click();
+      await original.click();
+      await expect(canvas).toHaveJSProperty("width", 660);
+      await modal.getByRole("button", { name: "선택 취소" }).click();
+      await modal.getByRole("button", { name: "목록으로" }).click();
+      await modal.getByRole("button", { name: "3번 해설 확대·수정" }).click();
+      await original.click();
+      await expect(canvas).toHaveJSProperty("width", 720);
+      await modal.getByRole("button", { name: "영역 초기화" }).click();
+      const jump = modal.getByRole("spinbutton", { name: "이동할 쪽" });
+      await jump.fill("6");
+      await modal.getByRole("button", { name: "쪽 이동" }).click();
+      await expect(modal.getByRole("alert")).toContainText("1~5");
+      const save = modal.getByRole("button", { name: "선택 영역 저장" });
+      await expect(save).toBeEnabled();
+      await jump.fill("5");
+      await jump.press("Enter");
+      await expect(canvas).toHaveJSProperty("width", 750);
+      await expect(save).toBeDisabled();
+      await modal.getByRole("button", { name: "이전 쪽" }).click();
+      await expect(canvas).toHaveJSProperty("width", 720);
+      await expect.poll(() => modal.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+      expect(downloads).toBe(2);
+      await modal.getByRole("button", { name: "영역 초기화" }).click();
+      await save.click();
+      await expect(modal.getByText(/3번 해설 이미지를 저장했습니다/)).toBeVisible();
+      await modal.getByRole("button", { name: "닫기", exact: true }).last().click();
+      await expect(review.getByRole("button", { name: /직접 등록 권장/ })).toHaveAttribute("data-active", "");
+      await expect(ocr).toHaveCount(0);
+      await review.getByRole("button", { name: "1개 문항 확정" }).click();
+      await expect.poll(() => writes.length).toBe(1);
+      expect(writes[0]).toMatchObject({ items: [{ id: 3001, answer: "2", image_version: "2",
+        explanation_variant: "reconstructed", include_explanation_text: false }] });
+    });
+
     test(`${width}px 혼합형의 선택형 수는 명시적으로만 변경하며 원본 높이를 보존한다`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const scenario = { id: 3004, approved: false };
@@ -2999,6 +3101,26 @@ test.describe("문항별 직접 채점", () => {
     await expect(slider).toHaveValue("42");
     await expect(page.getByText("42%", { exact: true })).toBeVisible();
     await expect(page.getByLabel("3번 문제 영역 미리보기")).toBeVisible();
+    const endnote = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 1200;
+      canvas.getContext("2d")!.fillRect(20, 460, 100, 20);
+      return canvas.toDataURL().split(",")[1];
+    }), "base64");
+    await page.route(`**/exams/${EXAM_ID}/question-images/**`, route => {
+      const params = new URL(route.request().url()).searchParams;
+      if (!params.has("kind")) return route.fulfill({ json: { status: "review_required", sources: [], items: [] } });
+      expect(params.get("kind")).toBe("explanation");
+      return route.fulfill({ contentType: "image/png", body: endnote });
+    });
+    await page.getByRole("button", { name: "3번 문제 확대·수정", exact: true }).click();
+    const editor = page.getByRole("dialog").filter({ hasText: "3번 문제 이미지" });
+    await editor.getByRole("button", { name: "이 이미지 자르기" }).click();
+    await expect(editor.locator("canvas")).toHaveJSProperty("height", 504);
+    await editor.getByRole("button", { name: "선택 취소" }).click();
+    await editor.getByRole("button", { name: "닫기", exact: true }).last().click();
+    await expect(slider).toHaveValue("42");
     const writes: Array<Record<string, unknown>> = [];
     await page.route("**/exams/*/segmentation-review/approve/", (route) => {
       writes.push(route.request().postDataJSON());

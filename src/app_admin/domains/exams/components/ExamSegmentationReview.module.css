@@ -36,6 +36,7 @@
 .mixedCount { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .mixedCount input { width: 74px; min-height: 42px; padding: 6px 8px; border: 1px solid #7291b6; border-radius: 8px; color: #173d68; background: #fff; font-size: 16px; text-align: center; }
 .mixedCount input[aria-invalid="true"] { border-color: #b54708; background: #fff7ed; }
+.cardRail input[aria-invalid="true"] { border-color: #b54708; background: #fff7ed; }
 .sourceNumber { font-size: 12px; color: #3c516d; font-weight: 600; }
 .list { display: grid; gap: 12px; }
 .card { display: grid; grid-template-columns: 152px minmax(0, .85fr) minmax(0, 1.15fr); min-width: 0; min-height: 250px; overflow: hidden; border: 1px solid var(--color-border-divider); border-radius: 15px; background: #fff; box-shadow: 0 8px 24px rgba(23, 32, 51, .06); transition: opacity .18s ease, border-color .18s ease; }

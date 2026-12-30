@@ -21,6 +21,7 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
   const homeworkQuery = useAdminHomework(homeworkId);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [imagesOpen, setImagesOpen] = useState(false);
+  const [reviewId, setReviewId] = useState<number>();
   const hasManualReview = useHasManualReview(homeworkQuery.data?.source_exam_id);
   const sourceStatus = homeworkQuery.data?.source_status;
   const refetchHomework = homeworkQuery.refetch;
@@ -121,12 +122,14 @@ export default function HomeworkAssetsPanel({ homeworkId }: { homeworkId: number
           </div>
         )}
         {imagesOpen && sourceExamId && <QuestionImages key={sourceExamId} examId={sourceExamId}
+          onReview={status === "ready" ? () => { setImagesOpen(false); setReviewId(sourceExamId); } : undefined}
           onClose={() => setImagesOpen(false)} onSaved={() => void homeworkQuery.refetch()} />}
 
-        {sourceExamId && status === "review_required" && (
+        {sourceExamId && (status === "review_required" || (status === "ready" && reviewId === sourceExamId)) && (
           <ExamSegmentationReview
             examId={sourceExamId}
             onApproved={() => {
+              setReviewId(undefined);
               void homeworkQuery.refetch();
               void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.WORKBOOK_QUESTION_GRADING(homeworkId) });
             }}
