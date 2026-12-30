@@ -5,11 +5,18 @@ export type ImageRow = {
   id: number;
   number: number;
   page_index: number;
+  explanation_page_index?: number | null;
   image_version: string;
   problem_image_url: string;
   explanation_image_url: string;
 };
-type Images = { status: string; sources: ImageKind[]; items: ImageRow[] };
+type Images = {
+  status: string;
+  sources: ImageKind[];
+  explanation_uses_problem_source?: boolean;
+  can_add?: boolean;
+  items: ImageRow[];
+};
 
 const path = (examId: number) => `/exams/${examId}/question-images/`;
 

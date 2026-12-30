@@ -8,6 +8,6 @@ export function useHasManualReview(examId?: number | null) {
     queryKey: adminExamsQueryKeys.segmentationReview(examId ?? 0),
     queryFn: () => fetchSegmentationReview(examId ?? 0),
     enabled: false,
-    select: review => review.items.some(item => item.manual_images),
+    select: review => review.existing_question_numbers.length > 0 || review.items.some(item => item.manual_images),
   }).data === true;
 }

@@ -2643,6 +2643,74 @@ for (const width of [390, 1366]) {
 
 
 for (const width of [1366, 1100, 390]) {
+  test(`${width}px 기존 워크북 22문항에 새 후보 27개 중 확인한 이미지만 반영한다`, async ({ page }) => {
+    const homework = { title: "교체 검수 과제", max_score: 22, cutline_mode: "COUNT", cutline_value: 15,
+      source_exam_id: 9988, source_status: "ready" };
+    await page.setViewportSize({ width, height: 880 });
+    await openLecture(page, { supplementTitle: "보강", patchTitles: [], createdHomeworkPayloads: [homework] });
+    const path = `${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${REGULAR_SESSION_ID}/assignments?assessment=homework%3A9961`;
+    const image = '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="75"><rect width="150" height="75" fill="white"/></svg>';
+    const rows = Array.from({ length: 27 }, (_, i) => ({
+      id: 100 + i, number: i + 1, position: i + 1, image_version: "v" + i, page_index: i,
+      included: true, engine: "pdf", answer: "4", problem_image_url: "data:image/svg+xml," + encodeURIComponent(image),
+    }));
+    const numbers = rows.slice(0, 22).map(row => row.number);
+    const writes: { items: { id: number; included: boolean; number: number; answer?: string }[] }[] = [];
+    await page.route("**/exams/9988/question-images/**", route => {
+      if (new URL(route.request().url()).searchParams.has("kind")) {
+        return route.fulfill({ contentType: "image/svg+xml", body: image });
+      }
+      return route.fulfill({ json: { status: writes.length ? "ready" : "review_required", sources: ["problem"],
+        can_add: false, items: writes.length ? rows.slice(0, 22) : rows } });
+    });
+    await page.route("**/exams/9988/segmentation-review/", route => route.fulfill({ json: {
+      exam_id: 9988, status: writes.length ? "ready" : "review_required", grading_mode: "mixed", choice_question_count: 20,
+      existing_question_numbers: writes.length ? [] : numbers, items: writes.length ? [] : rows,
+    } }));
+    await page.route("**/exams/9988/segmentation-review/approve/", route => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { exam_id: 9988, status: "ready", total_questions: 22 } });
+    });
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await openAssessmentWorkAction(page, "materials", "source");
+    const open = page.getByRole("button", { name: "문항 이미지 확인·수정" });
+    await open.click();
+    await page.getByRole("button", { name: "새 이미지 검수" }).click();
+    const review = page.getByRole("region", { name: "기존 문항 이미지 검수" });
+    await expect(review.getByText(/후보 23~27번은 반영하지 않습니다/)).toBeVisible();
+    await expect(review.getByRole("button", { name: "제외", exact: true })).toHaveCount(5);
+    await expect(review.getByRole("spinbutton", { name: "선택형 문항 수" })).toHaveCount(0);
+    await expect(review.getByRole("textbox", { name: /번 정답/ })).toHaveCount(0);
+    const confirm = review.getByRole("checkbox", { name: /교체할 번호와 제외한 후보/ });
+    const apply = review.getByRole("button", { name: "22개 문항 이미지 반영" });
+    await expect(apply).toBeDisabled();
+    await confirm.check();
+    await expect(apply).toBeEnabled();
+    await review.getByRole("button", { name: "제외", exact: true }).first().click();
+    await expect(confirm).not.toBeChecked();
+    await expect(review.getByText(/교체 가능한 기존 문항 번호를 입력/)).toBeVisible();
+    const target = review.getByRole("spinbutton", { name: "23번째 후보 문항 번호", exact: true });
+    await target.fill("1");
+    await expect(review.getByText("수록할 문항 번호가 중복되었습니다.")).toBeVisible();
+    await review.getByRole("button", { name: "수록", exact: true }).first().click();
+    await expect.poll(() => review.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    await confirm.check();
+    await apply.click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({ review_existing_images: true, acknowledge_segmentation_warnings: true });
+    expect(writes[0]).not.toHaveProperty("mixed_choice_count");
+    expect(writes[0].items.filter(item => item.included)).toHaveLength(22);
+    expect(writes[0].items[22]).toMatchObject({ id: 122, number: 1, included: true });
+    expect(writes[0].items.every(item => item.answer == null)).toBe(true);
+    await expect(review).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openAssessmentWorkAction(page, "materials", "source");
+    await open.click();
+    await expect(page.getByRole("button", { name: "22번 문제 확대·수정" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "새 이미지 검수" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "문항 추가", exact: true })).toHaveCount(0);
+  });
+
   test(`${width}px 워크북 캡처 등록과 개별 해설 교체는 오류 후에도 문항을 보존한다`, async ({ page }, testInfo) => {
     const homework = { title: "합성 영어 문제집", max_score: 20, cutline_mode: "COUNT", cutline_value: 15,
       source_exam_id: 9988, source_status: "none" };

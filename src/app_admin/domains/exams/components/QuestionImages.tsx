@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { Button } from "@/shared/ui/ds";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_WIDTH } from "@/shared/ui/modal";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -10,12 +11,16 @@ import { adminExamsQueryKeys as keys } from "../queryKeys";
 import PaperCut from "./PaperCut";
 import styles from "./QuestionImages.module.css";
 
-type Target = { row?: ImageRow; kind: ImageKind; attachment?: string; preview?: React.ReactNode };
+type Target = {
+  row?: ImageRow; kind: ImageKind; attachment?: string;
+  preview?: React.ReactNode; previewRatio?: number;
+};
 type Props = {
   examId: number;
   initial?: Target;
   onClose: () => void;
   onSaved?: (id: number, kind: ImageKind) => void;
+  onReview?: () => void;
 };
 const labels = { problem: "문제", explanation: "해설" };
 
@@ -46,7 +51,7 @@ function SavedImage({ examId, row, kind }: { examId: number; row: ImageRow; kind
   </span>;
 }
 
-export default function QuestionImages({ examId, initial, onClose, onSaved }: Props) {
+export default function QuestionImages({ examId, initial, onClose, onSaved, onReview }: Props) {
   const client = useQueryClient();
   const list = useQuery({
     queryKey: keys.questionImages(examId), queryFn: () => getQuestionImages(examId),
@@ -57,15 +62,37 @@ export default function QuestionImages({ examId, initial, onClose, onSaved }: Pr
   const [notice, setNotice] = useState("");
   const [discard, setDiscard] = useState(false);
   const dirty = useRef(false);
+  const conflict = useRef(false);
+  const lastOriginal = useRef<{ examId: number; snapshot: number; source: ImageKind; file: File } | null>(null);
   const rows = list.data?.items ?? [];
   const review = list.data?.status === "review_required";
   const next = rows.reduce((max, row) => Math.max(max, row.number), 0) + 1;
-  const canAdd = review || (!rows.length && list.data?.status !== "ready");
+  const canAdd = list.data?.can_add ?? (review || (!rows.length && list.data?.status !== "ready"));
+  async function originalFile({ kind, row }: Target) {
+    // Only share a download within this open dialog and list revision. Two separate
+    // PDFs can use the same page numbers, even when the question ID is the same.
+    const snapshot = list.dataUpdatedAt;
+    const source = list.data?.explanation_uses_problem_source ? "problem" : kind;
+    const cached = lastOriginal.current;
+    if (cached?.examId === examId && cached.snapshot === snapshot && cached.source === source) {
+      return cached.file;
+    }
+    const file = await getImageFile(examId, row, kind, "original");
+    lastOriginal.current = { examId, snapshot, source, file };
+    return file;
+  }
+  function refresh() {
+    const queries = [keys.questionImages, keys.adminExam, keys.examQuestions, keys.examExplanations, keys.segmentationReview];
+    lastOriginal.current = null;
+    conflict.current = false;
+    return Promise.all(queries.map(key => client.invalidateQueries({ queryKey: key(examId) })));
+  }
   function leave() {
     if (busy) return;
     if (dirty.current && !discard) { setDiscard(true); return; }
     dirty.current = false;
     setDiscard(false);
+    if (conflict.current) void refresh();
     if (target && !initial) setTarget(null);
     else onClose();
   }
@@ -73,8 +100,7 @@ export default function QuestionImages({ examId, initial, onClose, onSaved }: Pr
     dirty.current = false;
     setDiscard(false);
     setNotice(`${number}번 ${labels[kind]} 이미지를 저장했습니다.${status === "review_required" ? " 검수 후 문항을 확정해 주세요." : ""}`);
-    const refresh = [keys.questionImages, keys.adminExam, keys.examQuestions, keys.examExplanations, keys.segmentationReview];
-    await Promise.all(refresh.map(key => client.invalidateQueries({ queryKey: key(examId) })));
+    await refresh();
     onSaved?.(id, kind);
     if (initial) onClose();
     else setTarget(null);
@@ -91,7 +117,8 @@ export default function QuestionImages({ examId, initial, onClose, onSaved }: Pr
           </div>}
           {target ? (
             <Editor examId={examId} target={target} next={next} busy={busy} setBusy={setBusy}
-              original={list.data?.sources.includes(target.kind) ?? false}
+              original={list.data?.sources.includes(target.kind) ? originalFile : undefined}
+              onConflict={() => { conflict.current = true; }}
               onDirty={(value) => { dirty.current = value; setDiscard(false); }}
               onSaved={saved} />
           ) : (
@@ -99,6 +126,10 @@ export default function QuestionImages({ examId, initial, onClose, onSaved }: Pr
               {notice && <p className={styles.notice} role="status">{notice}</p>}
               {list.isLoading && <p role="status">문항 불러오는 중…</p>}
               {list.data && <>
+                {review && onReview && <div className={styles.notice}>
+                  <p>새로 분리한 이미지 후보입니다. 기존 문항은 검수를 마칠 때까지 유지됩니다.</p>
+                  <Button intent="primary" disabled={list.isError} onClick={onReview}>새 이미지 검수</Button>
+                </div>}
                 {canAdd && <div className={styles.actions}>
                   <Button intent="primary" disabled={list.isError} onClick={() => setTarget({ kind: "problem" })}>문항 추가</Button>
                   <span>문제를 먼저 등록한 뒤 같은 번호에 해설을 추가하세요.</span>
@@ -133,19 +164,22 @@ export default function QuestionImages({ examId, initial, onClose, onSaved }: Pr
 }
 
 type EditorProps = {
-  examId: number; target: Target; next: number; original: boolean; busy: boolean;
+  examId: number; target: Target; next: number; busy: boolean;
+  original?: (target: Target) => Promise<File>;
+  onConflict: () => void;
   setBusy: (value: boolean) => void;
   onDirty: (value: boolean) => void;
   onSaved: (id: number, number: number, kind: ImageKind, status: string) => Promise<void>;
 };
 
-function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSaved }: EditorProps) {
+function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSaved, onConflict }: EditorProps) {
   const { row, kind, attachment, preview } = target;
   const [number, setNumber] = useState(String(row?.number ?? next));
   const [file, setFile] = useState<File>();
   const [blobUrl, setBlobUrl] = useState("");
   const [crop, setCrop] = useState(false);
   const [page, setPage] = useState(1);
+  const [imageRatio, setImageRatio] = useState(1);
   const [zoom, setZoom] = useState(false);
   const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);
@@ -154,6 +188,9 @@ function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSave
   const current = attachment || row?.[`${kind}_image_url`];
   const url = file ? blobUrl : current;
   const valid = /^[1-9]\d{0,2}$/.test(number);
+  const originalIndex = kind === "problem" ? row?.page_index : row?.explanation_page_index;
+  const originalPage = originalIndex != null && Number.isSafeInteger(originalIndex) && originalIndex >= 0
+    ? originalIndex + 1 : 1;
   useEffect(() => {
     if (!file || crop) return;
     const objectUrl = URL.createObjectURL(file);
@@ -161,7 +198,7 @@ function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSave
     return () => URL.revokeObjectURL(objectUrl);
   }, [file, crop]);
 
-  function choose(nextFile: File, cutting = false, startPage = 1) {
+  function choose(nextFile: File, cutting = false, startPage = 1, heightRatio = 1) {
     const pdf = nextFile.type === "application/pdf" || /\.pdf$/i.test(nextFile.name);
     if (!pdf && !/^image\/(png|jpe?g|webp)$/i.test(nextFile.type)) {
       setError("PNG, JPG, WEBP 또는 PDF를 선택해 주세요.");
@@ -172,6 +209,7 @@ function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSave
       return;
     }
     setError(""); setFailed(false); setBlobUrl(""); setZoom(false);
+    setImageRatio(heightRatio);
     setPage(startPage); setFile(nextFile); setCrop(cutting || pdf); onDirty(true);
   }
   useEffect(() => {
@@ -184,16 +222,28 @@ function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSave
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
   });
+  function failedRequest(err: unknown, fallback: string) {
+    if (isAxiosError(err) && err.response?.status === 409) {
+      onConflict();
+      setError(extractApiError(err, "문항이 변경됐습니다.") + " 편집을 닫고 최신 문항을 다시 확인해 주세요.");
+    } else {
+      setError(extractApiError(err, fallback));
+    }
+  }
   async function cut(fromOriginal: boolean) {
     if (busy || locked.current) return;
     if (file && !fromOriginal) { setCrop(true); return; }
     locked.current = true;
     setBusy(true); setError("");
     try {
-      const source = await getImageFile(examId, row, kind, fromOriginal ? "original" : attachment ? "attachment" : "current");
-      choose(source, true, fromOriginal && kind === "problem" ? (row?.page_index ?? 0) + 1 : 1);
-    } catch {
-      setError("이미지를 불러오지 못했습니다. 다시 시도하거나 PDF·캡처 파일을 선택해 주세요.");
+      // The HWP slider previews a fraction of the full endnote before approval.
+      const previewRatio = !fromOriginal && preview ? target.previewRatio : undefined;
+      const source = fromOriginal && original
+        ? await original(target)
+        : await getImageFile(examId, row, previewRatio ? "explanation" : kind, attachment ? "attachment" : "current");
+      choose(source, true, fromOriginal ? originalPage : 1, previewRatio);
+    } catch (err) {
+      failedRequest(err, "이미지를 불러오지 못했습니다. 다시 시도하거나 PDF·캡처 파일을 선택해 주세요.");
     } finally { locked.current = false; setBusy(false); }
   }
   async function save(image: File) {
@@ -205,7 +255,7 @@ function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSave
       const result = await saveQuestionImage(examId, row, Number(number), kind, image);
       await onSaved(result.id, result.number, kind, result.status);
     } catch (err) {
-      setError(extractApiError(err, "저장하지 못했습니다. 선택한 이미지를 확인한 뒤 다시 시도해 주세요."));
+      failedRequest(err, "저장하지 못했습니다. 선택한 이미지를 확인한 뒤 다시 시도해 주세요.");
     } finally { locked.current = false; setBusy(false); }
   }
 
@@ -228,7 +278,7 @@ function Editor({ examId, target, next, original, busy, setBusy, onDirty, onSave
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {busy && <p role="status">이미지 처리 중…</p>}
     {crop && file ? (
-      <PaperCut key={file.name + file.lastModified} initialFile={file} initialPage={page}
+      <PaperCut key={file.name + file.lastModified} initialFile={file} initialPage={page} imageRatio={imageRatio}
         items={[{ id: row?.id ?? 0, label: number, existing: false }]}
         busy={busy} onBusy={setBusy} examId={examId} onImage={() => undefined} onSaveCut={save} />
     ) : <>
