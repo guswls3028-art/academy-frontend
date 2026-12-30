@@ -766,6 +766,121 @@ test("삭제 학생 복원은 누락 학부모 계정에만 명시 비밀번호�
   expect(restorePayloads[0]).toEqual({ ids: [1002], parent_initial_password_mode: "fixed", parent_initial_password: "teacher-selected-password" });
 });
 
+for (const width of [1366, 390]) {
+  test(`학생 상세 19차시 오답은 학급 성적표 없이 저장·충돌 복구·재조회한다 (${width}px)`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    await installTenantOneInitScript(page);
+    await page.addInitScript((jwt) => {
+      localStorage.setItem("access", jwt);
+      localStorage.setItem("refresh", `${jwt}-refresh`);
+    }, mockAdminToken);
+    await installApi(page);
+    const grades: URL[] = [];
+    const grids: string[] = [];
+    const edits: Record<string, unknown>[] = [];
+    let latest: { correction_status: string; correction_note: string; correction_updated_at: string | null } = {
+      correction_status: "PENDING", correction_note: "", correction_updated_at: null,
+    };
+    let third = { ...latest };
+    let holdingFirst = false;
+    let releaseFirst!: () => void;
+    const firstResponse = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    await page.route("**/results/admin/**", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (request.method() === "OPTIONS") return route.fallback();
+      if (url.pathname.endsWith("/student-grades/")) {
+        grades.push(url);
+        const exams = Array.from({ length: 19 }, (_, i) => ({
+          session_id: 701 + i, enrollment_id: 2001, exam_id: 301 + i, lecture_id: 441,
+          session_type: "REGULAR", title: `정규 확인 시험 ${i + 1}회`,
+          total_score: 84, max_score: 100, achievement: "PASS",
+          correction: i === 0 ? latest : i === 1 ? null : i === 2 ? third : {
+            correction_status: "PENDING", correction_note: "", correction_updated_at: null,
+          },
+        }));
+        if (width === 1366 && edits.length === 2 && !holdingFirst) {
+          holdingFirst = true;
+          await firstResponse;
+        }
+        return route.fulfill({ json: { exams, homeworks: [], exam_trend: [] } });
+      }
+      if (url.pathname.endsWith("/scores/")) {
+        grids.push(url.pathname);
+        return route.fulfill({ json: { rows: [] } });
+      }
+      if (url.pathname.endsWith("/701/score-correction/") && request.method() === "PATCH") {
+        const payload = request.postDataJSON();
+        edits.push(payload);
+        if (edits.length === 1) {
+          latest = { ...latest, correction_note: "재확인 중", correction_updated_at: "2026-07-19T09:00:00+09:00" };
+          return route.fulfill({ status: 409, json: { detail: "다른 화면에서 판정이 변경되었습니다." } });
+        }
+        latest = { correction_status: "COMPLETED", correction_note: payload.note, correction_updated_at: "2026-07-19T10:00:00+09:00" };
+        return route.fulfill({ json: latest });
+      }
+      if (url.pathname.endsWith("/703/score-correction/") && request.method() === "PATCH") {
+        third = { correction_status: "COMPLETED", correction_note: request.postDataJSON().note,
+          correction_updated_at: "2026-07-19T10:00:01+09:00" };
+        return route.fulfill({ json: third });
+      }
+      return route.fallback();
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/students/1001`, { timeout: 45_000 });
+    const overlay = page.getByTestId("student-detail-overlay");
+    const tab = overlay.getByRole("tab", { name: /^시험/ });
+    await tab.click();
+    await expect(overlay.getByText("정규 확인 시험 19회", { exact: true })).toBeVisible();
+    await expect(overlay.getByText("상태 확인 필요", { exact: true })).toHaveCount(1);
+    expect(grades).toHaveLength(1);
+    expect(grades[0].searchParams.get("student_id")).toBe("1001");
+    expect(grades[0].searchParams.get("include_exam_corrections")).toBe("1");
+    expect(grids).toEqual([]);
+    const first = overlay.locator("[data-correction-status]").filter({ hasText: "정규 확인 시험 1회" });
+    await first.getByRole("button", { name: "오답 수정" }).click();
+    const editor = overlay.getByRole("region", { name: /정규 확인 시험 1회 테스트 오답 수정/ });
+    const reason = editor.getByRole("textbox", { name: "오답 확인 사유" });
+    const complete = editor.getByRole("button", { name: "오답 완료로 저장" });
+    await reason.fill("확인 요청");
+    await complete.click();
+    await expect(editor.getByRole("alert")).toBeVisible();
+    await editor.getByRole("button", { name: "다시 확인" }).click();
+    await expect(reason).toHaveValue("재확인 중");
+    await reason.fill("재풀이 확인");
+    await complete.click();
+    if (width === 1366) {
+      // The delayed first read still carries a pending row for the third exam.
+      const other = overlay.locator("[data-correction-status]").filter({ hasText: "정규 확인 시험 3회" });
+      try {
+        await expect.poll(() => holdingFirst).toBe(true);
+        await other.getByRole("button", { name: "오답 수정" }).click();
+        const another = overlay.getByRole("region", { name: /정규 확인 시험 3회 테스트 오답 수정/ });
+        await another.getByRole("textbox", { name: "오답 확인 사유" }).fill("두 번째 확인");
+        await another.getByRole("button", { name: "오답 완료로 저장" }).click();
+        await expect(other).toHaveAttribute("data-correction-status", "completed");
+      } finally {
+        releaseFirst();
+      }
+      await expect(complete).toBeEnabled();
+      await expect(other).toHaveAttribute("data-correction-status", "completed");
+    }
+    await expect(first).toHaveAttribute("data-correction-status", "completed");
+    await expect(complete).toBeEnabled();
+    expect(edits).toHaveLength(2);
+    expect(edits[1]).toMatchObject({ source_type: "exam", source_id: 301, enrollment_id: 2001,
+      expected_updated_at: "2026-07-19T09:00:00+09:00", completed: true, note: "재풀이 확인" });
+    await editor.scrollIntoViewIfNeeded();
+    expect(await overlay.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await overlay.screenshot({ path: testInfo.outputPath(`grade-detail-${width}.png`) });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await tab.click();
+    await expect(first).toHaveAttribute("data-correction-status", "completed");
+    await first.getByRole("button", { name: "오답 수정" }).click();
+    await expect(reason).toHaveValue("재풀이 확인");
+    expect(grids).toEqual([]);
+  });
+}
+
 test("학생 상세의 클리닉 이력은 해당 날짜와 세션의 출석 화면을 연다", async ({ page }) => {
   await installTenantOneInitScript(page);
   await page.addInitScript((jwt) => {

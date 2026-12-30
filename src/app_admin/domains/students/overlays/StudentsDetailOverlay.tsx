@@ -39,7 +39,6 @@ import {
 } from "../api/students.api";
 import LectureChip from "@/shared/ui/chips/LectureChip";
 import {
-  fetchAdminStudentGrades,
   type StudentExamGrade,
   type StudentGradesResponse,
 } from "@/shared/api/contracts/studentGrades";
@@ -57,6 +56,7 @@ import profileStyles from "./StudentDetailProfile.module.css";
 import StudentActivityPanel from "@/shared/studentSupport/StudentActivityPanel";
 import { openStudentSupportPreview } from "@/shared/studentSupport/studentSupport.api";
 import StudentExamCorrectionCard from "./StudentExamCorrectionCard";
+import { studentDetailGradesQuery } from "./studentDetailGradesQuery";
 
 const StudentScoreTrendChart = lazy(() => import("@/shared/ui/assessment/StudentScoreTrendChart"));
 const StudentFormModal = lazy(() => import("../components/EditStudentModal"));
@@ -242,8 +242,7 @@ function StudentDetailContent({
     isError: gradesError,
     refetch: refetchGrades,
   } = useQuery({
-    queryKey: adminStudentsQueryKeys.studentGrades(id),
-    queryFn: () => fetchAdminStudentGrades(id),
+    ...studentDetailGradesQuery(id),
     enabled: Number.isInteger(id) && id > 0,
     refetchOnMount: "always",
   });
