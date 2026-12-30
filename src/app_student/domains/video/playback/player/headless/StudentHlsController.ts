@@ -398,6 +398,7 @@ export class StudentHlsController {
     this.setState({ buffering: true });
     try {
       if (this.hls) {
+        if (this.hlsRecovery.cancelReconnect()) this.setState({ reconnecting: false, toast: null });
         this.hls.loadSource(url);
         if (this.opts.reviewStream) {
           if (this.pendingSourceResume.wasPlaying) {
@@ -781,7 +782,8 @@ export class StudentHlsController {
         this.hlsRecovery.clearMediaError();
         if (this.nativeEngineRecovery === "recovering") this.nativeEngineRecovery = "used";
       }
-      this.setState(resumed ? { current: t, reconnecting: false, buffering: false } : { current: t });
+      if (resumed) this.setState({ current: t, reconnecting: false, buffering: false });
+      else if (t !== this.state.current) this.setState({ current: t });
       this.lastTimeRef = t;
       if (t > this.maxWatchedRef) this.maxWatchedRef = t;
     };

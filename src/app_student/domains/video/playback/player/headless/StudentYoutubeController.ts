@@ -514,11 +514,11 @@ export class StudentYoutubeController {
   private syncTimeFromPlayer() {
     if (this.disposed || !this.player) return;
     const current = this.getSeekPosition();
-    const duration = this.safeDuration();
+    const duration = this.safeDuration() || this.state.duration;
     const playing = this.player.getPlayerState?.() === 1;
     this.observeProgressActivity(current);
     if (playing && current > this.maxWatchedRef) this.maxWatchedRef = current;
-    this.setState({ current, duration: duration || this.state.duration });
+    if (current !== this.state.current || duration !== this.state.duration) this.setState({ current, duration });
   }
 
   private startIntervals() {

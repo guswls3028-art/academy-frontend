@@ -51,11 +51,14 @@ test('Hls.js media errors allow engine recovery, then surface persistent failure
   assert.equal(saved.length, 1);
 });
 
-test('a definitive Hls.js response takes precedence over the pending media error', () => {
+function initialHls({ reviewStream } = {}) {
   const h = harness();
   const failures = [];
+  const sources = [];
+  const starts = [];
+  const playUrl = 'https://unit.invalid/master.m3u8?grant=first';
   const ctrl = h.controller('hls', 'student-fixture', {
-    reviewStream: 'synthetic-review', policy: { monitoring_enabled: false },
+    playUrl, reviewStream, policy: { monitoring_enabled: false },
     onFatal: (message) => failures.push(message),
   });
   const callbacks = new Map();
@@ -63,18 +66,86 @@ test('a definitive Hls.js response takes precedence over the pending media error
     static Events = { ERROR: 'error', MANIFEST_PARSED: 'manifest', FRAG_BUFFERED: 'buffer', LEVEL_SWITCHED: 'level' };
     static ErrorTypes = { NETWORK_ERROR: 'network', MEDIA_ERROR: 'media' };
     on(event, handler) { callbacks.set(event, handler); }
-    loadSource() {}
+    loadSource(url) { this.url = url; sources.push(url); }
+    startLoad(position) { starts.push(position); }
     attachMedia() {}
     destroy() {}
   }
-  const el = ctrl.el = Object.assign(new EventTarget(), { error: { code: 3 }, getAttribute() { return null; } });
-  ctrl.attachHls(Engine, el, 'https://unit.invalid/master.m3u8');
+  const el = ctrl.el = Object.assign(new EventTarget(), {
+    currentTime: 0, duration: 120, paused: true, error: null, getAttribute() { return null; },
+  });
+  ctrl.attachHls(Engine, el, playUrl);
   ctrl.bindVideoEvents();
+  const fail = (code, details = 'manifestLoadError') => callbacks.get('error')('error', {
+    type: 'network', fatal: true, details, response: { code },
+  });
+  const advance = (ms) => { h.advance(ms); h.fireDueTimers(); };
+  return { ctrl, el, failures, sources, starts, playUrl, callbacks, fail, advance };
+}
+
+test('a definitive Hls.js response takes precedence over the pending media error', () => {
+  const { el, failures, fail, advance } = initialHls({ reviewStream: 'synthetic-review' });
+  el.error = { code: 3 };
   el.dispatchEvent(new Event('error'));
-  h.advance(3_000);
-  callbacks.get('error')('error', { type: 'network', fatal: true, response: { code: 403 } });
-  h.advance(20_000); h.fireDueTimers();
+  advance(3_000);
+  fail(403);
+  advance(20_000);
   assert.deepEqual(failures, ['영상 서비스 인증에 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.']);
+});
+
+test('a failed initial HLS manifest is requested again before playback, while a fragment retry keeps the source', () => {
+  const { ctrl, el, failures, sources, starts, playUrl, callbacks, fail, advance } = initialHls();
+  fail(503);
+  advance(1_199);
+  assert.deepEqual(sources, [playUrl]);
+  advance(1);
+  assert.deepEqual(sources, [playUrl, playUrl]);
+  assert.deepEqual(starts, []);
+  callbacks.get('manifest')();
+  el.dispatchEvent(new Event('loadedmetadata'));
+  callbacks.get('buffer')();
+  assert.equal(ctrl.getState().ready, true);
+  assert.equal(ctrl.getState().reconnecting, false);
+  fail(503, 'fragLoadError');
+  advance(1_200);
+  assert.equal(starts.length, 1);
+  assert.equal(sources.length, 2);
+  assert.deepEqual(failures, []);
+  ctrl.dispose();
+});
+
+test('an unavailable HLS manifest exhausts four retries, then ends with one actionable failure', () => {
+  const { sources, failures, fail, advance } = initialHls();
+  for (const delay of [1_200, 2_400, 4_800, 9_600]) {
+    fail(0, 'manifestLoadTimeOut');
+    advance(delay);
+  }
+  fail(503);
+  advance(20_000);
+  assert.equal(sources.length, 5);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /다시 시도/);
+});
+
+test('denial, restricted review, grant replacement and disposal cannot replay an old manifest', () => {
+  for (const code of [401, 403, 404, 503]) {
+    const { sources, starts, failures, fail, advance } = initialHls({ reviewStream: code === 503 ? 'restricted' : undefined });
+    fail(code);
+    advance(20_000);
+    assert.deepEqual([sources.length, starts.length, failures.length], [1, 0, 1]);
+  }
+  for (const renewed of [false, true]) {
+    const { ctrl, playUrl, sources, starts, fail, advance } = initialHls();
+    const replacement = 'https://unit.invalid/master.m3u8?grant=renewed';
+    fail(503);
+    if (renewed) ctrl.setSource(replacement);
+    else ctrl.dispose();
+    advance(20_000);
+    assert.deepEqual(sources, renewed ? [playUrl, replacement] : [playUrl]);
+    assert.equal(starts.length, renewed ? 1 : 0);
+    if (renewed) assert.equal(ctrl.getState().reconnecting, false);
+    ctrl.dispose();
+  }
 });
 
 test('native HLS seeking notifications cannot postpone recovery while the playhead is stuck', async () => {
@@ -352,6 +423,59 @@ test('native HLS releases the previous source once when its controller is dispos
   first.dispose();
   assert.equal(el.src, nextUrl);
   next.dispose();
+});
+
+test('HLS timeupdate after a seek records the position without repeating the same clock notification', () => {
+  const h = harness();
+  const saved = [];
+  const ctrl = h.controller('hls', '', {
+    policy: { monitoring_enabled: false, allow_seek: true }, onLeaveProgress: (data) => saved.push(data),
+  });
+  const el = ctrl.el = Object.assign(new EventTarget(), {
+    currentTime: 0, duration: 100, paused: true, getAttribute() { return null; },
+  });
+  ctrl.bindVideoEvents();
+  const positions = [];
+  ctrl.subscribe(({ current }) => positions.push(current));
+  ctrl.seek(25);
+  el.dispatchEvent(new Event('timeupdate'));
+  assert.equal(ctrl.getMaxWatched(), 25);
+  el.currentTime = 25.25;
+  el.dispatchEvent(new Event('timeupdate'));
+  assert.deepEqual(positions, [0, 25, 25.25]);
+  ctrl.dispose();
+  assert.equal(saved.at(-1)?.last_position, 25);
+});
+
+test('YouTube clock polling reports only changed times and durations, including paused seeks', () => {
+  const h = harness();
+  const ctrl = h.controller('youtube', '', { policy: { monitoring_enabled: false, allow_seek: true } });
+  let position = 15;
+  let duration = 100;
+  let playing = false;
+  ctrl.player = {
+    getCurrentTime: () => position, getDuration: () => duration, getPlayerState: () => playing ? 1 : 2,
+    seekTo() {}, destroy() {},
+  };
+  const updates = [];
+  ctrl.subscribe(({ current, duration }) => updates.push([current, duration]));
+  ctrl.startIntervals();
+  const poll = () => { h.advance(500); h.sampleIntervals(500); };
+  poll();
+  for (let i = 0; i < 120; i++) poll();
+  assert.equal(updates.length, 1, 'one paused minute emits no repeated states');
+  duration = 120;
+  poll();
+  ctrl.seek(5);
+  poll(); // The iframe still reports 15 until it catches up.
+  position = 5;
+  playing = true;
+  poll();
+  assert.equal(ctrl.getMaxWatched(), 5, 'the first playing sample still counts at the same position');
+  position = 5.25;
+  poll();
+  assert.deepEqual(updates, [[15, 100], [15, 120], [5, 120], [5.25, 120]]);
+  ctrl.dispose();
 });
 
 test('paused YouTube rewinds stack and persist while the iframe still reports the old playhead', () => {

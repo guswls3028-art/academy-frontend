@@ -639,7 +639,7 @@ export default function StudentVideoPlayer({
               )}
               {captions.overlay}
               <SeekOverlay overlay={overlay} />
-              {!ready && (
+              {!ready && !reconnecting && (
                 <div className="svpOverlayCenter">
                   <div className="svpSpinner" />
                   <div className="svpOverlayText">재생 화면을 준비하고 있어요…</div>
