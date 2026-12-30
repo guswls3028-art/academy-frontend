@@ -3,6 +3,8 @@ import type { ControllerState } from "./controllerTypes";
 import { hlsErrorDetails } from "./hlsErrorDetails";
 import { describeQualityLevels } from "./playbackMediaSettings";
 
+type RetryKind = "manifest" | "network" | "media";
+
 /** Engine retries and the independent deadline for a persistent HTML media error. */
 export class HlsPlaybackRecovery {
   private retries = 0;
@@ -16,8 +18,10 @@ export class HlsPlaybackRecovery {
   resetRetries() { this.retries = 0; }
 
   cancelReconnect() {
-    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    if (this.reconnectTimer === null) return false;
+    clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    return true;
   }
 
   clearMediaError() {
@@ -33,7 +37,7 @@ export class HlsPlaybackRecovery {
     }, 10_000);
   }
 
-  reconnect(hls: Hls, kind: "network" | "media", setState: EngineHost["setState"], fatal: EngineHost["fatal"]) {
+  reconnect(hls: Hls, kind: RetryKind, setState: EngineHost["setState"], fatal: EngineHost["fatal"]) {
     this.cancelReconnect();
     this.retries++;
     const delayMs = Math.min(9_600, 1_200 * 2 ** (this.retries - 1));
@@ -44,7 +48,11 @@ export class HlsPlaybackRecovery {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       try {
-        if (kind === "media") hls.recoverMediaError();
+        if (kind === "manifest") {
+          // startLoad only resumes streams after the root playlist has loaded.
+          if (!hls.url) throw new Error("Missing HLS source");
+          hls.loadSource(hls.url);
+        } else if (kind === "media") hls.recoverMediaError();
         else hls.startLoad();
         setState({ reconnecting: false });
       } catch {
@@ -63,7 +71,7 @@ type EngineHost = {
   buffered(): void;
   error(payload: Record<string, unknown>): void;
   canRetry(): boolean;
-  retry(kind: "network" | "media"): void;
+  retry(kind: RetryKind): void;
   fatal(message: string): void;
 };
 
@@ -115,7 +123,14 @@ export function createStudentHls(HlsClass: typeof Hls, host: EngineHost): Hls {
       fail("영상 서비스 인증에 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.");
       return;
     }
-    if ((isNetworkError || isMediaError) && host.canRetry()) {
+    const manifestFailure = detail === "manifestLoadError" || detail === "manifestLoadTimeOut";
+    if (manifestFailure) {
+      // Restricted review requires a fresh admission through the normal retry action.
+      if (!host.protectedReview && host.canRetry()) {
+        host.retry("manifest");
+        return;
+      }
+    } else if ((isNetworkError || isMediaError) && host.canRetry()) {
       host.retry(isMediaError ? "media" : "network");
       return;
     }

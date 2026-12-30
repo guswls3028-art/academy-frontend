@@ -9,6 +9,7 @@ type Props = {
   examId: number;
   initialFile?: File;
   initialPage?: number;
+  imageRatio?: number;
   onSaveCut?: (file: File) => Promise<void>;
   items: { id: number; label: string; existing: boolean }[];
   busy: boolean;
@@ -18,7 +19,41 @@ type Props = {
 const cropLabels = { x:"왼쪽", y:"위", w:"너비", h:"높이" };
 type Point = { x: number; y: number };
 
-export default function PaperCut({ examId, initialFile, initialPage, items, busy, onBusy, onImage, onSaveCut }: Props) {
+function PageNavigation({ page, count, busy, onChange }: {
+  page: number;
+  count: number;
+  busy: boolean;
+  onChange: (value: number) => void;
+}) {
+  const [input, setInput] = useState(String(page));
+  const [invalid, setInvalid] = useState(false);
+  function go() {
+    const value = Number(input);
+    if (!Number.isInteger(value) || value < 1 || value > count) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    onChange(value);
+  }
+  return <div className={styles.pages}>
+    <Button type="button" size="sm" disabled={busy || page === 1} onClick={() => onChange(page - 1)}>이전 쪽</Button>
+    <span aria-live="polite">{page} / {count}</span>
+    <Button type="button" size="sm" disabled={busy || page === count} onClick={() => onChange(page + 1)}>다음 쪽</Button>
+    <div className={styles.jump}>
+      <input type="number" aria-label="이동할 쪽" min={1} max={count} inputMode="numeric"
+        disabled={busy} value={input} aria-invalid={invalid}
+        onChange={e => { setInvalid(false); setInput(e.target.value); }}
+        onKeyDown={e => {
+          if (e.key === "Enter") { e.preventDefault(); go(); }
+        }} />
+      <Button type="button" size="sm" disabled={busy} onClick={go}>쪽 이동</Button>
+    </div>
+    {invalid && <span role="alert">1~{count} 사이의 쪽 번호를 입력해 주세요.</span>}
+  </div>;
+}
+
+export default function PaperCut({ examId, initialFile, initialPage, imageRatio = 1, items, busy, onBusy, onImage, onSaveCut }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{start: Point; mode: DragMode; box: DraftBox} | null>(null);
@@ -31,42 +66,59 @@ export default function PaperCut({ examId, initialFile, initialPage, items, busy
   const [box,setBox] = useState<DraftBox | null>(null);
   const [id,setId] = useState(() => items.find(q=>!q.existing)?.id ?? items[0]?.id);
   const item = items.find(q => q.id === id);
+  const pdf = useRef<ReturnType<typeof openLocalPdf> | null>(null);
+  // One loading task per file. Page changes only cancel the previous canvas render.
+  useEffect(() => {
+    if (!file || file.size > 50 * 1024 * 1024 ||
+        !(file.type === "application/pdf" || /\.pdf$/i.test(file.name))) return;
+    const task = openLocalPdf(file);
+    pdf.current = task;
+    return () => {
+      pdf.current = null;
+      void task.then(doc => doc.loadingTask.destroy()).catch(() => undefined);
+    };
+  }, [file]);
+
   useEffect(() => {
     if (!file || !canvas.current) return;
     let active = true;
-    let dispose: (() => void) | undefined;
+    let cancel: (() => void) | undefined;
     setError(""); setReady(false); setBox(null); setMessage("");
     const target = canvas.current;
     void (async () => {
       const layer = document.createElement("canvas");
       const ctx = layer.getContext("2d");
       if (!ctx || file.size > 50 * 1024 * 1024) throw new Error();
-      if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-        const doc = await openLocalPdf(file);
-        if (!active) return void doc.loadingTask.destroy();
-        dispose = () => void doc.loadingTask.destroy();
+      if (pdf.current) {
+        const doc = await pdf.current;
+        if (!active) return;
         setCount(doc.numPages);
         if (page > doc.numPages) { setPage(1); return; }
         const source = await doc.getPage(page);
+        if (!active) return;
         const base = source.getViewport({ scale:1 });
         const viewport = source.getViewport({ scale: Math.min(3, 3200 / Math.max(base.width, base.height)) });
         layer.width = Math.ceil(viewport.width); layer.height = Math.ceil(viewport.height);
-        await source.render({canvas:layer, canvasContext:ctx, viewport}).promise;
+        const render = source.render({canvas:layer, canvasContext:ctx, viewport});
+        cancel = () => render.cancel();
+        await render.promise;
+        cancel = undefined;
       } else {
         const image = await createImageBitmap(file);
         if (!active) { image.close(); return; }
         setCount(1);
-        const scale = Math.min(1,3200/Math.max(image.width,image.height));
-        layer.width = image.width * scale; layer.height = image.height * scale;
-        ctx.drawImage(image,0,0,layer.width,layer.height); image.close();
+        const height = Math.max(1, Math.round(image.height * clamp01(imageRatio)));
+        const scale = Math.min(1,3200/Math.max(image.width, height));
+        layer.width = image.width * scale; layer.height = height * scale;
+        ctx.drawImage(image,0,0,image.width,height,0,0,layer.width,layer.height); image.close();
       }
       if (!active) return;
       target.width = layer.width; target.height = layer.height;
       target.getContext("2d")!.drawImage(layer,0,0);
       setReady(true);
     })().catch(() => { if (active) setError("파일을 표시하지 못했습니다. 50MB 이하 PDF, JPG, PNG를 다시 선택하세요."); });
-    return () => { active=false; dispose?.(); };
-  },[file,page]);
+    return () => { active=false; cancel?.(); };
+  },[file,page,imageRatio]);
 
   function point(e:PointerEvent) {
     const b = area.current!.getBoundingClientRect();
@@ -109,9 +161,7 @@ export default function PaperCut({ examId, initialFile, initialPage, items, busy
     {file && <p className="break-all">열린 파일 · {file.name}</p>}
     <p>{onSaveCut ? "저장할 영역을 드래그하세요." : "문항을 선택하고 영역을 드래그하세요."} 모서리로 크기를 조절하고 안쪽을 끌어 옮길 수 있습니다.</p>
     {file && <><div className={styles.tools}>
-      {(!onSaveCut || count > 1) && <><Button size="sm" disabled={busy||page===1} onClick={()=>setPage(page-1)}>이전 쪽</Button>
-      <span>{page} / {count || "…"}</span>
-      <Button size="sm" disabled={busy||page>=count} onClick={()=>setPage(page+1)}>다음 쪽</Button></>}
+      {count > 1 && <PageNavigation key={page} page={page} count={count} busy={busy} onChange={setPage} />}
       {!onSaveCut && <select aria-label="잘라 넣을 문항" value={id} disabled={busy} onChange={e=>setId(Number(e.target.value))}>
         {items.map(q=><option key={q.id} value={q.id}>{q.label}{q.existing?" · 이미지 있음":""}</option>)}
       </select>}

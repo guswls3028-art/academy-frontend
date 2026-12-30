@@ -1,6 +1,12 @@
 .editor { min-width:0; padding:14px; border:1px solid var(--color-border-divider); border-radius:14px; background:var(--color-bg-surface); }
 .editor input { max-width:100%; }
 .tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-block:8px; }
+.pages, .jump { display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0; }
+.pages { font-size:13px; font-variant-numeric:tabular-nums; }
+.pages [role="alert"] { flex:1 0 100%; color:var(--color-error, #bb2734); }
+.jump input { width:76px; min-width:0; padding:5px; font-size:16px; border:1px solid var(--color-border-divider); border-radius:6px; background:var(--color-bg-surface); }
+.jump input:focus-visible { outline:2px solid var(--color-brand-primary); outline-offset:1px; }
+@media (max-width:600px) { .pages button, .jump input { min-height:44px; } }
 .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr)); gap:8px; margin-block:12px 4px; max-width:600px; }
 .metrics label { display:flex; align-items:center; gap:6px; font-size:13px; }
 .metrics input { min-width:0; width:66px; margin-inline-start:auto; padding:6px; height:36px; font-size:16px; text-align:right; font-variant-numeric:tabular-nums; border:1px solid var(--color-border-divider); background:var(--color-bg-surface); border-radius:6px; color:var(--color-text-primary); }

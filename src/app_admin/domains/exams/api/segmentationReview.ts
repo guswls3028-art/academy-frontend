@@ -9,6 +9,7 @@ export type SegmentationReviewItem = {
   number: number;
   detected_number: number | null;
   page_index: number;
+  explanation_page_index: number | null;
   included: boolean;
   engine: string;
   problem_crop_ratio: number;
@@ -33,6 +34,7 @@ export type SegmentationReview = {
   status: string;
   grading_mode: string;
   choice_question_count: number;
+  existing_question_numbers: number[];
   source_filename: string;
   paired_source_status: "" | "complete" | "partial";
   source_issues: string[];
@@ -63,6 +65,7 @@ export async function fetchSegmentationReview(examId: number) {
     status: String(data.status ?? ""),
     grading_mode: String(data.grading_mode ?? ""),
     choice_question_count: Math.max(0, Number(data.choice_question_count) || 0),
+    existing_question_numbers: questionNumbers(data.existing_question_numbers),
     source_filename: String(data.source_filename ?? ""),
     paired_source_status: data.paired_source_status === "partial"
       ? "partial"
@@ -87,6 +90,7 @@ export async function fetchSegmentationReview(examId: number) {
       number: Number(item.number),
       detected_number: item.detected_number == null ? null : Number(item.detected_number),
       page_index: Number(item.page_index ?? 0),
+      explanation_page_index: item.explanation_page_index == null ? null : Number(item.explanation_page_index),
       included: item.included !== false,
       engine: String(item.engine ?? ""),
       problem_crop_ratio: Number(item.problem_crop_ratio ?? 1),
@@ -122,7 +126,7 @@ export async function approveSegmentationReview(
     include_explanation_text?: boolean;
   }>,
   acknowledgeWarnings = false,
-  grading?: {
+  grading?: { review_existing_images: true } | {
     reviewed_grading_mode: string;
     reviewed_choice_count: number;
     mixed_choice_count?: number;

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import JSZip from "jszip";
 import { expect, test } from "../fixtures/strictTest";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
@@ -114,6 +114,36 @@ async function reviseFirstProblem(
   await page.reload();
   expect(await openImages()).toEqual(size);
   await assertNoHorizontalOverflow(page);
+
+  // A teacher can add one solution from a different PDF without replacing the exam.
+  const solution = await PDFDocument.create();
+  solution.addPage([180, 260]);
+  const sheet = solution.addPage([240, 100]);
+  // Keep the teacher's frame inside the 5% crop, including after the PDF writer trims blank edges.
+  sheet.drawRectangle({ x: 13, y: 6, width: 214, height: 88, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+  sheet.drawText("Teacher solution - item 1", { x: 28, y: 54, size: 12 });
+  sheet.drawText("Check the first choice.", { x: 28, y: 32, size: 10 });
+  await page.getByRole("button", { name: "1번 해설 등록", exact: true }).click();
+  await page.getByLabel("이미지 또는 PDF 선택", { exact: true }).setInputFiles({
+    name: "qa-solution.pdf", mimeType: "application/pdf", buffer: Buffer.from(await solution.save()),
+  });
+  const jump = editor.getByRole("spinbutton", { name: "이동할 쪽" });
+  await expect(jump).toHaveValue("1");
+  await jump.fill("2");
+  await editor.getByRole("button", { name: "쪽 이동" }).click();
+  await expect(editor.locator("canvas")).toHaveJSProperty("width", 720);
+  await editor.getByRole("button", { name: "영역 초기화" }).click();
+  await assertNoHorizontalOverflow(page);
+  const replaced = page.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname === path);
+  await editor.getByRole("button", { name: "선택 영역 저장" }).click();
+  expect(await (await replaced).json()).toMatchObject({ id: paper.firstId, number: 1, status: "ready" });
+  await expect(page.getByText("1번 해설 이미지를 저장했습니다.", { exact: true })).toBeVisible();
+  await page.reload();
+  expect(await openImages()).toEqual(size);
+  const savedSolution = page.getByRole("button", { name: "1번 해설 확대·수정", exact: true }).locator("img");
+  await expect(savedSolution).toHaveJSProperty("naturalWidth", 648);
+  await expect(savedSolution).toHaveJSProperty("naturalHeight", 270);
   return size;
 }
 
@@ -284,16 +314,20 @@ test("선생님이 1~2차시 시험·과제에서 번호를 입력해 학생별 
       const pdf = await task.promise;
       const pages: string[] = [];
       let editedImages = 0;
+      let solutionImages = 0;
       for (let i = 1; i <= pdf.numPages; i++) {
         const sheet = await pdf.getPage(i);
         const content = await sheet.getTextContent();
         const ops = await sheet.getOperatorList();
         editedImages += ops.fnArray.filter((op, index) => op === OPS.paintImageXObject
           && ops.argsArray[index][1] === editedWidth && ops.argsArray[index][2] === editedHeight).length;
+        solutionImages += ops.fnArray.filter((op, index) => op === OPS.paintImageXObject
+          && ops.argsArray[index][1] === 648 && ops.argsArray[index][2] === 270).length;
         pages.push(content.items.flatMap(item => "str" in item ? [item.str] : []).join(" "));
       }
       const all = pages.join("\n");
       expect(editedImages).toBe(student.id === first.id ? 1 : 0);
+      expect(solutionImages).toBe(student.id === first.id ? 1 : 0);
       expect(all).toContain(student.name);
       expect(all).not.toContain(student.id === first.id ? second.name : first.name);
       expect([...all.matchAll(/정답\s+([1-5])(?:\s|$)/g)].map(match => match[1]))

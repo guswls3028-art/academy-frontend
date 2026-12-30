@@ -617,10 +617,24 @@ async function seedLearningGraph(request: APIRequestContext, adminAccess: string
 
   await test.step("출결에서 검색을 바꿔 선택한 두 학생이 같은 수업결과 발송창에 표시된다", async () => {
     await enrollmentPage.setViewportSize({ width: 1100, height: 900 });
-    const search = enrollmentPage.getByPlaceholder("이름 / 전화번호 검색");
+    // The desktop toolbar replaces the mobile input after the viewport changes.
+    const search = enrollmentPage.locator('.domain-list-toolbar[data-control-size="md"]')
+      .getByPlaceholder("이름 / 전화번호 검색", { exact: true });
     for (const { name } of family.students) {
-      await search.fill(name);
-      await expect(names).toHaveCount(1);
+      const [response] = await Promise.all([
+        enrollmentPage.waitForResponse(res => {
+          const url = new URL(res.url());
+          return res.request().method() === "GET" && url.pathname === "/api/v1/lectures/attendance/"
+            && url.searchParams.get("session") === String(created.sessionId)
+            && url.searchParams.get("search") === name;
+        }),
+        search.fill(name),
+      ]);
+      expect(response.status()).toBe(200);
+      await expect(search).toHaveValue(name);
+      await expect.poll(() => names.evaluateAll(links => links.map(link => link.getAttribute("aria-label"))))
+        .toEqual([name + " 학생 상세 열기"]);
+      await expect(search).toBeFocused();
       await enrollmentPage.getByRole("checkbox", { name: name + " 선택", exact: true }).check();
     }
     await expect(enrollmentPage.getByText("2명 선택됨", { exact: true })).toBeVisible();
