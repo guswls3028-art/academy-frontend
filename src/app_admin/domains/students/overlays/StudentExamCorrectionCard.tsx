@@ -10,6 +10,7 @@ import {
 } from "@admin/domains/scores/api/sessionScores";
 import { scoresQueryKeys } from "@admin/domains/scores/api/queryKeys";
 import { adminStudentsQueryKeys } from "../queryKeys";
+import { studentDetailGradesQuery } from "./studentDetailGradesQuery";
 import type { StudentExamGrade } from "@/shared/api/contracts/studentGrades";
 import { achievementLabel, achievementTone } from "@/shared/scoring/achievement";
 import { useWrongCompletionDisplay, wrongCompletionLabel } from "@/shared/scoring/assessmentStatusDisplay";
@@ -67,20 +68,21 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
     && isPositiveInteger(exam.enrollment_id)
     && isPositiveInteger(exam.exam_id);
   const queryKey = scoresQueryKeys.sessionScores(sessionId);
+  // A rolling rollback may omit the field. Explicit null must never fetch a class grid.
+  const legacy = exam.correction === undefined;
   const correctionQuery = useQuery({
     queryKey,
     queryFn: () => fetchSessionScores(sessionId),
-    enabled: hasExactIdentity,
+    enabled: hasExactIdentity && legacy,
     staleTime: 15_000,
   });
   const block = useMemo(
-    () => exactExamBlock(correctionQuery.data, exam),
-    [correctionQuery.data, exam],
+    () => legacy ? exactExamBlock(correctionQuery.data, exam) : exam.correction,
+    [legacy, correctionQuery.data, exam],
   );
   const persistedNote = block?.correction_note ?? "";
   const status = block?.correction_status ?? null;
-  const identityMismatch = correctionQuery.isSuccess && block == null;
-  const stateUnavailable = !hasExactIdentity || correctionQuery.isError || identityMismatch;
+  const stateUnavailable = !hasExactIdentity || (legacy ? correctionQuery.isError || (correctionQuery.isSuccess && !block) : !block);
   const canEdit = !stateUnavailable && (status === "PENDING" || status === "COMPLETED");
   const presentation = statusPresentation(status, wrongCompletionOnly);
   const rawAchievementTone = exam.achievement ? achievementTone(exam.achievement) : "muted";
@@ -93,6 +95,32 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
     setNote(persistedNote);
     setReasonRequested(false);
   }, [persistedNote, exam.exam_id]);
+
+  const readLatest = async () => {
+    if (legacy) {
+      return exactExamBlock((await correctionQuery.refetch({ throwOnError: true })).data, exam);
+    }
+    const detail = studentDetailGradesQuery(studentId);
+    await qc.cancelQueries({ queryKey: detail.queryKey });
+    const fresh = await qc.fetchQuery({ ...detail, staleTime: 0 });
+    const matches = fresh.exams.filter((row) => row.exam_id === exam.exam_id
+      && row.enrollment_id === exam.enrollment_id && row.session_id === exam.session_id);
+    return matches.length === 1 ? matches[0].correction : null;
+  };
+
+  const refresh = useMutation({
+    mutationFn: readLatest,
+    onSuccess: (latest) => {
+      if (!latest) {
+        feedback.error("차시 성적표에서 시험 배정과 출결을 확인해 주세요.");
+        return;
+      }
+      setPersistedReadbackError(null);
+      setNote(latest.correction_note ?? "");
+      setReasonRequested(false);
+    },
+    onError: () => feedback.error("오답 확인 상태를 불러오지 못했습니다. 다시 시도해 주세요."),
+  });
 
   const mutation = useMutation({
     mutationFn: async ({ completed, nextNote }: { completed: boolean; nextNote: string }) => {
@@ -107,18 +135,15 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
         note: nextNote,
         expected_updated_at: block.correction_updated_at ?? null,
       });
-      const fresh = await qc.fetchQuery({
-        queryKey,
-        queryFn: () => fetchSessionScores(sessionId),
-        staleTime: 0,
-      });
-      const freshBlock = exactExamBlock(fresh, exam);
+      void qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.studentGrades(studentId), exact: true });
+      if (!legacy) void qc.invalidateQueries({ queryKey });
+      const freshBlock = await readLatest();
       const expectedStatus = completed ? "COMPLETED" : "PENDING";
-      if (!freshBlock || freshBlock.correction_status !== expectedStatus) {
+      if (!freshBlock || freshBlock.correction_status !== expectedStatus
+        || freshBlock.correction_note !== response.correction_note) {
         throw new Error("저장 결과가 최신 시험 목록에 반영되지 않았습니다. 다시 확인해 주세요.");
       }
-      await qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.studentGrades(studentId) });
-      return { response, freshBlock, completed };
+      return { freshBlock, completed };
     },
     onSuccess: ({ freshBlock, completed }) => {
       setNote(freshBlock.correction_note ?? "");
@@ -149,7 +174,7 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
     mutation.mutate({ completed, nextNote });
   };
 
-  const statusNode = correctionQuery.isLoading
+  const statusNode = legacy && correctionQuery.isLoading
     ? <Badge size="xs" tone="muted">오답 확인 중</Badge>
     : stateUnavailable
       ? <Badge size="xs" tone="warning">상태 확인 필요</Badge>
@@ -244,8 +269,9 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
               intent="secondary"
               onClick={(event) => {
                 event.stopPropagation();
-                void correctionQuery.refetch();
+                refresh.mutate();
               }}
+              loading={refresh.isPending}
             >
               다시 확인
             </Button>
@@ -321,7 +347,14 @@ export default function StudentExamCorrectionCard({ exam, studentId, onNavigate 
           </label>
           <footer className={styles.footer}>
             <span aria-live="polite">{mutation.isPending ? "저장 후 다시 확인하는 중…" : `${note.length}/500`}</span>
-            {persistedReadbackError && <strong role="alert">{persistedReadbackError}</strong>}
+            {persistedReadbackError && (
+              <>
+                <strong role="alert">{persistedReadbackError}</strong>
+                <Button size="sm" intent="secondary" loading={refresh.isPending} onClick={() => refresh.mutate()}>
+                  다시 확인
+                </Button>
+              </>
+            )}
           </footer>
         </section>
       )}

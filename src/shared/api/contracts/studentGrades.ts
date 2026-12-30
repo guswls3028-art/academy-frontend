@@ -1,9 +1,12 @@
 import api from "@/shared/api/axios";
+import type { ScoreBlock } from "./sessionScores";
 import { runWithScoreEditLease } from "@/shared/scoring/scoreEditLease";
 
 export type StudentAchievement = "PASS" | "FAIL" | "REMEDIATED" | "NOT_SUBMITTED";
 
 export type StudentExamGrade = {
+  /** Only staff detail requests include this. Null means no unique eligible target. */
+  correction?: Pick<ScoreBlock, "correction_status" | "correction_note" | "correction_updated_at"> | null;
   exam_id: number;
   enrollment_id: number;
   title: string;
@@ -125,9 +128,12 @@ const EMPTY_SUMMARY: StudentExamSummary = {
   best_score_pct: null,
 };
 
-export async function fetchAdminStudentGrades(studentId: number): Promise<StudentGradesResponse> {
+export async function fetchAdminStudentGrades(
+  studentId: number,
+  options?: { includeExamCorrections?: boolean },
+): Promise<StudentGradesResponse> {
   const res = await api.get<Partial<StudentGradesResponse>>("/results/admin/student-grades/", {
-    params: { student_id: studentId },
+    params: { student_id: studentId, ...(options?.includeExamCorrections ? { include_exam_corrections: 1 } : {}) },
   });
   const data = res.data ?? {};
   return {

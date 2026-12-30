@@ -2025,11 +2025,12 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
     const pendingAdminGrades = await expectApi<{ exams?: any[]; exam_summary?: { scored_count?: number } }>(
       request,
       "GET",
-      `/results/admin/student-grades/?student_id=${created.studentId}`,
+      `/results/admin/student-grades/?student_id=${created.studentId}&include_exam_corrections=1`,
       adminTokens.access,
     );
     const pendingAdminExam = pendingAdminGrades.exams?.find((row) => Number(row.exam_id) === created.examId);
     expect(pendingAdminExam?.grading_status).toBe("subjective_pending");
+    expect(pendingAdminExam?.correction?.correction_status).toBeNull();
     expect(pendingAdminExam?.total_score).toBeNull();
     expect(pendingAdminGrades.exam_summary?.scored_count).toBe(0);
 
@@ -2222,6 +2223,31 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       (element) => element.scrollWidth <= element.clientWidth + 1,
     )).toBe(true);
 
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await gotoAndSettle(page, `${BASE}/workspace/students/${created.studentId}`, { timeout: 30_000 });
+    const detail = page.getByTestId("student-detail-overlay");
+    const examTab = detail.getByRole("tab", { name: /^시험/ });
+    await examTab.click();
+    const examRow = detail.locator("[data-correction-status]").filter({ hasText: EXAM_TITLE });
+    await expect(examRow).toHaveAttribute("data-correction-status", "pending", { timeout: 20_000 });
+    await examRow.getByRole("button", { name: "오답 수정" }).click();
+    const correctionReason = detail.getByRole("textbox", { name: "오답 확인 사유" });
+    await correctionReason.fill("서술형 재풀이 확인");
+    const saveDecision = detail.getByRole("button", { name: "오답 완료로 저장" });
+    await saveDecision.click();
+    await expect(examRow).toHaveAttribute("data-correction-status", "completed", { timeout: 20_000 });
+    await expect(saveDecision).toBeEnabled();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await examTab.click();
+    await expect(examRow).toHaveAttribute("data-correction-status", "completed");
+    await examRow.getByRole("button", { name: "오답 수정" }).click();
+    await expect(correctionReason).toHaveValue("서술형 재풀이 확인");
+    expect(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const learner = await expectApi<{ exams: { exam_id: number; correction_status: string }[] }>(
+      request, "GET", "/student/grades/", studentTokens.access,
+    );
+    expect(learner.exams.find((row) => Number(row.exam_id) === created.examId)?.correction_status).toBe("COMPLETED");
     const studentResult = await waitForStudentResult(request, studentTokens.access, created.examId);
     expect(studentResult.total_score).toBe(EXPECTED_SCORE);
     expect(studentResult.analysis.wrong_question_numbers).toEqual([31, 32]);
@@ -2236,6 +2262,7 @@ test.describe.serial("[E2E] OMR 업로드/검토/재채점 실사용 검증", ()
       (row) => Number(row.exam_id) === created.examId,
     );
     expect(finalParentExam?.grading_status).not.toBe("subjective_pending");
+    expect(finalParentExam?.correction_status).toBe("COMPLETED");
     expect(finalParentExam?.total_score).toBe(EXPECTED_SCORE);
     type FinalAnalytics = {
       summary: { scored_exam_count: number; avg_score_pct: number };
