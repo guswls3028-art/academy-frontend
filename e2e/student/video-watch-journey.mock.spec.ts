@@ -1139,16 +1139,20 @@ async function freezePlayhead(page: Page) {
   });
 }
 
+async function useHlsJs(page: Page) {
+  await page.addInitScript(() => {
+    const canPlayType = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type) {
+      return /mpegurl/i.test(type) ? "" : canPlayType.call(this, type);
+    };
+  });
+}
+
 for (const width of [1366, 390]) {
   test(`limited review retries a persistent Hls.js media error at the saved position at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.clock.install();
-    await page.addInitScript(() => {
-      const canPlayType = HTMLMediaElement.prototype.canPlayType;
-      HTMLMediaElement.prototype.canPlayType = function (type) {
-        return /mpegurl/i.test(type) ? "" : canPlayType.call(this, type);
-      };
-    });
+    await useHlsJs(page);
     const { state, videos } = await installWatchScenario(page);
     state.reviewRemaining = 100_000;
     videos[0].last_position = 42;
@@ -1189,6 +1193,29 @@ for (const width of [1366, 390]) {
 }
 
 for (const width of [1366, 390]) {
+  test(`initial HLS manifest recovers from a temporary outage before play at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 840 });
+    await useHlsJs(page);
+    const hls = await installStalledHls(page);
+    hls.releaseReload();
+    let unavailable = true;
+    await page.route("**/__qa__/video-long/master.m3u8", (route) =>
+      unavailable ? route.fulfill({ status: 503 }) : route.fallback());
+    await page.goto(`${BASE}/student/video/play?video=562&enrollment=1304&session=394`);
+    const retry = page.getByRole("status").filter({ hasText: "연결을 다시 시도하고 있어요" });
+    await expect(retry).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("재생 화면을 준비하고 있어요…")).toHaveCount(0);
+    unavailable = false;
+    const video = page.locator("video.svpVideo");
+    const current = () => video.evaluate((el: HTMLVideoElement) => el.currentTime);
+    await expect.poll(current, { timeout: 10_000 }).toBe(42);
+    await expect(retry).toHaveCount(0);
+    expect(await video.evaluate((el: HTMLVideoElement) => el.paused)).toBe(true);
+    expect(hls.grants()).toBe(1);
+    await page.locator("button.svpBigPlay").press("Enter");
+    await expect.poll(current).toBeGreaterThan(42);
+  });
+
   test(`silent HLS stall with repeated seeking reconnects at the same position at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 840 });
     await page.clock.install();

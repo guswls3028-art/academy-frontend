@@ -39,6 +39,14 @@
 
 ### 영상 연결 복구
 
+- 일반 영상의 첫 재생 목록을 Hls.js가 연결 오류나 시간 초과로 불러오지 못하면
+  재생을 누르기 전에도 현재 승인된 주소에서 목록을 다시 요청한다. 앱은 재연결 안내를
+  한 번에 하나만 표시하고 최대 4회까지 간격을 늘려 시도한다. 이후에는 다시 시도 버튼으로
+  새 재생 권한을 받는다. 권한 오류(401·403), 파일 없음(404), 시간제한 복습의 목록 오류는
+  같은 주소로 자동 재시도하지 않는다. 주소가 갱신되거나 화면을 떠나면 이전 예약을 취소한다.
+- YouTube는 일시정지 중에도 탐색과 영상 길이 변화를 확인한다. 시간과 길이가 모두
+  그대로이거나 HLS가 방금 표시한 탐색 위치를 다시 알려오면 화면 갱신만 생략한다.
+  진도 관찰, 저장, 오류 복구와 재생 세션 확인은 계속한다.
 - 브라우저 기본 HLS 재생에서 소스 로드 또는 디코딩 오류가 나거나 같은 소스로 다시 연결해도
   재생 시간이 움직이지 않으면, 해당 브라우저가 MSE/MMS 재생을 지원하는지 확인해
   기존 Hls.js 엔진으로 한 번 전환한다. 정상 기본 재생은 그대로 사용한다.
@@ -267,7 +275,8 @@ Pages Function은 등록된 운영 호스트와 테넌트 코드의 일치를 �
   교직원 지원 세션별 기기 이어보기 값은 학생 및 다른 지원 세션과 분리하며 서버 초기화 버전이 우선한다.
 
 - `e2e/student/video-watch-journey.mock.spec.ts`: Chromium·WebKit, PC·390px 동선·버튼·긴 목록, 좋아요/댓글의 실패·재시도·reload, 삭제 댓글의 기존 답글, 재생 종료·취소·다음 이동, 완료 영상 복습의 배경 저장.
-- `scripts/tests/playback-ended.test.mjs`: HLS·YouTube 종료 즉시 완료 저장, 배경 저장과 종료 후 늦은 이벤트의 자동 이동 방지. 기존 seek-budget·review-transition·unload·direct-access 검사도 유지한다.
+- `scripts/tests/playback-ended.test.mjs`에서 첫 재생 목록 복구와 종료 조건, 주소 교체, 중복 시간 알림과 진도 보존을 확인한다. HLS·YouTube 종료 즉시 완료 저장, 배경 저장과 종료 후 늦은 이벤트의 자동 이동 방지 및 기존 seek-budget·review-transition·unload·direct-access 검사도 유지한다.
+- `e2e/student/video-watch-journey.mock.spec.ts`는 390·1366px에서 첫 재생 목록에 503을 반환한 뒤 정상 응답으로 전환한다. 재연결 안내가 준비 표시와 겹치지 않고, 기존 권한과 저장 위치를 유지하며 재생 버튼을 누른 뒤 시간이 진행되는지 확인한다.
 - `e2e/student/video-playback-renewal.realuse.spec.ts`: 동일 배포 산출물을 격리 개발 환경의 합성 학생 두 명으로 PC·390px에서 690초 이상 재생하고 토큰 갱신·이어보기·좋아요·댓글 저장과 reload를 실제 API로 확인한다. 합성 영상과 좋아요·댓글은 시나리오 테넌트 정리 시 함께 제거하며 cleanup0이 필수다. 운영에 합성 학생·댓글을 만들지 않는다.
 - 같은 spec의 `E2E_VIDEO_STABILITY_PROBE=1` 추가 검증은 별도 소유한 disposable 개발 scenario와
   정확한 frontend artifact에서 학생 수업·복습 세션 유지 중 대리보기, 진도·사용량 분리,
