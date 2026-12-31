@@ -1,15 +1,17 @@
 .strip {
+  --work-control-height: 34px;
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
+  min-height: var(--work-control-height);
   margin-bottom: 8px;
   font-size: 13px;
   color: var(--color-text-secondary);
 }
 .strip > button:not(:global(.ds-button)) {
-  min-height: 34px;
+  min-height: var(--work-control-height);
   padding: 5px 12px;
   border: 1px solid var(--color-border-divider);
   border-radius: var(--radius-md);
@@ -55,8 +57,9 @@
 .section strong { min-width: 5em; }
 .section a span:last-child { flex: none; margin-left: auto; color: var(--color-brand-primary); }
 @media (max-width: 640px) {
+  .strip { --work-control-height: 44px; }
   .strip > button[data-primary="false"] { display: none; }
-  .strip > button:not(:global(.ds-button)) { min-height: 44px; padding-inline: 8px; }
+  .strip > button:not(:global(.ds-button)) { padding-inline: 8px; }
   .section li > :is(a, div) { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -730,9 +730,25 @@ for (const width of [1366, 390]) {
     await expect(modal).toBeHidden();
     expect(harness.writes).toHaveLength(2);
     expect(harness.writes[1]).toMatchObject({ exam_ids: [9101], homework_ids: [9151], homework_order: [9152, 9151, 9153] });
+    let releaseWork!: () => void;
+    const heldWork = new Promise<void>(resolve => { releaseWork = resolve; });
+    await page.route("**/api/v1/results/admin/sessions/9002/work-roster/", async route => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await heldWork;
+      await route.fulfill({ json: {
+        session_id: 9002, lecture_id: 9001, schedule_id: null, unset: [], grading: [],
+      } });
+    });
     await page.reload();
     await expect(row.locator(".assessment-total-value").first()).toHaveText("0 / 100");
     await expect(row.locator(".assessment-total-value").last()).toHaveText("25 / 100");
+    const strip = page.getByRole("region", { name: "차시 업무", exact: true });
+    const ready = strip.getByRole("button", { name: "차시 업무 전체 보기" });
+    await expect(strip.getByText("차시 업무 확인 중…")).toBeVisible();
+    const pendingHeight = await strip.evaluate(node => node.clientHeight);
+    releaseWork();
+    await expect(ready).toBeVisible();
+    expect(await strip.evaluate(node => node.clientHeight)).toBe(pendingHeight);
     // Reordering an excluded column does not change the explicitly selected total.
     if (width === 1366) {
       await page.getByRole("button", { name: "차시·수업일 펼치기", exact: true }).click();
@@ -749,6 +765,7 @@ for (const width of [1366, 390]) {
     await row.locator('[data-col-type="exam-summary"]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`assessment-main-column-inclusion-${width}.png`), animations: "disabled" });
     // Completion-only items can move anywhere without entering the sum.
+    await expect(ready).toBeVisible();
     if (width === 1366) {
       await page.locator(".scores-col-drag-handle").filter({ has: page.getByRole("button", { name: "준비물 통과형 작업 선택", exact: true }) }).locator(".scores-table-kind-badge").dragTo(page.locator(".scores-col-drag-handle").filter({ has: page.getByRole("button", { name: "둘째 과제 작업 선택", exact: true }) }).locator(".scores-table-kind-badge"));
     } else {
