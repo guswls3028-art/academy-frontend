@@ -2151,6 +2151,40 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
     });
   }
 
+  test("@score-selection 저장 직후 대상을 바꾸면 이전 학생의 발송창을 열지 않는다", async ({ page }) => {
+    await openScores(page, { initialScores: [65, null], nullScoresPassedFalse: true });
+    const first = page.getByRole("checkbox", { name: "자동저장학생1 선택" });
+    const second = page.getByRole("checkbox", { name: "자동저장학생2 선택" });
+    const send = page.getByRole("button", { name: "수업결과 알림톡 발송" });
+    const dialog = page.getByRole("dialog", { name: /^알림톡 발송/ });
+    await first.check();
+    let reads = 0;
+    let resume!: () => void;
+    const paused = new Promise<void>(resolve => { resume = resolve; });
+    const endpoint = "**/api/v1/results/admin/sessions/9002/scores/**";
+    await page.route(endpoint, async route => {
+      if (++reads === 2) await paused;
+      await route.fallback();
+    });
+    try {
+      await send.click();
+      await expect.poll(() => reads).toBe(2);
+      await first.uncheck();
+      await second.check();
+      await expect(send).toBeEnabled();
+    } finally {
+      resume();
+    }
+    await expect(first).not.toBeChecked();
+    await expect(second).toBeChecked();
+    await expect(dialog).toHaveCount(0);
+    await send.click();
+    await expect(page.getByText(/점수가 입력되지 않은 시험·과제가 1건 있습니다/)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(second).toBeChecked();
+    expect(scorePatches).toHaveLength(0);
+  });
+
   test("발송 직전 두 번째 조회가 서술형 대기로 바뀌면 이전 확정값으로 모달을 열지 않는다", async ({ page }) => {
     await openScores(page, {
       initialScores: [65, 52],
