@@ -2150,6 +2150,13 @@ test("모바일 차시 선택은 별도 화면에서 제공하고 왕복 문맥�
     id: 9900, lecture: LECTURE_ID, title: "안전 검증 1차시", order: 1, regular_order: 1,
     session_type: "REGULAR", date: "2026-07-24",
   } }));
+  await page.route("**/api/v1/results/admin/sessions/9900/work-roster/", route => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({ json: {
+      lecture_id: LECTURE_ID, session_id: 9900, schedule_id: null, grading: [],
+      unset: [{ enrollment_id: 3003, attendance_id: 501, student_name: "미입력학생" }],
+    } });
+  });
   await page.getByRole("button", { name: /안전 검증 1차시/ }).click();
   await expect(page).toHaveURL(new RegExp(`/sessions/9900/attendance$`));
   await expect(page.getByRole("heading", { name: "안전 검증 1차시", exact: true })).toBeVisible();
@@ -2170,6 +2177,7 @@ test("모바일 차시 선택은 별도 화면에서 제공하고 왕복 문맥�
   const readError = page.getByText("출결 데이터를 불러올 수 없습니다.", { exact: true });
   const retry = page.getByRole("button", { name: "다시 시도", exact: true });
   await expect(readError).toBeVisible();
+  await expect(page.getByRole("button", { name: "차시 업무 전체 보기" })).toBeVisible();
   await info.attach("attendance-error-return-geometry", { contentType: "application/json", body: JSON.stringify({
     scrollTop: await main.evaluate(node => node.scrollTop), error: await readError.boundingBox(),
     retry: await retry.boundingBox(), header: await page.getByRole("banner").boundingBox(),

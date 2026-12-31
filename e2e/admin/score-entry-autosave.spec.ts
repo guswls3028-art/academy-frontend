@@ -217,6 +217,9 @@ async function installScoreRoutes(page: Page, options: ScoreRouteOptions = {}): 
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
+    if (method === "GET" && path === "/api/v1/results/admin/sessions/9002/work-roster/") {
+      return route.fulfill({ json: { lecture_id: 9001, session_id: 9002, schedule_id: null, unset: [], grading: [] } });
+    }
     if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
       const results = options.withOverdueReminder ? [{
         tenant_name: "테스트 학원", state: "UNPAID", total_amount: 198000, days_overdue: 12,

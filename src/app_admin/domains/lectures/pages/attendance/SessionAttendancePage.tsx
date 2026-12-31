@@ -286,6 +286,7 @@ export default function SessionAttendancePage({
         scope="panel"
         tone="error"
         showIcon={!isMobile}
+        className={isMobile ? "attendance-read-error" : undefined}
         title="출결 데이터를 불러올 수 없습니다."
         description={isMobile ? undefined : readErrorDescription}
         actions={

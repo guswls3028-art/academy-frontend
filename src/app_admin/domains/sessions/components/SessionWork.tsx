@@ -239,7 +239,8 @@ function WorkList({ scope, editing }: { scope: WorkScope; editing: boolean }) {
             {labels[kind]} <strong>{kind === "attendance" ? `${attendance.length}명` : `${kind === "grading" ? grading.length : review.length}건`}</strong>
           </button>
         ))}
-        <button type="button" className={styles.all} onClick={() => open("all")}>
+        <button type="button" className={styles.all} onClick={() => open("all")}
+          aria-label={unknown > 0 ? "상태 확인 필요 · 차시 업무 전체 보기" : "차시 업무 전체 보기"}>
           {unknown > 0 ? "상태 확인 필요 · " : ""}전체 보기
         </button>
       </>}
