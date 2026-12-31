@@ -1,4 +1,4 @@
-/* eslint-disable no-restricted-syntax, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
+/* eslint-disable no-restricted-syntax, @typescript-eslint/no-explicit-any */
 /**
  * 성적 탭 — 학생 상세 드로어 (우측 사이드 패널, non-blocking)
  * - 학생 프로필 (아바타, 이름, 강의)
