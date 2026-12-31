@@ -1562,6 +1562,7 @@ test("학원 전체에서 찾기도 현재 강의의 비활성 수강 이력을 
 for (const scenario of [
   {school:"HIGH",name:"한빛고",width:1366,student:"auto",parent:"auto",interrupted:undefined},
   {school:"MIDDLE",name:"한빛중",width:1100,student:"auto",parent:"skip",interrupted:"before"},
+  {school:"ELEMENTARY",name:"한빛초",width:1366,student:"send",parent:"skip",interrupted:"after"},
   {school:"ELEMENTARY",name:"한빛초",width:390,student:"send",parent:"skip",interrupted:"after"},
 ] as const) test(`차시 검색에서 수납·알림을 확인해 강의 재등록 후 원래 차시로 돌아간다 ${scenario.school} ${scenario.width}`, async ({ page },info) => {
   const state = createState();
@@ -1608,8 +1609,28 @@ for (const scenario of [
     await confirm.getByRole("button",{name:"중복 발송 가능성 확인 후 진행"}).click();
   }
   if (scenario.interrupted) {
-    await lecture.getByRole("button",{name:"등록 결과 다시 확인"}).click();
-    if (scenario.interrupted==="before") await lecture.getByRole("button",{name:"같은 요청으로 다시 시도"}).click();
+    if (scenario.interrupted === "after") {
+      await expect(lecture.getByRole("alert")).toContainText("등록 결과를 확인하지 못했습니다");
+      const requestId = state.noticePosts[0].request_id;
+      await page.reload();
+      await page.getByRole("button", { name: "수강생 등록" }).first().click();
+      const resume = session.getByRole("button", { name: "강의 등록 이어서 확인" });
+      await expect(resume).toBeInViewport();
+      await resume.click();
+      await expect(lecture.getByText(/이전 등록과 안내 결과를 확인합니다/)).toBeVisible();
+      expect(state.noticePosts).toHaveLength(1);
+      expect(state.noticeEffectCount).toBe(1);
+      expect(state.bulkCreatePayloads).toEqual([]);
+      await lecture.getByRole("button",{name:"등록 결과 다시 확인"}).click();
+      await expect.poll(() => state.noticeReads).toContain(requestId);
+      await expect(lecture).toHaveCount(0);
+      await expect(session.getByRole("region", { name: "이전 강의 등록 확인" })).toHaveCount(0);
+      await session.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
+      await session.getByLabel("이름 또는 전화번호로 검색").fill("이도윤");
+    } else {
+      await lecture.getByRole("button",{name:"등록 결과 다시 확인"}).click();
+      await lecture.getByRole("button",{name:"같은 요청으로 다시 시도"}).click();
+    }
   }
   await expect(lecture).toHaveCount(0);
   await expect(session.getByLabel("이름 또는 전화번호로 검색")).toHaveValue("이도윤");
