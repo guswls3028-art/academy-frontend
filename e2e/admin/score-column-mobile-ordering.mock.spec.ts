@@ -42,6 +42,7 @@ type OrderingHarness = {
 type ProgressRead = {
   state: components["schemas"]["SessionScoreRow"]["homework_progress_refresh"];
   fail?: boolean;
+  correctedToZero?: boolean;
 };
 
 async function installOrderingRoutes(page: Page, supplement = false, progress?: ProgressRead): Promise<OrderingHarness> {
@@ -216,17 +217,17 @@ async function installOrderingRoutes(page: Page, supplement = false, progress?: 
               homework_id: homeworkId,
               title: homeworkTitles[homeworkId],
               block: {
-                score: supplement ? 50 : 90,
+                score: progress?.correctedToZero ? 0 : supplement ? 50 : 90,
                 max_score: 100,
-                passed: !supplement,
-                clinic_required: false,
+                passed: !supplement && !progress?.correctedToZero,
+                clinic_required: Boolean(progress?.correctedToZero),
                 is_locked: false,
                 meta: {},
               },
             })),
-            clinic_required: false,
+            clinic_required: Boolean(progress?.correctedToZero),
             progress_completed: supplement,
-            assessment_progress_completed: Boolean(progress),
+            assessment_progress_completed: Boolean(progress && !progress.correctedToZero),
             homework_progress_refresh: progress?.state,
             updated_at: "2026-08-25T12:00:00+09:00",
           }],
@@ -409,6 +410,22 @@ test.describe("성적 컬럼 모바일 순서 제어", () => {
     hasTouch: true,
     isMobile: true,
     serviceWorkers: "block",
+  });
+
+  test("@homework-progress 1100px 정정한 0점의 미해소 대상은 진도 반영 중에도 유지한다", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 760 });
+    const progress: ProgressRead = { state: "pending", correctedToZero: true };
+    const harness = await openScores(page, false, progress);
+    const row = page.locator(".ds-scores-table tbody tr").filter({ hasText: "모바일순서학생" });
+    const verdict = row.locator('td[data-col-type="clinic"]');
+    await expect(row.getByText("진도 반영 중", { exact: true })).toBeVisible();
+    await expect(verdict).toContainText("대상");
+    await expectDocumentOverflowZero(page);
+    progress.state = null;
+    await page.getByRole("button", { name: "진도 다시 조회" }).click();
+    await expect(row.getByText("진도 반영 중", { exact: true })).toHaveCount(0);
+    await expect(verdict).toContainText("대상");
+    expect(harness.unexpectedMutations).toEqual([]);
   });
 
   for (const width of [1366, 390]) {
