@@ -35,6 +35,19 @@
 .brief dd { margin: 4px 0 0; font-size: 25px; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
 .brief dd small, .brief dd span { font-size: 13px; font-weight: 550; margin-left: 3px; }
 .brief dd span { margin: 0; }
+.brief dd button {
+  display: inline-flex;
+  align-items: baseline;
+  color: var(--dashboard-accent);
+  cursor: pointer;
+  padding: 6px 0;
+  margin: -6px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+.brief dd button svg { align-self: center; }
+.brief dd button:hover { text-decoration: underline; }
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(335px, 1fr);

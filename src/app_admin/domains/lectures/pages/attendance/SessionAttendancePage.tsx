@@ -850,6 +850,7 @@ export default function SessionAttendancePage({
           lectureId={lectureId}
           selectedCount={selection.size}
           scheduleScoped={schedule !== undefined}
+          singleStudent={enrollmentFilter !== undefined}
           selectionActions={selectionBar}
           bulkPresentBusy={bulkPresentBusy}
           deleting={deleting}

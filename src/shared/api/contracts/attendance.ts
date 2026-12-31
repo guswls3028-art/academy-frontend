@@ -105,7 +105,10 @@ export async function fetchAttendance(
 }
 
 /** Complete, name-ordered roster for the teacher's swipe attendance screen. */
-export async function fetchAttendanceRoster(sessionId: number, schedule?: string): Promise<AttendanceListItem[]> {
+export async function fetchAttendanceRoster(sessionId: number, schedule?: string, enrollment?: string): Promise<AttendanceListItem[]> {
+  if (enrollment !== undefined && (!/^[1-9]\d*$/.test(enrollment) || !Number.isSafeInteger(Number(enrollment)))) {
+    throw new Error("선택한 학생을 확인하지 못했습니다. 명단에서 다시 선택해 주세요.");
+  }
   const session = readAuthTokenEnvelopeSafely();
   const tenant = getTenantCodeForApiRequest();
   if (!session || !tenant) throw new Error("로그인과 학원 정보를 확인한 뒤 다시 조회해 주세요.");
@@ -119,10 +122,13 @@ export async function fetchAttendanceRoster(sessionId: number, schedule?: string
       results: AttendanceListItem[]; count: number; next?: string | null;
     }>("/lectures/attendance/", {
       ...config,
-      params: { session: sessionId, page, page_size: 500, ordering: "name", ...(schedule !== undefined ? { schedule } : {}) },
+      params: { session: sessionId, page, page_size: 500, ordering: "name", schedule, enrollment },
     });
     const items = Array.isArray(data) ? data : data?.results;
     const count = Array.isArray(data) ? items.length : data?.count;
+    if (enrollment !== undefined && count !== 1) {
+      throw new Error("선택한 학생의 출결을 확인하지 못했습니다. 명단을 다시 확인해 주세요.");
+    }
     const next = Array.isArray(data) ? null : data?.next;
     if (!Array.isArray(items) || (page > 1 && Array.isArray(data))
       || !Number.isSafeInteger(count) || count < 0
@@ -134,6 +140,9 @@ export async function fetchAttendanceRoster(sessionId: number, schedule?: string
       throw new Error("조회 중 출석 명단이 변경되었습니다. 다시 조회해 주세요.");
     }
     for (const item of items) {
+      if (enrollment !== undefined && item?.enrollment_id !== Number(enrollment)) {
+        throw new Error("선택한 학생의 출결을 확인하지 못했습니다. 명단을 다시 확인해 주세요.");
+      }
       if (!item || !Number.isSafeInteger(item.id) || item.id <= 0 || ids.has(item.id)) {
         throw new Error("출석 명단에 누락되거나 중복된 항목이 있습니다. 다시 조회해 주세요.");
       }

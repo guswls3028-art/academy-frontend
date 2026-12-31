@@ -59,6 +59,17 @@
   border: 0;
   background: #e6ecf7;
 }
+.progress button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: var(--dashboard-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.progress button:hover { text-decoration: underline; }
 .progress progress::-webkit-progress-bar { background: #e6ecf7; }
 .progress progress::-webkit-progress-value { background: #356cd4; border-radius: 6px; }
 .progress progress::-moz-progress-bar { background: #356cd4; border-radius: 6px; }
@@ -80,7 +91,7 @@
   .panel li { grid-template-columns: minmax(0, 1fr) minmax(98px, auto); gap: 10px; }
   .times { grid-column: 1 / -1; grid-row: 2; }
   .progress { grid-column: 2; flex-direction: column; align-items: end; }
-  .times a { min-height: 44px; }
+  .times a, .progress button { min-height: 44px; }
   .panel header { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {

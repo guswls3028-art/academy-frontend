@@ -1,3 +1,14 @@
+.rosterTitle {
+  color: inherit;
+  background: none;
+  font: inherit;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+  cursor: pointer;
+}
+.rosterTitle:hover { text-decoration: underline; }
+
 .page {
   display: flex;
   flex-direction: column;

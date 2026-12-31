@@ -129,7 +129,8 @@ async function install(page: Page, state: ReturnType<typeof fixture>, expanded =
     }
     const scope = url.searchParams.get('schedule');
     const ids = scope === null ? roster.map(s => s.enrollment_id) : scope === '0' ? state.config.unassigned_enrollment_ids : state.config.schedules.find(s => String(s.id) === scope)?.enrollment_ids ?? [];
-    const students = roster.filter(s => ids.includes(s.enrollment_id));
+    const enrollment = url.searchParams.get('enrollment');
+    const students = roster.filter(s => ids.includes(s.enrollment_id) && (!enrollment || enrollment === String(s.enrollment_id)));
     if (endpoint === '/lectures/attendance/' && method === 'GET') {
       state.reads.push({ kind: 'attendance', scope });
       if (state.failAttendance && scope !== null) return json({ detail: '출결 조회 실패' }, 400);
@@ -1227,4 +1228,105 @@ for (const width of [1366, 1100, 390]) test(`관리자 오늘 수업은 반별 �
   await expect(panel).toContainText('오늘 예정된 수업이 없습니다.');
   await expect(brief).toContainText('수업0건');
   await expect(brief).toContainText('출결 미입력0건');
+});
+
+for (const width of [1366, 1100, 390]) test(`오늘 미입력만 열어 같은 반의 학생을 저장하고 명단 차이는 따로 확인한다 ${width}px`, async ({ page }) => {
+  const mobile = width === 390;
+  const day = '2026-11-05';
+  const home = BASE + (mobile ? '/workspace/mobile' : '/workspace/dashboard');
+  await page.setViewportSize({ width, height: 900 });
+  await page.clock.setFixedTime(new Date(day + 'T08:30:00+09:00'));
+  const state = fixture(true);
+  state.config.schedules[0] = { ...state.config.schedules[0], date: day, label: '오전반' };
+  state.config.schedules[1] = { ...state.config.schedules[1], label: '오후반', enrollment_ids: [32, 33] };
+  state.config.unassigned_enrollment_ids = [];
+  state.presentEnrollmentIds = new Set([31, 33]);
+  await install(page, state);
+  if (mobile) await page.route('**/api/v1/core/me/', route => route.fulfill({ json: {
+    id: 12, username: 'teacher', name: '선생님', is_staff: true, tenantRole: 'teacher', must_change_password: false,
+  } }));
+  const difference = Array.from({ length: 5 }, (_, i) => ({
+    enrollment_id: 51 + i, student_name: '수강명부학생' + (i + 1), schedule_id: null,
+  }));
+  const reads: number[] = [];
+  let stale = true;
+  await page.route('**/api/v1/lectures/sessions/?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('date')) return route.fallback();
+    expect(params.get('date')).toBe(day);
+    const filled = state.presentEnrollmentIds.size;
+    return route.fulfill({ json: [
+      { id: 9902, lecture: 9901, lecture_title: '요일별 수업', title: '2차시', order: 2, date: day,
+        schedule_dates: state.config.schedules, attendance_filled: filled, attendance_total: 3,
+        attendance_roster_total: 3, attendance_unset: 3 - filled, attendance_roster_difference: 0 },
+      { id: 9903, lecture: 9901, lecture_title: '예비 고등학생을 위한 겨울방학 심화 수학과 논리적 문제 해결 특강',
+        title: '특별 수업', order: 3, date: day, schedule_dates: [], attendance_filled: 25, attendance_total: 30,
+        attendance_roster_total: 25, attendance_unset: 0, attendance_roster_difference: 5 },
+    ] });
+  });
+  await page.route('**/api/v1/lectures/sessions/*/attendance-roster/?**', route => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get('date')).toBe(day);
+    const session = Number(url.pathname.split('/').at(-3));
+    reads.push(session);
+    return route.fulfill({ json: {
+      session_id: session, date: stale ? '2026-11-04' : day,
+      unset: session === 9902 && !state.presentEnrollmentIds.has(32)
+        ? [{ ...roster[1], attendance_id: 132, schedule_id: 72 }] : [],
+      roster_difference: session === 9903 ? difference : [],
+    } });
+  });
+  await page.route('**/api/v1/lectures/attendance/132/', route => {
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON().status).toBe('PRESENT');
+    state.presentEnrollmentIds.add(32);
+    return route.fulfill({ json: { id: 132, ...roster[1], status: 'PRESENT' } });
+  });
+  await page.goto(home);
+  const count = page.getByRole('button', { name: mobile ? '출결 미입력 1건 처리하기' : '출결 미입력 1건 보기', exact: true });
+  await expect(count).toBeVisible();
+  expect(reads).toEqual([]);
+  await count.press('Enter');
+  const modal = page.getByRole('dialog', { name: '출결 미입력' });
+  await expect(modal.getByRole('alert')).toContainText('확인하지 못했습니다');
+  await expect(modal.getByRole('link')).toHaveCount(0);
+  stale = false;
+  await modal.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect(modal.getByRole('link')).toHaveCount(1);
+  await expect(modal).not.toContainText('수강명부학생');
+  expect(reads).not.toContain(9903);
+  await modal.getByText('명단 차이 보기').click();
+  await expect(modal.getByText(/^수강명부학생/)).toHaveCount(5);
+  expect(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await capture(page, `today-roster-${width}`);
+  const student = modal.getByRole('link', { name: /이목현.*오후반.*출결 입력/ });
+  await expect(student).toHaveAttribute('href', /\?schedule=72&enrollment=32$/);
+  await student.click();
+  await expect(page).toHaveURL(/\?schedule=72&enrollment=32$/);
+  const other = page.getByRole(mobile ? 'button' : 'group', { name: mobile ? '박새봄 출석 상태 변경' : '박새봄 출결 상태 선택' });
+  const present = mobile ? page.getByRole('button', { name: '이목현 출석 상태 변경' })
+    : page.getByRole('group', { name: '이목현 출결 상태 선택' }).getByRole('button', { name: '현장', exact: true });
+  await expect(present).toBeVisible();
+  await expect(other).toHaveCount(0);
+  if (mobile) {
+    await expect(page.getByRole('button', { name: '수업일 전체출석' })).toHaveCount(0);
+    await present.click();
+    await page.getByRole('button', { name: '현장', exact: true }).click();
+  } else await present.click();
+  const saved = () => mobile ? expect(present).toContainText('현장') : expect(present).toHaveAttribute('aria-pressed', 'true');
+  await saved();
+  await page.reload();
+  await saved();
+  await page.getByRole('button', { name: '전체 명단 보기' }).click();
+  await expect(page).toHaveURL(/\?schedule=72$/);
+  await expect(other).toBeVisible();
+  expect(state.bulk).toEqual([]);
+  await page.goto(home);
+  const complete = page.getByRole('button', { name: mobile ? /미입력 0건.*출결 입력/ : '출결 미입력 0건 보기' });
+  await complete.click();
+  await expect(modal).toContainText('미입력 출결이 없습니다');
+  await expect(modal.getByRole('link')).toHaveCount(0);
+  await expect(modal).not.toContainText('수강명부학생');
+  await modal.getByText('명단 차이 보기').click();
+  await expect(modal.getByText(/^수강명부학생/)).toHaveCount(5);
 });

@@ -6,7 +6,9 @@ import type { TeacherTaskScope } from "@teacher/shared/hooks/useTeacherTaskScope
 import { useAcademyDay } from "@/shared/hooks/useAcademyDay";
 import { useTeacherPendingCounts } from "@teacher/shared/hooks/useTeacherPendingCounts";
 import { TEACHER_PENDING_ROUTES } from "@teacher/domains/notifications/public/agent";
-import { fetchTodaySessions, hasAttendanceCounts, teacherTodayQueryKeys, todaySessionEntries } from "@teacher/domains/today/public/agent";
+import { fetchTodaySessions, teacherTodayQueryKeys, todaySessionEntries } from "@teacher/domains/today/public/agent";
+import { todaySummary } from "@/shared/api/contracts/todayAttendance";
+import TodayAttendanceRoster from "@/shared/ui/attendance/TodayAttendanceRoster";
 import { agentKey, roster } from "../agentApi";
 import { Retry } from "./SelectTarget";
 import s from "./TeacherAgentPage.module.css";
@@ -60,8 +62,9 @@ export function AgentToday() {
     refetchOnMount: "always",
   });
   const events = todaySessionEntries(sessions.data || [], day);
-  const gap = sessions.data?.every(hasAttendanceCounts)
-    ? sessions.data.reduce((n, row) => n + row.attendance_total - row.attendance_filled, 0) : undefined;
+  const [open, setOpen] = useState(false);
+  const summary = sessions.data && todaySummary(sessions.data);
+  const gap = summary?.missing;
   return <div className={s.stack}>
     <h2>{dayLabel} 업무</h2>
     {pending.isLoading ? <p role="status">처리할 일 확인 중…</p> : <>
@@ -73,7 +76,11 @@ export function AgentToday() {
     {sessions.isLoading ? <p role="status">오늘 수업 확인 중…</p>
       : sessions.isError || gap == null ? <Retry retry={() => void sessions.refetch()}>수업·출결을 모두 확인하지 못했습니다.</Retry>
       : <>
-        <b>오늘 수업 {events.length}건 · 출결 미입력 {gap}명</b>
+        <b>오늘 수업 {events.length}건 · {summary?.canOpen
+          ? <button type="button" className={s.link} onClick={() => setOpen(true)}>출결 미입력 {gap}명</button>
+          : `출결 미입력 ${gap}명`}</b>
+        {open && sessions.data && summary?.canOpen && <TodayAttendanceRoster date={day} sessions={sessions.data} mobile
+          onRefresh={() => void sessions.refetch()} onClose={() => setOpen(false)} />}
         {events.map(event => <Link className={s.choice} key={event.route} to={event.route}>
           <span>{event.label}</span><b>{event.startTime?.slice(0, 5) || "시간 미정"}</b>
         </Link>)}
