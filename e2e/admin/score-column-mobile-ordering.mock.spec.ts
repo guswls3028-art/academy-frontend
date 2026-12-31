@@ -39,7 +39,7 @@ type OrderingHarness = {
   deletedAssessments: string[];
 };
 
-async function installOrderingRoutes(page: Page, supplement = false): Promise<OrderingHarness> {
+async function installOrderingRoutes(page: Page, supplement = false, workSessionId: () => number = () => SESSION_ID): Promise<OrderingHarness> {
   const examTitles = { ...initialExamTitles };
   const homeworkTitles = { ...initialHomeworkTitles };
   const titlePatches: OrderingHarness["titlePatches"] = [];
@@ -67,6 +67,11 @@ async function installOrderingRoutes(page: Page, supplement = false): Promise<Or
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (method === "GET" && path.endsWith(`/results/admin/sessions/${SESSION_ID}/work-roster/`)) {
+      return route.fulfill({ json: {
+        session_id: workSessionId(), lecture_id: LECTURE_ID, schedule_id: null, unset: [], grading: [],
+      } });
+    }
     if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
       return route.fulfill({ json: { count: 0, next: null, results: [] } });
     }
@@ -295,7 +300,7 @@ async function installOrderingRoutes(page: Page, supplement = false): Promise<Or
   return { reorderPayloads, unexpectedMutations, deletedAssessments, titlePatches };
 }
 
-async function openScores(page: Page, supplement = false): Promise<OrderingHarness> {
+async function openScores(page: Page, supplement = false, workSessionId?: () => number): Promise<OrderingHarness> {
   const baseUrl = getBaseUrl("admin");
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(baseUrl),
@@ -308,7 +313,7 @@ async function openScores(page: Page, supplement = false): Promise<OrderingHarne
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", `${token}-refresh`);
   }, createLocalJwt());
-  const harness = await installOrderingRoutes(page, supplement);
+  const harness = await installOrderingRoutes(page, supplement, workSessionId);
   await page.goto(
     `${baseUrl}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`,
     { waitUntil: "domcontentloaded", timeout: 45_000 },
@@ -340,17 +345,27 @@ async function expectDocumentOverflowZero(page: Page) {
 
 test("390px 성적표 첫 진입에서 학생과 수정이 보이고 차시·평가 작업은 펼쳐서 사용한다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  await openScores(page);
+  let workSession = SESSION_ID + 1;
+  await openScores(page, false, () => workSession);
   const firstStudent = page.getByText("모바일순서학생", { exact: true }).first();
   const edit = page.getByRole("button", { name: "수정", exact: true });
   const tools = page.locator(".scores-management > summary");
   await expect(tools).toHaveText("차시·성적 작업");
-  await expect(edit).toBeInViewport({ ratio: 1 });
-  await expect(firstStudent).toBeInViewport({ ratio: 1 });
-  const bounds = await firstStudent.boundingBox();
-  const navigation = await page.getByRole("navigation", { name: "하단 메뉴" }).boundingBox();
-  expect(bounds!.y + bounds!.height).toBeLessThan(navigation!.y);
-  await expectDocumentOverflowZero(page);
+  async function expectFirstRowAboveNavigation() {
+    await expect(edit).toBeInViewport({ ratio: 1 });
+    await expect(firstStudent).toBeInViewport({ ratio: 1 });
+    const bounds = await firstStudent.boundingBox();
+    const navigation = await page.getByRole("navigation", { name: "하단 메뉴" }).boundingBox();
+    expect(bounds!.y + bounds!.height).toBeLessThan(navigation!.y);
+    await expectDocumentOverflowZero(page);
+  }
+  const retry = page.getByRole("button", { name: "업무 다시 조회" });
+  await expect(retry).toBeVisible();
+  await expectFirstRowAboveNavigation();
+  workSession = SESSION_ID;
+  await retry.click();
+  await expect(page.getByRole("button", { name: "차시 업무 전체 보기" })).toBeVisible();
+  await expectFirstRowAboveNavigation();
   await page.screenshot({ path: testInfo.outputPath("score-initial-390x900.png"), animations: "disabled" });
 
   await tools.focus();

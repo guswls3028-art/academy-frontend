@@ -79,6 +79,9 @@ PC 출결·성적 명단 위에서는 관리 카드를 펼치지 않고 차시�
 검증은 `e2e/admin/session-schedules.mock.spec.ts`와 `e2e/admin/omr-subjective-entry.mock.spec.ts`의
 `@session-work`를 사용한다. 1366·1100·390px의 출결 저장·충돌·복귀와 서술형 0점 확정·재조회,
 다른 창의 편집 충돌을 점검한다.
+390px 성적표에서는 도구 모음과 표 머리글의 위아래 여백을 줄여 첫 학생 이름이
+하단 메뉴에 가리지 않게 한다. `score-column-mobile-ordering.mock.spec.ts`에서
+다른 차시의 응답을 거부한 상태와 재조회 성공 후의 위치, 수정 버튼과 가로 넘침을 확인한다.
 
 ## 강의 목록 순서와 생성·설정
 
