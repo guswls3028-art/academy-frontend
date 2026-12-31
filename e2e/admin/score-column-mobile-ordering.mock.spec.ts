@@ -39,7 +39,12 @@ type OrderingHarness = {
   deletedAssessments: string[];
 };
 
-async function installOrderingRoutes(page: Page, supplement = false): Promise<OrderingHarness> {
+type ProgressRead = {
+  state: components["schemas"]["SessionScoreRow"]["homework_progress_refresh"];
+  fail?: boolean;
+};
+
+async function installOrderingRoutes(page: Page, supplement = false, progress?: ProgressRead): Promise<OrderingHarness> {
   const examTitles = { ...initialExamTitles };
   const homeworkTitles = { ...initialHomeworkTitles };
   const titlePatches: OrderingHarness["titlePatches"] = [];
@@ -153,6 +158,10 @@ async function installOrderingRoutes(page: Page, supplement = false): Promise<Or
       path.endsWith(`/results/admin/sessions/${SESSION_ID}/scores/`)
       && method === "GET"
     ) {
+      if (progress?.fail) {
+        await route.fulfill({ status: 503, json: { detail: "일시적인 조회 실패" } });
+        return;
+      }
       await route.fulfill({
         json: {
           meta: {
@@ -217,7 +226,8 @@ async function installOrderingRoutes(page: Page, supplement = false): Promise<Or
             })),
             clinic_required: false,
             progress_completed: supplement,
-            assessment_progress_completed: false,
+            assessment_progress_completed: Boolean(progress),
+            homework_progress_refresh: progress?.state,
             updated_at: "2026-08-25T12:00:00+09:00",
           }],
         },
@@ -295,7 +305,7 @@ async function installOrderingRoutes(page: Page, supplement = false): Promise<Or
   return { reorderPayloads, unexpectedMutations, deletedAssessments, titlePatches };
 }
 
-async function openScores(page: Page, supplement = false): Promise<OrderingHarness> {
+async function openScores(page: Page, supplement = false, progress?: ProgressRead): Promise<OrderingHarness> {
   const baseUrl = getBaseUrl("admin");
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(baseUrl),
@@ -308,7 +318,7 @@ async function openScores(page: Page, supplement = false): Promise<OrderingHarne
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", `${token}-refresh`);
   }, createLocalJwt());
-  const harness = await installOrderingRoutes(page, supplement);
+  const harness = await installOrderingRoutes(page, supplement, progress);
   await page.goto(
     `${baseUrl}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`,
     { waitUntil: "domcontentloaded", timeout: 45_000 },
@@ -402,6 +412,42 @@ test.describe("성적 컬럼 모바일 순서 제어", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`@homework-progress ${width}px 점수 저장 후 진도만 다시 조회하고 중복 저장·발송하지 않는다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const progress: ProgressRead = { state: "pending" };
+      const harness = await openScores(page, false, progress);
+      const row = page.locator(".ds-scores-table tbody tr").filter({ hasText: "모바일순서학생" });
+      const verdict = row.locator('td[data-col-type="clinic"]');
+      const refresh = page.getByRole("button", { name: "진도 다시 조회" });
+      await expect(page.getByText("점수 저장됨 · 진도 반영 중 1명")).toBeVisible();
+      await expect(row.getByText("진도 반영 중", { exact: true })).toBeVisible();
+      await expect(verdict).toContainText("진도 확인");
+      await expectDocumentOverflowZero(page);
+
+      if (width === 390) {
+        progress.fail = true;
+        await refresh.tap();
+        await expect(page.getByText("진도를 불러오지 못했습니다.", { exact: false })).toBeVisible({ timeout: 20_000 });
+        await expect(row).toBeVisible();
+        progress.fail = false;
+      }
+      progress.state = "attention";
+      await refresh.press("Enter");
+      await expect(row.getByText("진도 확인 필요", { exact: true })).toBeVisible();
+      await expect(page.getByText(/진도 반영 확인 필요 1명/)).toBeVisible();
+      await expectDocumentOverflowZero(page);
+
+      progress.state = null;
+      await refresh.click();
+      await expect(refresh).toHaveCount(0);
+      await expect(verdict).toContainText("통과");
+      progress.state = undefined;
+      await reloadScores(page);
+      await expect(refresh).toHaveCount(0);
+      await expect(verdict).toContainText("통과");
+      expect(harness.unexpectedMutations).toEqual([]);
+    });
+
     test(`${width}px 보강 진도가 완료되어도 과제 미달 판정을 표시한다`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await openScores(page, true);

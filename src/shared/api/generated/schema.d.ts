@@ -17753,6 +17753,12 @@ export interface components {
             /** Format: int64 */
             round_unit_percent?: number;
         };
+        /**
+         * @description * `pending` - pending
+         *     * `attention` - attention
+         * @enum {string}
+         */
+        HomeworkProgressRefreshEnum: "pending" | "attention";
         HomeworkRequest: {
             /**
              * @description 비어 있으면 차시 공통 과제 정책을 사용한다.
@@ -21947,12 +21953,15 @@ export interface components {
             sheet: number;
         };
         QuestionImageList: {
+            can_add: boolean;
+            explanation_uses_problem_source: boolean;
             items: components["schemas"]["QuestionImageRow"][];
             sources: string[];
             status: string;
         };
         QuestionImageRow: {
             explanation_image_url: string;
+            explanation_page_index: number | null;
             id: number;
             image_version: string;
             number: number;
@@ -23634,6 +23643,7 @@ export interface components {
             exam_not_submitted_count: number;
             exam_total?: components["schemas"]["SessionAssessmentTotal"];
             exams: components["schemas"]["ExamScoreBlock"][];
+            homework_progress_refresh?: (components["schemas"]["HomeworkProgressRefreshEnum"] | components["schemas"]["NullEnum"]) | null;
             homework_total?: components["schemas"]["SessionAssessmentTotal"];
             homeworks: components["schemas"]["HomeworkScoreBlock"][];
             lecture_chip_label?: string | null;
