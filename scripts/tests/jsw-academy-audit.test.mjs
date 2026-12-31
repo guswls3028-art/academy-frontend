@@ -82,6 +82,10 @@ test("assistant and auto-send descriptions respect academy and recipient", async
   ));
   assert.match(replyTo("알림 설정", true).text, /메시지 알림/);
   assert.match(replyTo("알림 설정").text, /미제출 알림/);
+  assert.match(replyTo("답변 알림", true).text, /상단/);
+  assert.doesNotMatch(replyTo("수업 시간표", true).text, /아래/);
+  assert.equal(replyTo("학원비 납부 알림", true).links[0][1], "/student/fees");
+  assert.doesNotMatch(replyTo("알림함", true).text, /메시지 알림/);
   assert.doesNotMatch(messageSettings(true).text, /미제출/);
   const { recipientDescription: label } = await import(moduleUrl("src/shared/product/recipientDescription.ts"));
   assert.match(label("clinic_check_in", true, ""), /학부모 번호로 대신/);

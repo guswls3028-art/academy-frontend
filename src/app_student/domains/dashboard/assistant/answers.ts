@@ -25,6 +25,18 @@ export function messageSettings(parent: boolean): Exclude<Reply, "pending"> {
   };
 }
 
+export function academyNotice(question: string): Exclude<Reply, "pending"> | null {
+  if (/납부|결제|수납|수강료|학원비/.test(question)) return {
+    text: "상단 알림에서 최근 7일 납부 기록을 확인할 수 있어요. 전체 내역과 청구서는 수납/결제에서 확인하세요.",
+    links: [["수납/결제", "/student/fees"], ["최근 알림", "/student/notifications"]],
+  };
+  if (/답변|알림함|알림목록/.test(question)) return {
+    text: "상단의 종 모양 알림에서 새 답변과 학습 소식을 확인해요.",
+    links: [["알림 보기", "/student/notifications"]],
+  };
+  return null;
+}
+
 export function replyTo(question: string, jsw = false): Reply {
   const q = question.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
   const homework = /과제|숙제|숙재|풀이|homework/.test(q);
@@ -34,7 +46,11 @@ export function replyTo(question: string, jsw = false): Reply {
   if (/친구|다른학생|다른사람|대신|제출해줘|풀어줘|정답알려/.test(q)) {
     return answer("내 계정의 할 일과 메뉴 위치를 안내해요. 제출이나 응시는 해당 화면에서 직접 해 주세요.", ["제출 메뉴", "/student/submit"], guide);
   }
-  if (jsw && /알림|푸시/.test(q) && !/답변/.test(q)) return messageSettings(false);
+  if (jsw) {
+    const notice = academyNotice(q);
+    if (notice) return notice;
+    if (/알림|푸시/.test(q)) return messageSettings(false);
+  }
   if (/알림|푸시/.test(q) && (homework || /미제출|설정|켜|끄|꺼|구독|받|시험|설문|성적표/.test(q))) {
     return answer("이 창 위쪽 ‘미제출 알림’을 열면 이 기기에서 알림을 켜거나 끌 수 있어요. 과제·시험·성적표·설문에 남은 일이 있으면 선생님이 정한 시각에 알려드려요.");
   }
@@ -66,7 +82,7 @@ export function replyTo(question: string, jsw = false): Reply {
   if (/qr|큐알|출석하기|출석어떻게|출석체크/.test(q)) return answer("교실의 QR을 스캔하고 수업과 시간을 확인한 뒤 출석하기를 눌러요.", ["QR 출석", "/student/attendance/scan"]);
   if (/출석|출결|결석|지각/.test(q)) return answer("출결 현황에서 날짜별 기록을 확인해요.", ["출결 현황", "/student/attendance"], ["QR 출석", "/student/attendance/scan"]);
   if (/클리닉|크리닉/.test(q)) return answer("클리닉에서 가능한 시간을 골라 예약하고 신청 내역을 확인해요.", ["클리닉", "/student/clinic"]);
-  if (/일정|시간표|수업시간|언제수업|몇시|보강/.test(q)) return answer("아래 ‘일정’에서 날짜를 골라 수업 시간과 차시를 확인해요.", ["일정 보기", "/student/sessions"]);
+  if (/일정|시간표|수업시간|언제수업|몇시|보강/.test(q)) return answer(jsw ? "일정 보기에서 날짜를 골라 수업 시간과 차시를 확인해요." : "아래 ‘일정’에서 날짜를 골라 수업 시간과 차시를 확인해요.", ["일정 보기", "/student/sessions"]);
   if (/자료|프린트|교재|학습지/.test(q)) return answer("자료실에서 수업에 맞는 글을 열어 첨부파일을 받아요.", ["자료실", "/student/community?tab=materials"]);
   if (/공지/.test(q)) return answer("학원과 강의별 소식은 공지사항에서 확인해요.", ["공지사항", "/student/notices"]);
   if (/알림|답변/.test(q)) return answer("아래 ‘알림’에서 새 답변과 학습 소식을 확인해요.", ["알림 보기", "/student/notifications"]);
