@@ -13,3 +13,12 @@ export function gradeError(grade: string, level: StudentSchoolType) {
   if (!grade.trim() || (/^[1-6]$/.test(grade.trim()) && Number(grade) <= max)) return null;
   return `학년은 1~${max} 사이의 숫자로 입력해 주세요.`;
 }
+
+export function schoolLevelError(name: string, selected: StudentSchoolType, allowed: readonly StudentSchoolType[]) {
+  const inferred = schoolLevelFromName(name);
+  if (!allowed.includes(selected) || (inferred && !allowed.includes(inferred))) {
+    const labels = { ELEMENTARY: "초등", MIDDLE: "중등", HIGH: "고등" };
+    return `이 학원에서는 ${allowed.map(level => labels[level]).join("·")}만 등록할 수 있습니다. 학교명과 학교급을 확인해 주세요.`;
+  }
+  return null;
+}

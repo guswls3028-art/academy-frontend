@@ -17,7 +17,7 @@ import {
 } from "../api/students.api";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
-import { schoolLevelFromName } from "@/shared/product/students/schoolLevel";
+import { schoolLevelError, schoolLevelFromName } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { adminStudentsQueryKeys } from "../queryKeys";
 import StudentCustomFieldsForm from "./StudentCustomFieldsForm";
@@ -107,7 +107,7 @@ export default function EditStudentModal({
   onSuccess,
 }: Props) {
   const jsw = useJeongseongwonProgram();
-  const slm = useSchoolLevelMode(jsw);
+  const slm = useSchoolLevelMode();
   const [withoutPhone, setWithoutPhone] = useState(false);
   const [busy, setBusy] = useState(false);
   /** 400 응답 시 백엔드 필드별 에러 (backend key -> message). setFields 개념으로 매핑 */
@@ -163,6 +163,8 @@ export default function EditStudentModal({
   }
 
   function validate(): string | null {
+    const invalidSchool = schoolLevelError(form.school, form.schoolType, slm.schoolTypes);
+    if (invalidSchool) return invalidSchool;
     if (!String(form.name || "").trim()) return "이름은 필수 입력입니다.";
     if (!String(form.psNumber || "").trim()) return "아이디(PS 번호)는 필수 입력입니다.";
 
@@ -363,7 +365,7 @@ export default function EditStudentModal({
             <div className="modal-form-row modal-form-row--1-auto-auto">
               <input
                 name="school"
-                placeholder={jsw ? "학교명 (초·중·고 자동 선택)" : slm.mode === "elementary_middle" ? "학교명 (XX초·XX중 입력 시 자동 선택)" : "학교명 (XX고·XX중 입력 시 자동 선택)"}
+                placeholder={slm.mode === "elementary_middle" ? "학교명 (XX초·XX중 입력 시 자동 선택)" : "학교명 (XX고·XX중 입력 시 자동 선택)"}
                 value={form.school ?? ""}
                 onChange={handleChange}
                 className="ds-input"

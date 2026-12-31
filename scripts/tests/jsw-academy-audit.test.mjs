@@ -58,13 +58,16 @@ test("worksheet print and preview escape the active academy name for all three o
 });
 
 test("school suffixes outrank letters in the name and placeholder contacts never register", async () => {
-  const { schoolLevelFromName, gradeError } = await import(moduleUrl("src/shared/product/students/schoolLevel.ts"));
+  const { schoolLevelFromName, schoolLevelError, gradeError } = await import(moduleUrl("src/shared/product/students/schoolLevel.ts"));
   const { contactError } = await import(moduleUrl("src/shared/product/students/contactError.ts"));
   assert.equal(schoolLevelFromName("고양중학교 "), "MIDDLE");
   assert.equal(schoolLevelFromName("중앙초등학교"), "ELEMENTARY");
   assert.equal(schoolLevelFromName("고운초"), "ELEMENTARY");
   assert.equal(schoolLevelFromName("중앙고등학교"), "HIGH");
   assert.equal(schoolLevelFromName("미정"), undefined);
+  assert.match(schoolLevelError("가상초", "HIGH", ["MIDDLE", "HIGH"]), /중등·고등/);
+  assert.match(schoolLevelError("가상고등학교", "MIDDLE", ["ELEMENTARY", "MIDDLE"]), /초등·중등/);
+  assert.equal(schoolLevelError("가상초등학교", "ELEMENTARY", ["ELEMENTARY", "MIDDLE"]), null);
   assert.ok(gradeError("4", "MIDDLE"));
   assert.equal(gradeError("6", "ELEMENTARY"), null);
   for (const bad of ["01000000000", "010111122223", "0101111222"]) {

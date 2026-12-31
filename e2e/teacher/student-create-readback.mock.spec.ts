@@ -55,9 +55,11 @@ async function installTeacherStudentPage(
   onCreateStudent: (payload: Record<string, unknown>) => void,
   onPolicyUpdate?: (payload: Record<string, unknown>) => void,
   preview?: { origin: string; token: string; code: string },
+  schoolMode = "middle_high",
 ): Promise<void> {
-  await installLocalAuthApiStubs(page, preview && {
-    programTenantCode: preview.code, displayName: "정성원영어", webOrigin: preview.origin,
+  await installLocalAuthApiStubs(page, {
+    ...(preview && { programTenantCode: preview.code, displayName: "정성원영어", webOrigin: preview.origin }),
+    programFeatureFlags: { school_level_mode: schoolMode },
   });
   if (!preview) await installTenantOneInitScript(page);
   await page.addInitScript(({ access, code }) => {
@@ -126,7 +128,8 @@ for (const scenario of [
       ? { code, token, origin: await installPreviewOrigin(page, BASE, undefined, { token, role: "teacher" }) }
       : undefined;
     const submitted: Record<string, unknown>[] = [];
-    await installTeacherStudentPage(page, (body) => submitted.push(body), undefined, preview);
+    await installTeacherStudentPage(page, (body) => submitted.push(body), undefined, preview,
+      scenario.level === "ELEMENTARY" ? "elementary_middle" : "middle_high");
     await page.goto(`${preview?.origin ?? BASE}/workspace/mobile/students`, { waitUntil: "commit" });
     await page.getByRole("button", { name: "추가", exact: true }).click({ timeout: 45_000 });
     const form = page.getByRole("dialog", { name: "학생 추가" });
@@ -148,7 +151,11 @@ for (const scenario of [
     await expect(submit).toBeDisabled();
     await contact.fill("010-8000-2222");
     await expect(submit).toBeEnabled();
-    await form.getByLabel("학교", { exact: true }).fill(scenario.school);
+    const school = form.getByLabel("학교", { exact: true });
+    await school.fill(scenario.level === "ELEMENTARY" ? "다른고등학교" : "다른초등학교");
+    await expect(submit).toBeDisabled();
+    await expect(form.getByRole("status")).toContainText("학교급을 확인");
+    await school.fill(scenario.school);
     await expect(form.getByRole("combobox", { name: "학교급" })).toHaveValue(scenario.level);
     const grade = form.getByLabel("학년", { exact: true });
     await grade.fill(scenario.level === "MIDDLE" ? "4" : "7");

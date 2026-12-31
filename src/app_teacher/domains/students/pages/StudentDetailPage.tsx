@@ -1,4 +1,5 @@
-import { schoolLevelFromName, gradeError } from "@/shared/product/students/schoolLevel";
+import { useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
+import { schoolLevelFromName, schoolLevelError, gradeError } from "@/shared/product/students/schoolLevel";
 import type { StudentSchoolType } from "@/shared/api/contracts/students";
 import { SchoolLevelField } from "../components/SchoolLevelField";
 import { useJeongseongwonProgram } from "@/shared/program";
@@ -842,7 +843,8 @@ function EditStudentSheet({
   const [phone, setPhone] = useState(student?.studentPhone ?? "");
   const [parentPhone, setParentPhone] = useState(student?.parentPhone ?? "");
   const [school, setSchool] = useState(student?.school ?? "");
-  const [schoolType, setSchoolType] = useState<StudentSchoolType>(student?.schoolType ?? "HIGH");
+  const slm = useSchoolLevelMode();
+  const [schoolType, setSchoolType] = useState<StudentSchoolType>(student?.schoolType ?? slm.defaultSchoolType);
   const [grade, setGrade] = useState(student?.grade != null ? String(student.grade) : "");
   const [customFields, setCustomFields] = useState<StudentCustomFieldValues>(
     () => ({ ...student.customFields }),
@@ -855,16 +857,16 @@ function EditStudentSheet({
     setPhone(student.studentPhone ?? "");
     setParentPhone(student.parentPhone ?? "");
     setSchool(student.school ?? "");
-    setSchoolType(student.schoolType ?? "HIGH");
+    setSchoolType(student.schoolType ?? slm.defaultSchoolType);
     setGrade(student.grade != null ? String(student.grade) : "");
     setCustomFields({ ...student.customFields });
-  }, [open, student, jsw]);
+  }, [open, student, jsw, slm.defaultSchoolType]);
 
   const mutation = useMutation({
     mutationFn: async () => {
       const personal = phone.replace(/[\s-]/g, "");
       const guardian = parentPhone.replace(/[\s-]/g, "");
-      const issue = gradeError(grade, schoolType) || (jsw && contactError(personal, guardian, noPhone));
+      const issue = schoolLevelError(school, schoolType, slm.schoolTypes) || gradeError(grade, schoolType) || (jsw && contactError(personal, guardian, noPhone));
       if (issue) throw new Error(issue);
       if (!jsw && (!/^010\d{8}$/.test(guardian) || (personal && !/^010\d{8}$/.test(personal)))) {
         throw new Error("학부모 번호와 입력한 학생 번호를 010 포함 11자리로 확인해 주세요.");
@@ -918,9 +920,10 @@ function EditStudentSheet({
         <EditField label={jsw && !noPhone ? "학부모 전화 (선택)" : "학부모 전화"} value={parentPhone} onChange={setParentPhone} type="tel" />
         <EditField label="학교" value={school} onChange={value => {
           setSchool(value);
-          setSchoolType(previous => schoolLevelFromName(value) ?? previous);
+          const type = schoolLevelFromName(value);
+          if (type && slm.schoolTypes.includes(type)) setSchoolType(type);
         }} />
-        <SchoolLevelField value={schoolType} onChange={setSchoolType} />
+        <SchoolLevelField allowed={slm.schoolTypes} value={schoolType} onChange={setSchoolType} />
         <EditField label="학년" value={grade} onChange={setGrade} />
         {customFieldDefinitions.map((definition) => (
           definition.fieldType === "select" ? (

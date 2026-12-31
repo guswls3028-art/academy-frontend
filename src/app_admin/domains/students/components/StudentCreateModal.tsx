@@ -32,7 +32,7 @@ import {
   type ParseStudentExcelResult,
 } from "../excel/studentExcel";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
-import { schoolLevelFromName } from "@/shared/product/students/schoolLevel";
+import { schoolLevelError, schoolLevelFromName } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { useConfirm } from "@/shared/ui/confirm";
@@ -121,7 +121,7 @@ export default function StudentCreateModal({
   customFieldDefinitions = [],
 }: Props) {
   const jsw = useJeongseongwonProgram();
-  const slm = useSchoolLevelMode(jsw);
+  const slm = useSchoolLevelMode();
   const loginHintId = useId();
   const schoolHintId = useId();
   const confirm = useConfirm();
@@ -204,6 +204,8 @@ export default function StudentCreateModal({
   }
 
   function validate(): string | null {
+    const invalidSchool = schoolLevelError(form.school, form.schoolType, slm.schoolTypes);
+    if (invalidSchool) return invalidSchool;
     if (!String(form.name || "").trim()) return "이름을 입력해 주세요.";
     if (form.initialPassword && form.initialPassword.length < 4) {
       return "학생 초기 비밀번호를 4자 이상 입력해 주세요.";

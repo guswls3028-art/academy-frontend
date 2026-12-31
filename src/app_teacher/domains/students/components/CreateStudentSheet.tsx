@@ -1,4 +1,5 @@
-import { schoolLevelFromName, gradeError } from "@/shared/product/students/schoolLevel";
+import { useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
+import { schoolLevelFromName, schoolLevelError, gradeError } from "@/shared/product/students/schoolLevel";
 import type { StudentSchoolType } from "@/shared/api/contracts/students";
 import { SchoolLevelField } from "./SchoolLevelField";
 import { useJeongseongwonProgram } from "@/shared/program";
@@ -37,7 +38,8 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
   const [noPhone, setNoPhone] = useState(false);
   const [phone, setPhone] = useState("");
   const [parentPhone, setParentPhone] = useState("");
-  const [schoolType, setSchoolType] = useState<StudentSchoolType>("HIGH");
+  const slm = useSchoolLevelMode();
+  const [schoolType, setSchoolType] = useState<StudentSchoolType>(slm.defaultSchoolType);
   const [school, setSchool] = useState("");
   const [grade, setGrade] = useState("");
   const [gender, setGender] = useState<"M" | "F" | "">("");
@@ -55,7 +57,7 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
     if (normalizedPhone.length > 11 || normalizedParentPhone.length > 11) {
       return "입력한 전화번호가 너무 깁니다. 010을 포함해 11자리로 입력해 주세요.";
     }
-    const invalidGrade = gradeError(grade, schoolType);
+    const invalidGrade = schoolLevelError(school, schoolType, slm.schoolTypes) || gradeError(grade, schoolType);
     if (invalidGrade) return invalidGrade;
     if (jsw) return contactError(normalizedPhone, normalizedParentPhone, noPhone);
     if (!/^010\d{8}$/.test(normalizedParentPhone)) {
@@ -111,7 +113,7 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
 
   const resetAndClose = () => {
     setNoPhone(false); setName(""); setPhone(""); setParentPhone("");
-    setSchool(""); setSchoolType("HIGH"); setGrade(""); setGender("");
+    setSchool(""); setSchoolType(slm.defaultSchoolType); setGrade(""); setGender("");
     setSubmitError(""); setCreatedStudent(null);
     onClose();
   };
@@ -236,12 +238,13 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
         <div className="flex gap-2">
           <Field label="학교" value={school} onChange={value => {
             setSchool(value);
-            setSchoolType(previous => schoolLevelFromName(value) ?? previous);
+            const type = schoolLevelFromName(value);
+            if (type && slm.schoolTypes.includes(type)) setSchoolType(type);
           }} placeholder="학교명" />
           <Field label="학년" value={grade} onChange={setGrade} placeholder="예: 1" />
         </div>
 
-        <SchoolLevelField value={schoolType} onChange={setSchoolType} />
+        <SchoolLevelField allowed={slm.schoolTypes} value={schoolType} onChange={setSchoolType} />
 
         {/* Gender */}
         <div>

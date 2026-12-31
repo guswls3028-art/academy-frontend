@@ -5,6 +5,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { saveReturnPath } from "@/shared/api/axios";
 import useAuth from "@/auth/hooks/useAuth";
 import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { logout } from "@/auth/api/auth.api";
 import RouteFallback from "./RouteFallback";
 import AuthUnavailableState from "@/auth/components/AuthUnavailableState";
@@ -168,7 +169,7 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
     <Suspense fallback={<RouteFallback />}>
       <Outlet />
       {showPasswordRecommendation ? (
-        <AccountOnboardingPrompt password={{ onSuccess: logout, onDismiss: dismissPasswordRecommendation, owner: role === "owner" }} />
+        <AccountOnboardingPrompt password={{ onSuccess: logout, onDismiss: dismissPasswordRecommendation, academyOwner: role === "owner" && isJeongseongwon(program) }} />
       ) : user.first_login_guide_required && !isStudentSupportSession ? (
         <AccountOnboardingPrompt guide={{
           username: user.username,
