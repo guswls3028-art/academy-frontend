@@ -48,9 +48,14 @@ function PaymentActivity() {
   const child = getParentStudentId();
   const enabled = jsw && feesEnabled && !isStudentSupportWindow()
     && (user?.tenantRole === "student" || (user?.tenantRole === "parent" && child != null));
-  const query = useQuery({ ...familyPayments(child), enabled });
+  const query = useQuery({
+    ...familyPayments(child),
+    enabled,
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
+  });
   if (!enabled) return null;
-  if (query.isPending) return <p role="status">납부 내역을 확인하고 있습니다.</p>;
+  if (query.isPending || !query.isFetchedAfterMount) return <p role="status">납부 내역을 확인하고 있습니다.</p>;
   if (query.isError) return (
     <div className={styles.schoolReportRequests}>
       <p role="status">납부 내역을 불러오지 못했습니다.</p>
