@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { handbooks, handbookSections, teacherShortcuts, type HandbookPage } from "./handbookData";
 import teacherPdf from "./documents/teacher-pc.pdf?url";
@@ -39,7 +39,11 @@ function selection(params: URLSearchParams) {
 
 type MenuItem = { to: string; label: string };
 
-export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: { mobileTeacher?: boolean; menuItems?: MenuItem[] }) {
+export default function WorkspaceHandbook({ mobileTeacher = false, menuItems, firstLesson }: {
+  mobileTeacher?: boolean;
+  menuItems?: MenuItem[];
+  firstLesson?: ReactNode;
+}) {
   const [params, setParams] = useSearchParams();
   const { key, chapter, index } = selection(params);
   const book = handbooks[key];
@@ -137,6 +141,7 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems }: 
         {teacherShortcuts.map(item => <button type="button" key={item.chapterId}
           onClick={() => turn("teacher", item.index, item.chapterId)}>{item.label} <span aria-hidden="true">→</span></button>)}
       </nav>}
+      {key === "teacher" && chapter.id === "first" && index < 5 && firstLesson}
       <div className={styles.paper}>
         <nav className={styles.contents} aria-label={`${book.title} 목차`}>
           {key === "teacher" ? <label className={styles.chapterPicker}>

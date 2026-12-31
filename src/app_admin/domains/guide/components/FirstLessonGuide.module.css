@@ -1,0 +1,80 @@
+.guide {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  border-inline-start: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--paper));
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.row, .next, .context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.row > span, .context dt { color: var(--quiet); }
+.guide p, .context, .context dd { margin: 0; }
+.guide a { color: var(--accent); text-underline-offset: 3px; font-weight: 650; }
+.guide button, .guide a, .guide input, .guide select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 7px 12px;
+  font: inherit;
+}
+
+.guide button, .guide input, .guide select {
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.guide :is(button, a).primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--color-brand-primary-contrast, #fff);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.guide button:not(.primary):enabled:hover { border-color: var(--accent); }
+.guide .primary:hover { text-decoration: underline; }
+.guide input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.guide button:disabled { opacity: .65; }
+.panel { display: grid; gap: 12px; margin: 10px 0 6px; }
+.field { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 310px; max-width: 540px; font-weight: 650; }
+.field input, .field select { min-width: 0; flex: 1; font-weight: 400; text-overflow: ellipsis; }
+.context { align-items: start; gap: 10px 22px; }
+.context div { min-width: 0; }
+.context dt { font-size: 13px; }
+.context dd { font-weight: 650; }
+.next { justify-content: space-between; padding: 12px; background: var(--paper); border-radius: 6px; }
+.next > div { flex: 1 1 330px; }
+.next > p { flex-basis: 100%; }
+.next > p a { display: inline; padding: 0; }
+.next strong { display: block; margin-bottom: 4px; font-size: 17px; }
+
+@container (max-width: 580px) {
+  .guide { padding: 8px 10px; }
+  .guide .field { flex-basis: 100%; }
+  .guide .field :is(input, select) { font-size: 16px; }
+  .next > a { width: 100%; }
+  .guide .row { gap: 6px; }
+  .guide .row button { padding-inline: 10px; }
+  .context { display: grid; gap: 6px; }
+  .context div { display: grid; grid-template-columns: 3em minmax(0, 1fr); align-items: baseline; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel, .next { animation: reveal 150ms ease-out; }
+  @keyframes reveal { from { opacity: .45; transform: translateY(-3px); } }
+}
