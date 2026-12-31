@@ -39,7 +39,7 @@ type OrderingHarness = {
   deletedAssessments: string[];
 };
 
-async function installOrderingRoutes(page: Page, supplement = false, workSessionId: () => number = () => SESSION_ID): Promise<OrderingHarness> {
+async function installOrderingRoutes(page: Page, supplement = false): Promise<OrderingHarness> {
   const examTitles = { ...initialExamTitles };
   const homeworkTitles = { ...initialHomeworkTitles };
   const titlePatches: OrderingHarness["titlePatches"] = [];
@@ -69,7 +69,7 @@ async function installOrderingRoutes(page: Page, supplement = false, workSession
     const method = request.method();
     if (method === "GET" && path.endsWith(`/results/admin/sessions/${SESSION_ID}/work-roster/`)) {
       return route.fulfill({ json: {
-        session_id: workSessionId(), lecture_id: LECTURE_ID, schedule_id: null, unset: [], grading: [],
+        session_id: SESSION_ID, lecture_id: LECTURE_ID, schedule_id: null, unset: [], grading: [],
       } });
     }
     if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
@@ -300,7 +300,7 @@ async function installOrderingRoutes(page: Page, supplement = false, workSession
   return { reorderPayloads, unexpectedMutations, deletedAssessments, titlePatches };
 }
 
-async function openScores(page: Page, supplement = false, workSessionId?: () => number): Promise<OrderingHarness> {
+async function openScores(page: Page, supplement = false): Promise<OrderingHarness> {
   const baseUrl = getBaseUrl("admin");
   test.skip(
     !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/.test(baseUrl),
@@ -313,7 +313,7 @@ async function openScores(page: Page, supplement = false, workSessionId?: () => 
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", `${token}-refresh`);
   }, createLocalJwt());
-  const harness = await installOrderingRoutes(page, supplement, workSessionId);
+  const harness = await installOrderingRoutes(page, supplement);
   await page.goto(
     `${baseUrl}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/scores`,
     { waitUntil: "domcontentloaded", timeout: 45_000 },
@@ -345,8 +345,7 @@ async function expectDocumentOverflowZero(page: Page) {
 
 test("390px 성적표 첫 진입에서 학생과 수정이 보이고 차시·평가 작업은 펼쳐서 사용한다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  let workSession = SESSION_ID + 1;
-  await openScores(page, false, () => workSession);
+  const harness = await openScores(page);
   const firstStudent = page.getByText("모바일순서학생", { exact: true }).first();
   const edit = page.getByRole("button", { name: "수정", exact: true });
   const tools = page.locator(".scores-management > summary");
@@ -359,14 +358,27 @@ test("390px 성적표 첫 진입에서 학생과 수정이 보이고 차시·평
     expect(bounds!.y + bounds!.height).toBeLessThan(navigation!.y);
     await expectDocumentOverflowZero(page);
   }
+  const allWork = page.getByRole("button", { name: "차시 업무 전체 보기" });
+  await expect(allWork).toBeVisible();
+  await expectFirstRowAboveNavigation();
+  await page.screenshot({ path: testInfo.outputPath("score-initial-390x900.png"), animations: "disabled" });
+
+  let wrongSession = true;
+  await page.route((url) => url.pathname.endsWith(`/results/admin/sessions/${SESSION_ID}/work-roster/`), async (route) => {
+    if (!wrongSession || route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({ json: {
+      session_id: SESSION_ID + 1, lecture_id: LECTURE_ID, schedule_id: null, unset: [], grading: [],
+    } });
+  });
+  await reloadScores(page);
   const retry = page.getByRole("button", { name: "업무 다시 조회" });
   await expect(retry).toBeVisible();
   await expectFirstRowAboveNavigation();
-  workSession = SESSION_ID;
+  wrongSession = false;
   await retry.click();
-  await expect(page.getByRole("button", { name: "차시 업무 전체 보기" })).toBeVisible();
+  await expect(allWork).toBeVisible();
   await expectFirstRowAboveNavigation();
-  await page.screenshot({ path: testInfo.outputPath("score-initial-390x900.png"), animations: "disabled" });
+  expect(harness.unexpectedMutations).toEqual([]);
 
   await tools.focus();
   await tools.press("Enter");
