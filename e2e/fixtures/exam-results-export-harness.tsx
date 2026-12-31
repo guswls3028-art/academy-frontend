@@ -8,6 +8,7 @@ import ExamResultsViewerPanel from "@/app_admin/domains/exams/panels/ExamResults
 import ExamLectureAssignmentsPanel from "@/app_admin/domains/exams/panels/setup/ExamLectureAssignmentsPanel";
 import api from "@/shared/api/axios";
 import { ProgramProvider } from "@/shared/program";
+import { AuthProvider } from "@/auth/context/AuthContext";
 import "@/index.css";
 
 const visualMode = new URLSearchParams(window.location.search).get("visual");
@@ -208,7 +209,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        {linkedStudent ? <ProgramProvider>{panel}</ProgramProvider> : panel}
+        <AuthProvider>
+          {linkedStudent ? <ProgramProvider>{panel}</ProgramProvider> : panel}
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,

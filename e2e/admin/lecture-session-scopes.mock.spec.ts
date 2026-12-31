@@ -1586,7 +1586,11 @@ test("성적 탭에서 시험 생성 후 답안 저장과 OMR 답안지 다운�
   await expect(answerDialog.getByRole("checkbox", { name: "1번 2번 선택지" })).toBeChecked();
   await answerDialog.getByRole("button", { name: "답안 저장하고 다음" }).click();
   expect(state.answerKeySaves).toHaveLength(0);
+  const mismatch = answerDialog.getByText("문항별 배점을 목표 총점에 맞추거나 자동 배점 설정에서 목표를 조정해 주세요.", { exact: true });
+  await expect(mismatch).toBeVisible();
+  await expect(mismatch).toBeFocused();
   await answerDialog.getByRole("button", { name: "만점에 맞게 균등 배점" }).click();
+  await expect(mismatch).toHaveCount(0);
   await expect(answerDialog.locator(".answer-key-score-guide")).toHaveCount(0);
   await expect(answerDialog.locator(".answer-key-row--choice .answer-key-row__score-val")).toHaveText(["33.4점", "33.3점", "33.3점"]);
   await answerDialog.getByRole("button", { name: /답안 저장하고 다음/ }).click();
