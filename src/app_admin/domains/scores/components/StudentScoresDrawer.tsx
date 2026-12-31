@@ -30,7 +30,8 @@ import {
   type SessionRowExamReviewSummary,
 } from "@/shared/scoring/sessionScoreRows";
 import { fetchAdminExamResultDetail } from "@admin/domains/results/api/adminExamResultDetail";
-import { fetchAttemptHistory, type AttemptHistoryResponse } from "../api/attemptHistory";
+import { useAttemptHistory } from "../hooks/useAttemptHistory";
+import { AttemptSitting } from "./ExamSitting";
 import { submitClinicRetake, updateClinicRetake } from "@admin/domains/clinic/api/clinicLinks.api";
 import { patchExamTotalScoreQuick } from "../api/patchExamTotalQuick";
 import type { SaveDrawerHomeworkScore } from "../api/patchHomeworkQuick";
@@ -665,6 +666,7 @@ function ExamResultCard({
             sourceId={exam.exam_id}
             sessionId={sessionId}
             isEditMode={isEditMode}
+            pendingScores={hasPendingScoreChanges}
             onOpenDetail={onOpenDetail}
             startNewAttempt={retakeRequested}
             onStartNewAttemptHandled={() => setRetakeRequested(false)}
@@ -926,6 +928,7 @@ function AttemptTimeline({
   sessionId,
   isEditMode,
   onOpenDetail,
+  pendingScores = false,
   startNewAttempt = false,
   onStartNewAttemptHandled,
 }: {
@@ -935,6 +938,7 @@ function AttemptTimeline({
   sessionId?: number;
   isEditMode: boolean;
   onOpenDetail?: () => void;
+  pendingScores?: boolean;
   startNewAttempt?: boolean;
   onStartNewAttemptHandled?: () => void;
 }) {
@@ -960,15 +964,8 @@ function AttemptTimeline({
   const retakeLabel = isExam ? "재시험" : "재시도";
   const sourceLabel = isExam ? "시험" : "과제";
 
-  const queryParams = sourceType === "exam"
-    ? { enrollment_id: enrollmentId, exam_id: sourceId }
-    : { enrollment_id: enrollmentId, homework_id: sourceId };
-
-  const { data, isLoading, error } = useQuery({
-    queryKey: scoresQueryKeys.attemptHistory(sourceType, sourceId, enrollmentId),
-    queryFn: () => fetchAttemptHistory(queryParams),
-    enabled: Number.isFinite(sourceId) && Number.isFinite(enrollmentId),
-  });
+  const { query, scope, queryKey } = useAttemptHistory(sourceType, sourceId, enrollmentId);
+  const { data, isLoading, error } = query;
 
   const retakeMutation = useMutation({
     mutationFn: (params: { clinicLinkId: number; score: number; maxScore?: number; passScore?: number }) =>
@@ -1141,7 +1138,10 @@ function AttemptTimeline({
         <div className="student-scores-drawer__retry-loading">불러오는 중...</div>
       )}
       {error && (
-        <div className="student-scores-drawer__retry-error">이력 조회 실패</div>
+        <div className="student-scores-drawer__retry-error" role="alert">
+          이력을 불러오지 못했습니다.{" "}
+          <Button size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>다시 조회</Button>
+        </div>
       )}
       {data && !error && (
         <div className="ssd-attempts">
@@ -1269,6 +1269,15 @@ function AttemptTimeline({
                   <div className="ssd-attempt-card__cutline">
                     합격 기준: {attemptPassScore}점
                   </div>
+                )}
+                {scope && isExam && data.source_type === "exam" && data.source_id === sourceId
+                  && a.attempt_id != null && a.attempt_id > 0 && a.sitting && (
+                  <AttemptSitting
+                    key={JSON.stringify([queryKey, a.attempt_id])}
+                    scope={scope} historyKey={queryKey} sitting={a.sitting}
+                    examId={sourceId} enrollmentId={enrollmentId} attemptId={a.attempt_id}
+                    pendingScores={pendingScores || editingAttempt !== null || showNewAttempt || isMutating}
+                  />
                 )}
               </div>
             );

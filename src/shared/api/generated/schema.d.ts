@@ -9475,6 +9475,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/attempts/{attempt_id}/sitting/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["results_admin_exams_enrollments_attempts_sitting_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/feedback-context/": {
         parameters: {
             query?: never;
@@ -16390,6 +16406,10 @@ export interface components {
         ConfirmationRequest: {
             token: string;
         };
+        ConfirmedSitting: {
+            attempt_id: number;
+            sitting: components["schemas"]["Sitting"];
+        };
         ConfirmRequest: {
             token: string;
         };
@@ -21947,12 +21967,15 @@ export interface components {
             sheet: number;
         };
         QuestionImageList: {
+            can_add: boolean;
+            explanation_uses_problem_source: boolean;
             items: components["schemas"]["QuestionImageRow"][];
             sources: string[];
             status: string;
         };
         QuestionImageRow: {
             explanation_image_url: string;
+            explanation_page_index: number | null;
             id: number;
             image_version: string;
             number: number;
@@ -23737,6 +23760,27 @@ export interface components {
          * @enum {string}
          */
         SignalEnum: "up" | "down";
+        Sitting: {
+            choices: components["schemas"]["SittingSession"][];
+            kind: string;
+            revision: string | null;
+            sessions: components["schemas"]["SittingSession"][];
+        };
+        SittingSelectionRequest: {
+            confirmed: boolean;
+            revision: string;
+            session_ids: number[];
+        };
+        SittingSession: {
+            /** Format: date */
+            date: string | null;
+            id: number;
+            lecture_title: string;
+            order: number;
+            section_label: string | null;
+            session_type: string;
+            title: string;
+        };
         /**
          * @description * `` - 미신청
          *     * `PENDING` - 검수 대기
@@ -42518,6 +42562,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    results_admin_exams_enrollments_attempts_sitting_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+                enrollment_id: number;
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SittingSelectionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SittingSelectionRequest"];
+                "multipart/form-data": components["schemas"]["SittingSelectionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedSitting"];
+                };
             };
         };
     };

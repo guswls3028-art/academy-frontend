@@ -2750,6 +2750,129 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
     await expect(summaryCell).not.toContainText(/137\s*\/\s*137/);
   });
 
+  for (const width of [1366, 1100, 390]) {
+    test(`@attempt-sitting ${width}px 개별 재시험의 실시 차시만 확인하고 재조회·답안 상세까지 보존한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openScores(page, { initialScores: [88, 77], includeExamRetake: true });
+      const regular = {
+        id: 9002, lecture_title: "기본 영어", section_label: null, title: "정규 수업",
+        order: 1, session_type: "REGULAR", date: "2026-08-30",
+      };
+      const supplement = {
+        id: 9003, lecture_title: "집중 영어", section_label: "화목반", title: "심화 보충 수업 " + "독해와논리적추론".repeat(5),
+        order: 2, session_type: "SUPPLEMENT", date: null,
+      };
+      const oldRevision = "a".repeat(64);
+      const newRevision = "b".repeat(64);
+      let revision = oldRevision;
+      let saved: Array<typeof regular | typeof supplement> = [];
+      let historyReads = 0;
+      const posts: unknown[] = [];
+      const joint = width === 1366;
+      const conflict = width === 1100;
+      const savedSitting = () => ({
+        kind: saved.length > 1 ? "joint" : "single", sessions: saved, choices: [], revision: null,
+      });
+      await page.route("**/api/v1/results/admin/attempt-history/**", async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        if (params.get("exam_id") !== "9101" || params.get("enrollment_id") !== "9201") return route.fallback();
+        historyReads++;
+        await route.fulfill({ json: {
+          source_type: "exam", source_id: 9101, source_title: "주간 확인", pass_score: 60, max_score: 100,
+          clinic_link_id: 9601, resolved: true,
+          attempts: [
+            { attempt_index: 1, attempt_id: 4301, source: "grade", score: 88, passed: true,
+              sitting: { kind: "single", sessions: [regular], choices: [], revision: null } },
+            { attempt_index: 2, attempt_id: 4712, source: "clinic", score: 90, passed: true,
+              sitting: saved.length ? savedSitting() : {
+                kind: "unconfirmed", sessions: [], choices: revision === oldRevision ? [regular, supplement] : [supplement], revision,
+              } },
+          ],
+        } });
+      });
+      await page.route("**/api/v1/results/admin/exams/9101/enrollments/9201/", (route) => route.fulfill({ json: {
+        target_type: "exam", target_id: 9101, enrollment_id: 9201, attempt_id: conflict ? 4712 : 4301,
+        total_score: 88, max_score: 100, items: [], edit_state: {},
+      } }));
+      await page.route("**/api/v1/exams/9101/questions/", (route) => route.fulfill({ json: [] }));
+      await page.route("**/api/v1/results/admin/exams/9101/enrollments/9201/attempts/4712/sitting/", async (route) => {
+        expect(route.request().method()).toBe("POST");
+        posts.push(route.request().postDataJSON());
+        if (conflict && posts.length === 1) {
+          revision = newRevision;
+          return route.fulfill({ status: 409, json: { detail: "변경된 차시" } });
+        }
+        saved = joint ? [regular, supplement] : [supplement];
+        if (width === 390) return route.fulfill({ status: 504, json: { detail: "저장 후 응답 유실" } });
+        return route.fulfill({ json: { attempt_id: 4712, sitting: savedSitting() } });
+      });
+
+      const drawer = page.getByRole("complementary", { name: /자동저장학생1 학생 상세/ });
+      const openHistory = async () => {
+        await page.getByText("자동저장학생1", { exact: true }).first().click();
+        await drawer.getByRole("button", { name: /^주간 확인/ }).click();
+      };
+      const first = drawer.locator(".ssd-attempt-card").filter({ hasText: "1차 시험" });
+      const second = drawer.locator(".ssd-attempt-card").filter({ hasText: "2차 재시험" });
+      const record = second.getByRole("button", { name: "실시 차시 기록" });
+      const review = second.getByRole("button", { name: "선택 확인" });
+      const confirm = second.getByRole("button", { name: "실시 차시 확정" });
+      const selectedSummary = second.getByRole("status", { name: "실시 차시" });
+      await openHistory();
+      await expect(first.getByRole("status", { name: "실시 차시" })).toContainText(regular.title);
+      await expect(first.getByRole("button", { name: "실시 차시 기록" })).toHaveCount(0);
+      await record.click();
+      await expect(second.getByRole("checkbox", { checked: true })).toHaveCount(0);
+      await expect(review).toBeDisabled();
+      await second.getByRole("checkbox", { name: /정규 수업/ }).check();
+      await second.getByRole("button", { name: "기록 안 함" }).click();
+      await record.click();
+      await expect(review).toBeDisabled();
+      if (joint) await second.getByRole("checkbox", { name: /정규 수업/ }).check();
+      await second.getByRole("checkbox", { name: /심화 보충 수업/ }).check();
+      expect(await second.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      await review.click();
+      await expect(second.getByRole("group", { name: "실시 차시 확인" })).toContainText("변경하거나 취소할 수 없습니다");
+      expect(posts).toHaveLength(0);
+      const initialReads = historyReads;
+      await confirm.click();
+      if (conflict) {
+        await expect(second.getByRole("alert")).toContainText("최신 목록");
+        await expect(review).toBeDisabled();
+        await expect(second.getByRole("checkbox", { name: /정규 수업/ })).toHaveCount(0);
+        await second.getByRole("checkbox", { name: /심화 보충 수업/ }).check();
+        await review.click();
+        await confirm.click();
+      }
+      await expect(selectedSummary).toContainText(supplement.title);
+      await expect(selectedSummary).toContainText("집중 영어 · 화목반");
+      if (joint) await expect(selectedSummary).toContainText("공동 실시");
+      else await expect(selectedSummary).not.toContainText(regular.title);
+      expect(historyReads).toBeGreaterThan(initialReads);
+      await expect(record).toHaveCount(0);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await openHistory();
+      await expect(selectedSummary).toContainText(supplement.title);
+      await expect(first.locator(".ssd-attempt-card__score")).toHaveText("88");
+      await expect(second.locator(".ssd-attempt-card__score")).toHaveText("90");
+      await drawer.getByRole("button", { name: "답안 상세 보기" }).click();
+      const dialog = page.getByRole("dialog", { name: /자동저장학생1 답안 상세/ });
+      const summary = dialog.getByRole("status", { name: "실시 차시" });
+      await expect(dialog.getByRole("button", { name: /2차 재시험/ })).toBeVisible();
+      if (conflict) await expect(summary).toHaveCount(0);
+      else await expect(summary).toContainText(regular.title);
+      await dialog.getByRole("button", { name: /2차 재시험/ }).click();
+      await expect(summary).toContainText(supplement.title);
+      await expect(dialog.getByRole("button", { name: "실시 차시 기록" })).toHaveCount(0);
+      expect(posts).toEqual([
+        { session_ids: joint ? [9002, 9003] : [9003], revision: oldRevision, confirmed: true },
+        ...(conflict ? [{ session_ids: [9003], revision: newRevision, confirmed: true }] : []),
+      ]);
+      expect(scorePatches).toHaveLength(0);
+      expect(retakePatches).toHaveLength(0);
+    });
+  }
+
   test("학생 상세 2차 재시험은 당시 만점을 보존해 수정한다", async ({ page }) => {
     await openScores(page, {
       initialScores: [97, 100],
@@ -2767,6 +2890,7 @@ test.describe("성적 입력 잠금과 Excel 단축키", () => {
     const secondAttempt = drawer.locator(".ssd-attempt-card").filter({ hasText: "2차 재시험" });
     await expect(firstAttempt.locator(".ssd-attempt-card__max")).toHaveText("/ 105");
     await expect(secondAttempt.locator(".ssd-attempt-card__max")).toHaveText("/ 97");
+    await expect(drawer.getByRole("button", { name: "실시 차시 기록" })).toHaveCount(0);
 
     await secondAttempt.getByTitle("점수 수정").click();
     const retakeScoreInput = secondAttempt.getByRole("spinbutton").first();
