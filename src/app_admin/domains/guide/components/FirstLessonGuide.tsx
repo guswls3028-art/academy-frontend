@@ -47,13 +47,14 @@ function LessonEntry(props: EntryProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <section className={styles.guide} aria-label="첫 수업 준비 확인">
+    <section className={styles.guide} aria-label="첫 수업 준비 확인" data-expanded={open}>
       <div className={styles.row}>
         <button type="button" className={styles.primary} aria-expanded={open} aria-controls={id}
+          aria-describedby={`${id}-detail`}
           onClick={() => setOpen(value => !value)}>
           {open ? "준비 확인 닫기" : "첫 수업 이어가기"}
         </button>
-        <span>{open ? "저장한 뒤 이 안내로 돌아와 다시 열면 결과를 확인할 수 있어요." : "학생 한 명의 수강부터 첫 출결까지 확인합니다."}</span>
+        <span id={`${id}-detail`}>{open ? "저장한 뒤 이 안내로 돌아와 다시 열면 결과를 확인할 수 있어요." : "학생 한 명의 수강부터 첫 출결까지 확인합니다."}</span>
       </div>
       <div id={id} hidden={!open}>
         {open && <LessonPanel {...props} />}

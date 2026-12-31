@@ -1,6 +1,7 @@
 .guide {
   min-width: 0;
-  margin: 0 0 12px;
+  margin: 0;
+  flex-basis: 100%;
   padding: 8px 14px;
   border-inline-start: 3px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 5%, var(--paper));
@@ -62,6 +63,18 @@
 .next > p { flex-basis: 100%; }
 .next > p a { display: inline; padding: 0; }
 .next strong { display: block; margin-bottom: 4px; font-size: 17px; }
+
+/* The closed entry shares the shortcut row, leaving the lesson links in view. */
+@container (min-width: 701px) {
+  .guide[data-expanded="false"] {
+    flex: 0 0 auto;
+    margin-block: -4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .guide[data-expanded="false"] .row > span { display: none; }
+}
 
 @container (max-width: 580px) {
   .guide { padding: 8px 10px; }

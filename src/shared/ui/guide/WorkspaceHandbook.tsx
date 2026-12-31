@@ -137,11 +137,13 @@ export default function WorkspaceHandbook({ mobileTeacher = false, menuItems, fi
             aria-label={`${book.title} PDF 다운로드`}><span>{book.title}&nbsp;</span>PDF 다운로드</a>
         </div>
       </header>
-      {key === "teacher" && <nav className={styles.shortcuts} aria-label="추천 읽기 순서">
-        {teacherShortcuts.map(item => <button type="button" key={item.chapterId}
-          onClick={() => turn("teacher", item.index, item.chapterId)}>{item.label} <span aria-hidden="true">→</span></button>)}
-      </nav>}
-      {key === "teacher" && chapter.id === "first" && index < 5 && firstLesson}
+      {key === "teacher" && <div className={styles.recommended}>
+        <nav className={styles.shortcuts} aria-label="추천 읽기 순서">
+          {teacherShortcuts.map(item => <button type="button" key={item.chapterId}
+            onClick={() => turn("teacher", item.index, item.chapterId)}>{item.label} <span aria-hidden="true">→</span></button>)}
+        </nav>
+        {chapter.id === "first" && index < 5 && firstLesson}
+      </div>}
       <div className={styles.paper}>
         <nav className={styles.contents} aria-label={`${book.title} 목차`}>
           {key === "teacher" ? <label className={styles.chapterPicker}>
