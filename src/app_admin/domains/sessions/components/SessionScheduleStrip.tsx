@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/ds';
 import { SESSION_SCHEDULE_DAY_LIMIT, sessionSchedulesKey, type SessionSchedule, type SessionSchedules } from '@/shared/api/contracts/sessionSchedules';
 import { feedback } from '@/shared/ui/feedback/feedback';
 import { SessionScheduleNavigationContext, type ScheduleManagementReadiness, type SessionScheduleAction, type SessionScheduleGuard } from '@/shared/hooks/useSessionScheduleScope';
+import SessionWork from './SessionWork';
 import { SessionScheduleControlsContext } from './sessionScheduleControlsContext';
 import SessionScheduleManager from './SessionScheduleManager';
 import SessionScheduleTransfer from './SessionScheduleTransfer';
@@ -194,7 +195,10 @@ export default function SessionScheduleStrip({ sessionId, lectureId, sessionDate
         openManager: () => requestManager(),
         prepareTransition: prepare,
       }}>
-        {children}
+        <SessionWork sessionId={sessionId} lectureId={lectureId} schedule={scope} blocked={blocked}
+          editing={managementReadiness !== 'ready' || preparing}>
+          {children}
+        </SessionWork>
         {data && <SessionScheduleManager open={open} addRequest={addRequest} editDayId={editDayId} onClose={() => setOpen(false)} sessionId={sessionId} lectureId={lectureId} sessionDate={sessionDate} sessionOrder={sessionOrder} data={data} onSaved={saved} assignmentBusy={transferBusy} />}
         {data && transferOpen && <SessionScheduleTransfer sessionId={sessionId} data={data} scope={scope} busy={transferBusy} setBusy={setTransferBusy} onClose={() => setTransferOpen(false)} onSaved={saved} />}
       </SessionScheduleControlsContext.Provider>

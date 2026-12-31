@@ -157,6 +157,11 @@ export default function SessionScoresEntryPage({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const workExam = searchParams.get("workExam");
+  const workEnrollment = searchParams.get("workEnrollment");
+  const workReason = searchParams.get("workReason");
+  const workSubmission = searchParams.get("workSubmission");
+  const openedWork = useRef(false);
   const schedule = useSessionScheduleScope();
   const numericSessionId = Number(sessionIdParam);
   const numericLectureId = Number(lectureIdParam);
@@ -255,10 +260,12 @@ export default function SessionScoresEntryPage({
     gradingMode: "written" | "mixed";
     manualGradingMethod: "correctness" | "score";
     focusEnrollmentId?: number;
+    requireFocusEnrollment?: boolean;
   } | null>(null);
   const [omrReviewExam, setOmrReviewExam] = useState<{
     examId: number;
     title: string;
+    workTarget?: { submissionId?: number };
   } | null>(null);
   const [omrUploadExam, setOmrUploadExam] = useState<SessionOmrUploadTarget | null>(null);
   const [manualGradingDirty, setManualGradingDirty] = useState(false);
@@ -639,7 +646,7 @@ export default function SessionScoresEntryPage({
     }
   };
 
-  const isBlankScoreSheet = useMemo(() => isCompletelyBlankScoreSheet(data), [data]);
+  const isBlankScoreSheet = useMemo(() => !workExam && isCompletelyBlankScoreSheet(data), [data, workExam]);
 
   const activeReviewFilter = summaryColumnMode === "exam_wrong" ? examReviewFilter : "all";
   const examReviewOverview = useMemo(() => {
@@ -1105,6 +1112,38 @@ export default function SessionScoresEntryPage({
     openPendingSubjectiveGradingRef.current = openPendingSubjectiveGrading;
     openExamGradingRef.current = openExamGrading;
   });
+
+  useEffect(() => {
+    if (!workExam || openedWork.current || !data || isLoading || isFetching || isError
+      || recoveryBlocked || draft.isStartingEdit || isSaving) return;
+    openedWork.current = true;
+    const enrollmentId = Number(workEnrollment);
+    const examId = Number(workExam);
+    const exam = examOptions.find(option => option.exam_id === examId);
+    const row = data.rows.find(student => student.enrollment_id === enrollmentId);
+    const block = row?.exams.find(entry => entry.exam_id === examId)?.block;
+    if (!exam || !row || block?.grading_status !== "subjective_pending" || block.grading_pending_reason !== workReason) {
+      setGradingEntryError("채점할 대상이 바뀌었습니다. 원래 차시에서 명단을 다시 확인해 주세요.");
+      return;
+    }
+    if (isEditMode || draft.hasPendingChanges || draft.activeEditors.some(editor => editor.active_cell?.enrollmentId === enrollmentId)) {
+      setGradingEntryError("이 학생의 점수를 편집 중입니다. 저장을 마친 뒤 원래 목록에서 다시 열어 주세요.");
+      return;
+    }
+    const gradingMode = resolveExamGradingMode(exam);
+    if (workReason === "subjective_pending" && gradingMode !== "choice") {
+      setGradingExam({
+        examId, title: exam.title, gradingMode, focusEnrollmentId: enrollmentId, requireFocusEnrollment: true,
+        manualGradingMethod: exam.manual_grading_method ?? "score",
+      });
+    } else if ((workReason === "objective_pending" || workReason === "manual_review_required") && gradingMode !== "written") {
+      const submissionId = workReason === "manual_review_required" ? Number(workSubmission) : undefined;
+      setOmrReviewExam({ examId, title: exam.title, workTarget: { submissionId } });
+    } else {
+      setGradingEntryError("시험의 채점 방식과 대기 상태가 다릅니다. 시험 설정을 확인해 주세요.");
+    }
+  }, [data, draft.activeEditors, draft.hasPendingChanges, draft.isStartingEdit, examOptions, isEditMode, isError,
+    isFetching, isLoading, isSaving, recoveryBlocked, workEnrollment, workExam, workReason, workSubmission]);
 
   useEffect(() => {
     if (!searchParams.has("omrReviewExamId") || isLoading || isError || recoveryBlocked) return;
@@ -2123,6 +2162,7 @@ export default function SessionScoresEntryPage({
                   key={gradingExam.examId}
                   examId={gradingExam.examId}
                   focusEnrollmentId={gradingExam.focusEnrollmentId}
+                  requireFocusEnrollment={gradingExam.requireFocusEnrollment}
                   showUnavailableState
                   onDirtyChange={setManualGradingDirty}
                   onApplied={() => {
@@ -2156,6 +2196,9 @@ export default function SessionScoresEntryPage({
           <OmrReviewWorkspace
             examId={omrReviewExam.examId}
             examTitle={omrReviewExam.title}
+            sessionId={omrReviewExam.workTarget ? numericSessionId : undefined}
+            initialSubmissionId={omrReviewExam.workTarget?.submissionId}
+            exactInitialSelection={!!omrReviewExam.workTarget}
             open
             onOpenUpload={() => setOmrUploadExam({
               examId: omrReviewExam.examId,

@@ -1,0 +1,65 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.strip > button:not(:global(.ds-button)) {
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.strip button strong { margin-left: 4px; color: var(--color-brand-primary); }
+.strip > .all { margin-left: auto; }
+.strip > button:not(:global(.ds-button)):hover, .section a:hover {
+  background: color-mix(in srgb, var(--color-brand-primary) 7%, var(--color-bg-surface));
+}
+.strip button:focus-visible, .section a:focus-visible { outline: 2px solid var(--color-brand-primary); }
+.note { margin: 0 0 8px; color: var(--color-text-secondary); font-size: 13px; }
+.mark {
+  padding: 16px;
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.mark h2 { font-size: 16px; margin-bottom: 12px; font-weight: 700; }
+.mark :global(.attendance-status-options) {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+}
+.mark button { min-height: 44px; }
+.mark :global(.attendance-status-saving) { grid-column: 1 / -1; }
+.section { margin-bottom: 16px; font-size: 14px; overflow-wrap: anywhere; }
+.section h3 { font-size: 14px; font-weight: 700; margin: 0 0 5px; }
+.section p { color: var(--color-text-secondary); }
+.section ul { list-style: none; margin: 0; padding: 0; }
+.section li > :is(a, div) {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--color-text-primary);
+  border-bottom: 1px solid var(--color-border-divider);
+}
+.section strong { min-width: 5em; }
+.section a span:last-child { flex: none; margin-left: auto; color: var(--color-brand-primary); }
+@media (max-width: 640px) {
+  .strip > button[data-primary="false"] { display: none; }
+  .strip > button:not(:global(.ds-button)) { min-height: 44px; padding-inline: 8px; }
+  .section li > :is(a, div) { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .strip button, .section a { transition: background-color 130ms ease, transform 130ms ease; }
+  .strip button:active, .section a:active { transform: translateY(1px); }
+}

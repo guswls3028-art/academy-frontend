@@ -1,6 +1,7 @@
 // PATH: src/app_admin/domains/sessions/queryKeys.ts
 
 export const adminSessionQueryKeys = {
+  workRoster: (scope: object) => ["session-work-roster", scope] as const,
   session: ["session"] as const,
   sessionDetail: (sessionId: number | null | undefined) => ["session", sessionId] as const,
   lecture: (lectureId: number | null | undefined) => ["lecture", lectureId] as const,

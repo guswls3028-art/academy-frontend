@@ -199,6 +199,7 @@ export default function SessionAttendancePage({
   });
 
   const updateStatus = useMutation({
+    mutationKey: ["session-attendance-change", sessionId],
     mutationFn: ({ id, ...payload }: {
       id: number;
       status: string;

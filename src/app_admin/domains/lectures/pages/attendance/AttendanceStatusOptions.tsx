@@ -9,10 +9,11 @@ type Props = {
   studentName: string;
   value: AttendanceStatus;
   pending: boolean;
+  initialMark?: boolean;
   onChange: (status: AttendanceStatus) => void;
 };
 
-export default function AttendanceStatusOptions({ studentName, value, pending, onChange }: Props) {
+export default function AttendanceStatusOptions({ studentName, value, pending, initialMark, onChange }: Props) {
   return (
     <div
       className="attendance-status-options"
@@ -21,6 +22,7 @@ export default function AttendanceStatusOptions({ studentName, value, pending, o
       onClick={(event) => event.stopPropagation()}
     >
       {ORDERED_ATTENDANCE_STATUS.map((code) => {
+        if (initialMark && (code === "UNSET" || code === "SECESSION")) return null;
         const { label, tone } = ATTENDANCE_META[code];
         const selected = value === code;
         return (
