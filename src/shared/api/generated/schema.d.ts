@@ -3597,7 +3597,7 @@ export interface paths {
          * @description 강의 엑셀 수강등록 — 워커 전담.
          *     API는 파일 수신 → R2 엑셀 버킷 업로드 → SQS EXCEL_PARSING job 등록만 수행하며,
          *     파싱·등록 로직은 워커에서만 실행됩니다 (구조적으로 API에서 동기 처리 불가).
-         *     POST: multipart/form-data — file (엑셀), lecture_id, session_id(선택)
+         *     POST: multipart/form-data — file (엑셀), lecture_id, session_id(선택), worksheet_name(명단 시트)
          *     학생 명부에 이미 등록된 학생만 학생번호 exact 우선, 학생번호가 없으면
          *     exact 이름·정규화 학부모 전화번호로 매칭합니다.
          *     응답: { "job_id": str } → 클라이언트는 excel_job_status 로 폴링.
@@ -16588,6 +16588,7 @@ export interface components {
             file: string;
             lecture_id: number;
             session_id?: number;
+            worksheet_name?: string;
         };
         EnrollmentNoticeDelivery: {
             log_id: number | null;
@@ -21947,12 +21948,15 @@ export interface components {
             sheet: number;
         };
         QuestionImageList: {
+            can_add: boolean;
+            explanation_uses_problem_source: boolean;
             items: components["schemas"]["QuestionImageRow"][];
             sources: string[];
             status: string;
         };
         QuestionImageRow: {
             explanation_image_url: string;
+            explanation_page_index: number | null;
             id: number;
             image_version: string;
             number: number;
@@ -24876,6 +24880,20 @@ export interface components {
             /** @description 학생이 시험을 연 차시. 일반 시험 목록에서는 생략 */
             entry_session_id?: number | null;
             expected_attempt_count?: number | null;
+        };
+        StudentExcelUploadAccepted: {
+            readonly job_id: string;
+            readonly status: components["schemas"]["EnrollmentExcelUploadAcceptedStatusEnum"];
+        };
+        StudentExcelUploadRequest: {
+            /** Format: binary */
+            file: string;
+            initial_password?: string;
+            initial_password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            parent_initial_password?: string;
+            parent_initial_password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            worksheet_name?: string;
         };
         StudentFee: {
             /**
@@ -47855,18 +47873,16 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StudentDetailRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["StudentDetailRequest"];
-                "multipart/form-data": components["schemas"]["StudentDetailRequest"];
+                "multipart/form-data": components["schemas"]["StudentExcelUploadRequest"];
             };
         };
         responses: {
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudentDetail"];
+                    "application/json": components["schemas"]["StudentExcelUploadAccepted"];
                 };
             };
         };

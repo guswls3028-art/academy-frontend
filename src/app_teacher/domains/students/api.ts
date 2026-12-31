@@ -207,8 +207,9 @@ export async function exportStudentsExcel() {
 export async function uploadStudentBulkExcel(
   file: File,
   passwordSettings: RegistrationPasswordChoice,
+  worksheetName: string,
 ) {
-  return uploadStudentBulkFromExcel(file, passwordSettings);
+  return uploadStudentBulkFromExcel(file, passwordSettings, worksheetName);
 }
 
 /* ─── 학생 삭제 (soft delete) ─── */

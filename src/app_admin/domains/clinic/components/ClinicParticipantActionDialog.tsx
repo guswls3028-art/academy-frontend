@@ -19,6 +19,7 @@ export type ClinicParticipantActionPayload = {
 type Props = {
   action: ClinicParticipantAction;
   participantName: string;
+  contacts?: Array<{ role: "student" | "parent"; phone: string }>;
   reminderDeadline?: number;
   withoutArrival?: boolean;
   arrivalLabel?: string;
@@ -88,6 +89,7 @@ function ActionIcon({ action }: { action: ClinicParticipantAction }) {
 export default function ClinicParticipantActionDialog({
   action,
   participantName,
+  contacts,
   reminderDeadline,
   withoutArrival = false,
   arrivalLabel,
@@ -105,6 +107,14 @@ export default function ClinicParticipantActionDialog({
     : ACTION_COPY[action];
   const studentFirst = useJeongseongwonProgram();
   const [sendTo, setSendTo] = useState<ClinicRecipient>(() => studentFirst ? "student" : defaultRecipient(action));
+  const studentContact = contacts?.find(c => c.role === "student");
+  const parentContact = contacts?.find(c => c.role === "parent");
+  const recipientHint = sendTo === "parent"
+    ? parentContact ? "학부모 번호로만 보냅니다." : "학부모 번호가 없어 보낼 수 없습니다."
+    : !studentContact
+      ? parentContact ? "학생 개인 번호가 없어 학부모 번호로 대신 보냅니다." : "등록된 수신 번호가 없습니다."
+      : sendTo === "student" ? "학생 개인 번호로 보냅니다."
+        : parentContact ? "학생과 학부모 번호로 보냅니다." : "학부모 번호가 없어 학생만 받을 수 있습니다.";
   const [mode, setMode] = useState<"once" | "repeat">("once");
   const [intervalMinutes, setIntervalMinutes] = useState("60");
   const [repeatUntil, setRepeatUntil] = useState("22:00");
@@ -240,6 +250,7 @@ export default function ClinicParticipantActionDialog({
                 </label>
               ))}
             </div>
+            {studentFirst && <p role="status" className={styles.note}>{contacts ? recipientHint : "학생 개인 번호가 없으면 학부모 번호로 대신 보냅니다."}</p>}
             <p className={styles.note}>승인된 공용 알림톡 양식이 없으면 발송하지 않습니다.</p>
           </fieldset>}
 

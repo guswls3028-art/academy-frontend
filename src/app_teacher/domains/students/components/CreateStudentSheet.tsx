@@ -1,3 +1,6 @@
+import { schoolLevelFromName, gradeError } from "@/shared/product/students/schoolLevel";
+import type { StudentSchoolType } from "@/shared/api/contracts/students";
+import { SchoolLevelField } from "./SchoolLevelField";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { contactError } from "@/shared/product/students/contactError";
 import { NoStudentPhone } from "@/shared/product/students/StudentContact";
@@ -34,27 +37,26 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
   const [noPhone, setNoPhone] = useState(false);
   const [phone, setPhone] = useState("");
   const [parentPhone, setParentPhone] = useState("");
+  const [schoolType, setSchoolType] = useState<StudentSchoolType>("HIGH");
   const [school, setSchool] = useState("");
   const [grade, setGrade] = useState("");
   const [gender, setGender] = useState<"M" | "F" | "">("");
   const [submitError, setSubmitError] = useState("");
   const [createdStudent, setCreatedStudent] = useState<ClientStudent | null>(null);
 
-  function normalizePhone(value: string): string {
-    return value.replace(/\D/g, "").slice(0, 11);
-  }
-
-  function inferSchoolType(value: string): "HIGH" | "MIDDLE" | "ELEMENTARY" {
-    const trimmed = value.trim();
-    if (trimmed.endsWith("초")) return "ELEMENTARY";
-    if (trimmed.endsWith("중")) return "MIDDLE";
-    return "HIGH";
+  function normalizePhone(value: string) {
+    return value.replace(/[\s-]/g, "");
   }
 
   function validate(): string | null {
     const normalizedPhone = normalizePhone(phone);
     const normalizedParentPhone = normalizePhone(parentPhone);
     if (!name.trim()) return "이름을 입력해 주세요.";
+    if (normalizedPhone.length > 11 || normalizedParentPhone.length > 11) {
+      return "입력한 전화번호가 너무 깁니다. 010을 포함해 11자리로 입력해 주세요.";
+    }
+    const invalidGrade = gradeError(grade, schoolType);
+    if (invalidGrade) return invalidGrade;
     if (jsw) return contactError(normalizedPhone, normalizedParentPhone, noPhone);
     if (!/^010\d{8}$/.test(normalizedParentPhone)) {
       return "학부모 전화번호를 010 뒤 8자리로 입력해 주세요.";
@@ -80,7 +82,7 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
         studentPhone: normalizedPhone,
         parentPhone: normalizedParentPhone,
         school: school.trim(),
-        schoolType: inferSchoolType(school),
+        schoolType,
         grade: grade.trim(),
         gender: gender || undefined,
         active: true,
@@ -109,11 +111,12 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
 
   const resetAndClose = () => {
     setNoPhone(false); setName(""); setPhone(""); setParentPhone("");
-    setSchool(""); setGrade(""); setGender("");
+    setSchool(""); setSchoolType("HIGH"); setGrade(""); setGender("");
     setSubmitError(""); setCreatedStudent(null);
     onClose();
   };
-  const formReady = validate() === null;
+  const validationError = validate();
+  const formReady = !validationError;
   const requestClose = useConfirmBeforeClose(
     !createdStudent && Boolean(name || phone || parentPhone || school || grade || gender),
     mutation.isPending || confirming, resetAndClose,
@@ -193,8 +196,9 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
       ) : (
       <fieldset disabled={mutation.isPending} className="flex min-w-0 flex-col gap-2.5 border-0 m-0" style={{ padding: "var(--tc-space-3) 0" }}>
         <Field label="이름 *" value={name} onChange={setName} placeholder="학생 이름" />
+        {validationError && (name || phone || parentPhone || grade) && <p role="status" className="text-[12px] font-semibold">{validationError}</p>}
         <p className="text-[11px]">{jsw ? "등록 전에 초기 비밀번호를 선택합니다." : "초기 비밀번호는 등록 마지막 확인창에서 학생·학부모 각각 선택합니다."}</p>
-        <div className="flex gap-2">
+        <div className={jsw ? "flex flex-col gap-2" : "flex gap-2"}>
           {jsw && <NoStudentPhone checked={noPhone} onChange={checked => { setNoPhone(checked); if (checked) setPhone(""); }} />}
           {!noPhone && <Field label={jsw ? "학생 전화 (필수)" : "학생 전화 (로그인 ID)"} value={phone} onChange={setPhone} placeholder="010-" type="tel" />}
           <Field label={jsw && !noPhone ? "학부모 전화 (선택)" : "학부모 전화"} value={parentPhone} onChange={setParentPhone} placeholder="010-" type="tel" />
@@ -230,9 +234,14 @@ export default function CreateStudentSheet({ open, onClose }: Props) {
           </div>
         </div>
         <div className="flex gap-2">
-          <Field label="학교" value={school} onChange={setSchool} placeholder="학교명" />
+          <Field label="학교" value={school} onChange={value => {
+            setSchool(value);
+            setSchoolType(previous => schoolLevelFromName(value) ?? previous);
+          }} placeholder="학교명" />
           <Field label="학년" value={grade} onChange={setGrade} placeholder="예: 1" />
         </div>
+
+        <SchoolLevelField value={schoolType} onChange={setSchoolType} />
 
         {/* Gender */}
         <div>

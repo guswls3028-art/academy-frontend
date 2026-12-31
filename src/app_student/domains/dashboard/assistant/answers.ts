@@ -16,7 +16,16 @@ const videos: Destination = ["영상 보기", "/student/video"];
 const guide: Destination = ["사용 가이드", "/student/guide"];
 
 // Only match supported student actions. The question never supplies a URL or an account.
-export function replyTo(question: string): Reply {
+export function messageSettings(parent: boolean): Exclude<Reply, "pending"> {
+  return {
+    text: "이 창을 닫고 화면 상단 ‘메시지 알림’에서 ‘설정’을 눌러 주세요. " + (parent
+      ? "이 기기에서 학부모님께 직접 보낸 메시지 알림을 받을 수 있어요."
+      : "이 기기에서 선생님의 메시지와 미제출 알림을 설정할 수 있어요."),
+    links: [],
+  };
+}
+
+export function replyTo(question: string, jsw = false): Reply {
   const q = question.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
   const homework = /과제|숙제|숙재|풀이|homework/.test(q);
   const report = /성적표|내신|학교성적|모의고사/.test(q);
@@ -25,6 +34,7 @@ export function replyTo(question: string): Reply {
   if (/친구|다른학생|다른사람|대신|제출해줘|풀어줘|정답알려/.test(q)) {
     return answer("내 계정의 할 일과 메뉴 위치를 안내해요. 제출이나 응시는 해당 화면에서 직접 해 주세요.", ["제출 메뉴", "/student/submit"], guide);
   }
+  if (jsw && /알림|푸시/.test(q) && !/답변/.test(q)) return messageSettings(false);
   if (/알림|푸시/.test(q) && (homework || /미제출|설정|켜|끄|꺼|구독|받|시험|설문|성적표/.test(q))) {
     return answer("이 창 위쪽 ‘미제출 알림’을 열면 이 기기에서 알림을 켜거나 끌 수 있어요. 과제·시험·성적표·설문에 남은 일이 있으면 선생님이 정한 시각에 알려드려요.");
   }

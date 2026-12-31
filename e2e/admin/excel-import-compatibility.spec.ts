@@ -5,7 +5,7 @@ import { File as NodeFile } from "node:buffer";
 import { expect, test } from "../fixtures/strictTest";
 import { loadImportWorkbook, MAX_IMPORT_BYTES } from "../../src/shared/utils/excelImport";
 import { readFirstWorksheetRows } from "../../src/shared/utils/excelWorkbook";
-import { parseStudentExcel } from "../../src/shared/product/students/studentExcel";
+import { parseStudentExcel, studentExcelPasswordOptions } from "../../src/shared/product/students/studentExcel";
 import { normalizeExcelPhone } from "../../src/shared/utils/excelPhone";
 import { readWorksheetRows } from "../../src/shared/utils/excelWorkbook";
 
@@ -29,27 +29,78 @@ test("전화 관계표시는 허용된 한쪽 라벨과 단일 번호만 정규�
   }
 });
 
-test("시트 점수는 헤더 뒤 50행만 비교해 워커와 동일한 활성 명단을 고른다", async () => {
+test("행 수와 활성 여부가 달라도 여러 명단이면 직접 선택한다", async () => {
   const workbook = new ExcelJS.Workbook();
   for (const count of [50, 60]) {
     const sheet = workbook.addWorksheet(`명단${count}`);
     sheet.addRow(["이름", "학부모전화번호"]);
     for (let i = 0; i < count; i += 1) sheet.addRow([`학생${count}-${i}`, "01012345678"]);
   }
-  const parsed = await parseStudentExcel(new NodeFile([await workbook.xlsx.writeBuffer()], "명단선택.xlsx") as unknown as File);
+  const file = new NodeFile([await workbook.xlsx.writeBuffer()], "명단선택.xlsx") as unknown as File;
+  await expect(parseStudentExcel(file)).rejects.toThrow("시트가 여러 개");
+  const parsed = await parseStudentExcel(file, true, false, async (names) => {
+    expect(names).toEqual(["명단50", "명단60"]);
+    return names[0];
+  });
+  expect(parsed.worksheetName).toBe("명단50");
   expect(parsed.rows).toHaveLength(50);
   expect(parsed.rows[0].name).toBe("학생50-0");
 });
 
-test("100번째 행의 헤더도 다음 50행을 표본으로 비교한다", async () => {
+test("100번째 행의 헤더도 선택 대상에 포함한다", async () => {
   const workbook = new ExcelJS.Workbook();
   workbook.addWorksheet("적은명단").addRows([["이름", "학부모전화번호"], ["적은학생", "01012345678"]]);
   const sheet = workbook.addWorksheet("뒤쪽헤더");
   sheet.getRow(100).values = ["이름", "학부모전화번호"];
   for (let i = 0; i < 5; i += 1) sheet.addRow([`선택학생${i}`, "01012345678"]);
-  const parsed = await parseStudentExcel(new NodeFile([await workbook.xlsx.writeBuffer()], "뒤쪽헤더.xlsx") as unknown as File);
+  const parsed = await parseStudentExcel(new NodeFile([await workbook.xlsx.writeBuffer()], "뒤쪽헤더.xlsx") as unknown as File,
+    true, false, async (names) => names[1]);
   expect(parsed.rows).toHaveLength(5);
   expect(parsed.rows[0].name).toBe("선택학생0");
+});
+
+test("숨김 명단을 제외하고 학부모 번호가 있는 행만 학부모 비밀번호 방식을 확인한다", async () => {
+  const workbook = new ExcelJS.Workbook();
+  const roster = workbook.addWorksheet("현재");
+  roster.addRows([
+    ["이름", "학생전화번호", "학부모전화번호", "학교"],
+    ["현재학생", "01012345678", "", "고양중학교"],
+    ["학생", "01066779988", "01023456789", "중앙고등학교"],
+  ]);
+  for (const state of ["hidden", "veryHidden"] as const) {
+    workbook.addWorksheet(state, { state }).addRows([
+      ["이름", "학생전화번호", "학부모전화번호"],
+      ["이전학생", "01033334444", "01022223333"],
+    ]);
+  }
+  const file = new NodeFile([await workbook.xlsx.writeBuffer()], "현재.xlsx") as unknown as File;
+  const parsed = await parseStudentExcel(file, true, true);
+  expect(parsed.worksheetName).toBe("현재");
+  expect(parsed.rows.map((row) => row.schoolType)).toEqual(["MIDDLE", "HIGH"]);
+  expect(studentExcelPasswordOptions(parsed.rows, true)).toMatchObject({
+    studentPhoneAvailable: true, skipParent: false, parentPhoneAvailable: true, parentAccountRowCount: 1,
+  });
+  expect(studentExcelPasswordOptions(parsed.rows.slice(0, 1), true).skipParent).toBe(true);
+});
+
+test("병합된 연락처는 복사하지 않고 셀 위치를 알려 준다", async () => {
+  const workbook = new ExcelJS.Workbook();
+  const roster = workbook.addWorksheet("학생목록");
+  roster.addRows([
+    ["작성 안내"],
+    ["이름", "학생전화번호", "학부모전화번호"],
+    ["학생1", "01012345678", "01023456789"],
+    ["학생2", "01066779988", ""],
+  ]);
+  roster.mergeCells("A1:C1");
+  roster.mergeCells("C3:C4");
+  const file = async () => new NodeFile([await workbook.xlsx.writeBuffer()], "병합.xlsx") as unknown as File;
+  for (const studentFirst of [true, false]) {
+    await expect(parseStudentExcel(await file(), true, studentFirst)).rejects.toThrow(/학생목록.*C3.*병합/);
+  }
+  roster.unMergeCells("C3:C4");
+  roster.getCell("C4").value = "01023456789";
+  expect((await parseStudentExcel(await file())).rows).toHaveLength(2);
 });
 
 test("관계표시 전화는 등록하고 소수·복수 번호 행은 위치를 보존해 수정한다", async () => {

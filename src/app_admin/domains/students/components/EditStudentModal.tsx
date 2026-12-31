@@ -17,6 +17,7 @@ import {
 } from "../api/students.api";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
+import { schoolLevelFromName } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { adminStudentsQueryKeys } from "../queryKeys";
 import StudentCustomFieldsForm from "./StudentCustomFieldsForm";
@@ -105,8 +106,8 @@ export default function EditStudentModal({
   onClose,
   onSuccess,
 }: Props) {
-  const slm = useSchoolLevelMode();
   const jsw = useJeongseongwonProgram();
+  const slm = useSchoolLevelMode(jsw);
   const [withoutPhone, setWithoutPhone] = useState(false);
   const [busy, setBusy] = useState(false);
   /** 400 응답 시 백엔드 필드별 에러 (backend key -> message). setFields 개념으로 매핑 */
@@ -145,10 +146,11 @@ export default function EditStudentModal({
     setForm((p) => {
       const next = { ...p, [name]: value };
       if (name === "school") {
-        const t = String(value ?? "").trim();
-        if (t.endsWith("고")) next.schoolType = "HIGH";
-        else if (t.endsWith("중")) next.schoolType = "MIDDLE";
-        else if (t.endsWith("초")) next.schoolType = "ELEMENTARY";
+        const level = schoolLevelFromName(value);
+        if (level && slm.schoolTypes.includes(level)) {
+          next.schoolType = level;
+          if (!slm.gradeRange(level).includes(Number(next.grade))) next.grade = "";
+        }
       }
       return next;
     });
@@ -361,7 +363,7 @@ export default function EditStudentModal({
             <div className="modal-form-row modal-form-row--1-auto-auto">
               <input
                 name="school"
-                placeholder={slm.mode === "elementary_middle" ? "학교명 (XX초·XX중 입력 시 자동 선택)" : "학교명 (XX고·XX중 입력 시 자동 선택)"}
+                placeholder={jsw ? "학교명 (초·중·고 자동 선택)" : slm.mode === "elementary_middle" ? "학교명 (XX초·XX중 입력 시 자동 선택)" : "학교명 (XX고·XX중 입력 시 자동 선택)"}
                 value={form.school ?? ""}
                 onChange={handleChange}
                 className="ds-input"

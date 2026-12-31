@@ -168,7 +168,7 @@ export default function ProtectedRoute({ allow, tenantOnly }: { allow: Role[]; t
     <Suspense fallback={<RouteFallback />}>
       <Outlet />
       {showPasswordRecommendation ? (
-        <AccountOnboardingPrompt password={{ onSuccess: logout, onDismiss: dismissPasswordRecommendation }} />
+        <AccountOnboardingPrompt password={{ onSuccess: logout, onDismiss: dismissPasswordRecommendation, owner: role === "owner" }} />
       ) : user.first_login_guide_required && !isStudentSupportSession ? (
         <AccountOnboardingPrompt guide={{
           username: user.username,

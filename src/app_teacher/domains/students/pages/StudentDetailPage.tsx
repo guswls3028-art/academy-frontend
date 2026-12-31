@@ -1,3 +1,6 @@
+import { schoolLevelFromName, gradeError } from "@/shared/product/students/schoolLevel";
+import type { StudentSchoolType } from "@/shared/api/contracts/students";
+import { SchoolLevelField } from "../components/SchoolLevelField";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { contactError } from "@/shared/product/students/contactError";
 import { NoStudentPhone } from "@/shared/product/students/StudentContact";
@@ -839,7 +842,7 @@ function EditStudentSheet({
   const [phone, setPhone] = useState(student?.studentPhone ?? "");
   const [parentPhone, setParentPhone] = useState(student?.parentPhone ?? "");
   const [school, setSchool] = useState(student?.school ?? "");
-  const schoolType = student?.schoolType ?? "HIGH";
+  const [schoolType, setSchoolType] = useState<StudentSchoolType>(student?.schoolType ?? "HIGH");
   const [grade, setGrade] = useState(student?.grade != null ? String(student.grade) : "");
   const [customFields, setCustomFields] = useState<StudentCustomFieldValues>(
     () => ({ ...student.customFields }),
@@ -852,29 +855,35 @@ function EditStudentSheet({
     setPhone(student.studentPhone ?? "");
     setParentPhone(student.parentPhone ?? "");
     setSchool(student.school ?? "");
+    setSchoolType(student.schoolType ?? "HIGH");
     setGrade(student.grade != null ? String(student.grade) : "");
     setCustomFields({ ...student.customFields });
   }, [open, student, jsw]);
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const issue = jsw && contactError(phone.replace(/\D/g, ""), parentPhone.replace(/\D/g, ""), noPhone);
+      const personal = phone.replace(/[\s-]/g, "");
+      const guardian = parentPhone.replace(/[\s-]/g, "");
+      const issue = gradeError(grade, schoolType) || (jsw && contactError(personal, guardian, noPhone));
       if (issue) throw new Error(issue);
+      if (!jsw && (!/^010\d{8}$/.test(guardian) || (personal && !/^010\d{8}$/.test(personal)))) {
+        throw new Error("학부모 번호와 입력한 학생 번호를 010 포함 11자리로 확인해 주세요.");
+      }
       return updateStudent(studentId, {
-      ...(jsw ? { no_phone: noPhone } : {}),
-      name,
-      phone,
-      parent_phone: parentPhone,
-      school_type: schoolType,
-      school,
-      school_class: student?.schoolClass ?? "",
-      grade,
-      custom_fields: Object.fromEntries(
-        customFieldDefinitions.map((definition) => [
-          definition.key,
-          customFields[definition.key] ?? null,
-        ]),
-      ),
+        ...(jsw ? { no_phone: noPhone } : {}),
+        name,
+        phone: personal,
+        parent_phone: guardian,
+        school_type: schoolType,
+        school,
+        school_class: student?.schoolClass ?? "",
+        grade,
+        custom_fields: Object.fromEntries(
+          customFieldDefinitions.map((definition) => [
+            definition.key,
+            customFields[definition.key] ?? null,
+          ]),
+        ),
       });
     },
     onSuccess: () => {
@@ -907,7 +916,11 @@ function EditStudentSheet({
         {jsw && <NoStudentPhone checked={noPhone} onChange={checked => { setNoPhone(checked); if (checked) setPhone(""); }} />}
         {!noPhone && <EditField label={jsw ? "학생 전화 (필수)" : "학생 전화"} value={phone} onChange={setPhone} type="tel" />}
         <EditField label={jsw && !noPhone ? "학부모 전화 (선택)" : "학부모 전화"} value={parentPhone} onChange={setParentPhone} type="tel" />
-        <EditField label="학교" value={school} onChange={setSchool} />
+        <EditField label="학교" value={school} onChange={value => {
+          setSchool(value);
+          setSchoolType(previous => schoolLevelFromName(value) ?? previous);
+        }} />
+        <SchoolLevelField value={schoolType} onChange={setSchoolType} />
         <EditField label="학년" value={grade} onChange={setGrade} />
         {customFieldDefinitions.map((definition) => (
           definition.fieldType === "select" ? (
