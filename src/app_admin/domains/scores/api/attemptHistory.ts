@@ -42,7 +42,7 @@ export async function fetchAttemptHistory(params: {
   exam_id?: number;
   homework_id?: number;
 }, scope: AttemptScope | null, signal?: AbortSignal): Promise<AttemptHistoryResponse> {
-  const res = await api.get("/results/admin/attempt-history/", {
+  const res = await api.get<AttemptHistoryResponse>("/results/admin/attempt-history/", {
     ...(scope ? createAuthSessionBoundConfig(scope.generation, signal, scope.tenant) : { signal }),
     params,
   });
