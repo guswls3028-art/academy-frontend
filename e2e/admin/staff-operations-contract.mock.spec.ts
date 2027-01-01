@@ -3218,6 +3218,7 @@ test.describe("정성원영어 직원 관리", () => {
       localStorage.setItem("tenant_code", tenant);
     }, { token, tenant });
     await page.setViewportSize({ width: 1366, height: 880 });
+    await installWorkspaceReadApiStubs(page);
     await mockStaffApi(page);
     const row = { staff_id: 71, staff_name: "모의조교", role: "ASSISTANT", date: "2026-08-21",
       started_at: "14:00:00", work_type: 21, break_started_at: "2026-08-21T15:00:00+09:00" };
@@ -3258,6 +3259,7 @@ test.describe("정성원영어 직원 관리", () => {
     const dialog = page.getByRole("dialog", { name: "직원 추가" });
     await expect(dialog.getByRole("radiogroup", { name: "직위 선택" }).getByRole("radio")).toHaveCount(3);
     await dialog.getByRole("radio", { name: /실장/ }).click();
+    await page.screenshot({ path: testInfo.outputPath(`position-${width}.png`), animations: "disabled" });
     await expect(dialog.getByRole("radio", { name: /일반 계정/ })).toHaveAttribute("aria-checked", "true");
     await expect(dialog.getByText("관리 권한", { exact: true })).toBeVisible();
     await dialog.locator("#staff-create-name").fill("모의실장");
