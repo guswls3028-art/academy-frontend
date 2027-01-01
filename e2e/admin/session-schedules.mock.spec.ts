@@ -1324,6 +1324,58 @@ for (const width of [1366, 1100, 390]) test(`관리자 오늘 수업은 반별 �
   await expect(brief).toContainText('출결 미입력0건');
 });
 
+for (const width of [1366, 390]) test(`출결 단일 학생 조회는 다른 학생과 불완전한 응답을 거절하고 빈 결과에서 복귀한다 ${width}px`, async ({ page }) => {
+  const mobile = width === 390;
+  await page.setViewportSize({ width, height: 900 });
+  const state = fixture(true);
+  state.config.schedules[1].enrollment_ids = [32, 33];
+  state.config.unassigned_enrollment_ids = [];
+  await install(page, state);
+  if (mobile) await page.route('**/api/v1/core/me/', route => route.fulfill({ json: {
+    id: 12, username: 'teacher', name: '선생님', is_staff: true, tenantRole: 'teacher', must_change_password: false,
+  } }));
+  const selected = { ...roster[1], id: 132, session: 9902, status: 'UNSET', name: roster[1].student_name };
+  const other = { ...roster[2], id: 133, session: 9902, status: 'UNSET', name: roster[2].student_name };
+  const url = BASE + (mobile ? '/workspace/mobile/attendance/9902' : path + '/attendance') + '?schedule=72&enrollment=32';
+  const control = (name: string) => mobile ? page.getByRole('button', { name: name + ' 출석 상태 변경' })
+    : page.getByRole('group', { name: name + ' 출결 상태 선택' });
+  const writes: string[] = [];
+  page.on('request', req => {
+    if (req.url().includes('/lectures/attendance/') && req.method() !== 'GET') writes.push(req.method());
+  });
+  let response: unknown;
+  await page.route('**/api/v1/lectures/attendance/?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('enrollment') || response === undefined) return route.fallback();
+    expect(params.get('enrollment')).toBe('32');
+    expect(params.get('schedule')).toBe('72');
+    return route.fulfill({ json: response });
+  });
+  for (const invalid of [
+    { count: 1, results: [other] }, { count: 1, results: [selected, other] },
+    { count: 0 }, { count: 1, results: [{ ...selected, session: 9903 }] },
+    { count: 1, results: [selected], next: '/next' },
+  ]) {
+    response = invalid;
+    await page.goto(url);
+    await expect(page.getByText(mobile ? '출석 명단을 불러오지 못했습니다' : '출결 데이터를 불러올 수 없습니다.')).toBeVisible();
+    await expect(control(selected.name)).toHaveCount(0);
+    await expect(control(other.name)).toHaveCount(0);
+  }
+  response = undefined;
+  await page.getByRole('button', { name: '다시 시도', exact: true }).click();
+  await expect(control(selected.name)).toBeVisible();
+  await expect(control(other.name)).toHaveCount(0);
+  response = { count: 0, next: null, results: [] };
+  await page.reload();
+  await expect(page.getByText('선택한 학생의 출결이 보이지 않습니다.')).toBeVisible();
+  await page.getByRole('button', { name: '전체 명단 보기' }).click();
+  await expect(page).toHaveURL(/\?schedule=72$/);
+  await expect(control(other.name)).toBeVisible();
+  await expect(control(selected.name)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
 for (const width of [1366, 1100, 390]) test(`오늘 미입력만 열어 같은 반의 학생을 저장하고 명단 차이는 따로 확인한다 ${width}px`, async ({ page }) => {
   const mobile = width === 390;
   const day = '2026-11-05';

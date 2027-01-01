@@ -486,9 +486,61 @@ async function verifyHomeworkFeedback(
         await gotoAndSettle(staffPage, `${QA_BASE}/workspace/lectures/${created.lectureId}/sessions/${created.sessionId}/scores`);
         const readyStudent = created.family!.students[0];
         const selection = (name: string) => staffPage.getByRole("checkbox", { name: `${name} 선택`, exact: true });
-        for (const student of [readyStudent, unenteredStudent, previewStudent]) await selection(student.name).check();
         const openAlimtalk = staffPage.getByRole("button", { name: "수업결과 알림톡 발송", exact: true });
         const composer = staffPage.getByRole("dialog", { name: "알림톡 발송" });
+        await test.step("저장 후 성적 재조회 중 선택을 바꾸면 이전 학생의 발송창이 열리지 않는다", async () => {
+          const ready = selection(readyStudent.name);
+          const unentered = selection(unenteredStudent.name);
+          await ready.check();
+          const scores = (url: URL) => url.pathname === `/api/v1${scoresPath}`;
+          const resume = Promise.withResolvers<void>();
+          let validated = false;
+          let held: Route | undefined;
+          // Only pause the refresh after the initial validation returned. Both reads
+          // still go through the isolated release guard and the actual score API.
+          const pauseRefresh = async (route: Route) => {
+            if (validated && !held && route.request().method() === "GET") {
+              held = route;
+              await resume.promise;
+            }
+            await route.fallback();
+          };
+          await staffPage.route(scores, pauseRefresh);
+          try {
+            await Promise.all([
+              staffPage.waitForResponse(response =>
+                scores(new URL(response.url())) && response.request().method() === "GET",
+              { timeout: 10_000 }).then(response => {
+                expect(response.status()).toBe(200);
+                validated = true;
+              }),
+              openAlimtalk.click(),
+            ]);
+            await expect.poll(() => Boolean(held)).toBe(true);
+            await expect(openAlimtalk).toHaveAttribute("aria-busy", "true");
+            await ready.uncheck();
+            await unentered.check();
+            await expect(openAlimtalk).toBeEnabled();
+            const finished = staffPage.waitForEvent("requestfinished", {
+              predicate: request => request === held?.request(), timeout: 10_000,
+            });
+            resume.resolve();
+            const refreshed = await finished;
+            expect((await refreshed.response())?.status()).toBe(200);
+          } finally {
+            resume.resolve();
+            await staffPage.unroute(scores, pauseRefresh);
+          }
+          await expect(composer).toBeHidden();
+          await openAlimtalk.click();
+          const issue = staffPage.getByRole("alert").filter({ hasText: "점수가 입력되지 않은 시험·과제가 1건" });
+          await expect(issue).toBeVisible();
+          await expect(issue).toContainText(unenteredStudent.name);
+          await expect(ready).not.toBeChecked();
+          await expect(unentered).toBeChecked();
+          await expect(composer).toBeHidden();
+        });
+        for (const student of [readyStudent, unenteredStudent, previewStudent]) await selection(student.name).check();
         await openAlimtalk.click();
         await expect(composer.getByText(/입력되지 않은 시험·과제가 1건/)).toContainText(unenteredStudent.name);
         await composer.getByRole("button", { name: "미입력 학생 선택 해제", exact: true }).click();
@@ -944,8 +996,21 @@ async function gradeHomework(
           });
         }
         gradingPhase = "reload";
-        await staffPage.reload({ waitUntil: "domcontentloaded" });
+        const [refreshed] = await Promise.all([
+          staffPage.waitForResponse(r => r.request().method() === "GET" &&
+            new URL(r.url()).pathname === `/api/v1/results/admin/sessions/${created.sessionId}/scores/`),
+          staffPage.reload({ waitUntil: "domcontentloaded" }),
+        ]);
+        expect(refreshed.status()).toBe(200);
+        const { rows } = await refreshed.json() as { rows: Array<{ enrollment_id: number }> };
+        expect(rows.filter(row => row.enrollment_id === created.enrollmentId)).toMatchObject([{
+          homework_progress_refresh: null,
+          homeworks: expect.arrayContaining([
+            expect.objectContaining({ homework_id: created.homeworkId, block: expect.objectContaining({ score: value }) }),
+          ]),
+        }]);
         await expect(cell).toContainText(String(value));
+        await expect(staffPage.getByText(/진도 반영 중|진도 반영 확인 필요/)).toHaveCount(0);
         await assertNoHorizontalOverflow(staffPage);
         await test.info().attach(`assistant-homework-grading-${width}`, {
           body: await staffPage.screenshot({ fullPage: true }), contentType: "image/png",

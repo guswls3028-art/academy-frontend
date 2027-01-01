@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from "react-router";
 import { useReviewChatAccess } from "@/shared/tenant/useReviewChatAccess";
+import StudentMessageSettings from "./StudentMessageSettings";
 import ReviewChat from "@/shared/ui/reviewChat/ReviewChat";
 
 export default function StaffReviewChatPage() {
@@ -10,5 +11,6 @@ export default function StaffReviewChatPage() {
   if (!access.staff || !access.user) {
     return <Navigate to={pathname.startsWith("/workspace/mobile/") ? "/workspace/mobile" : "/workspace/message/templates"} replace />;
   }
-  return <ReviewChat key={access.user.id} userId={access.user.id} staff />;
+  return <ReviewChat key={access.user.id} userId={access.user.id} staff
+    settingsAction={access.manageStudentPolicy ? <StudentMessageSettings userId={access.user.id} /> : undefined} />;
 }

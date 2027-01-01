@@ -13,6 +13,7 @@ export type PasswordChoiceOptions = {
   parentPhone?: string;
   studentPhoneAvailable?: boolean;
   parentPhoneAvailable?: boolean;
+  parentAccountRowCount?: number;
   studentPassword?: string;
   parentPassword?: string;
   studentAlreadySelected?: boolean;
@@ -90,6 +91,9 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
         return (
           <fieldset key={role} ref={(node) => { groups.current[role] = node ?? undefined; }} className="min-w-0 space-y-2 rounded-lg border border-[var(--color-border)] p-3">
             <legend className="px-1 font-semibold">{label} 초기 비밀번호</legend>
+            {role === "parent" && options.parentAccountRowCount != null && (
+              <p className="text-xs">학부모 번호가 있는 학생 {options.parentAccountRowCount}명의 새 학부모 계정에만 적용됩니다.</p>
+            )}
             {!options.publicSignup && <p className="text-xs">학원 기본 설정: {METHODS.find((method) => method.value === saved)?.label ?? "미설정"}</p>}
             <div className="grid grid-cols-3 gap-1.5">
               {METHODS.map((method) => (

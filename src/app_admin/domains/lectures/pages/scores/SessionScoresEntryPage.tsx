@@ -24,7 +24,6 @@ import { runWithScoreEditLease, trackScoreDraftWrite } from "@/shared/scoring/sc
 import {
   fetchSessionScores,
   type SessionScoreMeta,
-  type SessionScoreRow,
   type SessionScoresResponse,
   type SessionScoresExamReviewFilter,
   type SessionScoresSummaryColumnMode,
@@ -34,8 +33,9 @@ import { scoresQueryKeys } from "@/shared/api/queryKeys/scores";
 import { Button, EmptyState, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { getStoredTableOption, setStoredTableOption } from "@/shared/ui/domain";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter } from "@/shared/ui/modal";
-import { useSendMessageModal } from "@admin/domains/messages/context/SendMessageModalContext";
-import { collectHighestScores, usesVideoHomeworkLabelInScoreAlimtalk } from "@/shared/scoring/scoreReport";
+import { usesVideoHomeworkLabelInScoreAlimtalk } from "@/shared/scoring/scoreReport";
+import { useScoreAlimtalkPreparation } from "./useScoreAlimtalkPreparation";
+import { isScoreAlimtalkAttendance } from "./useScoreSelection";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { fetchSessionEnrollments } from "@/shared/api/contracts/sessionEnrollments";
 import { updateExamEnrollmentRows } from "@admin/domains/exams/api/examEnrollments";
@@ -70,11 +70,6 @@ type SessionScoresEntryPageProps = {
   onOpenCreateExam?: () => void;
   onOpenCreateHomework?: () => void;
 };
-
-function isScoreAlimtalkAttendance(row: SessionScoreRow, includeVideo: boolean): boolean {
-  return row.attendance_status === "PRESENT" || row.attendance_status === "LATE"
-    || (includeVideo && row.attendance_status === "ONLINE");
-}
 
 function getStoredSummaryColumnMode(
   storageKey: string | null,
@@ -177,24 +172,12 @@ export default function SessionScoresEntryPage({
   const defaultSummaryColumnMode: SessionScoresSummaryColumnMode =
     program?.feature_flags?.score_summary_column_default === "exam_wrong" ? "exam_wrong" : "verdict";
   const [searchInput, setSearchInput] = useState("");
-  const [selectedEnrollmentIds, setSelectedEnrollmentIds] = useState<number[]>([]);
+  const {
+    selectedEnrollmentIds, selectedIdSet, changeScoreSelection,
+    isPreparingScoreAlimtalk, scoreAlimtalkError, prepareScoreAlimtalk,
+  } = useScoreAlimtalkPreparation(numericSessionId, numericLectureId, schedule, includeVideoInScoreAlimtalk);
   const scoreAlimtalkHintId = useId();
   const [isDownloadingScoreExcel, setIsDownloadingScoreExcel] = useState(false);
-  const [isPreparingScoreAlimtalk, setIsPreparingScoreAlimtalk] = useState(false);
-  const [scoreAlimtalkError, setScoreAlimtalkError] = useState<string | null>(null);
-  const scoreAlimtalkRequestRef = useRef<symbol | null>(null);
-  const changeScoreSelection = useCallback((ids: number[] | ((current: number[]) => number[]), reason?: "roster") => {
-    setSelectedEnrollmentIds(ids);
-    // A fresh roster can prune ineligible rows during preparation. Keep checking the clicked selection.
-    if (reason === "roster") return;
-    scoreAlimtalkRequestRef.current = null;
-    setIsPreparingScoreAlimtalk(false);
-    setScoreAlimtalkError(null);
-  }, []);
-  useEffect(() => {
-    changeScoreSelection([]);
-    return () => { scoreAlimtalkRequestRef.current = null; };
-  }, [changeScoreSelection, numericSessionId, schedule]);
   const [isEditMode, setIsEditMode] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   /** 편집 시 어떤 셀을 쓰기 모드로 할지 */
@@ -238,7 +221,6 @@ export default function SessionScoresEntryPage({
     || summaryColumnMode !== defaultSummaryColumnMode
     || hiddenTotalColumns.exam
     || hiddenTotalColumns.homework;
-  const { openSendMessageModal } = useSendMessageModal();
   const panelRef = useRef<SessionScoresPanelHandle>(null);
   const scoreGridRef = useRef<HTMLDivElement>(null);
   const [activeScoreCell, setActiveScoreCell] = useState<ScoreActiveCell | null>(null);
@@ -801,7 +783,6 @@ export default function SessionScoresEntryPage({
   const hasSelection = selectedEnrollmentIds.length > 0;
   const selectableIds = examReviewOverview.selectableEnrollmentIds;
   const filteredList = searchInput.trim() !== "" || activeReviewFilter !== "all";
-  const selectedIdSet = useMemo(() => new Set(selectedEnrollmentIds), [selectedEnrollmentIds]);
   const hiddenSelectionCount = hasSelection && filteredList
     ? selectedIdSet.size - selectableIds.filter(id => selectedIdSet.has(id)).length
     : 0;
@@ -894,120 +875,9 @@ export default function SessionScoresEntryPage({
     }
   };
 
-  const handleOpenScoreAlimtalk = async () => {
-    if (scoreAlimtalkDisabled || scoreAlimtalkRequestRef.current !== null) return;
-    const request = Symbol();
-    scoreAlimtalkRequestRef.current = request;
-    setIsPreparingScoreAlimtalk(true);
-    setScoreAlimtalkError(null);
-    const isCurrentRequest = () => scoreAlimtalkRequestRef.current === request;
-    const selectedIds = selectedIdSet;
-    const selectAttendees = (snapshot: SessionScoresResponse) => snapshot.rows.filter(
-      (row) => selectedIds.has(row.enrollment_id) && isScoreAlimtalkAttendance(row, includeVideoInScoreAlimtalk),
-    );
-    const selectVideoStudents = (snapshot: SessionScoresResponse) => includeVideoInScoreAlimtalk
-      ? []
-      : snapshot.rows.filter((row) => selectedIds.has(row.enrollment_id) && row.attendance_status === "ONLINE");
-    const refreshError = "최신 출결과 성적을 확인하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.";
-
-    try {
-      const [preparation, initial] = await Promise.all([
-        import("./sessionScoreAlimtalk").catch(() => null),
-        refetch(),
-      ]);
-      if (!isCurrentRequest()) return;
-      if (preparation == null) {
-        setScoreAlimtalkError("수업결과 알림톡 화면을 불러오지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.");
-        return;
-      }
-      if (initial.isError || !initial.data) {
-        setScoreAlimtalkError(refreshError);
-        return;
-      }
-      const initialIssue = preparation.getScoreAlimtalkIssue(selectAttendees(initial.data), false, includeVideoInScoreAlimtalk);
-      if (initialIssue && selectVideoStudents(initial.data).length === 0) {
-        setScoreAlimtalkError(initialIssue.message);
-        return;
-      }
-      if (!await saveScoresNow() || !isCurrentRequest()) return;
-
-      const latest = await refetch();
-      if (!isCurrentRequest()) return;
-      if (latest.isError || !latest.data) {
-        setScoreAlimtalkError(refreshError);
-        return;
-      }
-      const selectedRows = selectAttendees(latest.data);
-      const videoRows = selectVideoStudents(latest.data);
-      const issue = preparation.getScoreAlimtalkIssue(selectedRows, true, includeVideoInScoreAlimtalk);
-      if (issue && videoRows.length === 0) {
-        setScoreAlimtalkError(issue.message);
-        return;
-      }
-      const ids = selectedRows.map((row) => row.student_id);
-      const activeStudentIds = [...new Set(ids.filter((id): id is number => id != null && Number.isFinite(id)))];
-      const videoIds = videoRows.map((row) => row.student_id);
-      const videoHomeworkStudentIds = [...new Set(videoIds.filter((id): id is number => id != null && Number.isFinite(id)))];
-      if ([...ids, ...videoIds].some((id) => id == null || !Number.isFinite(id))) {
-        setScoreAlimtalkError("발송 대상 학생 정보를 확인하지 못했습니다. 성적표를 다시 불러와 주세요.");
-        return;
-      }
-      const excludedCount = selectedIds.size - selectedRows.length - videoRows.length;
-      if (issue) {
-        const unenteredIds = new Set(issue.unenteredEnrollmentIds);
-        const canExcludeUnentered = unenteredIds.size > 0 && selectedRows.some((row) => !unenteredIds.has(row.enrollment_id));
-        openSendMessageModal({
-          sessionId: numericSessionId,
-          recipientLabel: `과제 안내 — 영상 ${videoHomeworkStudentIds.length}명${excludedCount ? ` · ${excludedCount}명 제외` : ""}`,
-          blockCategory: "assignment",
-          videoHomeworkStudentIds,
-          scoreUnavailableReason: selectedRows.length > 0 ? {
-            message: issue.message,
-            onExcludeUnentered: canExcludeUnentered
-              ? () => changeScoreSelection((ids) => ids.filter((id) => !unenteredIds.has(id)))
-              : undefined,
-          } : undefined,
-        });
-        return;
-      }
-      const meta = latest.data.meta ?? null;
-      // SSOT (2026-05-13): backend 응답 meta가 진짜 진리. 캐시 fallback은 호환.
-      const lecture = qc.getQueryData<{ title?: string; name?: string }>(
-        adminLectureQueryKeys.lecture(numericLectureId),
-      );
-      const session = qc.getQueryData<{ title?: string }>(
-        adminLectureQueryKeys.sessionDetail(numericSessionId),
-      );
-      const lectureName = meta?.lecture_title ?? lecture?.title ?? lecture?.name ?? "";
-      const sessionTitle = meta?.session_title ?? session?.title ?? "";
-      const cohortData = schedule == null ? latest.data : await fetchSessionScores(numericSessionId).catch(() => {
-        if (isCurrentRequest()) feedback.warning("차시 전체 최고점을 불러오지 못했습니다. 다시 열어 확인해 주세요.");
-        return null;
-      });
-      if (!isCurrentRequest()) return;
-      const { firstScoreVars, recomputePerStudentVars } = preparation.prepareScoreAlimtalkVariables(selectedRows, meta, {
-        lectureName,
-        sessionTitle,
-        highestScores: collectHighestScores(cohortData),
-        showVideoHomeworkLabel: includeVideoInScoreAlimtalk,
-      });
-
-      openSendMessageModal({
-        sessionId: numericSessionId,
-        studentIds: activeStudentIds,
-        videoHomeworkStudentIds,
-        recipientLabel: `수업결과 발송 — ${includeVideoInScoreAlimtalk ? "출석·지각·영상" : "출석·지각"} ${activeStudentIds.length}명${excludedCount ? ` · ${excludedCount}명 제외` : ""}`,
-        blockCategory: "grades",
-        alimtalkExtraVars: { 강의명: lectureName, 차시명: sessionTitle, ...firstScoreVars },
-        recomputePerStudentVars,
-      });
-    } finally {
-      if (isCurrentRequest()) {
-        scoreAlimtalkRequestRef.current = null;
-        setIsPreparingScoreAlimtalk(false);
-      }
-    }
-  };
+  const handleOpenScoreAlimtalk = () => prepareScoreAlimtalk({
+    scoreAlimtalkDisabled, saveScoresNow, refetch,
+  });
 
   // 도구 모음의 JSX를 만들기 전에 평가별로 가능한 동작을 계산한다.
   const hasExamTotal = (data?.meta?.exams?.length ?? 0) > 0;
@@ -1653,16 +1523,15 @@ export default function SessionScoresEntryPage({
                   <span className="scores-tool-card__icon" data-tone="clinic"><Trophy size={ICON_FOR_BUTTON.sm} /></span>
                   <span><strong>명예의 전당</strong><small>주차별 순위 출력</small></span>
                 </button>
-                {isAnonymousBillboardMode ? null : (
-                  <button type="button" role="menuitem" className="scores-tool-card" disabled={recoveryBlocked} onClick={async () => {
-                    if (!await prepareScorePrint()) return;
-                    setShowClinicPreview(true);
-                    setShowMoreMenu(false);
-                  }}>
-                    <span className="scores-tool-card__icon" data-tone="clinic"><HeartPulse size={ICON_FOR_BUTTON.sm} /></span>
-                    <span><strong>클리닉 대상</strong><small>대상자 확인·출력</small></span>
-                  </button>
-                )}
+                <button type="button" role="menuitem" className="scores-tool-card" disabled={recoveryBlocked} onClick={async () => {
+                  if (!await prepareScorePrint()) return;
+                  setShowClinicPreview(true);
+                  setShowMoreMenu(false);
+                }}>
+                  <span className="scores-tool-card__icon" data-tone="clinic"><HeartPulse size={ICON_FOR_BUTTON.sm} /></span>
+                  <span><strong>{isAnonymousBillboardMode ? "패스카드" : "클리닉 대상"}</strong>
+                    <small>{isAnonymousBillboardMode ? "개인 배부용 출력" : "명단·패스카드 출력"}</small></span>
+                </button>
               </div>
             </div>
           </div>
@@ -2280,6 +2149,9 @@ export default function SessionScoresEntryPage({
       {showClinicPreview && data?.meta && (
         <Suspense fallback={null}>
           <ClinicPrintPreviewModal
+            key={numericSessionId}
+            sessionId={numericSessionId}
+            cardsOnly={isAnonymousBillboardMode}
             open={showClinicPreview}
             onClose={() => setShowClinicPreview(false)}
             rows={data.rows}

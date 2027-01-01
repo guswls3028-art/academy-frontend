@@ -22,7 +22,8 @@ import ScoresTable, {
   type ScoresTableHandle,
 } from "../components/ScoresTable";
 import StudentResultDrawer, { type AnswerEditController } from "@admin/domains/results/components/StudentResultDrawer";
-import { EmptyState } from "@/shared/ui/ds";
+import { getApiErrorStatus, isApiError } from "@/shared/api/axios";
+import { Button, EmptyState } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { useSecessionConfirm } from "@/shared/ui/attendance/useSecessionConfirm";
 import type { ExamHeaderAction } from "../components/ExamHeaderActionMenu";
@@ -155,7 +156,7 @@ export default forwardRef<SessionScoresPanelHandle, Props>(function SessionScore
   const [drawerEnrollmentId, setDrawerEnrollmentId] = useState<number | null>(null);
   /** 답안 상세 드로어 (StudentScoresDrawer → 답안 상세 보기) */
   const [answerDetail, setAnswerDetail] = useState<{ examId: number; enrollmentId: number; examTitle: string } | null>(null);
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: scoresQueryKeys.sessionScoresScope(sessionId, schedule),
     queryFn: () => fetchSessionScores(sessionId, schedule),
     enabled: Number.isFinite(sessionId) && sessionId > 0,
@@ -550,9 +551,27 @@ export default forwardRef<SessionScoresPanelHandle, Props>(function SessionScore
     onActiveCellChange?.(selectedCell);
   }, [isEditMode, onActiveCellChange, selectedCell]);
 
+  const [checkingProgress, setCheckingProgress] = useState(false);
+  const { pendingCount, attentionCount } = useMemo(() => ({
+    pendingCount: rows.filter(row => row.homework_progress_refresh === "pending").length,
+    attentionCount: rows.filter(row => row.homework_progress_refresh === "attention").length,
+  }), [rows]);
+  const hasProgressNotice = pendingCount + attentionCount > 0;
+  // Keep the mounted editor on transient read failures. Never retain a rejected scope.
+  const readStatus = getApiErrorStatus(error);
+  const keepEditor = hasProgressNotice && isApiError(error) && error.code !== "ERR_CANCELED" &&
+    (readStatus == null || readStatus === 408 || readStatus === 429 || readStatus >= 500);
+  const checkProgress = async () => {
+    setCheckingProgress(true);
+    try {
+      await refetch({ cancelRefetch: false });
+    } finally {
+      setCheckingProgress(false);
+    }
+  };
   const emptyState = isLoading
     ? <EmptyState scope="panel" tone="loading" title="성적 불러오는 중…" />
-    : isError || !data ? (
+    : (isError && !keepEditor) || !data ? (
       <EmptyState
         scope="panel"
         tone="error"
@@ -589,6 +608,24 @@ export default forwardRef<SessionScoresPanelHandle, Props>(function SessionScore
         </Suspense>
       )}
       {emptyState ?? <>
+      {hasProgressNotice && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div role="status" className="min-w-0 break-keep">
+            {pendingCount > 0 && <div>과제 변경 저장됨 · 진도 반영 중 {pendingCount}명</div>}
+            {attentionCount > 0 && <div>진도 반영 확인 필요 {attentionCount}명 · 과제 변경 사항은 이미 저장됐습니다.</div>}
+            {isError && <div className="text-[var(--color-error)]">진도를 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.</div>}
+          </div>
+          <Button
+            size="sm"
+            className="min-h-11 sm:min-h-0"
+            loading={checkingProgress}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => void checkProgress()}
+          >
+            진도 다시 조회
+          </Button>
+        </div>
+      )}
       <div
         tabIndex={0}
         className="min-w-0 overflow-x-auto outline-none"

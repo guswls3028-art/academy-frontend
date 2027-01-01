@@ -255,7 +255,30 @@ test("파일을 읽는 동안 숨겨진 입력도 비활성이고 완료 후 다
 });
 
 test.describe("신규 학생 Excel 등록 확인 화면", () => {
-  test("동률 명단은 선택을 안내하고 활성 시트를 바꿔 다시 등록할 수 있다", async ({ page }) => {
+  test("병합된 전화번호는 시트와 셀을 알리고 수정한 같은 파일로 다시 진행한다", async ({ page }) => {
+    await installStudentPage(page);
+    await openExcelRegistration(page);
+    const dialog = page.getByRole("dialog");
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("현재");
+    sheet.addRows([["이름", "학부모전화번호"], ["첫째", "01070001111"], ["둘째", ""]]);
+    sheet.mergeCells("B2:B3");
+    const upload = async () => dialog.locator('input[type="file"]').setInputFiles({
+      name: "형제.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from(await workbook.xlsx.writeBuffer()),
+    });
+    await upload();
+    await expect(dialog.getByRole("alert")).toContainText(/현재.*B2.*병합/);
+    await expect(dialog.getByRole("button", { name: /명 등록 요청/ })).toHaveCount(0);
+    sheet.unMergeCells("B2:B3");
+    sheet.getCell("B3").value = "01070001111";
+    await upload();
+    await expect(dialog.getByRole("button", { name: "2명 등록 요청" })).toBeEnabled();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("여러 명단은 시트 선택을 취소하고 다시 선택해 같은 시트로 등록한다", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await installStudentPage(page);
     await openExcelRegistration(page);
@@ -268,8 +291,6 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
         ["보호자", name, "01070001111", name === "첫째반" ? "01080001111" : ""],
       ]);
     }
-    // Both rosters must have the same quality; only student ownership differs.
-    workbook.getWorksheet("첫째반")!.getCell("D2").value = "";
     const upload = async () => dialog.locator('input[type="file"]').setInputFiles({
       name: "여러명단.xlsx",
       mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -277,12 +298,20 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
     });
     await upload();
     await expect(page.getByText(/명단으로 보이는 시트가 여러 개입니다/)).toBeVisible();
+    const picker = page.getByRole("alertdialog", { name: "명단 시트 선택" });
+    await picker.getByRole("button", { name: "취소" }).click();
+    await expect(dialog.locator('input[type="file"]')).toBeEnabled();
     await expect(dialog.getByRole("button", { name: /명 등록 요청/ })).toHaveCount(0);
-    workbook.views = [{ x: 0, y: 0, width: 1000, height: 800, visibility: "visible", activeTab: 2 }];
     await upload();
+    await picker.getByRole("combobox", { name: "명단 시트" }).selectOption("둘째반");
+    await picker.getByRole("button", { name: "선택한 시트 확인" }).click();
+    await expect(dialog.getByText("명단 시트 · 둘째반")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "1명 등록 요청", exact: true })).toBeEnabled();
     await dialog.getByRole("button", { name: "1명 등록 요청", exact: true }).click();
+    await expect(page.getByRole("alertdialog").getByText("둘째반", { exact: true })).toBeVisible();
+    const request = page.waitForRequest((req) => req.method() === "POST" && req.url().includes("/students/bulk_create_from_excel/"));
     await confirmStudentImport(page, 1);
+    expect((await request).postDataBuffer()?.toString()).toMatch(/name="worksheet_name"\r\n\r\n둘째반\r\n/);
     await expect(page.getByRole("dialog", { name: "학생 등록 결과" })).toBeVisible();
   });
 

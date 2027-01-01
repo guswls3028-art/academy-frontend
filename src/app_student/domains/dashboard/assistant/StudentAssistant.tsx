@@ -5,7 +5,7 @@ import { ArrowUp, ChevronRight, MessageCircleMore, X } from "lucide-react";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { ICON } from "@/shared/ui/ds";
 import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
-import { replyTo, suggestions, type Reply } from "./answers";
+import { academyNotice, messageSettings, replyTo, suggestions, type Reply } from "./answers";
 import { PendingWork, type StudyTasks } from "./PendingWork";
 import { StudentPushToggle } from "./StudentPushToggle";
 import styles from "./StudentAssistant.module.css";
@@ -52,6 +52,11 @@ export function StudentAssistant(audience: Audience) {
 const parentSuggestions = (weekly: boolean) => ["출결 어떻게 봐요?", weekly ? "주간지 분석표" : "과제 현황", "시험 성적", "선생님께 문의"];
 function parentReply(question: string, weekly: boolean): Exclude<Reply, "pending"> {
   const q = question.replace(/\s+/g, "");
+  if (weekly) {
+    const notice = academyNotice(q);
+    if (notice) return notice;
+    if (/알림|푸시/.test(q)) return messageSettings(true);
+  }
   if (/출결|출석|지각|결석/.test(q)) return { text: "날짜별 출석 상태를 확인할 수 있어요.", links: [["출결 확인", "/student/attendance"]] };
   if (!weekly && /주간지|과제|숙제|코멘트/.test(q)) return { text: "과제 현황에서 제출 여부와 선생님 피드백을 확인하세요.", links: [["과제 현황", "/student/grades?view=homework"]] };
   if (/주간지|과제|숙제|코멘트/.test(q)) return { text: "숙제에서 해당 주차를 열면 채점 결과와 선생님 코멘트를 볼 수 있어요.", links: [["주간지 보기", "/student/submit/assignment"], ["과제 현황", "/student/grades?view=homework"]] };
@@ -75,7 +80,7 @@ function Conversation({ study, fromPush, parentName }: Audience & { fromPush: bo
   function ask(value: string) {
     const question = value.trim();
     if (!question) return;
-    const reply = study ? replyTo(question) : parentReply(question, weekly);
+    const reply = study ? replyTo(question, weekly) : parentReply(question, weekly);
     if (reply === "pending") study?.refresh();
     const next = { question, reply, id: ++id.current };
     // Keep only one live list so a later question can't leave stale submission links.

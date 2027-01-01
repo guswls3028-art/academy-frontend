@@ -16,7 +16,7 @@ import { bulkCreateAttendance, updateAttendance, fetchSessionRosterAttendance } 
 import { fetchStudents, type ClientStudent } from "@/shared/api/contracts/students";
 import StudentCreateModal from "@admin/domains/students/components/StudentCreateModal";
 import EnrollmentNoticeResults from "@/shared/ui/enrollment/EnrollmentNoticeResults";
-import { useRegistrationScope } from "@/shared/ui/enrollment/useNoticeRegistration";
+import { hasPendingRegistration, useRegistrationScope } from "@/shared/ui/enrollment/useNoticeRegistration";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import type { RegistrationReceipt } from "@/shared/api/contracts/registrationNotices";
 import LectureEnrollStudentModal from "./LectureEnrollStudentModal";
@@ -24,6 +24,7 @@ import StudentsDetailOverlay from "@admin/domains/students/public/StudentsDetail
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import ExcelUploadZone from "@/shared/ui/excel/ExcelUploadZone";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
+import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import {
   downloadStudentExcelTemplate,
   parseStudentExcel,
@@ -233,6 +234,7 @@ export default function SessionEnrollModal({
   const qc = useQueryClient();
   const confirm = useConfirm();
   const studentFirst = useJeongseongwonProgram();
+  const chooseWorksheet = useChooseStudentWorksheet();
   const slm = useSchoolLevelMode();
   const [overlayStudentId, setOverlayStudentId] = useState<number | null>(null);
   // P2 (2026-05-13): "신규 학생 추가" 탭은 모달을 여는 함정 동작이라 탭 제거.
@@ -241,6 +243,10 @@ export default function SessionEnrollModal({
   const [search, setSearch] = useState("");
   const [lecturePickerOpen, setLecturePickerOpen] = useState(false);
   const noticeScope = useRegistrationScope(lectureId);
+  const resumeRegistration = useMemo(
+    () => isOpen && !lecturePickerOpen && hasPendingRegistration(noticeScope, lectureId),
+    [isOpen, lecturePickerOpen, noticeScope, lectureId],
+  );
   const [confirmedNotice, setConfirmedNotice] = useState<{ scope: string; session: number; receipt: RegistrationReceipt } | null>(null);
   const [blockedSearch, setBlockedSearch] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -257,6 +263,7 @@ export default function SessionEnrollModal({
   const [excelUploading, setExcelUploading] = useState(false);
   const [excelStatusByStudentId, setExcelStatusByStudentId] = useState<Record<number, string>>({});
   const [excelPendingFile, setExcelPendingFile] = useState<File | null>(null);
+  const [worksheetName, setWorksheetName] = useState("");
   const [excelPendingRowCount, setExcelPendingRowCount] = useState(0);
   const [excelIssues, setExcelIssues] = useState<NonNullable<ParseStudentExcelResult["issues"]>>([]);
   const excelReadVersionRef = useRef(0);
@@ -681,13 +688,15 @@ export default function SessionEnrollModal({
     setExcelPendingRowCount(0);
     setExcelIssues([]);
     try {
-      const result = await parseStudentExcel(file, false, studentFirst); // Existing-student matching does not write profile fields.
+      const result = await parseStudentExcel(file, false, studentFirst, (names) =>
+        readVersion === excelReadVersionRef.current ? chooseWorksheet(names) : Promise.resolve(""));
       if (readVersion !== excelReadVersionRef.current) return;
       if (!result.rows.length && !result.issues?.length) {
         feedback.error("등록할 학생 데이터가 없습니다.");
         return;
       }
       setExcelPendingFile(file);
+      setWorksheetName(result.worksheetName);
       setExcelPendingRowCount(result.rows.length);
       setExcelIssues(result.issues ?? []);
     } catch (error) {
@@ -697,7 +706,7 @@ export default function SessionEnrollModal({
       excelReadLockRef.current = false;
       setExcelUploading(false);
     }
-  }, [excelUploading, studentFirst]);
+  }, [excelUploading, studentFirst, chooseWorksheet]);
 
   const handleExcelEnrollSubmit = useCallback(async () => {
     if (
@@ -723,6 +732,7 @@ export default function SessionEnrollModal({
         items: [
           { label: "대상 차시", value: [targetSession.section_label || lecture?.title, formatSessionBlockLabel(targetSession)].filter(Boolean).join(" · ") },
           { label: "파일", value: excelPendingFile.name },
+          { label: "명단 시트", value: worksheetName },
           { label: "매칭 요청", value: `${excelPendingRowCount}명`, tone: "accent" },
           ...(excelIssues.length ? [{ label: "입력 확인", value: `${excelIssues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
           { label: "매칭 기준", value: studentFirst ? "이름 · 학생 번호 (휴대폰이 없으면 학부모 번호)" : "이름 · 학부모 연락처" },
@@ -740,6 +750,7 @@ export default function SessionEnrollModal({
     setExcelUploading(true);
     try {
       const { job_id } = await lectureEnrollFromExcelUpload(lectureId, excelPendingFile, {
+        worksheetName,
         sessionId,
       });
       if (!job_id) {
@@ -758,7 +769,7 @@ export default function SessionEnrollModal({
       excelConfirmationInFlightRef.current = false;
       setExcelUploading(false);
     }
-  }, [studentFirst, confirm, lecture?.title, excelPendingFile, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
+  }, [studentFirst, confirm, lecture?.title, excelPendingFile, worksheetName, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
 
   const requestClose = useCallback(async () => {
     if (addByStudentMutation.isPending || excelUploading || excelConfirmationInFlightRef.current) {
@@ -947,6 +958,15 @@ export default function SessionEnrollModal({
         />
 
         <ModalBody>
+          {resumeRegistration && (
+            <section className="session-roster-source mb-3" aria-label="이전 강의 등록 확인">
+              <strong>결과를 확인할 강의 등록 요청이 있습니다.</strong>
+              <p>기존 요청을 확인한 뒤 이 차시에 배정할 학생을 선택하세요.</p>
+              <Button type="button" intent="secondary" size="sm" onClick={() => setLecturePickerOpen(true)}>
+                강의 등록 이어서 확인
+              </Button>
+            </section>
+          )}
           {confirmedNotice && confirmedNotice.scope === noticeScope && confirmedNotice.session === sessionId
             && confirmedNotice.receipt.lecture === lectureId && <EnrollmentNoticeResults lecture={lectureId} confirmed={confirmedNotice.receipt} />}
           {prerequisiteError && (
@@ -1062,7 +1082,7 @@ export default function SessionEnrollModal({
                             {selectedItems.length}명 선택됨
                           </span>
                         )}
-                        {(hiddenInactiveLectureInPage > 0 || blockedSearch === search) && (
+                        {!resumeRegistration && (hiddenInactiveLectureInPage > 0 || blockedSearch === search) && (
                           <div className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]">
                             <span>강의에서 퇴원했거나 대기 중인 학생은 강의 수강부터 등록해 주세요.</span>
                             <Button type="button" intent="secondary" size="sm" onClick={() => setLecturePickerOpen(true)}>강의 수강 등록 열기</Button>
@@ -1497,6 +1517,7 @@ export default function SessionEnrollModal({
                     <p className="text-[11px] leading-[1.45] text-[var(--color-text-secondary)] text-center">
                       학생 명부의 기존 활성 학생만 등록합니다. 명부에 없으면 먼저 학생 등록을 완료해 주세요.
                     </p>
+                    <p className="break-all text-sm">명단 시트 · {worksheetName}</p>
                     <p className="text-sm">정상 {excelPendingRowCount}명 · 입력 확인 {excelIssues.length}명</p>
                     <ExcelRowIssues issues={excelIssues} />
                     <div className="flex flex-wrap gap-2">

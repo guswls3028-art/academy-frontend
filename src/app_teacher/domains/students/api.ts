@@ -162,7 +162,7 @@ export async function updateStudent(studentId: number, payload: {
   school_type?: "ELEMENTARY" | "MIDDLE" | "HIGH" | null;
   school?: string;
   school_class?: string;
-  grade?: string;
+  grade?: number | null;
   memo?: string;
   custom_fields?: StudentCustomFieldValues;
 }) {
@@ -207,8 +207,9 @@ export async function exportStudentsExcel() {
 export async function uploadStudentBulkExcel(
   file: File,
   passwordSettings: RegistrationPasswordChoice,
+  worksheetName: string,
 ) {
-  return uploadStudentBulkFromExcel(file, passwordSettings);
+  return uploadStudentBulkFromExcel(file, passwordSettings, worksheetName);
 }
 
 /* ─── 학생 삭제 (soft delete) ─── */

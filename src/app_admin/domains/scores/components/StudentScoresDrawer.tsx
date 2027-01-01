@@ -366,10 +366,17 @@ export default function StudentScoresDrawer({
 
         {/* Body */}
         <div className="student-scores-drawer__body">
+          {row.homework_progress_refresh && (
+            <div role="status">
+              <Badge tone={row.homework_progress_refresh === "attention" ? "warning" : "info"}>
+                {row.homework_progress_refresh === "attention" ? "진도 반영 확인 필요" : "과제 변경 저장됨 · 진도 반영 중"}
+              </Badge>
+            </div>
+          )}
           {/* ── Final verdict banner ── */}
           {wrongCompletionOnly ? (
             <ExamCorrectionBanner summary={examReviewSummary} />
-          ) : (
+          ) : verdict !== "progress_refresh" && (
             <VerdictBanner
               kind={verdict}
               clinicRequired={clinicRequired}
@@ -1836,7 +1843,7 @@ function VerdictBanner({
   clinicRequired,
   summary,
 }: {
-  kind: SessionScoresTableVerdictKind;
+  kind: Exclude<SessionScoresTableVerdictKind, "progress_refresh">;
   clinicRequired: boolean;
   summary: SessionRowAttentionSummary;
 }) {

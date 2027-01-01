@@ -8,6 +8,7 @@ import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/mod
 import { Button } from "@/shared/ui/ds";
 import ExcelUploadZone from "@/shared/ui/excel/ExcelUploadZone";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
+import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import {
   parseStudentExcel,
   downloadStudentExcelTemplate,
@@ -36,6 +37,7 @@ export default function LectureEnrollExcelModal({
   onSuccess,
 }: Props) {
   const studentFirst = useJeongseongwonProgram();
+  const chooseWorksheet = useChooseStudentWorksheet();
   const slm = useSchoolLevelMode();
   const [busy, setBusy] = useState(false);
   const [parsed, setParsed] = useState<ParseStudentExcelResult | null>(null);
@@ -65,7 +67,8 @@ export default function LectureEnrollExcelModal({
     setParsed(null);
     setSelectedFile(null);
     try {
-      const result = await parseStudentExcel(file, false, studentFirst); // Existing-student matching does not write profile fields.
+      const result = await parseStudentExcel(file, false, studentFirst, (names) =>
+        readVersion === readVersionRef.current ? chooseWorksheet(names) : Promise.resolve(""));
       if (readVersion !== readVersionRef.current) return;
       if (!result.rows.length && !result.issues?.length) {
         feedback.error("등록할 학생 데이터가 없습니다.");
@@ -87,7 +90,7 @@ export default function LectureEnrollExcelModal({
     submitLockRef.current = true;
     setBusy(true);
     try {
-      const { job_id } = await lectureEnrollFromExcelUpload(lectureId, selectedFile);
+      const { job_id } = await lectureEnrollFromExcelUpload(lectureId, selectedFile, { worksheetName: parsed.worksheetName });
       if (!job_id) {
         feedback.error("작업 ID를 받지 못했습니다. 다시 시도해 주세요.");
         return;
@@ -151,6 +154,7 @@ export default function LectureEnrollExcelModal({
                 </div>
                 <div className={`rounded-md p-3 text-sm ${styles.confirmPanel}`}>
                   <div className="flex flex-col gap-2">
+                    <p className="break-all">명단 시트 · {parsed.worksheetName}</p>
                     <div>
                       <span className="text-[var(--color-text-muted)]">엑셀에 적힌 강의명: </span>
                       <strong>{parsed.lectureNameFromExcel?.trim() || "— 없음 —"}</strong>

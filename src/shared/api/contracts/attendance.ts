@@ -70,11 +70,25 @@ export type AttendanceListItem = Record<string, unknown> & AttendanceMemoFields 
   } | null;
 };
 
+// A scoped link can become empty after reassignment. It must never widen to another row.
+function verifySelectedAttendance(raw: unknown, sessionId: number, enrollment: number) {
+  const page = raw as { results?: unknown; count?: unknown; next?: unknown; previous?: unknown } | null;
+  const items = Array.isArray(raw) ? raw : page?.results;
+  if (!Number.isSafeInteger(enrollment) || enrollment <= 0 || !Array.isArray(items) || items.length > 1
+    || (!Array.isArray(raw) && (page?.count !== items.length || page.next != null || page.previous != null))
+    || items.some(row => row?.enrollment_id !== enrollment || (row.session !== undefined && row.session !== sessionId)
+      || !Number.isSafeInteger(row.id) || row.id <= 0 || typeof row.status !== "string" || !row.status.trim())) {
+    throw new Error("선택한 학생의 출결을 확인하지 못했습니다. 명단을 다시 확인해 주세요.");
+  }
+}
+
 export async function fetchAttendance(
   sessionId: number,
   options?: { page?: number; page_size?: number; search?: string; status?: string; ordering?: string; schedule?: string | number; enrollment?: number }
 ): Promise<AttendanceListResponse> {
   const params: Record<string, string | number> = { session: sessionId };
+  // The attendance page maps an invalid enrollment link to 0. Keep its scoped empty view.
+  if (options?.enrollment === 0) return { data: [], count: 0, pageSize: options.page_size ?? 50 };
   if (options?.enrollment !== undefined) params.enrollment = options.enrollment;
   if (options?.schedule !== undefined) params.schedule = options.schedule;
   if (options?.page != null) params.page = options.page;
@@ -86,6 +100,7 @@ export async function fetchAttendance(
   const res = await api.get("/lectures/attendance/", { params });
 
   const raw = res.data as unknown;
+  if (options?.enrollment !== undefined) verifySelectedAttendance(raw, sessionId, options.enrollment);
   const record = raw != null && typeof raw === "object" && !Array.isArray(raw)
     ? raw as Record<string, unknown>
     : {};
@@ -126,9 +141,7 @@ export async function fetchAttendanceRoster(sessionId: number, schedule?: string
     });
     const items = Array.isArray(data) ? data : data?.results;
     const count = Array.isArray(data) ? items.length : data?.count;
-    if (enrollment !== undefined && count !== 1) {
-      throw new Error("선택한 학생의 출결을 확인하지 못했습니다. 명단을 다시 확인해 주세요.");
-    }
+    if (enrollment !== undefined) verifySelectedAttendance(data, sessionId, Number(enrollment));
     const next = Array.isArray(data) ? null : data?.next;
     if (!Array.isArray(items) || (page > 1 && Array.isArray(data))
       || !Number.isSafeInteger(count) || count < 0
@@ -140,9 +153,6 @@ export async function fetchAttendanceRoster(sessionId: number, schedule?: string
       throw new Error("조회 중 출석 명단이 변경되었습니다. 다시 조회해 주세요.");
     }
     for (const item of items) {
-      if (enrollment !== undefined && item?.enrollment_id !== Number(enrollment)) {
-        throw new Error("선택한 학생의 출결을 확인하지 못했습니다. 명단을 다시 확인해 주세요.");
-      }
       if (!item || !Number.isSafeInteger(item.id) || item.id <= 0 || ids.has(item.id)) {
         throw new Error("출석 명단에 누락되거나 중복된 항목이 있습니다. 다시 조회해 주세요.");
       }

@@ -38,8 +38,10 @@ import { stripInternalAlimtalkMemoToken } from "@/shared/notifications/teacherMe
 import MessageBodyEditor from "@/shared/messaging/MessageBodyEditor";
 import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 import { useRegistrationPasswordConfirmation } from "@/shared/product/students/RegistrationPasswordConfirmation";
+import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import {
   parseStudentExcel,
+  studentExcelPasswordOptions,
   type ParseStudentExcelResult,
 } from "@/shared/product/students/studentExcel";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
@@ -512,6 +514,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
   onDone: (jobId: string, expectsCredentialDownload: boolean) => Promise<void>;
 }) {
   const confirmPasswords = useRegistrationPasswordConfirmation();
+  const chooseWorksheet = useChooseStudentWorksheet();
   const jsw = useJeongseongwonProgram();
   const [parsed, setParsed] = useState<ParseStudentExcelResult | null>(null);
   const [parseError, setParseError] = useState("");
@@ -527,7 +530,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
     setParsed(null);
     setParseError("");
     setParsing(true);
-    void parseStudentExcel(file, true, jsw)
+    void parseStudentExcel(file, true, jsw, (names) => cancelled ? Promise.resolve("") : chooseWorksheet(names))
       .then((result) => {
         if (cancelled) return;
         if (!result.rows.length && !result.issues?.length) {
@@ -548,7 +551,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
       cancelled = true;
       fileVersion.current += 1;
     };
-  }, [file, open, jsw]);
+  }, [file, open, jsw, chooseWorksheet]);
 
   if (!file) return null;
 
@@ -569,14 +572,19 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
     try {
       const choice = await confirmPasswords({
         title: "학생 일괄 등록 최종 확인",
-        message: `${file.name} · ${parsed.rows.length}명의 학생·학부모 비밀번호 방식을 선택해 주세요.`,
+        message: "등록할 인원을 확인하고 초기 비밀번호 방식을 선택해 주세요.",
+        review: {
+          items: [
+            { label: "파일", value: file.name },
+            { label: "명단 시트", value: parsed.worksheetName },
+            { label: "등록 요청", value: `${parsed.rows.length}명`, tone: "accent" },
+          ],
+        },
         confirmText: "등록 요청",
-        studentPhoneAvailable: parsed.rows.every((row) => !row.usesIdentifier && /^010\d{8}$/.test(row.studentPhone)),
-        skipParent: jsw && parsed.rows.every(row => !row.parentPhone),
-        parentPhoneAvailable: parsed.rows.every((row) => /^010\d{8}$/.test(row.parentPhone)),
+        ...studentExcelPasswordOptions(parsed.rows, jsw),
       });
       if (!choice || version !== fileVersion.current) return;
-      const { job_id } = await uploadStudentBulkExcel(file, choice);
+      const { job_id } = await uploadStudentBulkExcel(file, choice, parsed.worksheetName);
       if (!job_id) {
         teacherToast.error("작업 ID를 받지 못했습니다. 다시 시도해 주세요.");
         return;
@@ -633,6 +641,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
         ) : null}
         {parsed && (
           <div className="min-w-0 space-y-2" role="status">
+            <p className="break-all text-sm">명단 시트 · {parsed.worksheetName}</p>
             <strong>정상 {parsed.rows.length}명 · 입력 확인 {parsed.issues?.length ?? 0}명</strong>
             <ExcelRowIssues issues={parsed.issues ?? []} />
             {Boolean(parsed.issues?.length) && <p className="text-xs">확인이 필요한 행은 파일을 수정한 뒤 다시 선택해 주세요.</p>}

@@ -1,6 +1,6 @@
 import api, { type ApiRequestConfig } from "@/shared/api/axios";
 import { feedback } from "@/shared/ui/feedback/feedback";
-import { asyncStatusStore } from "./asyncStatusStore";
+import { asyncStatusStore, type StudentImportResult } from "./asyncStatusStore";
 import { importResultRows, MAX_STORED_RESULT_ROWS, optionalImportCount } from "./studentImportRows";
 
 /** The workbox owns tenant/auth generations, request cancellation and in-flight deduplication. */
@@ -38,6 +38,10 @@ export function pollExcelJob(
   onSuccess?: () => void,
   onProgress?: () => void
 ) {
+  const meta = asyncStatusStore.getState().find(task => task.id === taskId)?.meta;
+  const endpoint = meta?.coursePreviewId
+    ? "/students/excel_job_status/" + encodeURIComponent(taskId) + "/"
+    : "/jobs/" + encodeURIComponent(taskId) + "/progress/";
   return api
     .get<{
       job_id: string;
@@ -54,7 +58,7 @@ export function pollExcelJob(
       } | null;
       result?: Record<string, unknown>;
       error_message?: string | null;
-    }>(`/jobs/${encodeURIComponent(taskId)}/progress/`, context.requestConfig)
+    }>(endpoint, context.requestConfig)
     .then((res) => {
       if (!context.isCurrent()) return;
       const status = res.data?.status;
@@ -117,6 +121,25 @@ export function pollExcelJob(
           asyncStatusStore.setTaskStatusMessage(taskId, "처리 결과를 다시 불러오고 있습니다. 같은 파일을 다시 등록하지 않아도 됩니다.");
           return;
         }
+        let course: StudentImportResult["course"];
+        if (meta?.coursePreviewId) {
+          const row = res.data.result.course_registration as Record<string, unknown> | undefined;
+          const enrolled = optionalImportCount(row?.enrolled_count);
+          const already = optionalImportCount(row?.already_count);
+          if (!row || row.lecture !== meta.sourceId || typeof row.lecture !== "number"
+            || row.request_id !== meta.coursePreviewId || typeof row.lecture_title !== "string"
+            || enrolled === undefined || already === undefined
+            || (row.student_notice !== "skip" && row.student_notice !== "auto")
+            || (row.parent_notice !== "skip" && row.parent_notice !== "auto")) {
+            asyncStatusStore.setTaskStatusMessage(taskId, "강의 등록 결과를 다시 조회하고 있습니다. 명단을 다시 올리지 마세요.");
+            return;
+          }
+          course = {
+            lecture: row.lecture, title: row.lecture_title, requestId: row.request_id, enrolled, already,
+            studentFirst: row.student_first === true,
+            studentNotice: row.student_notice, parentNotice: row.parent_notice,
+          };
+        }
         onSuccess?.();
         // 엑셀 등록 결과 상세 표시
         const result = res.data?.result as Record<string, unknown> | undefined;
@@ -125,7 +148,7 @@ export function pollExcelJob(
           || Object.prototype.hasOwnProperty.call(result, "not_found_students_count")
           || Object.prototype.hasOwnProperty.call(result, "ambiguous_students_count")
         );
-        if (isEnrollmentImport) {
+        if (isEnrollmentImport && !course) {
           const enrolledCount = Number(result?.enrolled_count ?? 0);
           const notFoundCount = Number(result?.not_found_students_count ?? 0);
           const ambiguousCount = Number(result?.ambiguous_students_count ?? 0);
@@ -201,17 +224,20 @@ export function pollExcelJob(
             });
         if (result) {
           const parts: string[] = [];
+          if (course) parts.push("수강 추가 " + course.enrolled + "명");
           if (created > 0) parts.push(`신규 등록 ${created}명`);
-          if (duplicateCount > 0) parts.push(`이미 등록된 학생 ${duplicateCount}명`);
+          if (!course && duplicateCount > 0) parts.push(`이미 등록된 학생 ${duplicateCount}명`);
+          if (course?.already) parts.push("이미 수강 " + course.already + "명");
           if (restoredCount > 0) parts.push(`복원 ${restoredCount}명`);
           if (failedCount > 0) parts.push(`실패 ${failedCount}명`);
           const summary = parts.length > 0 ? parts.join(", ") : "완료";
-          asyncStatusStore.setTaskLabel(taskId, `학생 일괄 등록 — ${summary}`);
-          const priorAcknowledged = asyncStatusStore
+          asyncStatusStore.setTaskLabel(taskId, (course ? "엑셀 강의 등록 — " : "학생 일괄 등록 — ") + summary);
+          const priorAcknowledged = meta?.courseAcknowledged === true || asyncStatusStore
             .getState()
             .find((task) => task.id === taskId)
             ?.studentImportResult?.acknowledged === true;
           asyncStatusStore.setStudentImportResult(taskId, {
+            course,
             total: Number.isFinite(total) && total >= 0 ? Math.floor(total) : 0,
             createdCount: Number.isFinite(created) && created >= 0 ? Math.floor(created) : 0,
             duplicateCount,
@@ -226,7 +252,7 @@ export function pollExcelJob(
           if (restoredCount > 0) {
             feedback.success(`삭제 대기중인 학생 ${restoredCount}명이 모두 복원되었습니다.`);
           }
-          if (duplicateCount > 0 || failedCount > 0) {
+          if (!course && (duplicateCount > 0 || failedCount > 0)) {
             const msgs: string[] = [];
             if (duplicateCount > 0) msgs.push(`이미 등록된 학생 ${duplicateCount}명`);
             if (failedCount > 0) msgs.push(`실패 ${failedCount}명`);
