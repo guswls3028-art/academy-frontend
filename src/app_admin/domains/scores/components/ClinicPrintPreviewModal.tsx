@@ -16,7 +16,6 @@ import "./PrintPreviewModal.css";
 
 type Props = ClinicPdfParams & {
   sessionId: number;
-  sessionDate: string;
   cardsOnly: boolean;
   open: boolean;
   onClose: () => void;
@@ -25,7 +24,7 @@ type Props = ClinicPdfParams & {
 };
 
 export default function ClinicPrintPreviewModal({
-  sessionId, sessionDate, cardsOnly,
+  sessionId, cardsOnly,
   open,
   onClose,
   rows,
@@ -127,7 +126,7 @@ export default function ClinicPrintPreviewModal({
 
         {/* Preview area */}
         {cards ? (
-          <PasscardPreview sessionId={sessionId} sessionDate={sessionDate} sessionTitle={sessionTitle} lectureTitle={lectureTitle} />
+          <PasscardPreview sessionId={sessionId} sessionTitle={sessionTitle} lectureTitle={lectureTitle} />
         ) : (
         <div className="flex-1 overflow-auto bg-[#e5e7eb] p-4">
           {attendanceState === "loading" ? (

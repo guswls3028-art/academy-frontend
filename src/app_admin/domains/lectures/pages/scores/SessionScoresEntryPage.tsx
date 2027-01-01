@@ -2238,7 +2238,6 @@ export default function SessionScoresEntryPage({
           <ClinicPrintPreviewModal
             key={numericSessionId}
             sessionId={numericSessionId}
-            sessionDate={sessionData?.date ?? ""}
             cardsOnly={isAnonymousBillboardMode}
             open={showClinicPreview}
             onClose={() => setShowClinicPreview(false)}

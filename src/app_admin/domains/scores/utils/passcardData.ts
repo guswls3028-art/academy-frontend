@@ -1,3 +1,4 @@
+import { fetchSession } from "@/shared/api/contracts/sessions";
 import { fetchSessionScores, type SessionScoreRow } from "@/shared/api/contracts/sessionScores";
 import { fetchSessionEnrollments } from "@/shared/api/contracts/sessionEnrollments";
 import { fetchLectureEnrollmentPages } from "@/shared/api/contracts/enrollments";
@@ -21,18 +22,19 @@ type Student = { id: number; grade?: number | null; school_type?: string | null 
 type Enrollment = { id: number; student: Student };
 type Candidate = { student: Student; row: PasscardRow; highlighted?: boolean };
 
-export function koreaDate(now: number) {
+function koreaDate(now: number) {
   return new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
 }
 
 function statusFor(score?: SessionScoreRow): PasscardRow["status"] {
   if (!score || score.attendance_status === "ABSENT" || score.exam_not_submitted_count
     || (!score.exams.length && !score.homeworks.length)) return "review";
-  const incomplete = score.exams.some(({ block }) => block.score == null
+  const incomplete = score.exams.some(({ block }) => block.score == null || block.lock_reason === "GRADING"
     || block.meta?.status === "NOT_SUBMITTED" || block.meta?.status === "OMR_REVIEW_REQUIRED"
     || block.meta?.manual_review_required || block.is_provisional || block.grading_status || block.grading_pending_reason)
-    || score.homeworks.some(({ block }) => !isHomeworkReviewComplete(block) && block.score == null
-      && block.submission_state !== "needs_submission");
+    || score.homeworks.some(({ block }) => !isHomeworkReviewComplete(block)
+      && (block.lock_reason === "GRADING" || block.is_provisional || block.meta?.manual_review_required
+        || (block.score == null && block.submission_state !== "needs_submission")));
   if (incomplete) return "review";
   const verdict = getSessionScoresTableVerdict(score);
   if (verdict === "clinic_target") return "required";
@@ -89,11 +91,11 @@ async function optionsFor(s: Schedule, lecture: number, now: number) {
       const date = slot.start_date || s.date;
       if (slot.remaining_capacity <= 0 || instant(date, slot.start_time) <= now
         || clinicCutoffForStart(s, now, slot.start_time, date)?.blocked) return [];
-      return [{ date, start: slot.start_time.slice(0, 5), end: slot.end_time.slice(0, 5) }];
+      return [{ date, start: slot.start_time.slice(0, 5), end: slot.end_time.slice(0, 5), room: s.location || undefined }];
     });
   }
   if (instant(s.date, s.start_time) <= now) return [];
-  return [{ date: s.date, start: s.start_time.slice(0, 5), end: s.end_time?.slice(0, 5) }];
+  return [{ date: s.date, start: s.start_time.slice(0, 5), end: s.end_time?.slice(0, 5), room: s.location || undefined }];
 }
 
 async function fillOptions(targets: Candidate[], lecture: number, now: number, sessionDate: string, signal: AbortSignal) {
@@ -129,12 +131,16 @@ async function fillOptions(targets: Candidate[], lecture: number, now: number, s
   }
 }
 
-export async function fetchPasscards(sessionId: number, sessionDate: string, signal: AbortSignal): Promise<PasscardDocument> {
+export async function fetchPasscards(sessionId: number, signal: AbortSignal): Promise<PasscardDocument> {
   // An attendance-based score list may omit enrolled students. Always read the unfiltered roster.
-  const [roster, { rows, meta }] = await Promise.all([
+  const [session, roster, { rows, meta }] = await Promise.all([
+    fetchSession(sessionId),
     fetchSessionEnrollments(sessionId, signal), fetchSessionScores(sessionId),
   ]);
   signal.throwIfAborted();
+  if (session.id !== sessionId || !session.lecture || session.lecture !== meta.lecture_id)
+    throw new Error("차시와 강의 정보를 확인해 주세요.");
+  const sessionDate = session.date || "";
   const now = Date.now();
   const scores = new Map(rows.map((score) => [score.enrollment_id, score]));
   const students = new Map<number, Candidate>();
@@ -159,7 +165,6 @@ export async function fetchPasscards(sessionId: number, sessionDate: string, sig
     || a.student.id - b.student.id);
   const targets = entries.filter(({ row }) => row.status === "required");
   if (targets.length) {
-    if (!meta.lecture_id) throw new Error("강의 정보를 확인해 주세요.");
     // Date filtering excludes standalone requests because they have no clinic session FK.
     const [scheduled, pending] = await Promise.all([
       fetchClinicParticipants({ session_date_from: koreaDate(now - 86_400_000) }, signal),
@@ -168,15 +173,16 @@ export async function fetchPasscards(sessionId: number, sessionDate: string, sig
     applyBookings(targets, [...scheduled, ...pending.filter((p) => !p.session)], now, sessionDate);
     // A confirmed passcard may come from a standalone booking or an earlier visit still in progress.
     const missing = targets.filter((entry) => entry.highlighted === false && entry.row.status !== "confirmed");
-    if (missing.length) {
-      const booked = await fetchClinicParticipants({ status: "booked" }, signal);
-      applyBookings(missing, booked.filter((p) => !p.session), now, sessionDate);
-      for (const { row } of missing) {
-        if (row.status !== "confirmed") {
-          row.status = "review";
-          row.slots = [];
+    for (let i = 0; i < missing.length; i += 4) {
+      signal.throwIfAborted();
+      await Promise.all(missing.slice(i, i + 4).map(async (entry) => {
+        const records = await fetchClinicParticipants({ student: entry.student.id }, signal);
+        applyBookings([entry], records, now, sessionDate);
+        if (entry.row.status !== "confirmed") {
+          entry.row.status = "review";
+          entry.row.slots = [];
         }
-      }
+      }));
     }
     const waiting = targets.filter(({ row }) => row.status === "required");
     if (waiting.length) await fillOptions(waiting, meta.lecture_id, now, sessionDate, signal);
@@ -186,7 +192,7 @@ export async function fetchPasscards(sessionId: number, sessionDate: string, sig
     }
   }
   return {
-    lecture: meta.lecture_title || "", session: meta.session_title || "", date: sessionDate || koreaDate(now),
+    lecture: meta.lecture_title || "", session: meta.session_title || "", date: sessionDate || "날짜 미정",
     rows: entries.map(({ row }) => row),
   };
 }

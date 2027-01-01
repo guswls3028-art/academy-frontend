@@ -100,7 +100,7 @@ const scoreRows = [
   },
 ];
 
-async function openClinicPreview(page: Page, options: { failFirstAttendance?: boolean } = {}) {
+async function openClinicPreview(page: Page, options: { failFirstAttendance?: boolean; regrading?: boolean } = {}) {
   const baseUrl = getBaseUrl("admin");
   test.skip(!isLocalBaseUrl(baseUrl), "클리닉 PDF 회귀 검증은 로컬 route mock 전용");
 
@@ -141,7 +141,7 @@ async function openClinicPreview(page: Page, options: { failFirstAttendance?: bo
       return;
     }
     if (pathname.endsWith(`/lectures/sessions/${SESSION_ID}/`)) {
-      await route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", json: { id: SESSION_ID, lecture: LECTURE_ID, order: 6, regular_order: 6, title: "6차시" } });
+      await route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", json: { id: SESSION_ID, lecture: LECTURE_ID, order: 6, regular_order: 6, title: "6차시", date: "2099-01-10" } });
       return;
     }
     if (pathname.endsWith("/enrollments/session-enrollments/")) {
@@ -161,7 +161,8 @@ async function openClinicPreview(page: Page, options: { failFirstAttendance?: bo
       const session = { date: "2099-01-11", start_time: "16:00:00", end_time: "17:00:00", booking_mode: "fixed_slot",
         target_lecture_ids: [LECTURE_ID], is_full: false, booking_window_state: "open" };
       return route.fulfill({ headers: corsHeaders, json: [
-        { ...session, id: 100 },
+        { ...session, id: 100, location: "가람관" },
+        { ...session, id: 106, location: "나래관" },
         { ...session, id: 101, start_time: "12:00", is_full: true },
         { ...session, id: 102, start_time: "13:00", booking_window_state: "closed" },
         { ...session, id: 103, start_time: "14:00", target_lecture_ids: [1111] },
@@ -215,7 +216,9 @@ async function openClinicPreview(page: Page, options: { failFirstAttendance?: bo
             exams: [{ exam_id: 3101, title: "주간평가", pass_score: 70, max_score: 100, display_order: 1, questions: [] }],
             homeworks: [{ homework_id: 4101, title: "오늘 과제", unit: null, grading_mode: "COMPLETION", max_score: 100, display_order: 1 }],
           },
-          rows: scoreRows,
+          rows: options.regrading ? scoreRows.map((row) => row.enrollment_id === 9105 ? {
+            ...row, exams: row.exams.map((exam) => ({ ...exam, block: { ...exam.block, lock_reason: "GRADING" } })),
+          } : row) : scoreRows,
         },
       });
       return;
@@ -338,6 +341,9 @@ test("차시 등록 전원의 패스카드에 최신 예약·잔여석을 반영
   await expect(card("pending")).toContainText("영상대상");
   await expect(card("passed")).toContainText("서버해소");
   await expect(card("required")).toContainText("현장시험");
+  await expect(card("required")).toContainText("가람관");
+  await expect(card("required")).toContainText("나래관");
+  await expect(card("required")).toContainText("2099-01-10");
   await expect(card("required")).toContainText("16:00–17:00");
   await expect(card("required")).toContainText("19:00–19:30");
   await expect(card("required")).not.toContainText(/09:30|12:00|13:00|14:00|18:00|17:15/);
@@ -372,4 +378,12 @@ test("차시 등록 전원의 패스카드에 최신 예약·잔여석을 반영
   await expect(card("required")).toContainText("19:00");
   await page.getByRole("button", { name: "대상자 명단" }).click();
   await expect(page.frameLocator('iframe[title="클리닉 대상자 미리보기"]').locator(".footer-left")).toContainText("전체 출석 4명");
+});
+
+test("이미 성적이 있어도 재채점 중인 학생에게 합격 카드를 주지 않는다", async ({ page }) => {
+  await openClinicPreview(page, { regrading: true });
+  await page.getByRole("button", { name: "전원 패스카드" }).click();
+  const card = page.frameLocator('iframe[title="패스카드 미리보기"]').locator(".passcard").filter({ hasText: "서버해소" });
+  await expect(card).toHaveAttribute("data-status", "review");
+  await expect(card).not.toContainText("합격");
 });
