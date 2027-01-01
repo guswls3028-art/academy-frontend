@@ -57,6 +57,27 @@ test("worksheet print and preview escape the active academy name for all three o
   }
 });
 
+test("unassigned grades and links stay empty after reading the student or registration again", async () => {
+  const { mapStudent, fetchRegistrationRequests } = await import(moduleUrl("src/shared/api/contracts/students.ts", {
+    "./publicRegistration": "data:text/javascript,export const normalizePhone=v=>v,submitRegistrationRequest=null,checkSignupDuplicate=null,sendExistingCredentials=null",
+    "./accountPasswordDefaults": "data:text/javascript,export const fetchAccountPasswordSettings=null",
+    "@/shared/auth/loginIdentifier": "data:text/javascript,export const normalizeLoginIdentifier=v=>v",
+    "@/shared/api/axios": "data:text/javascript,export default {get:async()=>({data:{results:[{grade:null,student:null}]}})}",
+  }));
+  for (const value of [null, undefined, "", "  ", false]) {
+    const student = mapStudent({ grade: value, enrollments: [{ lecture_id: value }] });
+    assert.equal(student.grade, null);
+    assert.equal(student.enrollments[0].lectureId, null);
+  }
+  const student = mapStudent({ id: "30", grade: " 3 ", enrollments: [{ lecture_id: 6 }] });
+  assert.equal(student.id, 30);
+  assert.equal(student.grade, 3);
+  assert.equal(student.enrollments[0].lectureId, 6);
+  const { data } = await fetchRegistrationRequests();
+  assert.equal(data[0].studentId, null);
+  assert.equal(data[0].grade, null);
+});
+
 test("school suffixes outrank letters in the name and placeholder contacts never register", async () => {
   const { schoolLevelFromName, schoolLevelError, gradeError } = await import(moduleUrl("src/shared/product/students/schoolLevel.ts"));
   const { contactError } = await import(moduleUrl("src/shared/product/students/contactError.ts"));
