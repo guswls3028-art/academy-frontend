@@ -145,3 +145,17 @@
     transform: scale(0.255);
   }
 }
+
+.clinic-print-switch {
+  border: 1px solid var(--color-brand-primary);
+  color: var(--color-brand-primary);
+  font-weight: 650;
+  font-size: 14px;
+  border-radius: 5px;
+  padding: 7px 12px;
+}
+.clinic-print-switch:hover { background: var(--color-bg-surface-hover); }
+@media (max-width: 640px) {
+  .clinic-print-preview-modal__actions { flex-wrap: wrap; }
+  .clinic-print-preview-modal__actions button { min-height: 42px; padding-inline: 9px; font-size: 13px; }
+}

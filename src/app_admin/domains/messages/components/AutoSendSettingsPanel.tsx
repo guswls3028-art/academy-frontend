@@ -1,3 +1,5 @@
+import { recipientDescription } from "@/shared/product/recipientDescription";
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/messages/components/AutoSendSettingsPanel.tsx
 // 재사용 가능한 자동발송 설정 패널 — Clinic Settings, Community Settings, Staff Settings 등에서 사용
 
@@ -163,6 +165,7 @@ function TriggerCard({
   operationalDisabled: boolean;
   canManage: boolean;
 }) {
+  const studentFirst = useJeongseongwonProgram();
   const [showPreview, setShowPreview] = useState(false);
   const hasTemplate = Boolean(config.template || config.effective_template_is_approved);
   const status = getEffectiveTemplateStatus(config);
@@ -229,8 +232,9 @@ function TriggerCard({
               {AUTO_SEND_TRIGGER_LABELS[config.trigger] ?? config.trigger}
             </div>
             <div className={styles.triggerDescription}>
-              {TRIGGER_DESCRIPTIONS[config.trigger] ??
-                "해당 이벤트 발생 시 자동 발송합니다."}
+              {studentFirst && config.trigger === "payment_complete" && !config.effective_template_is_approved
+                ? "수납용 승인 양식이 없어 알림톡이 발송되지 않습니다. 학생과 학부모는 수납/결제에서 납부 내역을 확인할 수 있습니다."
+                : recipientDescription(config.trigger, studentFirst, TRIGGER_DESCRIPTIONS[config.trigger] ?? "해당 이벤트 발생 시 자동 발송합니다.")}
             </div>
             {isUnimplemented && (
               <div className={styles.unimplementedHint}>

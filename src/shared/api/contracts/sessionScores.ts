@@ -96,6 +96,7 @@ export type SessionScoreRow = {
   homeworks: SessionScoreHomeworkEntry[];
   updated_at: string;
   clinic_required?: boolean;
+  homework_progress_refresh?: components["schemas"]["SessionScoresResponse"]["rows"][number]["homework_progress_refresh"];
   progress_completed?: boolean;
   assessment_progress_completed?: boolean;
   video_progress_rate?: number | null;

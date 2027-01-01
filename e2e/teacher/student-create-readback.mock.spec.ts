@@ -3,7 +3,9 @@ import type { BrowserContext, Page, Route } from "@playwright/test";
 
 import { expect, test } from "../fixtures/strictTest";
 import { guideRecording } from "../helpers/guideRecording";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import {
+  createLocalJwt,
   installLocalAuthApiStubs,
   installTenantOneInitScript,
 } from "../helpers/localAuthApiStubs";
@@ -52,14 +54,23 @@ async function installTeacherStudentPage(
   page: Page | BrowserContext,
   onCreateStudent: (payload: Record<string, unknown>) => void,
   onPolicyUpdate?: (payload: Record<string, unknown>) => void,
+  preview?: { origin: string; token: string; code: string },
+  schoolMode = "middle_high",
+  onEdit?: (payload: Record<string, unknown>) => void,
 ): Promise<void> {
-  await installLocalAuthApiStubs(page);
-  await installTenantOneInitScript(page);
-  const token = localJwt();
-  await page.addInitScript((access) => {
+  await installLocalAuthApiStubs(page, {
+    ...(preview && { programTenantCode: preview.code, displayName: "정성원영어", webOrigin: preview.origin }),
+    programFeatureFlags: { school_level_mode: schoolMode },
+  });
+  if (!preview) await installTenantOneInitScript(page);
+  await page.addInitScript(({ access, code }) => {
     localStorage.setItem("access", access);
     localStorage.setItem("refresh", `${access}-refresh`);
-  }, token);
+    if (code) {
+      localStorage.setItem("tenant_code", code);
+      sessionStorage.setItem("tenantCode", code);
+    }
+  }, { access: preview?.token ?? localJwt(), code: preview?.code });
 
   const students: Array<Record<string, unknown>> = [];
   let policy: AccountPasswordPolicy = { student_mode: null, parent_mode: null, student_fixed_password: "", parent_fixed_password: "" };
@@ -74,30 +85,143 @@ async function installTeacherStudentPage(
     ) {
       return route.fallback();
     }
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, body: "" });
+    const headers = preview ? {
+      "access-control-allow-origin": preview.origin,
+      "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
+      "access-control-allow-headers": request.headers()["access-control-request-headers"] || "authorization,content-type,x-tenant-code",
+    } : undefined;
+    if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204, body: "" });
     if (path === "/students/account-password-settings/") {
       if (request.method() === "PATCH") {
         onPolicyUpdate?.(request.postDataJSON() as Record<string, unknown>);
         policy = { ...policy, ...request.postDataJSON() };
       }
-      return route.fulfill({ json: policy });
+      return route.fulfill({ headers, json: policy });
     }
     if (path === "/students/" && request.method() === "GET") {
-      return route.fulfill({ json: { count: students.length, results: students } });
+      return route.fulfill({ headers, json: { count: students.length, results: students } });
     }
-    if (path === "/students/101/" && request.method() === "GET") return route.fulfill({ json: students[0] });
+    if (path === "/students/101/" && request.method() === "PATCH" && onEdit) {
+      const payload = request.postDataJSON() as Record<string, unknown>;
+      onEdit(payload);
+      students[0] = { ...students[0], ...payload };
+      return route.fulfill({ headers, json: students[0] });
+    }
+    if (path === "/students/101/" && request.method() === "GET") return route.fulfill({ headers, json: students[0] });
     if (path === "/students/" && request.method() === "POST") {
       const payload = request.postDataJSON() as Record<string, unknown>;
       onCreateStudent(payload);
       const student = { id: 101, ...payload, ps_number: payload.ps_number || "QA-STUDENT-101", is_managed: true };
       students.push(student);
-      return route.fulfill({ json: student });
+      return route.fulfill({ headers, json: student });
     }
-    return route.fulfill({ json: { count: 0, results: [] } });
+    return route.fulfill({ headers, json: { count: 0, results: [] } });
   });
 }
 
 test.use({ serviceWorkers: "block" });
+
+for (const scenario of [
+  { label: "정성원영어 학생 번호", jsw: true, noPhone: false, school: "고양중학교", level: "MIDDLE", grade: 3 },
+  { label: "정성원영어 휴대폰 없음", jsw: true, noPhone: true, school: "중앙초등학교", level: "ELEMENTARY", grade: 6 },
+  { label: "공용 학생·학부모 번호", jsw: false, noPhone: false, school: "고산초등학교", level: "ELEMENTARY", grade: 5 },
+] as const) {
+  test(`390px ${scenario.label} · 긴 번호를 수정한 뒤 학교급과 연락처를 다시 읽는다`, async ({ page }) => {
+    test.skip(!["127.0.0.1", "localhost"].includes(new URL(BASE).hostname), "로컬 합성 명부 전용");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const code = "jeongseongwon-lab";
+    const token = createLocalJwt(code);
+    const preview = scenario.jsw
+      ? { code, token, origin: await installPreviewOrigin(page, BASE, undefined, { token, role: "teacher" }) }
+      : undefined;
+    const submitted: Record<string, unknown>[] = [];
+    const edits: Record<string, unknown>[] = [];
+    await installTeacherStudentPage(page, (body) => submitted.push(body), undefined, preview,
+      scenario.level === "ELEMENTARY" ? "elementary_middle" : "middle_high", body => edits.push(body));
+    await page.goto(`${preview?.origin ?? BASE}/workspace/mobile/students`, { waitUntil: "commit" });
+    await page.getByRole("button", { name: "추가", exact: true }).click({ timeout: 45_000 });
+    const form = page.getByRole("dialog", { name: "학생 추가" });
+    const submit = form.getByRole("button", { name: "등록", exact: true });
+    const noPhone = form.getByRole("checkbox", { name: "학생 휴대폰 없음" });
+    await expect(noPhone).toHaveCount(scenario.jsw ? 1 : 0);
+    await form.getByPlaceholder("학생 이름").fill("연락처검증학생");
+    if (scenario.noPhone) await noPhone.check();
+    const personal = form.getByLabel(/^학생 전화 /);
+    const guardian = form.getByLabel(/^학부모 전화/);
+    if (!scenario.jsw) await guardian.fill("010-7000-1111");
+    const contact = scenario.noPhone ? guardian : personal;
+    await contact.fill("010-8000-22222");
+    await expect(contact).toHaveValue("010-8000-22222");
+    await expect(form.getByRole("status")).toContainText("전화번호가 너무 깁니다");
+    await expect(submit).toBeDisabled();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await contact.fill("010-8000-222");
+    await expect(submit).toBeDisabled();
+    await contact.fill("010-8000-2222");
+    await expect(submit).toBeEnabled();
+    const school = form.getByLabel("학교", { exact: true });
+    await school.fill(scenario.level === "ELEMENTARY" ? "다른고등학교" : "다른초등학교");
+    await expect(submit).toBeDisabled();
+    await expect(form.getByRole("status")).toContainText("학교급을 확인");
+    await school.fill(scenario.school);
+    await expect(form.getByRole("combobox", { name: "학교급" })).toHaveValue(scenario.level);
+    const grade = form.getByLabel("학년", { exact: true });
+    await grade.fill(scenario.level === "MIDDLE" ? "4" : "7");
+    await expect(submit).toBeDisabled();
+    await expect(form.getByRole("status")).toContainText("학년은");
+    await grade.fill(String(scenario.grade));
+    expect(await form.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await submit.click();
+    const review = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
+    const studentOptions = review.getByRole("group", { name: "학생 초기 비밀번호" });
+    const parentOptions = review.getByRole("group", { name: "학부모 초기 비밀번호" });
+    await studentOptions.getByRole("radio", { name: "랜덤 번호" }).check();
+    const hasGuardian = scenario.noPhone || !scenario.jsw;
+    if (hasGuardian) await parentOptions.getByRole("radio", { name: "전화번호 뒤 4자리" }).check();
+    else await expect(parentOptions).toHaveCount(0);
+    expect(submitted).toEqual([]);
+    await review.getByRole("button", { name: "등록", exact: true }).click();
+    await expect(form.getByText("등록 완료 · 계정 준비됨")).toBeVisible();
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0]).toMatchObject({
+      name: "연락처검증학생", no_phone: scenario.noPhone,
+      parent_phone: scenario.noPhone ? "01080002222" : scenario.jsw ? "" : "01070001111",
+      initial_password_mode: "random", school_type: scenario.level, grade: scenario.grade,
+      elementary_school: scenario.level === "ELEMENTARY" ? scenario.school : null,
+      middle_school: scenario.level === "MIDDLE" ? scenario.school : null,
+      high_school: null,
+    });
+    if (scenario.noPhone) {
+      expect(submitted[0]).not.toHaveProperty("phone");
+      expect(submitted[0]).not.toHaveProperty("ps_number");
+    } else {
+      expect(submitted[0]).toMatchObject({ phone: "01080002222", ps_number: "01080002222" });
+    }
+    if (hasGuardian) expect(submitted[0].parent_initial_password_mode).toBe("phone_last4");
+    else expect(submitted[0]).not.toHaveProperty("parent_initial_password_mode");
+    await form.getByRole("button", { name: "확인하고 닫기" }).click();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const entry = page.getByText(`${scenario.grade}학년 · ${scenario.school}`, { exact: true });
+    await expect(entry).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator('a[href="tel:01080002222"]')).toHaveText(scenario.noPhone ? /^부 / : /^학 /);
+    await entry.click();
+    await expect(page.getByText(`${scenario.school} · ${scenario.grade}학년`, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "편집", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "학생 정보 편집" });
+    await expect(edit.getByRole("combobox", { name: "학교급" })).toHaveValue(scenario.level);
+    if (scenario.jsw) await expect(edit.getByRole("checkbox", { name: "학생 휴대폰 없음" })).toBeChecked({ checked: scenario.noPhone });
+    const nextGrade = scenario.noPhone ? "2" : "";
+    await edit.getByLabel("학년", { exact: true }).fill(nextGrade);
+    await edit.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(edit).toBeHidden();
+    expect(edits).toHaveLength(1);
+    expect(edits[0]).toMatchObject({ grade: nextGrade ? Number(nextGrade) : null, school_type: scenario.level });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "편집", exact: true }).click({ timeout: 45_000 });
+    await expect(edit.getByLabel("학년", { exact: true })).toHaveValue(nextGrade);
+    expect(submitted).toHaveLength(1);
+  });
+}
 
 test("1366px 선생님 PC 가이드에서 학생을 등록하고 목록을 다시 확인한다", async ({ page, context }, info) => {
   await page.setViewportSize({ width: 1366, height: 768 });

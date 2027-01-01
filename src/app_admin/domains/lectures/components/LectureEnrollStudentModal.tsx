@@ -11,7 +11,7 @@ import { formatPhone } from "@/shared/utils/formatPhone";
 import { useSchoolLevelMode, type SchoolType } from "@/shared/hooks/useSchoolLevelMode";
 import { adminStudentsQueryKeys } from "@admin/domains/students/public/queryKeys";
 import { adminLectureQueryKeys } from "../queryKeys";
-import { useNoticeRegistration } from "@/shared/ui/enrollment/useNoticeRegistration";
+import { useNoticeRegistration, useRegistrationScope } from "@/shared/ui/enrollment/useNoticeRegistration";
 import EnrollmentNoticeOptions, { EnrollmentNoticeSummary } from "@/shared/ui/enrollment/EnrollmentNoticeOptions";
 import "./LectureEnrollStudentModal.css";
 
@@ -33,7 +33,8 @@ function normalizeSearch(value: string) {
 
 // Closing or switching lectures discards this picker instance and its selection.
 export default function LectureEnrollStudentModal(props: Props) {
-  return props.open ? <LectureStudentPicker key={props.lectureId} {...props} /> : null;
+  const scope = useRegistrationScope(props.lectureId);
+  return props.open ? <LectureStudentPicker key={scope ?? props.lectureId} {...props} /> : null;
 }
 
 function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSuccess, onChooseExcelUpload }: Props) {
@@ -102,7 +103,15 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
   const rows = studentsQ.data?.data ?? [];
   const eligible = rows.filter((student) => !student.deletedAt && (notice.explicit || enrollmentStatus.get(student.id) !== "ACTIVE"));
   const pageSelected = eligible.length > 0 && eligible.every((student) => selected.has(student.id));
-  const hasReturningStudent = [...selected.keys()].some(id => enrollmentStatus.get(id) === "INACTIVE");
+  const hasReturningStudent = [...selectedIds].some(id => enrollmentStatus.get(id) === "INACTIVE");
+  const mayAddStudent = [...selectedIds].some(id => enrollmentStatus.get(id) !== "ACTIVE");
+  const description = notice.pending
+    ? "이전 등록과 안내 결과를 확인합니다. 등록 시 자동 수납 항목이 배정될 수 있습니다."
+    : hasReturningStudent
+      ? "강의 수강과 자동 수납 설정을 복구합니다. 퇴원한 차시의 출결은 따로 복구해 주세요."
+      : mayAddStudent
+        ? "강의에 등록하면 설정에 따라 자동 수납 항목이 배정될 수 있습니다."
+        : "기존 학생을 선택해 강의 명단에 추가하세요.";
   const totalPages = Math.max(1, Math.ceil((studentsQ.data?.count ?? 0) / (studentsQ.data?.pageSize ?? 50)));
 
   const toggle = (student: ClientStudent) => {
@@ -182,10 +191,7 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
   return (
     <AdminModal open onClose={() => { void leave(onClose); }} type="action" size="enroll"
       className="lecture-enroll-picker" noMinimize trapFocus closeDisabled={saving}>
-      <ModalHeader type="action" title="수강생 등록"
-        description={hasReturningStudent
-          ? "강의 수강과 자동 수납 설정을 복구합니다. 퇴원한 차시의 출결은 따로 복구해 주세요."
-          : "기존 학생을 선택해 강의 명단에 추가하세요."} />
+      <ModalHeader type="action" title="수강생 등록" description={description} />
       <ModalBody>
         <div className="lecture-enroll-picker__body">
           <div className="lecture-enroll-picker__search">

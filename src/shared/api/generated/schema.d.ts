@@ -3597,7 +3597,7 @@ export interface paths {
          * @description 강의 엑셀 수강등록 — 워커 전담.
          *     API는 파일 수신 → R2 엑셀 버킷 업로드 → SQS EXCEL_PARSING job 등록만 수행하며,
          *     파싱·등록 로직은 워커에서만 실행됩니다 (구조적으로 API에서 동기 처리 불가).
-         *     POST: multipart/form-data — file (엑셀), lecture_id, session_id(선택)
+         *     POST: multipart/form-data — file (엑셀), lecture_id, session_id(선택), worksheet_name(명단 시트)
          *     학생 명부에 이미 등록된 학생만 학생번호 exact 우선, 학생번호가 없으면
          *     exact 이름·정규화 학부모 전화번호로 매칭합니다.
          *     응답: { "job_id": str } → 클라이언트는 excel_job_status 로 폴링.
@@ -16609,6 +16609,7 @@ export interface components {
             file: string;
             lecture_id: number;
             session_id?: number;
+            worksheet_name?: string;
         };
         EnrollmentNoticeDelivery: {
             log_id: number | null;
@@ -17774,6 +17775,12 @@ export interface components {
             /** Format: int64 */
             round_unit_percent?: number;
         };
+        /**
+         * @description * `pending` - pending
+         *     * `attention` - attention
+         * @enum {string}
+         */
+        HomeworkProgressRefreshEnum: "pending" | "attention";
         HomeworkRequest: {
             /**
              * @description 비어 있으면 차시 공통 과제 정책을 사용한다.
@@ -22557,6 +22564,7 @@ export interface components {
             last_read_id: number;
         };
         ReviewChatRoomData: {
+            can_send?: boolean;
             id: string;
             kind: components["schemas"]["ReviewChatRoomDataKindEnum"];
             last_message: components["schemas"]["ReviewChatMessageData"] | null;
@@ -23660,6 +23668,7 @@ export interface components {
             exam_not_submitted_count: number;
             exam_total?: components["schemas"]["SessionAssessmentTotal"];
             exams: components["schemas"]["ExamScoreBlock"][];
+            homework_progress_refresh?: (components["schemas"]["HomeworkProgressRefreshEnum"] | components["schemas"]["NullEnum"]) | null;
             homework_total?: components["schemas"]["SessionAssessmentTotal"];
             homeworks: components["schemas"]["HomeworkScoreBlock"][];
             lecture_chip_label?: string | null;
@@ -24909,6 +24918,20 @@ export interface components {
             /** @description 학생이 시험을 연 차시. 일반 시험 목록에서는 생략 */
             entry_session_id?: number | null;
             expected_attempt_count?: number | null;
+        };
+        StudentExcelUploadAccepted: {
+            readonly job_id: string;
+            readonly status: components["schemas"]["EnrollmentExcelUploadAcceptedStatusEnum"];
+        };
+        StudentExcelUploadRequest: {
+            /** Format: binary */
+            file: string;
+            initial_password?: string;
+            initial_password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            parent_initial_password?: string;
+            parent_initial_password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            worksheet_name?: string;
         };
         StudentFee: {
             /**
@@ -47919,18 +47942,16 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StudentDetailRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["StudentDetailRequest"];
-                "multipart/form-data": components["schemas"]["StudentDetailRequest"];
+                "multipart/form-data": components["schemas"]["StudentExcelUploadRequest"];
             };
         };
         responses: {
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudentDetail"];
+                    "application/json": components["schemas"]["StudentExcelUploadAccepted"];
                 };
             };
         };

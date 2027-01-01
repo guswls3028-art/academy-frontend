@@ -2,6 +2,7 @@
 // 청구서 목록 + 생성/상세/수납 기록 모달
 
 import { useState, useCallback } from "react";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { isAxiosError } from "axios";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, EmptyState } from "@/shared/ui/ds";
@@ -32,6 +33,7 @@ import {
 import { adminFeesQueryKeys } from "../queryKeys";
 
 export default function FeesInvoicesTab() {
+  const jsw = useJeongseongwonProgram();
   const qc = useQueryClient();
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
@@ -518,6 +520,9 @@ export default function FeesInvoicesTab() {
         <ModalHeader title="수납 기록" description={selectedInvoice?.student_name} type="action" />
         <ModalBody>
           <div className="modal-scroll-body">
+            {jsw && <p className="modal-hint">
+              학생·학부모 앱의 알림과 수납/결제에 납부 내역이 표시됩니다. 알림톡은 자동 발송 설정과 승인 양식이 모두 준비된 경우에만 발송됩니다.
+            </p>}
             {payRequest && payMutation.isError && (
               <p role="status" className="modal-hint">저장 결과가 확정되지 않았습니다. 같은 수납을 다시 확인해 주세요. 창을 다시 열면 최신 납부 내역부터 확인합니다.</p>
             )}

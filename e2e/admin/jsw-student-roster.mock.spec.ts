@@ -66,6 +66,20 @@ async function setup(page: Page, width: number, schoolMode = "middle_high") {
   return { origin, state };
 }
 
+test("정성원영어 원장에게 최초 비밀번호 경고와 변경 후 재로그인을 함께 안내한다", async ({ page }) => {
+  const { origin } = await setup(page, 1366);
+  await page.route("**/api/v1/core/me/**", route => route.request().method() !== "GET" ? route.fallback()
+    : route.fulfill({ json: { id: 12, username: "qa-owner", name: "시험원장", tenantRole: "owner",
+      is_staff: true, linkedStudents: [], must_change_password: true, first_login_guide_required: false } }));
+  await page.goto(origin + "/workspace/students/home", { waitUntil: "domcontentloaded" });
+  const dialog = page.getByRole("dialog", { name: "비밀번호 변경 권장" });
+  await expect(dialog).toContainText("다른 사람이 추측할 수 있어요");
+  await expect(dialog).toContainText("원장님이 직접 변경한 뒤 새 비밀번호로 다시 로그인");
+  await dialog.getByRole("button", { name: "위험을 이해했고 나중에" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("tab", { name: "재원생 8", exact: true })).toBeVisible();
+});
+
 for (const width of [1366, 1100, 390]) {
   test(`정성원영어 명단의 필터·학생 상세·퇴원 기록 분리 (${width}px)`, async ({ page }, info) => {
     const { origin, state } = await setup(page, width);

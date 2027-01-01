@@ -68,6 +68,7 @@ const CLINIC_VERDICT_BADGE_META: Record<
   { label: string; tone: BadgeTone; title: string }
 > = {
   clinic_target: { label: "대상", tone: "warning", title: "클리닉 미해소 대상" },
+  progress_refresh: { label: "진도 확인", tone: "neutral", title: "저장된 점수의 진도 반영 여부를 확인하고 있습니다." },
   review: { label: "검수 대기", tone: "warning", title: "OMR 또는 교사 확인이 필요한 항목" },
   inspection_pending: { label: "검사 대기", tone: "muted", title: "영상 보강으로 검사를 보류한 과제" },
   incomplete: { label: "미입력", tone: "muted", title: "아직 점수가 입력되지 않은 항목" },
@@ -1632,6 +1633,11 @@ const ScoresTable = forwardRef<ScoresTableHandle, Props>(function ScoresTable({
                       clinicHighlight={row.name_highlight_clinic_target ?? false}
                       examNotSubmittedCount={row.exam_not_submitted_count}
                     />
+                    {row.homework_progress_refresh && (
+                      <Badge tone={row.homework_progress_refresh === "attention" ? "warning" : "info"} size="xs">
+                        {row.homework_progress_refresh === "attention" ? "진도 확인 필요" : "진도 반영 중"}
+                      </Badge>
+                    )}
                     {correctionPending && (
                       <Badge tone="neutral" size="sm" ariaLabel="오답 미완료" title="시험·과제 중 확인할 오답이 남아 있습니다">
                         오답 미완료

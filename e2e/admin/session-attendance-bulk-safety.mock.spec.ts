@@ -558,6 +558,178 @@ function createState(overrides: Partial<MockState> = {}): MockState {
   };
 }
 
+async function openFirstLessonGuide(page: Page) {
+  const state = createState();
+  const source = {
+    enrollment: "ACTIVE", assigned: true, attendance: true, failure: 0, empty: false,
+    searches: 0, details: 0, writes: [] as string[],
+  };
+  await prepareAttendanceMocks(page, state, { firstSession: true, firstLessonExample: true });
+  const student = { id: 2002, tenant: 1, name: "예시학생", ps_number: "EXAMPLE-02", deleted_at: null };
+  const course = { id: LECTURE_ID, title: "중등 수학 기초반", tenant: 1, is_active: true, is_system: false };
+  const session = {
+    id: SESSION_ID, lecture: LECTURE_ID, title: "첫 수업", display_label: "첫 수업", order: 1,
+    date: "2026-12-09", session_type: "REGULAR", section_label: "평일 오후 중등 수학 기초반",
+  };
+  await page.route("**/api/v1/**", async route => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    const path = pathname.replace(/^\/api\/v1/, "");
+    if (request.method() !== "GET") {
+      if (request.method() !== "OPTIONS" && /^\/(students|lectures|enrollments|messaging|fees)\//.test(path)) {
+        source.writes.push(request.method() + " " + path);
+      }
+      return route.fallback();
+    }
+    const json = (data: unknown, status = 200) => route.fulfill({ status, json: data });
+    if (path === "/students/" && searchParams.get("page_size") === "20") {
+      source.searches++;
+      const results = source.empty || searchParams.get("search") === "없는학생" ? [] : [student];
+      return json({ count: results.length, results, page_size: 20, next: null });
+    }
+    if (path === "/students/2002/") {
+      source.details++;
+      if (source.failure) return json({ detail: "비공개 진단 정보" }, source.failure);
+      const enrollments = source.enrollment ? [{
+        id: 3002, student: student.id, lecture: LECTURE_ID, status: source.enrollment, lecture_active: true,
+      }] : [];
+      return json({ ...student, enrollments });
+    }
+    if (path === "/lectures/lectures/" && searchParams.get("is_active") === "true") return json([course]);
+    if (path === "/lectures/sessions/" && searchParams.get("lecture") === String(LECTURE_ID)) return json([session]);
+    if (path === "/enrollments/session-enrollments/" && searchParams.has("enrollment")) {
+      expect(searchParams.get("session")).toBe(String(SESSION_ID));
+      expect(searchParams.get("enrollment")).toBe("3002");
+      return json(source.assigned ? [{
+        id: 8102, session: SESSION_ID, tenant: 1, student_id: 2002, enrollment: 3002, enrollment_status: "ACTIVE",
+      }] : []);
+    }
+    if (path === "/lectures/attendance/" && !searchParams.has("page_size") && searchParams.has("enrollment")) {
+      expect(searchParams.get("session")).toBe(String(SESSION_ID));
+      expect(searchParams.get("enrollment")).toBe("3002");
+      const results = source.attendance ? [{
+        id: 501, session: SESSION_ID, student_id: 2002, enrollment_id: 3002,
+        enrollment_status: "ACTIVE", status: state.attendanceStatuses[501],
+      }] : [];
+      return json({ count: results.length, next: null, results });
+    }
+    return route.fallback();
+  });
+  await page.goto(BASE + "/workspace/guide?handbook=teacher&sheet=2");
+  const guide = page.getByRole("region", { name: "첫 수업 준비 확인" });
+  const open = guide.getByRole("button", { name: "첫 수업 이어가기" });
+  const refresh = guide.getByRole("button", { name: "다시 조회" });
+  const pick = async () => {
+    await guide.getByRole("combobox", { name: "학생 선택" }).selectOption("2002");
+    await guide.getByRole("combobox", { name: "강의 선택" }).selectOption(String(LECTURE_ID));
+    await guide.getByRole("combobox", { name: "차시 선택" }).selectOption(String(SESSION_ID));
+  };
+  await expect(open).toBeVisible();
+  expect(source.searches + source.details).toBe(0);
+  return { state, source, guide, open, refresh, pick };
+}
+
+for (const width of [1366, 1100, 390]) {
+  test(`첫 수업 이어가기에서 선택한 학생의 출결 저장 후 뒤로가기와 새로고침을 지원한다 ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { state, source, guide, open, pick } = await openFirstLessonGuide(page);
+    await open.click();
+    await pick();
+    const attendance = guide.getByRole("link", { name: "학생 출결 열기" });
+    await expect(attendance).toHaveAttribute("href", `/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/attendance?enrollment=3002`);
+    expect(await guide.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= window.innerWidth + 1)).toBe(true);
+    await guide.screenshot({ path: info.outputPath(`first-lesson-${width}.png`) });
+    expect(source.writes).toEqual([]);
+    await attendance.click();
+    const present = attendanceOption(page, "예시학생", "현장");
+    await present.click();
+    await expect.poll(() => state.attendanceStatuses[501]).toBe("PRESENT");
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/workspace\/guide\?handbook=teacher&sheet=2$/);
+    await open.click();
+    await expect(guide.getByText("첫 출결 확인 완료")).toBeVisible();
+    await expect(guide.getByText(/‘현장’ 상태로 저장/)).toBeVisible();
+    const reads = source.details;
+    await page.reload();
+    await expect(open).toBeVisible();
+    expect(source.details).toBe(reads);
+    await open.click();
+    await expect(guide.getByText("첫 출결 확인 완료")).toBeVisible();
+    expect(source.details).toBe(reads + 1);
+    expect(source.writes).toEqual(["PATCH /lectures/attendance/501/"]);
+    expect(state.noticePosts).toEqual([]);
+  });
+}
+
+test("첫 수업은 빈 명부와 조회 실패를 구분하고 재등록·차시 배정·퇴원을 임의로 처리하지 않는다", async ({ page }) => {
+  const { source, state, guide, open, refresh, pick } = await openFirstLessonGuide(page);
+  source.empty = true;
+  await open.click();
+  await expect(guide.getByText("명부에 학생을 먼저 등록해 주세요.")).toBeVisible();
+  source.empty = false;
+  await guide.getByRole("searchbox").fill("없는학생");
+  await guide.getByRole("button", { name: "검색" }).click();
+  await expect(guide.getByText(/검색 결과가 없습니다/)).toBeVisible();
+  await guide.getByRole("searchbox").fill("예시학생");
+  await guide.getByRole("searchbox").press("Enter");
+  source.enrollment = "";
+  await pick();
+  await expect(guide.getByText(/첫 수강 안내 대상과 자동 수납/)).toBeVisible();
+  await expect(guide.getByRole("link", { name: "강의 수강생 열기" })).toHaveAttribute("href", `/workspace/lectures/${LECTURE_ID}`);
+  source.enrollment = "INACTIVE";
+  await refresh.click();
+  await expect(guide.getByText("강의 수강 상태 확인")).toBeVisible();
+  source.enrollment = "ACTIVE";
+  source.assigned = source.attendance = false;
+  await refresh.click();
+  await expect(guide.getByText("차시 배정", { exact: true })).toBeVisible();
+  await expect(guide.getByRole("link", { name: "차시 출석부 열기" })).toHaveAttribute("href", `/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/attendance`);
+  source.assigned = true;
+  await refresh.click();
+  await expect(guide.getByText("명단 확인 필요")).toBeVisible();
+  source.assigned = false;
+  source.attendance = true;
+  state.attendanceStatuses[501] = "SECESSION";
+  await refresh.click();
+  await expect(guide.getByText("차시 퇴원 확인")).toBeVisible();
+  source.failure = 503;
+  await refresh.click();
+  await expect(guide.getByRole("alert")).toContainText("확인하지 못했습니다");
+  await expect(guide.getByRole("link")).toHaveCount(0);
+  source.failure = 0;
+  await refresh.click();
+  await expect(guide.getByText("차시 퇴원 확인")).toBeVisible();
+  await guide.getByRole("button", { name: "차시 변경" }).click();
+  await expect(guide.getByRole("combobox", { name: "차시 선택" })).toBeVisible();
+  await guide.getByRole("button", { name: "강의 변경" }).click();
+  await expect(guide.getByRole("combobox", { name: "강의 선택" })).toBeVisible();
+  await guide.getByRole("button", { name: "학생 다시 선택" }).click();
+  await expect(guide.getByRole("combobox", { name: "학생 선택" })).toBeVisible();
+  expect(source.writes).toEqual([]);
+});
+
+test("첫 수업 권한 회수 시 기존 선택과 링크를 숨기고 새 로그인은 이전 선택을 조회하지 않는다", async ({ page }) => {
+  const { source, guide, open, refresh, pick } = await openFirstLessonGuide(page);
+  await open.click();
+  await pick();
+  await expect(guide.getByText("첫 출결 입력", { exact: true })).toBeVisible();
+  source.failure = 403;
+  await refresh.click();
+  await expect(guide.getByRole("alert")).toContainText("업무 권한");
+  await expect(guide).not.toContainText("예시학생");
+  await expect(guide).not.toContainText("비공개 진단 정보");
+  await expect(guide.getByRole("link")).toHaveCount(0);
+  const reads = source.details;
+  // The local sign-in fixture creates a fresh generation from its synthetic credentials on reload.
+  await page.evaluate(() => localStorage.removeItem("academy:auth-active-generation:v1"));
+  await page.reload();
+  await open.click();
+  await expect(guide.getByRole("combobox", { name: "학생 선택" })).toBeVisible();
+  expect(source.details).toBe(reads);
+  expect(source.writes).toEqual([]);
+});
+
 async function prepareWeeklyGuide(page: Page) {
   await prepareAttendanceMocks(page, createState());
   await page.route("**/api/v1/core/program/", route => route.fulfill({ json: {
@@ -1562,6 +1734,7 @@ test("학원 전체에서 찾기도 현재 강의의 비활성 수강 이력을 
 for (const scenario of [
   {school:"HIGH",name:"한빛고",width:1366,student:"auto",parent:"auto",interrupted:undefined},
   {school:"MIDDLE",name:"한빛중",width:1100,student:"auto",parent:"skip",interrupted:"before"},
+  {school:"ELEMENTARY",name:"한빛초",width:1366,student:"send",parent:"skip",interrupted:"after"},
   {school:"ELEMENTARY",name:"한빛초",width:390,student:"send",parent:"skip",interrupted:"after"},
 ] as const) test(`차시 검색에서 수납·알림을 확인해 강의 재등록 후 원래 차시로 돌아간다 ${scenario.school} ${scenario.width}`, async ({ page },info) => {
   const state = createState();
@@ -1608,8 +1781,28 @@ for (const scenario of [
     await confirm.getByRole("button",{name:"중복 발송 가능성 확인 후 진행"}).click();
   }
   if (scenario.interrupted) {
-    await lecture.getByRole("button",{name:"등록 결과 다시 확인"}).click();
-    if (scenario.interrupted==="before") await lecture.getByRole("button",{name:"같은 요청으로 다시 시도"}).click();
+    if (scenario.interrupted === "after") {
+      await expect(lecture.getByRole("alert")).toContainText("등록 결과를 확인하지 못했습니다");
+      const requestId = state.noticePosts[0].request_id;
+      await page.reload();
+      await page.getByRole("button", { name: "수강생 등록" }).first().click();
+      const resume = session.getByRole("button", { name: "강의 등록 이어서 확인" });
+      await expect(resume).toBeInViewport();
+      await resume.click();
+      await expect(lecture.getByText(/이전 등록과 안내 결과를 확인합니다/)).toBeVisible();
+      expect(state.noticePosts).toHaveLength(1);
+      expect(state.noticeEffectCount).toBe(1);
+      expect(state.bulkCreatePayloads).toEqual([]);
+      await lecture.getByRole("button",{name:"등록 결과 다시 확인"}).click();
+      await expect.poll(() => state.noticeReads).toContain(requestId);
+      await expect(lecture).toHaveCount(0);
+      await expect(session.getByRole("region", { name: "이전 강의 등록 확인" })).toHaveCount(0);
+      await session.getByRole("button", { name: "학원 전체에서 찾기", exact: true }).click();
+      await session.getByLabel("이름 또는 전화번호로 검색").fill("이도윤");
+    } else {
+      await lecture.getByRole("button",{name:"등록 결과 다시 확인"}).click();
+      await lecture.getByRole("button",{name:"같은 요청으로 다시 시도"}).click();
+    }
   }
   await expect(lecture).toHaveCount(0);
   await expect(session.getByLabel("이름 또는 전화번호로 검색")).toHaveValue("이도윤");

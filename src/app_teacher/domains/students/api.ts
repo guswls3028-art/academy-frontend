@@ -162,7 +162,7 @@ export async function updateStudent(studentId: number, payload: {
   school_type?: "ELEMENTARY" | "MIDDLE" | "HIGH" | null;
   school?: string;
   school_class?: string;
-  grade?: string;
+  grade?: number | null;
   memo?: string;
   custom_fields?: StudentCustomFieldValues;
 }) {

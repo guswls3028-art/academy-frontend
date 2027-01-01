@@ -449,6 +449,7 @@ function buildBodyRows(rows: SessionScoreRow[], params: ScorePdfParams, indexOff
     }
     const verdict = reportVerdict(row);
     const verdictMeta = verdict === "clinic_target" ? ["클리닉", "verdict-clinic"]
+      : verdict === "progress_refresh" ? ["진도 확인", "verdict-review"]
       : verdict === "inspection_pending" ? ["검사 대기", "verdict-missing"]
       : verdict === "pending" ? ["채점 확인 중", "verdict-review"]
         : verdict === "review" ? ["검수 대기", "verdict-review"]

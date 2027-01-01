@@ -23,6 +23,8 @@ import { cx } from "@/shared/utils/cx";
 import { downloadPresignedUrl } from "@/shared/utils/safeDownload";
 import { getLocalItem, removeLocalItem, setLocalItem } from "@/shared/utils/safeLocalStorage";
 import useAuth from "@/auth/hooks/useAuth";
+import { useJeongseongwonProgram } from "@/shared/program";
+import { JEONGSEONGWON_LAB_NAME } from "@/shared/tenant/tenants/jeongseongwon-lab";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import {
   buildWorksheetPreviewHtml,
@@ -168,11 +170,11 @@ function createQuestion(seed: Partial<WorksheetQuestion> = {}): WorksheetQuestio
   };
 }
 
-function defaultDraft(): WorksheetDraft {
+function defaultDraft(subject = "수학"): WorksheetDraft {
   return {
     title: "단원 확인 문제",
     className: "",
-    subject: "수학",
+    subject,
     date: today(),
     teacher: "",
     instructions: "풀이 과정이 필요한 문항은 빈칸에 과정을 함께 적으세요.",
@@ -246,8 +248,8 @@ function readStoredDraft(key: string | null): WorksheetDraft | null {
   }
 }
 
-function loadDraft(key: string | null): WorksheetDraft {
-  return readStoredDraft(key) ?? defaultDraft();
+function loadDraft(key: string | null, subject: string): WorksheetDraft {
+  return readStoredDraft(key) ?? defaultDraft(subject);
 }
 
 function isImageFile(file: File): boolean {
@@ -376,6 +378,8 @@ export default function ProblemStudioPage() {
 }
 
 function ProblemStudio({ storageScope }: { storageScope: string }) {
+  const jsw = useJeongseongwonProgram();
+  const defaultSubject = jsw ? "영어" : "수학";
   const rewriteKey = `problem-studio:rewrite:v1:${storageScope}`;
   const draftStorageKey = `${LEGACY_DRAFT_KEY}:${storageScope}`;
   const explanationRunStorageKey = `${LEGACY_EXPLANATION_RUN_KEY}:${storageScope}`;
@@ -385,7 +389,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
   const [sourceFileBlobs, setSourceFileBlobs] = useState<File[]>([]);
   const [templateName] = useState("매치업 기존 양식");
   const [notePolicy, setNotePolicy] = useState("핵심 조건을 먼저 짚고, 정답 근거와 대표 오답 이유를 수업에서 설명하듯 간결하게 작성합니다.");
-  const [draft, setDraft] = useState<WorksheetDraft>(() => loadDraft(draftStorageKey));
+  const [draft, setDraft] = useState<WorksheetDraft>(() => loadDraft(draftStorageKey, defaultSubject));
   const [legacyDraftAvailable, setLegacyDraftAvailable] = useState(() => (
     readStoredDraft(LEGACY_DRAFT_KEY) != null
   ));
@@ -580,6 +584,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
     const titleFont = resolveFont(documentStyle.title_font, "함초롬돋움");
     const bodyFont = resolveFont(documentStyle.body_font, "함초롬바탕");
     return {
+      academyName: jsw ? JEONGSEONGWON_LAB_NAME : undefined,
       titleFontFamily: titleFont.family,
       bodyFontFamily: bodyFont.family,
       titleFontUrl: titleFont.url,
@@ -589,7 +594,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
       lineSpacingPercent: documentStyle.line_spacing_percent,
       questionSpacingPt: documentStyle.question_spacing_pt,
     };
-  }, [documentStyle, fontCatalog]);
+  }, [documentStyle, fontCatalog, jsw]);
 
   const previewHtml = useMemo(
     () => buildWorksheetPreviewHtml(draft, "questions", typography),
@@ -1267,7 +1272,7 @@ function ProblemStudio({ storageScope }: { storageScope: string }) {
 
   const resetDraft = () => {
     if (!window.confirm("현재 초안을 비우고 새 문제지를 시작할까요?")) return;
-    const next = defaultDraft();
+    const next = defaultDraft(defaultSubject);
     setDraft(next);
     setSourceFiles([]);
     setSourceFileBlobs([]);
