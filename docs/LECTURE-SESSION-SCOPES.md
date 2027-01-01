@@ -411,7 +411,9 @@ pnpm build
 오류 복구, 25명 전원 입력과 수강 명부 5명 차이, 반별 학생 저장·새로고침·합계 갱신,
 `e2e/admin/operational-count-totals.mock.spec.ts`의 집계,
 `e2e/helpers/qrAttendanceRealuse.ts`의 격리 환경 학생 QR 출석 후 관리자 대시보드에서
-명단 진입과 새로고침 결과 확인을 포함한다.
+명단 진입과 새로고침 결과 확인을 포함한다. `e2e/student/firstLessonRecoveryRealuse.ts`는
+첫 수업을 준비하는 합성 학생 1명으로 강의 등록 직후 명단 차이, 차시 등록 뒤 미입력,
+현장 출석 후 두 목록에서 제외되는 과정과 동일한 출결 기록의 저장을 대조한다.
 
 ### 선생님 Today와 모바일
 
