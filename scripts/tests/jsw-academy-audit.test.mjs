@@ -114,8 +114,31 @@ test("assistant and auto-send descriptions respect academy and recipient", async
   const { recipientDescription: label } = await import(moduleUrl("src/shared/product/recipientDescription.ts"));
   assert.match(label("clinic_check_in", true, ""), /학부모 번호로 대신/);
   assert.equal(label("clinic_check_in", false, "공용"), "공용");
-  assert.equal(label("payment_complete", false, "기본"), "기본");
+  assert.equal(label("payment_complete", false, "기본", true), "기본");
+  assert.match(label("payment_complete", true, "", true), /새로 완납.*학생에게.*휴대폰이 없으면.*학부모 계정과 일치/);
+  assert.match(label("payment_complete", true, "", "off"), /꺼져 있습니다.*켜면 이후 새로 완납.*학생에게/);
+  assert.equal(label("payment_complete", false, "기본", "off"), "기본");
+  for (const ready of [false, undefined]) {
+    const hint = label("payment_complete", true, "", ready);
+    assert.match(hint, /보낼 수 없습니다.*수납\/결제/);
+    assert.doesNotMatch(hint, /양식이 없어|보냅니다/);
+  }
   assert.match(label("registration_approved_parent", true, ""), /별도로 선택/);
+});
+
+test("clinic destinations follow explicit fallback eligibility and show only the final four digits", async () => {
+  const { clinicRecipientHint: hint } = await import(moduleUrl("src/shared/product/recipientDescription.ts"));
+  const parent = { role: "parent", phone: "010-2222-1234" };
+  const student = { role: "student", phone: "010-3333-5678" };
+  const fallback = { ...parent, student_fallback: "parent" };
+  assert.match(hint("student", [fallback]), /학부모 번호 끝 1234로 대신/);
+  assert.doesNotMatch(hint("both", [fallback]), /2222|한 번/);
+  assert.doesNotMatch(hint("student", [parent]), /대신|1234/);
+  assert.match(hint("both", [parent]), /1234로만/);
+  assert.match(hint("parent", [student]), /보낼 수 없/);
+  assert.match(hint("both", [student, parent]), /5678.*1234/);
+  assert.doesNotMatch(hint("student", [student, parent]), /3333|1234/);
+  assert.match(hint("student"), /새로 불러/);
 });
 
 test("payment activity uses the selected child and drops stale responses", async () => {

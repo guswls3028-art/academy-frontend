@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { isCancel } from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 import api, { clearTokens, getAccessToken, isSessionEnding, saveReturnPath } from "@/shared/api/axios";
 import { clearHomeworkDraftGeneration } from "@/shared/storage/homeworkDraftStorage";
@@ -139,6 +140,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [queryClient]);
 
+  const handleMeFailure = useCallback((err: unknown) => {
+    // A cancelled /me request belongs to a discarded session or document.
+    // It must not turn an already confirmed guest into an unavailable account.
+    if (isCancel(err)) return;
+    if (shouldClearAuthForStatus(getResponseStatus(err))) clearAuth();
+    else setAuthUnavailable(true);
+  }, [clearAuth]);
+
   const refreshMe = useCallback(async () => {
     const access = getAccessToken();
     if (!access) {
@@ -156,15 +165,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (u) setSentryUser(u);
       return u;
     } catch (err: unknown) {
-      if (shouldClearAuthForStatus(getResponseStatus(err))) {
-        clearAuth();
-      } else {
-        setAuthUnavailable(true);
-      }
+      handleMeFailure(err);
       // 네트워크 오류(일시적 끊김 등)는 인증 상태를 유지 — axios 인터셉터의 refresh 메커니즘에 위임
       throw err;
     }
-  }, [clearAuth]);
+  }, [handleMeFailure]);
 
   useEffect(() => {
     if (!user?.tenantRole || import.meta.env.DEV) return;
@@ -206,17 +211,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthUnavailable(false);
         if (u) setSentryUser(u);
       } catch (err: unknown) {
-        if (shouldClearAuthForStatus(getResponseStatus(err))) {
-          clearAuth();
-        } else {
-          setAuthUnavailable(true);
-        }
+        handleMeFailure(err);
         // 네트워크 오류(일시적 끊김)는 인증 상태 유지 — 로그아웃하지 않음
       } finally {
         setIsLoading(false);
       }
     })();
-  }, [clearAuth]);
+  }, [handleMeFailure]);
 
   // 다른 탭/창의 logout, expiry 또는 account switch는 이전 계정의
   // query/current-user를 즉시 폐기한다. same-account refresh rotation은
@@ -287,19 +288,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAuthUnavailable(false);
           if (newUser) setSentryUser(newUser);
         },
-        (err: unknown) => {
-          if (shouldClearAuthForStatus(getResponseStatus(err))) {
-            clearAuth();
-          } else {
-            setAuthUnavailable(true);
-          }
-          // 네트워크 오류는 인증 상태 유지
-        }
+        handleMeFailure
       ).catch(() => setAuthUnavailable(true));
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [user, clearAuth]);
+  }, [user, clearAuth, handleMeFailure]);
 
   const value = useMemo<AuthState>(
     () => ({

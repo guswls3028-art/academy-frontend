@@ -2312,6 +2312,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/review-chat/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_review_chat_settings_retrieve"];
+        put: operations["community_review_chat_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/scope-nodes/": {
         parameters: {
             query?: never;
@@ -7116,6 +7132,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["lectures_sessions_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/lectures/sessions/{id}/attendance-roster/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lectures_sessions_attendance_roster_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/lectures/sessions/{id}/schedules/": {
@@ -15196,6 +15228,11 @@ export interface components {
             start_time: string;
             work_type: string;
         };
+        AttendanceRosterStudent: {
+            enrollment_id: number;
+            schedule_id: number | null;
+            student_name: string;
+        };
         /**
          * @description * `online` - Online
          *     * `offline` - Offline
@@ -18417,13 +18454,15 @@ export interface components {
             start_time: string;
         };
         LectureSession: {
-            readonly attendance_filled: number;
+            readonly attendance_filled?: number;
+            readonly attendance_roster_difference?: number;
+            readonly attendance_roster_total?: number;
             /**
-             * @description 진척률 표시용 분모. include_progress 컨텍스트가 켜진 경우에만 계산.
-             *     - section이 있으면: 해당 section의 ACTIVE class_assignments 수
-             *     - 없으면: lecture의 ACTIVE enrollments 수
+             * @description 기존 진척률 분모. 날짜별 수업일 배정, 분반, 강의 순으로 활성 수강 범위를 적용한다.
+             *     실제 미입력은 date와 include_progress=1로 조회한 attendance_unset을 사용한다.
              */
-            readonly attendance_total: number | null;
+            readonly attendance_total?: number | null;
+            readonly attendance_unset?: number;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date */
@@ -20386,7 +20425,7 @@ export interface components {
             /** Format: date */
             date?: string | null;
             insert_after_order?: number | null;
-            lecture?: number;
+            lecture: number;
             order?: number | null;
             regular_order?: number | null;
             /** @description 반별 차시 (section_mode=true). null이면 반 무관 공통 차시. */
@@ -22561,6 +22600,14 @@ export interface components {
         ReviewChatRoomList: {
             rooms: components["schemas"]["ReviewChatRoomData"][];
         };
+        ReviewChatSettings: {
+            allow_group_messages: boolean;
+            version: number;
+        };
+        ReviewChatSettingsRequest: {
+            allow_group_messages: boolean;
+            version: number;
+        };
         ReviewExamReport: {
             cumulative_leaders?: number[];
             /** Format: date */
@@ -23792,6 +23839,13 @@ export interface components {
          * @enum {string}
          */
         SourceTypeEnum: "s3" | "youtube";
+        StaffAttendanceRoster: {
+            /** Format: date */
+            date: string;
+            roster_difference: components["schemas"]["AttendanceRosterStudent"][];
+            session_id: number;
+            unset: components["schemas"]["UnsetAttendanceStudent"][];
+        };
         /**
          * @description * `notice` - 공지사항
          *     * `resource` - 자료실
@@ -25964,6 +26018,12 @@ export interface components {
          * @enum {string}
          */
         TypeEnum: "exam" | "homework";
+        UnsetAttendanceStudent: {
+            attendance_id: number;
+            enrollment_id: number;
+            schedule_id: number | null;
+            student_name: string;
+        };
         VideoBulkPolicyRequest: {
             allow_skip?: boolean;
             /** Format: double */
@@ -30299,6 +30359,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewChatReadResult"];
+                };
+            };
+        };
+    };
+    community_review_chat_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatSettings"];
+                };
+            };
+        };
+    };
+    community_review_chat_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewChatSettingsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatSettingsRequest"];
+                "multipart/form-data": components["schemas"]["ReviewChatSettingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatSettings"];
                 };
             };
         };
@@ -38374,7 +38478,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["PatchedLectureSessionRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["PatchedLectureSessionRequest"];
@@ -38388,6 +38492,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LectureSession"];
+                };
+            };
+        };
+    };
+    lectures_sessions_attendance_roster_retrieve: {
+        parameters: {
+            query: {
+                date: string;
+                schedule?: number;
+            };
+            header?: never;
+            path: {
+                /** @description session을 식별하는 고유한 정수 값. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAttendanceRoster"];
                 };
             };
         };

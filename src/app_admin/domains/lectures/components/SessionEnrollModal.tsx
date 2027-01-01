@@ -24,6 +24,7 @@ import StudentsDetailOverlay from "@admin/domains/students/public/StudentsDetail
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import ExcelUploadZone from "@/shared/ui/excel/ExcelUploadZone";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
+import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import {
   downloadStudentExcelTemplate,
   parseStudentExcel,
@@ -233,6 +234,7 @@ export default function SessionEnrollModal({
   const qc = useQueryClient();
   const confirm = useConfirm();
   const studentFirst = useJeongseongwonProgram();
+  const chooseWorksheet = useChooseStudentWorksheet();
   const slm = useSchoolLevelMode();
   const [overlayStudentId, setOverlayStudentId] = useState<number | null>(null);
   // P2 (2026-05-13): "신규 학생 추가" 탭은 모달을 여는 함정 동작이라 탭 제거.
@@ -261,6 +263,7 @@ export default function SessionEnrollModal({
   const [excelUploading, setExcelUploading] = useState(false);
   const [excelStatusByStudentId, setExcelStatusByStudentId] = useState<Record<number, string>>({});
   const [excelPendingFile, setExcelPendingFile] = useState<File | null>(null);
+  const [worksheetName, setWorksheetName] = useState("");
   const [excelPendingRowCount, setExcelPendingRowCount] = useState(0);
   const [excelIssues, setExcelIssues] = useState<NonNullable<ParseStudentExcelResult["issues"]>>([]);
   const excelReadVersionRef = useRef(0);
@@ -685,13 +688,15 @@ export default function SessionEnrollModal({
     setExcelPendingRowCount(0);
     setExcelIssues([]);
     try {
-      const result = await parseStudentExcel(file, false, studentFirst); // Existing-student matching does not write profile fields.
+      const result = await parseStudentExcel(file, false, studentFirst, (names) =>
+        readVersion === excelReadVersionRef.current ? chooseWorksheet(names) : Promise.resolve(""));
       if (readVersion !== excelReadVersionRef.current) return;
       if (!result.rows.length && !result.issues?.length) {
         feedback.error("등록할 학생 데이터가 없습니다.");
         return;
       }
       setExcelPendingFile(file);
+      setWorksheetName(result.worksheetName);
       setExcelPendingRowCount(result.rows.length);
       setExcelIssues(result.issues ?? []);
     } catch (error) {
@@ -701,7 +706,7 @@ export default function SessionEnrollModal({
       excelReadLockRef.current = false;
       setExcelUploading(false);
     }
-  }, [excelUploading, studentFirst]);
+  }, [excelUploading, studentFirst, chooseWorksheet]);
 
   const handleExcelEnrollSubmit = useCallback(async () => {
     if (
@@ -727,6 +732,7 @@ export default function SessionEnrollModal({
         items: [
           { label: "대상 차시", value: [targetSession.section_label || lecture?.title, formatSessionBlockLabel(targetSession)].filter(Boolean).join(" · ") },
           { label: "파일", value: excelPendingFile.name },
+          { label: "명단 시트", value: worksheetName },
           { label: "매칭 요청", value: `${excelPendingRowCount}명`, tone: "accent" },
           ...(excelIssues.length ? [{ label: "입력 확인", value: `${excelIssues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
           { label: "매칭 기준", value: studentFirst ? "이름 · 학생 번호 (휴대폰이 없으면 학부모 번호)" : "이름 · 학부모 연락처" },
@@ -744,6 +750,7 @@ export default function SessionEnrollModal({
     setExcelUploading(true);
     try {
       const { job_id } = await lectureEnrollFromExcelUpload(lectureId, excelPendingFile, {
+        worksheetName,
         sessionId,
       });
       if (!job_id) {
@@ -762,7 +769,7 @@ export default function SessionEnrollModal({
       excelConfirmationInFlightRef.current = false;
       setExcelUploading(false);
     }
-  }, [studentFirst, confirm, lecture?.title, excelPendingFile, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
+  }, [studentFirst, confirm, lecture?.title, excelPendingFile, worksheetName, excelPendingRowCount, excelIssues, excelUploading, lectureId, prerequisiteError, prerequisiteLoading, sessionId, sessions, onSuccess, onClose]);
 
   const requestClose = useCallback(async () => {
     if (addByStudentMutation.isPending || excelUploading || excelConfirmationInFlightRef.current) {
@@ -1510,6 +1517,7 @@ export default function SessionEnrollModal({
                     <p className="text-[11px] leading-[1.45] text-[var(--color-text-secondary)] text-center">
                       학생 명부의 기존 활성 학생만 등록합니다. 명부에 없으면 먼저 학생 등록을 완료해 주세요.
                     </p>
+                    <p className="break-all text-sm">명단 시트 · {worksheetName}</p>
                     <p className="text-sm">정상 {excelPendingRowCount}명 · 입력 확인 {excelIssues.length}명</p>
                     <ExcelRowIssues issues={excelIssues} />
                     <div className="flex flex-wrap gap-2">

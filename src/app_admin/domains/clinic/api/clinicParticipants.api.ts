@@ -1,3 +1,4 @@
+import type { ClinicContact } from "@/shared/product/recipientDescription";
 // PATH: src/app_admin/domains/clinic/api/clinicParticipants.api.ts
 import api from "@/shared/api/axios";
 import type { AxiosResponse } from "axios";
@@ -51,11 +52,7 @@ export type ClinicParticipant = {
   booking_end_time?: string | null;
   booking_start_date?: string | null;
   booking_end_date?: string | null;
-  recipient_contacts?: Array<{
-    role: "student" | "parent";
-    name: string;
-    phone: string;
-  }>;
+  recipient_contacts?: Array<ClinicContact & { name: string }>;
   /** 학생·학부모 작성 출처가 확인된 요청사항 */
   student_request_memo?: string;
   /** 작성 출처가 불명확한 레거시 운영 메모. 학생에게 노출하지 않음 */

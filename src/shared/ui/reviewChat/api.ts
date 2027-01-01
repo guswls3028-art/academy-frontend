@@ -47,3 +47,21 @@ export const contactsKey = (user: number, audience: string, q: string, lecture: 
   ["jsw-review-chat", user, "contacts", audience, q, lecture, offset] as const;
 export const messagePageKey = (user: number, room: string, before?: string | number | null) =>
   [...messagesKey(user, room), before ?? "latest"] as const;
+
+type StudentPolicy = components["schemas"]["ReviewChatSettings"];
+export type StudentPolicyInput = components["schemas"]["ReviewChatSettingsRequest"];
+
+function validatePolicy(data: StudentPolicy) {
+  if (!Number.isSafeInteger(data?.version) || typeof data.allow_group_messages !== "boolean") {
+    throw new Error("학생 메시지 설정을 확인할 수 없습니다.");
+  }
+  return data;
+}
+
+export async function getStudentPolicy({ signal }: { signal: AbortSignal }) {
+  return validatePolicy((await api.get<StudentPolicy>(base + "/settings/", { signal })).data);
+}
+
+export async function saveStudentPolicy(input: StudentPolicyInput) {
+  return validatePolicy((await api.put<StudentPolicy>(base + "/settings/", input)).data);
+}

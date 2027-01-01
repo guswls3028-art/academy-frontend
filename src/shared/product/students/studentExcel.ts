@@ -13,6 +13,7 @@ import type {
   ClientStudentCustomFieldDefinition,
   StudentCustomFieldValues,
 } from "@/shared/api/contracts/students";
+import { schoolLevelFromName } from "./schoolLevel";
 import { normalizeExcelPhone as toRawPhone } from "@/shared/utils/excelPhone";
 
 /** 엑셀 양식 컬럼 — 구분(예시여부), 필수 우선, 선택옵션 뒤로 */
@@ -130,62 +131,55 @@ function buildHeaderMap(headers: string[]): Record<string, number> {
   return map;
 }
 
+export type ChooseStudentWorksheet = (names: string[]) => Promise<string>;
+
 function findStudentHeader(rows: unknown[][]): number {
-  const strict = rows.slice(0, 100).findIndex((row) =>
+  return rows.slice(0, 100).findIndex((row) =>
     row.some((cell) => headerMatches(String(cell ?? ""), "name"))
     && row.some((cell) => headerMatches(String(cell ?? ""), "parentPhone") || headerMatches(String(cell ?? ""), "studentPhone"))
   );
-  if (strict >= 0) return strict;
-  return rows.slice(0, 10).findIndex((row) => {
-    const map = buildHeaderMap(row.map((cell) => String(cell ?? "")));
-    return map.name !== undefined || map.parentPhone !== undefined || map.studentPhone !== undefined;
-  });
 }
 
-/** Use the worker's worksheet ranking so preview and the uploaded file refer to the same roster. */
-async function readStudentWorksheetRows(file: File): Promise<unknown[][]> {
+/** Only the confirmed sheet is submitted to the worker. Never rank rosters by contact completeness. */
+async function readStudentWorksheetRows(file: File, chooseWorksheet?: ChooseStudentWorksheet) {
   const workbook = await readExcelWorkbook(file);
-  const activeTab = workbook.views?.[0]?.activeTab ?? 0;
-  const sheets = workbook.worksheets.map((sheet, index) => ({
-    sheet,
-    name: sheet.name,
-    active: index === activeTab,
-    rows: readWorksheetRows(sheet, { preserveEmptyRows: true, sampleRows: 150 }),
-  }));
-  const candidates = sheets.flatMap((sheet) => {
-    const header = findStudentHeader(sheet.rows);
-    if (header < 0) return [];
-    const headerRow = sheet.rows[header].map((cell) => String(cell ?? ""));
-    const map = buildHeaderMap(headerRow);
-    const strict = headerRow.some((cell) => headerMatches(cell, "name"))
-      && headerRow.some((cell) => headerMatches(cell, "parentPhone") || headerMatches(cell, "studentPhone"));
-    const phoneColumns = new Set<number>();
-    let meaningfulRows = 0;
-    for (const row of sheet.rows.slice(header + 1, header + 51)) {
-      let hasPhone = false;
-      row.forEach((cell, index) => {
-        if (/^010[0-9]{8}$/.test(toRawPhone(cell))) {
-          hasPhone = true;
-          phoneColumns.add(index);
-        }
-      });
-      if (hasPhone) meaningfulRows += 1;
-    }
-    return [{ ...sheet, score: [Number(strict), Number(map.parentPhone !== undefined), Number(map.name !== undefined), meaningfulRows, phoneColumns.size] }];
-  });
-  candidates.sort((left, right) => {
-    for (let index = 0; index < left.score.length; index += 1) {
-      if (left.score[index] !== right.score[index]) return right.score[index] - left.score[index];
-    }
-    return Number(right.active) - Number(left.active);
-  });
-  const best = candidates[0];
-  if (!best) throw new Error("양식이 맞지 않습니다. 첫 100행 안에 이름·전화번호 컬럼을 넣어 주세요.");
-  const tied = candidates.filter((candidate) => candidate.score.every((value, index) => value === best.score[index]));
-  if (tied.length > 1 && !best.active) {
-    throw new Error(`명단으로 보이는 시트가 여러 개입니다. 등록할 시트를 Excel에서 활성화한 뒤 다시 업로드해 주세요: ${tied.map((sheet) => sheet.name).join(", ")}`);
+  const candidates = workbook.worksheets.filter((sheet) => sheet.state === "visible"
+    && findStudentHeader(readWorksheetRows(sheet, { preserveEmptyRows: true, sampleRows: 100 })) >= 0);
+  if (!candidates.length) throw new Error("표시된 시트의 첫 100행 안에 이름과 전화번호 열을 넣어 주세요.");
+  let sheet = candidates[0];
+  if (candidates.length > 1) {
+    if (!chooseWorksheet) throw new Error("명단으로 보이는 시트가 여러 개입니다. 등록할 시트를 선택해 주세요.");
+    const name = await chooseWorksheet(candidates.map((candidate) => candidate.name));
+    const selected = candidates.filter((candidate) => candidate.name === name);
+    if (selected.length !== 1) throw new Error("선택한 시트를 찾을 수 없습니다. 파일을 다시 선택해 주세요.");
+    sheet = selected[0];
   }
-  return readWorksheetRows(best.sheet, { preserveEmptyRows: true });
+
+  const rows = readWorksheetRows(sheet, { preserveEmptyRows: true });
+  const headerRowIndex = findStudentHeader(rows);
+  const headerRow = rows[headerRowIndex].map((value) => String(value ?? ""));
+  const map = buildHeaderMap(headerRow);
+  // ExcelJS resolves merged cells to the master value. Do not copy a phone into another student's row.
+  for (const column of [map.studentPhone, map.parentPhone]) {
+    if (column === undefined) continue;
+    for (let row = headerRowIndex + 1; row <= rows.length; row += 1) {
+      const cell = sheet.findRow(row)?.findCell(column + 1);
+      if (cell?.isMerged) {
+        throw new Error(`‘${sheet.name}’ 시트 ${cell.address}의 전화번호 셀이 병합되어 있습니다. 병합을 해제하고 학생별로 번호를 입력한 뒤 다시 업로드해 주세요.`);
+      }
+    }
+  }
+  return { rows, headerRowIndex, headerRow, map, worksheetName: sheet.name };
+}
+
+export function studentExcelPasswordOptions(rows: ParsedStudentRow[], studentFirst: boolean) {
+  const guardians = studentFirst ? rows.filter((row) => row.parentPhone) : rows;
+  return {
+    studentPhoneAvailable: rows.every((row) => !row.usesIdentifier && /^010[0-9]{8}$/.test(row.studentPhone)),
+    skipParent: studentFirst && guardians.length === 0,
+    parentPhoneAvailable: guardians.length > 0 && guardians.every((row) => /^010[0-9]{8}$/.test(row.parentPhone)),
+    parentAccountRowCount: guardians.length < rows.length ? guardians.length : undefined,
+  };
 }
 
 /** 셀 값 → 문자열 */
@@ -237,15 +231,6 @@ function parseSchoolGrade(value: string): { school: string; grade: string } {
   const gradeFullwidth = m[2].replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   const grade = gradeFullwidth.replace(/\D/g, "") || "";
   return { school, grade };
-}
-
-/** 학교명에서 학교유형 추론 (초등학교/초→ELEMENTARY, 중→MIDDLE, 고→HIGH) */
-function inferSchoolType(school: string, fallback: ParsedStudentRow["schoolType"] = "HIGH"): ParsedStudentRow["schoolType"] {
-  const s = school.trim();
-  if (s.includes("초등학교") || (s.endsWith("초") && !s.includes("고") && !s.includes("중"))) return "ELEMENTARY";
-  if (s.includes("고")) return "HIGH";
-  if (s.includes("중")) return "MIDDLE";
-  return fallback;
 }
 
 function parseSchoolTypeFromCell(raw: string): "ELEMENTARY" | "MIDDLE" | "HIGH" | null {
@@ -317,6 +302,7 @@ export async function downloadStudentExcelTemplate(
 
 /** parseStudentExcel 반환 타입 — 강의명은 엑셀 내 컬럼/첫 행에서 추출(선택) */
 export interface ParseStudentExcelResult {
+  worksheetName: string;
   rows: ParsedStudentRow[];
   issues?: { row: number; name: string; reason: string }[];
   /** 엑셀에 적힌 강의명(강의 일치 확인용). 없으면 undefined */
@@ -326,32 +312,11 @@ export interface ParseStudentExcelResult {
 /**
  * 엑셀 파일 파싱 → 학생 행 + 엑셀 강의명(있을 경우)
  */
-export async function parseStudentExcel(file: File, validateProfile = true, studentFirst = false): Promise<ParseStudentExcelResult> {
+export async function parseStudentExcel(
+  file: File, validateProfile = true, studentFirst = false, chooseWorksheet?: ChooseStudentWorksheet,
+): Promise<ParseStudentExcelResult> {
   try {
-        const rows = await readStudentWorksheetRows(file);
-        if (!rows.length) {
-          throw new Error("데이터가 없습니다.");
-        }
-        // 헤더 행 찾기 — 이름 + (학생전화 또는 학부모전화) 포함된 첫 행
-        const hasName = (r: unknown[]) =>
-          (r || []).some((c) => headerMatches(String(c ?? ""), "name"));
-        const hasPhone = (r: unknown[]) =>
-          (r || []).some(
-            (c) => headerMatches(String(c ?? ""), "studentPhone") || headerMatches(String(c ?? ""), "parentPhone")
-          );
-        let headerRowIndex = -1;
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i] as unknown[];
-          if (hasName(row) && hasPhone(row)) {
-            headerRowIndex = i;
-            break;
-          }
-        }
-        if (headerRowIndex < 0) {
-          throw new Error("양식이 맞지 않습니다. 이름·전화번호 컬럼이 있는 행을 찾을 수 없습니다.");
-        }
-        const headerRow = rows[headerRowIndex] as string[];
-        const map = buildHeaderMap(headerRow);
+        const { rows, headerRowIndex, headerRow, map, worksheetName } = await readStudentWorksheetRows(file, chooseWorksheet);
         if (studentFirst && (map.studentPhone === undefined ||
           !STUDENT_KEYWORDS.some(word => normalizeHeader(headerRow[map.studentPhone]).includes(word)))) {
           throw new Error("‘학생전화번호’ 열이 필요합니다. 휴대폰이 없는 학생은 번호 칸만 비워 주세요.");
@@ -396,6 +361,8 @@ export async function parseStudentExcel(file: File, validateProfile = true, stud
             ? "학생 이름을 입력해 주세요."
             : studentFirst && (rawStudent || cellStr(map, row, "studentPhone").trim()) && !/^010[0-9]{8}$/.test(rawStudent)
               ? "학생 전화번호를 010 포함 11자리로 입력해 주세요."
+            : studentFirst && (rawStudent === "01000000000" || parentPhone === "01000000000")
+              ? "실제 연락 가능한 전화번호를 입력해 주세요."
             : studentFirst && rawStudent && rawStudent === parentPhone
               ? "학생 휴대폰이 없으면 학부모 번호만 입력해 주세요."
             : (!studentFirst || !rawStudent || cellStr(map, row, "parentPhone").trim()) && !/^010[0-9]{8}$/.test(parentPhone)
@@ -435,7 +402,7 @@ export async function parseStudentExcel(file: File, validateProfile = true, stud
             issues.push({ row: r + 1, name, reason: "학교유형은 ELEMENTARY, MIDDLE, HIGH 중 하나로 입력해 주세요." });
             continue;
           }
-          const schoolType = inferSchoolType(school, explicitSchoolType || "HIGH");
+          const schoolType = schoolLevelFromName(school) ?? explicitSchoolType ?? "HIGH";
           const genderRaw = cellStr(map, row, "gender").toUpperCase();
           const gender = ({ M: "M", MALE: "M", 남: "M", 남자: "M", 남성: "M",
             F: "F", FEMALE: "F", 여: "F", 여자: "F", 여성: "F" } as Record<string, string>)[genderRaw] || "";
@@ -466,7 +433,7 @@ export async function parseStudentExcel(file: File, validateProfile = true, stud
             memo: cellStr(map, row, "memo"),
           });
         }
-        return { rows: result, issues, lectureNameFromExcel: lectureNameFromExcel || undefined };
+        return { worksheetName, rows: result, issues, lectureNameFromExcel: lectureNameFromExcel || undefined };
   } catch (err) {
     throw err instanceof Error ? err : new Error("파일 파싱 실패");
   }
@@ -520,31 +487,7 @@ export function mapAttendanceCellToStatus(cell: string): string | null {
  */
 export async function parseSessionEnrollExcel(file: File): Promise<SessionEnrollParsedRow[]> {
   try {
-        const rows = await readStudentWorksheetRows(file);
-        if (!rows.length) {
-          throw new Error("데이터가 없습니다.");
-        }
-        const hasName = (r: unknown[]) =>
-          (r || []).some((c) => headerMatches(String(c ?? ""), "name"));
-        const hasPhone = (r: unknown[]) =>
-          (r || []).some(
-            (c) =>
-              headerMatches(String(c ?? ""), "studentPhone") ||
-              headerMatches(String(c ?? ""), "parentPhone")
-          );
-        let headerRowIndex = -1;
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i] as unknown[];
-          if (hasName(row) && hasPhone(row)) {
-            headerRowIndex = i;
-            break;
-          }
-        }
-        if (headerRowIndex < 0) {
-          throw new Error("양식이 맞지 않습니다. 이름·전화번호 컬럼이 있는 행을 찾을 수 없습니다.");
-        }
-        const headerRow = rows[headerRowIndex] as string[];
-        const map = buildHeaderMap(headerRow);
+        const { rows, headerRowIndex, headerRow, map } = await readStudentWorksheetRows(file);
         const sessionColMap = buildSessionColumnMap(headerRow);
         const result: SessionEnrollParsedRow[] = [];
         for (let r = headerRowIndex + 1; r < rows.length; r++) {

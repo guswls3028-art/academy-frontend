@@ -11,6 +11,7 @@ export function useReviewChatAccess() {
   return {
     user, isLoading, error, refetch,
     ownerOnly: role === "student" && isJeongseongwon(program),
+    manageStudentPolicy: role === "owner" && isJeongseongwon(program),
     student: review && (role === "student" || role === "parent"),
     staff: review && (role === "owner" || role === "admin" || role === "teacher" || role === "staff"),
   };

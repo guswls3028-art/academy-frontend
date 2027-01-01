@@ -125,6 +125,44 @@ async function expectNoSessionTokens(page: Page) {
 }
 
 for (const width of [1366, 390]) {
+  test(`a late account response cannot replace a confirmed guest state at ${width}px`, async ({ page }) => {
+    const state = await prepare(page, true, true);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${BASE}/landing/videos/${ID}?sort=popular`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("link", { name: "영상 관리", exact: true })).toBeVisible();
+    const focus = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const login = page.getByRole("link", { name: "로그인", exact: true });
+    state.sessionExpired = true;
+
+    // Hold one focus check until another has finished expiring the same session.
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    const pattern = "**/api/v1/core/me/";
+    await page.route(pattern, async (route) => {
+      await delayed;
+      await route.continue();
+    }, { times: 1 });
+    const pending = page.waitForRequest(pattern);
+    await focus();
+    const first = await pending;
+    try {
+      await focus();
+      await expect(login).toBeVisible();
+      await expectNoSessionTokens(page);
+    } finally {
+      release();
+    }
+    const response = await first.response();
+    expect(response?.status()).toBe(401);
+    await response!.finished();
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await expect(login).toBeVisible();
+    await expect(page.getByRole("button", { name: "로그인 상태 다시 확인" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "영상 관리", exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL(`${BASE}/landing/videos/${ID}?sort=popular`);
+    await expect(page.locator("iframe")).toHaveCount(1);
+  });
+
   test(`expired session preserves public home/video viewing and filters at ${width}px`, async ({ page }) => {
     const state = await prepare(page, true, true); state.sessionExpired = true;
     await page.setViewportSize({ width, height: 900 });

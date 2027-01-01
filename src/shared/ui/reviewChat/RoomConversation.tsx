@@ -58,7 +58,10 @@ export default function RoomConversation({ userId, room, readOnly, draft, onDraf
       if (alive.current) { setHistory([]); followTail.current = true; setSendError(""); }
       await Promise.all([cache.invalidateQueries({ queryKey: messagesKey(userId, room.id) }), cache.invalidateQueries({ queryKey: roomsKey(userId) })]);
     },
-    onError: error => { if (alive.current) setSendError(getApiErrorMessage(error, "전송하지 못했습니다. 다시 시도해 주세요.")); },
+    onError: error => {
+      if (alive.current) setSendError(getApiErrorMessage(error, "전송하지 못했습니다. 다시 시도해 주세요."));
+      void cache.invalidateQueries({ queryKey: roomsKey(userId) });
+    },
   });
   function submit() {
     if (!readOnly && draft?.text.trim() && !send.isPending && !current.isError) send.mutate(draft);
