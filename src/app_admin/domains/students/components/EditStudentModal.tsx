@@ -17,6 +17,7 @@ import {
 } from "../api/students.api";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
+import { schoolLevelError, schoolLevelFromName } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { adminStudentsQueryKeys } from "../queryKeys";
 import StudentCustomFieldsForm from "./StudentCustomFieldsForm";
@@ -105,8 +106,8 @@ export default function EditStudentModal({
   onClose,
   onSuccess,
 }: Props) {
-  const slm = useSchoolLevelMode();
   const jsw = useJeongseongwonProgram();
+  const slm = useSchoolLevelMode();
   const [withoutPhone, setWithoutPhone] = useState(false);
   const [busy, setBusy] = useState(false);
   /** 400 응답 시 백엔드 필드별 에러 (backend key -> message). setFields 개념으로 매핑 */
@@ -145,10 +146,11 @@ export default function EditStudentModal({
     setForm((p) => {
       const next = { ...p, [name]: value };
       if (name === "school") {
-        const t = String(value ?? "").trim();
-        if (t.endsWith("고")) next.schoolType = "HIGH";
-        else if (t.endsWith("중")) next.schoolType = "MIDDLE";
-        else if (t.endsWith("초")) next.schoolType = "ELEMENTARY";
+        const level = schoolLevelFromName(value);
+        if (level && slm.schoolTypes.includes(level)) {
+          next.schoolType = level;
+          if (!slm.gradeRange(level).includes(Number(next.grade))) next.grade = "";
+        }
       }
       return next;
     });
@@ -161,6 +163,8 @@ export default function EditStudentModal({
   }
 
   function validate(): string | null {
+    const invalidSchool = schoolLevelError(form.school, form.schoolType, slm.schoolTypes);
+    if (invalidSchool) return invalidSchool;
     if (!String(form.name || "").trim()) return "이름은 필수 입력입니다.";
     if (!String(form.psNumber || "").trim()) return "아이디(PS 번호)는 필수 입력입니다.";
 

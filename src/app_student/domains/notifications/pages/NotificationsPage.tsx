@@ -21,6 +21,10 @@ import { IconChevronRight, IconClinic, IconNotice } from "@student/shared/ui/ico
 import EmptyState from "@student/layout/EmptyState";
 import { formatYmd } from "@student/shared/utils/date";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
+import { getParentStudentId } from "@/shared/api/parentStudentSelection";
+import { useJeongseongwonProgram } from "@/shared/program";
+import { useFeesEnabled } from "@/shared/hooks/useFeesEnabled";
+import { familyPayments, recentPayments } from "@student/shared/api/familyPayments";
 import useAuth from "@/auth/hooks/useAuth";
 import { isStudentSupportWindow } from "@/shared/auth/supportPreviewSession";
 import { schoolReportPeriodLabel, studentSchoolReportLink } from "@/shared/product/schoolReports/period";
@@ -31,9 +35,45 @@ export default function NotificationsPage() {
   return (
     <StudentPageShell title="알림">
       <SchoolReportRequests />
+      <PaymentActivity />
       <ActivityNotifications />
     </StudentPageShell>
   );
+}
+
+function PaymentActivity() {
+  const { user } = useAuth();
+  const feesEnabled = useFeesEnabled();
+  const jsw = useJeongseongwonProgram();
+  const child = getParentStudentId();
+  const enabled = jsw && feesEnabled && !isStudentSupportWindow()
+    && (user?.tenantRole === "student" || (user?.tenantRole === "parent" && child != null));
+  const query = useQuery({
+    ...familyPayments(child),
+    enabled,
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
+  });
+  if (!enabled) return null;
+  if (query.isPending || !query.isFetchedAfterMount) return <p role="status">납부 내역을 확인하고 있습니다.</p>;
+  if (query.isError) return (
+    <div className={styles.schoolReportRequests}>
+      <p role="status">납부 내역을 불러오지 못했습니다.</p>
+      <button type="button" className="stu-btn stu-btn--secondary" onClick={() => void query.refetch()}>
+        납부 내역 다시 불러오기
+      </button>
+    </div>
+  );
+  const items = recentPayments(query.data, query.dataUpdatedAt);
+  if (!items.length) return null;
+  return <div className={styles.schoolReportRequests}>
+    <NotificationSection icon={<IconNotice className={styles.sectionIcon} />} title="최근 7일 납부 확인" count={items.length}>
+      {items.map(item => (
+        <NotificationLink key={item.id} to="/student/fees" title="납부가 확인되었습니다"
+          meta={new Date(item.paid_at).toLocaleDateString("ko-KR") + " · 수납/결제 내역 보기"} />
+      ))}
+    </NotificationSection>
+  </div>;
 }
 
 function SchoolReportRequests() {

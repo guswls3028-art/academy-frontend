@@ -1,3 +1,4 @@
+import { useJeongseongwonProgram } from "@/shared/program";
 /**
  * 성적표 제출 — 시험 정보 + 원본 증빙을 함께 제출하고 교직원 확인 상태를 조회한다.
  */
@@ -139,6 +140,8 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
   const [schoolRank, setSchoolRank] = useState("");
   const manualSchoolRank = useRef(false);
   const userFields = useRef(new Map<number, Set<keyof ScoreItemDraft>>());
+  const jsw = useJeongseongwonProgram();
+  const subject = defaults.subject ?? (jsw ? "영어" : "수학");
   const [source, setSource] = useState<StudentScoreSource>(defaults.source ?? "school_exam");
   const [academicYear, setAcademicYear] = useState(defaults.academic_year ?? CURRENT_YEAR);
   const [semester, setSemester] = useState<1 | 2>(defaults.semester ?? 1);
@@ -146,7 +149,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
   const [examName, setExamName] = useState(defaults.exam_name ?? "");
   const [examMonth, setExamMonth] = useState(defaults.exam_month ?? 6);
   const [examDate, setExamDate] = useState("");
-  const [scoreItems, setScoreItems] = useState<ScoreItemDraft[]>([newScoreItem(1, defaults.subject ?? "수학")]);
+  const [scoreItems, setScoreItems] = useState<ScoreItemDraft[]>([newScoreItem(1, subject)]);
   const [error, setError] = useState<string | null>(null);
 
   const ps = profile?.ps_number || "";
@@ -213,7 +216,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
         gradeScale: fields.has("gradeScale") || fields.has("gradeRank") ? item.gradeScale : "",
       }];
     });
-    setScoreItems(retained.length ? retained : [newScoreItem(nextItemId.current++, defaults.subject ?? "수학")]);
+    setScoreItems(retained.length ? retained : [newScoreItem(nextItemId.current++, subject)]);
   }
 
   function applyProposal(values: ScoreProposal, scale: ScoreItemDraft["gradeScale"]) {
@@ -331,7 +334,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
     onSuccess: (file) => {
       setSelectedFile(null);
       setError(null);
-      setScoreItems([newScoreItem(nextItemId.current++, defaults.subject ?? "수학")]);
+      setScoreItems([newScoreItem(nextItemId.current++, subject)]);
       setSchoolRank("");
       manualSchoolRank.current = false;
       userFields.current.clear();
@@ -474,7 +477,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
                   <>
                     <label><span>학기</span><select className="stu-input" disabled={embedded && defaults.semester != null} value={semester} onChange={(event) => setSemester(Number(event.target.value) as 1 | 2)}><option value={1}>1학기</option><option value={2}>2학기</option></select></label>
                     <label><span>시험</span><select data-testid="score-exam-round" className="stu-input" disabled={embedded && defaults.exam_round != null} value={examRound} onChange={(event) => { setExamRound(event.target.value as StudentSchoolExamRound); setExamName(""); }}><option value="first">1차 지필평가 (중간고사)</option><option value="second">2차 지필평가 (기말고사)</option><option value="performance">수행평가</option><option value="other">기타 학교 평가</option></select></label>
-                    {(examRound === "performance" || examRound === "other") && <label><span>성적표 기재 시험명</span><input data-testid="score-exam-name" className="stu-input" disabled={embedded && defaults.exam_name != null} value={examName} maxLength={80} onChange={(event) => setExamName(event.target.value)} placeholder="예: 수학 주제탐구 수행평가" /></label>}
+                    {(examRound === "performance" || examRound === "other") && <label><span>성적표 기재 시험명</span><input data-testid="score-exam-name" className="stu-input" disabled={embedded && defaults.exam_name != null} value={examName} maxLength={80} onChange={(event) => setExamName(event.target.value)} placeholder={jsw ? "예: 영어 발표 수행평가" : "예: 수학 주제탐구 수행평가"} /></label>}
                   </>
                 ) : (
                   <label><span>시험 월</span><select data-testid="score-exam-month" className="stu-input" disabled={embedded && defaults.exam_month != null} value={examMonth} onChange={(event) => setExamMonth(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month}월</option>)}</select>{source === "kice_mock" && <small className={styles.fieldHint}>공식 시행 월은 바뀔 수 있어 성적표에 적힌 월을 선택해 주세요.</small>}</label>
@@ -507,7 +510,7 @@ function ScoreForm({ embedded = false, defaults = {}, onSubmitted, onBusyChange,
                       {scoreItems.length > 1 && <button type="button" className="stu-btn stu-btn--ghost stu-btn--sm" onClick={() => removeScoreItem(item.id)}>과목 삭제</button>}
                     </header>
                     <div className={styles.fieldGrid}>
-                      <label><span>과목</span><input className="stu-input" list="score-subjects" value={item.subject} maxLength={50} onChange={(event) => updateScoreItem(item.id, "subject", event.target.value)} placeholder="예: 수학" /></label>
+                      <label><span>과목</span><input className="stu-input" list="score-subjects" value={item.subject} maxLength={50} onChange={(event) => updateScoreItem(item.id, "subject", event.target.value)} placeholder={jsw ? "예: 영어" : "예: 수학"} /></label>
                       <label><span>받은 점수</span><input className="stu-input" type="number" min="0" step="0.01" value={item.score} onChange={(event) => updateScoreItem(item.id, "score", event.target.value)} inputMode="decimal" placeholder="예: 88" /></label>
                       <label><span>만점</span><input className="stu-input" type="number" min="0.01" step="0.01" value={item.maxScore} onChange={(event) => updateScoreItem(item.id, "maxScore", event.target.value)} inputMode="decimal" /></label>
                       <label><span>등급 체계 <em>성적표 기재값</em></span><select data-testid="score-grade-scale" className="stu-input" value={item.gradeScale} onChange={(event) => { updateScoreItem(item.id, "gradeScale", event.target.value as "" | "five" | "nine"); updateScoreItem(item.id, "gradeRank", ""); }}><option value="">등급 없음</option><option value="five">5등급제</option><option value="nine">9등급제</option></select></label>

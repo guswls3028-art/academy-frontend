@@ -7,7 +7,7 @@
  * - 010 블록 클릭 시 첫째 칸 자동 포커스
  * - 010 포함 11자리 / 하이픈 포함 전화번호 붙여넣기 지원
  */
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useState } from "react";
 import { cx } from "@/shared/utils/cx";
 import styles from "./PhoneInput010Blocks.module.css";
 
@@ -37,15 +37,6 @@ function getParts(raw: string): { first4: string; last4: string } {
   return { first4: eight.slice(0, 4), last4: eight.slice(4, 8) };
 }
 
-/** 붙여넣기 텍스트에서 8자리 추출 (010/하이픈 자동 제거) */
-function extractDigitsFromPaste(text: string): string {
-  let digits = text.replace(/\D/g, "");
-  if (digits.startsWith("010") && digits.length >= 11) {
-    digits = digits.slice(3);
-  }
-  return digits.slice(0, 8);
-}
-
 export function PhoneInput010Blocks({
   value,
   onChange,
@@ -60,15 +51,24 @@ export function PhoneInput010Blocks({
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
 }: Props) {
+  const [numberError, setNumberError] = useState(false);
   const firstInputRef = useRef<HTMLInputElement>(null);
   const secondInputRef = useRef<HTMLInputElement>(null);
   const { first4, last4 } = getParts(value);
 
+  const rejectNumber = useCallback(() => {
+    setNumberError(true);
+    // Keep optional fields visibly incomplete instead of using a previous contact.
+    onChange("010");
+    firstInputRef.current?.focus();
+  }, [onChange]);
+
   const setRaw = useCallback(
     (first: string, last: string) => {
+      setNumberError(false);
       const f = first.replace(/\D/g, "").slice(0, 4);
       const l = last.replace(/\D/g, "").slice(0, 4);
-      onChange("010" + f + l);
+      onChange(f || l ? "010" + f + l : "");
     },
     [onChange]
   );
@@ -76,7 +76,10 @@ export function PhoneInput010Blocks({
   /* ── Change handlers ── */
   const handleFirstChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const v = e.target.value.replace(/\D/g, "").slice(0, 8);
+      const digits = e.target.value.replace(/[\s()-]/g, "");
+      if (!/^(?:[0-9]{0,8}|010[0-9]{8})$/.test(digits)) return rejectNumber();
+      const v = digits.slice(-8);
+      if (v.length > 4 && v.length < 8 && last4) return rejectNumber();
       if (v.length <= 4) {
         setRaw(v, last4);
         if (v.length === 4) secondInputRef.current?.focus();
@@ -85,51 +88,52 @@ export function PhoneInput010Blocks({
         secondInputRef.current?.focus();
       }
     },
-    [last4, setRaw]
+    [last4, rejectNumber, setRaw]
   );
 
   const handleLastChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const v = e.target.value.replace(/\D/g, "").slice(0, 4);
+      const v = e.target.value.replace(/[\s()-]/g, "");
+      if (/^(?:010)?[0-9]{8}$/.test(v)) return setRaw(v.slice(-8, -4), v.slice(-4));
+      if (!/^[0-9]{0,4}$/.test(v)) return rejectNumber();
       setRaw(first4, v);
     },
-    [first4, setRaw]
+    [first4, rejectNumber, setRaw]
   );
 
-  /* ── Paste handlers ── */
-  const handleFirstPaste = useCallback(
-    (e: React.ClipboardEvent<HTMLInputElement>) => {
-      const pasted = extractDigitsFromPaste(e.clipboardData.getData("text"));
-      if (pasted.length > 4) {
+  // Reject an entire malformed paste before a browser's maxLength can clip it.
+  function pasteNumber(e: React.ClipboardEvent<HTMLInputElement>, last: boolean) {
+    const digits = e.clipboardData.getData("text").replace(/[\s()-]/g, "");
+    if (/^[0-9]{1,4}$/.test(digits)) {
+      if (digits.length === 4) {
         e.preventDefault();
-        setRaw(pasted.slice(0, 4), pasted.slice(4, 8));
-        secondInputRef.current?.focus();
-      } else if (pasted.length > 0) {
-        // Let browser handle normally for <=4 digits
+        if (last) setRaw(first4, digits);
+        else {
+          setRaw(digits, last4);
+          secondInputRef.current?.focus();
+        }
       }
-    },
-    [setRaw]
-  );
-
-  const handleLastPaste = useCallback(
-    (e: React.ClipboardEvent<HTMLInputElement>) => {
-      const pasted = extractDigitsFromPaste(e.clipboardData.getData("text"));
-      if (pasted.length >= 8) {
-        e.preventDefault();
-        setRaw(pasted.slice(0, 4), pasted.slice(4, 8));
-      } else if (pasted.length >= 4) {
-        e.preventDefault();
-        setRaw(first4, pasted.slice(0, 4));
-      }
-    },
-    [first4, setRaw]
-  );
+      return;
+    }
+    e.preventDefault();
+    if (!/^(?:010)?[0-9]{8}$/.test(digits)) {
+      return rejectNumber();
+    }
+    const subscriber = digits.slice(-8);
+    setRaw(subscriber.slice(0, 4), subscriber.slice(4));
+    secondInputRef.current?.focus();
+  }
 
   /* ── KeyDown: first input ── */
   const handleFirstKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       const el = e.currentTarget;
       const pos = el.selectionStart ?? 0;
+
+      if (numberError && (e.key === "Backspace" || e.key === "Delete")) {
+        setRaw("", "");
+        return;
+      }
 
       // End → 둘째 칸 끝으로
       if (e.key === "End" && !e.shiftKey) {
@@ -152,7 +156,7 @@ export function PhoneInput010Blocks({
         }
       }
     },
-    [first4]
+    [first4, numberError, setRaw]
   );
 
   /* ── KeyDown: second input ── */
@@ -197,7 +201,7 @@ export function PhoneInput010Blocks({
           // 비어 있거나 커서가 맨 앞에서 Backspace → 앞 칸으로 이동
           if (first4.length > 0) {
             e.preventDefault();
-            setRaw(first4.slice(0, -1), "");
+            setRaw(first4.slice(0, -1), last4);
             requestAnimationFrame(() => {
               const ref = firstInputRef.current;
               if (!ref) return;
@@ -228,9 +232,9 @@ export function PhoneInput010Blocks({
     }
   }, [disabled]);
 
-  const invalid = !!dataInvalid;
+  const invalid = !!dataInvalid || numberError;
 
-  return (
+  return (<>
     <div
       className={cx(styles.root, className)}
       aria-label={ariaLabel}
@@ -248,17 +252,16 @@ export function PhoneInput010Blocks({
         type="text"
         inputMode="numeric"
         autoComplete="tel-national"
-        maxLength={8}
         placeholder={placeholder}
         value={first4}
         onChange={handleFirstChange}
         onKeyDown={handleFirstKeyDown}
-        onPaste={handleFirstPaste}
+        onPaste={event => pasteNumber(event, false)}
         disabled={disabled}
         className={cx(styles.input, inputClassName)}
         data-invalid={invalid ? "true" : undefined}
         data-required={dataRequired}
-        aria-invalid={ariaInvalid}
+        aria-invalid={numberError || ariaInvalid}
         aria-describedby={ariaDescribedBy}
         aria-label={ariaLabel ? `${ariaLabel} 앞 4자리` : "전화번호 앞 4자리"}
       />
@@ -267,20 +270,20 @@ export function PhoneInput010Blocks({
         type="text"
         inputMode="numeric"
         autoComplete="tel-national"
-        maxLength={4}
         placeholder={placeholder}
         value={last4}
         onChange={handleLastChange}
         onKeyDown={handleSecondKeyDown}
-        onPaste={handleLastPaste}
+        onPaste={event => pasteNumber(event, true)}
         disabled={disabled}
         className={cx(styles.input, inputClassName)}
         data-invalid={invalid ? "true" : undefined}
         data-required={dataRequired}
-        aria-invalid={ariaInvalid}
+        aria-invalid={numberError || ariaInvalid}
         aria-describedby={ariaDescribedBy}
         aria-label={ariaLabel ? `${ariaLabel} 뒤 4자리` : "전화번호 뒤 4자리"}
       />
     </div>
-  );
+    {numberError && <span role="alert" className={styles.numberError}>전화번호를 다시 확인해 주세요. 010을 포함한 11자리 또는 뒤 8자리를 붙여 넣을 수 있습니다.</span>}
+  </>);
 }

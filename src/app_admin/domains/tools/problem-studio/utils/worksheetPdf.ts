@@ -34,6 +34,7 @@ export type WorksheetDraft = {
 export type WorksheetPdfKind = "questions" | "answers" | "explanations";
 
 export type WorksheetTypography = {
+  academyName?: string;
   titleFontFamily: string;
   bodyFontFamily: string;
   titleFontUrl?: string;
@@ -475,7 +476,7 @@ export function buildWorksheetPdfHtml(
     <section class="sheet">
       ${renderMeta(draft, kind)}
       ${body}
-      <div class="footer-note">HakwonPlus 문제 제작 스튜디오</div>
+      <div class="footer-note">${escapeHtml(typography?.academyName || "HakwonPlus")} 문제 제작 스튜디오</div>
     </section>
   </main>
 </body>

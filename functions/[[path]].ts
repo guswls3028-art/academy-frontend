@@ -679,10 +679,18 @@ function injectMeta(
     () => `<meta name="twitter:description" content="${description}" />`,
   );
 
+  const jsw = jeongseongwonLab.hostnames.includes(host);
+  if (jsw) {
+    html = html.replace(
+      /<meta name="apple-mobile-web-app-title" content="[^"]*" [/]>/,
+      () => `<meta name="apple-mobile-web-app-title" content="${escapeMeta(JEONGSEONGWON_LAB_NAME)}" />`,
+    );
+  }
+
   // favicon
   if (favicon) {
-    const touchIcon = meta.appleTouchIcon || PLATFORM_TOUCH_ICON;
-    const touchLink = HAKWONPLUS_HOSTS.has(host)
+    const touchIcon = jsw ? `${JEONGSEONGWON_LAB_ASSETS}/apple-touch-icon.png` : meta.appleTouchIcon || PLATFORM_TOUCH_ICON;
+    const touchLink = jsw || HAKWONPLUS_HOSTS.has(host)
       ? `\n    <link rel="apple-touch-icon" href="${escapeMeta(touchIcon)}"${touchIcon === PLATFORM_TOUCH_ICON ? ' sizes="180x180"' : ""} />`
       : "";
     html = html.replace(
@@ -764,6 +772,10 @@ const handleRequestGet: PagesFunction<Env> = async (context) => {
   const host = url.hostname.toLowerCase();
 
   const platformIcon = PLATFORM_ICON_ALIASES.get(pathname);
+  if (platformIcon && jeongseongwonLab.hostnames.includes(host)) {
+    const filename = pathname === "/favicon.ico" ? "favicon.png" : "apple-touch-icon.png";
+    return Response.redirect(new URL(`${JEONGSEONGWON_LAB_ASSETS}/${filename}`, url).href, 307);
+  }
   if (platformIcon && (HAKWONPLUS_HOSTS.has(host) || host === DEV_CONSOLE_HOST)) {
     return Response.redirect(new URL(platformIcon, url).href, 307);
   }
