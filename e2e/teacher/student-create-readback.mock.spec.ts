@@ -56,6 +56,7 @@ async function installTeacherStudentPage(
   onPolicyUpdate?: (payload: Record<string, unknown>) => void,
   preview?: { origin: string; token: string; code: string },
   schoolMode = "middle_high",
+  onEdit?: (payload: Record<string, unknown>) => void,
 ): Promise<void> {
   await installLocalAuthApiStubs(page, {
     ...(preview && { programTenantCode: preview.code, displayName: "정성원영어", webOrigin: preview.origin }),
@@ -86,7 +87,7 @@ async function installTeacherStudentPage(
     }
     const headers = preview ? {
       "access-control-allow-origin": preview.origin,
-      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
       "access-control-allow-headers": request.headers()["access-control-request-headers"] || "authorization,content-type,x-tenant-code",
     } : undefined;
     if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204, body: "" });
@@ -99,6 +100,12 @@ async function installTeacherStudentPage(
     }
     if (path === "/students/" && request.method() === "GET") {
       return route.fulfill({ headers, json: { count: students.length, results: students } });
+    }
+    if (path === "/students/101/" && request.method() === "PATCH" && onEdit) {
+      const payload = request.postDataJSON() as Record<string, unknown>;
+      onEdit(payload);
+      students[0] = { ...students[0], ...payload };
+      return route.fulfill({ headers, json: students[0] });
     }
     if (path === "/students/101/" && request.method() === "GET") return route.fulfill({ headers, json: students[0] });
     if (path === "/students/" && request.method() === "POST") {
@@ -128,8 +135,9 @@ for (const scenario of [
       ? { code, token, origin: await installPreviewOrigin(page, BASE, undefined, { token, role: "teacher" }) }
       : undefined;
     const submitted: Record<string, unknown>[] = [];
+    const edits: Record<string, unknown>[] = [];
     await installTeacherStudentPage(page, (body) => submitted.push(body), undefined, preview,
-      scenario.level === "ELEMENTARY" ? "elementary_middle" : "middle_high");
+      scenario.level === "ELEMENTARY" ? "elementary_middle" : "middle_high", body => edits.push(body));
     await page.goto(`${preview?.origin ?? BASE}/workspace/mobile/students`, { waitUntil: "commit" });
     await page.getByRole("button", { name: "추가", exact: true }).click({ timeout: 45_000 });
     const form = page.getByRole("dialog", { name: "학생 추가" });
@@ -202,6 +210,15 @@ for (const scenario of [
     const edit = page.getByRole("dialog", { name: "학생 정보 편집" });
     await expect(edit.getByRole("combobox", { name: "학교급" })).toHaveValue(scenario.level);
     if (scenario.jsw) await expect(edit.getByRole("checkbox", { name: "학생 휴대폰 없음" })).toBeChecked({ checked: scenario.noPhone });
+    const nextGrade = scenario.noPhone ? "2" : "";
+    await edit.getByLabel("학년", { exact: true }).fill(nextGrade);
+    await edit.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(edit).toBeHidden();
+    expect(edits).toHaveLength(1);
+    expect(edits[0]).toMatchObject({ grade: nextGrade ? Number(nextGrade) : null, school_type: scenario.level });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "편집", exact: true }).click({ timeout: 45_000 });
+    await expect(edit.getByLabel("학년", { exact: true })).toHaveValue(nextGrade);
     expect(submitted).toHaveLength(1);
   });
 }

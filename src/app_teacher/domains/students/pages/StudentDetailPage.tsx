@@ -9,7 +9,7 @@ import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog
 /* eslint-disable no-restricted-syntax */
 // PATH: src/app_teacher/domains/students/pages/StudentDetailPage.tsx
 // 학생 상세 — 학습 기록 우선, 기본정보·계정·메모는 정보 탭에서 관리
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useId, useRef } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { EmptyState, ICON, Button } from "@/shared/ui/ds";
@@ -879,7 +879,7 @@ function EditStudentSheet({
         school_type: schoolType,
         school,
         school_class: student?.schoolClass ?? "",
-        grade,
+        grade: grade.trim() ? Number(grade) : null,
         custom_fields: Object.fromEntries(
           customFieldDefinitions.map((definition) => [
             definition.key,
@@ -1033,10 +1033,11 @@ function EditStudentSheet({
 function EditField({ label, value, onChange, type = "text" }: {
   label: string; value: string; onChange: (v: string) => void; type?: string;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="text-[11px] font-semibold block mb-1" style={{ color: "var(--tc-text-muted)" }}>{label}</label>
-      <input type={type} value={value} onChange={(e) => onChange(e.target.value)}
+      <label htmlFor={id} className="text-[11px] font-semibold block mb-1" style={{ color: "var(--tc-text-muted)" }}>{label}</label>
+      <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)}
         className="w-full text-sm"
         style={{ padding: "8px 10px", borderRadius: "var(--tc-radius-sm)", border: "1px solid var(--tc-border-strong)", background: "var(--tc-surface-soft)", color: "var(--tc-text)", outline: "none" }} />
     </div>
