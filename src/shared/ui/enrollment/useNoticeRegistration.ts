@@ -33,6 +33,11 @@ function readPending(key: string | null, lecture: number): Recovery | null {
   return null;
 }
 
+// The session picker only needs a way back into the existing registration flow.
+export function hasPendingRegistration(key: string | null, lecture: number): boolean {
+  return readPending(key, lecture) !== null;
+}
+
 export function useNoticeRegistration(lecture: number) {
   const scope = useRegistrationScope(lecture);
   const queryClient = useQueryClient();

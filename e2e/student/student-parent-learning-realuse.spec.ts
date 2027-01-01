@@ -34,6 +34,7 @@ import { emitLearningFlowFailure, verifyAttendanceExcel, type LearningFlowPhase 
 import { verifyStudentLearningSummary } from "../helpers/studentLearningSummary";
 import { guardUnmockedYouTubeRequests, installYouTubeSdkFixture } from "../helpers/youtubeSdkFixture";
 import { cleanupExcelEnrollment, verifyExcelEnrollment, type ExcelEnrollmentState } from "./excelEnrollmentRealuse";
+import { verifyFirstLessonRecovery } from "./firstLessonRecoveryRealuse";
 import { verifyWithdrawnSessionVideos, type SessionVideoFixture } from "./withdrawnSessionVideosRealuse";
 
 test.setTimeout(300_000);
@@ -764,6 +765,8 @@ test.describe.serial("[real-use] 학생/학부모 학습 projection", () => {
       // Remove only the auxiliary Excel graph before the original learning projections.
       await gotoAndSettle(enrollmentPage, `${QA_BASE}/workspace/lectures/${created.lectureId}`);
       await cleanupExcelEnrollment(request, admin.access, created.excel);
+      await test.step("등록 응답 유실 후 차시 배정과 첫 출결을 저장하고 다시 확인", () =>
+        verifyFirstLessonRecovery(enrollmentPage, request, admin.access, primary, todayKst));
       enrollmentBoundary.assertClean();
       enrollmentBrowser.assertZeroDefects();
     } finally {
