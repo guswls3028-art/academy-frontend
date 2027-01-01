@@ -6,8 +6,8 @@ import ContactPicker from "./ContactPicker";
 import RoomConversation, { type Draft } from "./RoomConversation";
 import styles from "./ReviewChat.module.css";
 
-export default function ReviewChat({ userId, staff, studentPolicy = false, settingsAction }: {
-  userId: number; staff: boolean; studentPolicy?: boolean; settingsAction?: ReactNode;
+export default function ReviewChat({ userId, staff, ownerOnly = false, settingsAction }: {
+  userId: number; staff: boolean; ownerOnly?: boolean; settingsAction?: ReactNode;
 }) {
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -19,6 +19,9 @@ export default function ReviewChat({ userId, staff, studentPolicy = false, setti
   const query = useQuery({ queryKey: roomsKey(userId), queryFn: listRooms, refetchInterval: 8000 });
   const rooms = query.data ?? [];
   const active = rooms.find(room => room.id === selected);
+  const readOnly = active && (active.can_send === false || (ownerOnly &&
+    (active.kind === "direct" ? active.peer_role !== "owner"
+      : !["lecture", "section"].includes(active.kind) || active.can_send !== true)));
   const shown = rooms.filter(room => {
     if (filter === "all") return true;
     if (room.kind !== "direct") return filter === (room.kind === "staff" ? "staff" : "student");
@@ -54,11 +57,9 @@ export default function ReviewChat({ userId, staff, studentPolicy = false, setti
     </section>
     <div className={styles.detail}>
       {created > 1 && <p role="status">{created}명의 개인 대화방을 열었습니다.</p>}
-      {picking ? <ContactPicker studentPolicy={studentPolicy} userId={userId} staff={staff} rooms={rooms} onOpen={opened} onCancel={() => setPicking(false)} /> :
+      {picking ? <ContactPicker ownerOnly={ownerOnly} userId={userId} staff={staff} rooms={rooms} onOpen={opened} onCancel={() => setPicking(false)} /> :
         active && query.isSuccess ? <RoomConversation key={active.id} userId={userId} room={active} draft={drafts[active.id]}
-          readOnly={studentPolicy
-            ? !(active.can_send ?? (active.kind === "direct" && active.peer_role === "owner"))
-            : active.can_send === false}
+          readOnly={Boolean(readOnly)}
           onDraft={value => setDrafts(previous => ({ ...previous, [active.id]: value }))}
           onSent={clientId => setDrafts(previous => previous[active.id]?.clientId === clientId
             ? { ...previous, [active.id]: undefined } : previous)}

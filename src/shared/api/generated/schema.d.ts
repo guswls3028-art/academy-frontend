@@ -22520,7 +22520,6 @@ export interface components {
             rate: number | null;
         };
         ReviewChatContact: {
-            can_send?: boolean;
             member_id: number;
             name: string;
             role: string;
@@ -22579,28 +22578,13 @@ export interface components {
             rooms: components["schemas"]["ReviewChatRoomData"][];
         };
         ReviewChatSettings: {
-            additional_member_ids: number[];
-            allow_group_messages: boolean;
-            staff: components["schemas"]["ReviewChatSettingsStaff"][];
-            version: number;
-        };
-        ReviewChatSettingsInputRequest: {
-            additional_member_ids: number[];
             allow_group_messages: boolean;
             version: number;
         };
-        ReviewChatSettingsStaff: {
-            member_id: number;
-            name: string;
-            role: components["schemas"]["ReviewChatSettingsStaffRoleEnum"];
+        ReviewChatSettingsRequest: {
+            allow_group_messages: boolean;
+            version: number;
         };
-        /**
-         * @description * `teacher` - teacher
-         *     * `staff` - staff
-         *     * `admin` - admin
-         * @enum {string}
-         */
-        ReviewChatSettingsStaffRoleEnum: "teacher" | "staff" | "admin";
         ReviewExamReport: {
             cumulative_leaders?: number[];
             /** Format: date */
@@ -30371,9 +30355,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReviewChatSettingsInputRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatSettingsInputRequest"];
-                "multipart/form-data": components["schemas"]["ReviewChatSettingsInputRequest"];
+                "application/json": components["schemas"]["ReviewChatSettingsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatSettingsRequest"];
+                "multipart/form-data": components["schemas"]["ReviewChatSettingsRequest"];
             };
         };
         responses: {

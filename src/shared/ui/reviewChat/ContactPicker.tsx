@@ -4,8 +4,8 @@ import { getApiErrorMessage } from "@/shared/api/errorMessage";
 import { contactsKey, listContacts, openDirect, roleLabel, type Contact, type Room } from "./api";
 import styles from "./ReviewChat.module.css";
 
-export default function ContactPicker({ userId, staff, rooms, studentPolicy, onOpen, onCancel }: {
-  userId: number; staff: boolean; studentPolicy: boolean; rooms: Room[]; onOpen: (rooms: Room[]) => void; onCancel: () => void;
+export default function ContactPicker({ userId, staff, rooms, ownerOnly, onOpen, onCancel }: {
+  userId: number; staff: boolean; ownerOnly: boolean; rooms: Room[]; onOpen: (rooms: Room[]) => void; onCancel: () => void;
 }) {
   const [audience, setAudience] = useState(staff ? "student" : "staff");
   const [query, setQuery] = useState("");
@@ -15,41 +15,22 @@ export default function ContactPicker({ userId, staff, rooms, studentPolicy, onO
   const contacts = useQuery({
     queryKey: contactsKey(userId, audience, query.trim(), lecture, offset),
     queryFn: () => listContacts(audience, query.trim(), lecture, offset),
-    refetchInterval: studentPolicy ? 8000 : false,
   });
-  const create = useMutation({
-    mutationFn: openDirect, onSuccess: onOpen,
-    onError: () => { if (studentPolicy) void contacts.refetch(); },
-  });
-  // Older servers returned unfiltered staff. Only use additional recipients
-  // explicitly authorized for this student by the chat service.
-  const entries = contacts.data?.contacts ?? [];
-  const permitted = entries.filter(person => person.can_send === true);
-  const owners = entries.filter(person => person.role === "owner" && person.can_send === undefined);
-  const people = permitted.length ? permitted : owners.length === 1 && !contacts.data?.has_more ? owners : [];
-  const paged = offset > 0 || Boolean(contacts.data?.has_more);
-  const onlyOwner = people.length === 1 && people[0].role === "owner" && !paged;
+  const create = useMutation({ mutationFn: openDirect, onSuccess: onOpen });
+  const owners = contacts.data?.contacts.filter(person => person.role === "owner");
+  const owner = owners?.length === 1 && !contacts.data?.has_more ? owners[0] : undefined;
   const lectures = rooms.filter(room => room.kind === "lecture" && room.lecture_id != null);
   function select(person: Contact) {
     setSelected(previous => previous.some(item => item.member_id === person.member_id)
       ? previous.filter(item => item.member_id !== person.member_id) : staff ? [...previous, person] : [person]);
   }
-  if (studentPolicy) return <section className={styles.picker} aria-label="새 대화">
+  if (ownerOnly) return <section className={styles.picker} aria-label="새 대화">
     <div className={styles.bar}><h3>새 대화</h3><button type="button" onClick={onCancel} disabled={create.isPending}>닫기</button></div>
-    {contacts.isSuccess && people.length > 0 && <p>{onlyOwner
-      ? "정성원 선생님께만 메시지를 보낼 수 있어요." : "개인 메시지를 보낼 상대를 선택하세요."}</p>}
+    <p>정성원 선생님께만 개인 메시지를 보낼 수 있어요.</p>
     {contacts.isPending ? <p role="status">대화 상대를 확인하고 있습니다.</p> :
-      contacts.isError || !people.length ? <p role="alert">선생님 계정을 확인하지 못했습니다. <button type="button" onClick={() => {
-        if (offset) setOffset(0); else void contacts.refetch();
-      }}>다시 시도</button></p> :
-        <div className={styles.recipients}>{people.map(person => <button key={person.member_id} type="button"
-          className={onlyOwner ? styles.primary : undefined} disabled={create.isPending}
-          onClick={() => create.mutate([person.member_id])}>
-          {person.role === "owner" ? "정성원 선생님과 대화 시작" : person.name + " · " + roleLabel(person.role) + " 대화 시작"}
-        </button>)}</div>}
-    {paged && permitted.length > 0 && <div className={styles.bar}>
-      <button type="button" disabled={offset === 0} onClick={() => setOffset(offset - 50)}>이전 연락처</button>
-      <button type="button" disabled={!contacts.data?.has_more} onClick={() => setOffset(offset + 50)}>다음 연락처</button></div>}
+      contacts.isError || !owner ? <p role="alert">선생님 계정을 확인하지 못했습니다. <button type="button" onClick={() => void contacts.refetch()}>다시 시도</button></p> :
+        <button type="button" className={styles.primary} disabled={create.isPending}
+          onClick={() => create.mutate([owner.member_id])}>{create.isPending ? "여는 중…" : "정성원 선생님과 대화 시작"}</button>}
     {create.isError && <p role="alert">{getApiErrorMessage(create.error, "대화방을 열지 못했습니다.")}</p>}
   </section>;
   return <section className={styles.picker} aria-label="새 대화">

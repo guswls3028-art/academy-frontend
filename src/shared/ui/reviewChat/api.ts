@@ -49,13 +49,10 @@ export const messagePageKey = (user: number, room: string, before?: string | num
   [...messagesKey(user, room), before ?? "latest"] as const;
 
 type StudentPolicy = components["schemas"]["ReviewChatSettings"];
-export type StudentPolicyInput = components["schemas"]["ReviewChatSettingsInputRequest"];
+export type StudentPolicyInput = components["schemas"]["ReviewChatSettingsRequest"];
 
 function validatePolicy(data: StudentPolicy) {
-  if (!Number.isSafeInteger(data?.version) || typeof data.allow_group_messages !== "boolean" ||
-    !Array.isArray(data.staff) || !Array.isArray(data.additional_member_ids) ||
-    data.staff.some(person => !Number.isSafeInteger(person?.member_id) || !person.name) ||
-    data.additional_member_ids.some(id => !data.staff.some(person => person.member_id === id))) {
+  if (!Number.isSafeInteger(data?.version) || typeof data.allow_group_messages !== "boolean") {
     throw new Error("학생 메시지 설정을 확인할 수 없습니다.");
   }
   return data;

@@ -29,23 +29,19 @@
 .dialog::backdrop { background: rgb(14 22 38 / 40%); }
 .header { padding: 1.25rem 1.25rem 0; }
 .body { padding: 1.1rem 1.25rem 1.25rem; overflow: auto; overscroll-behavior: contain; }
-.dialog .header p, .dialog .group p, .dialog .choices p {
+.dialog .header p, .dialog .group p {
   margin-top: .3rem;
   color: var(--chat-muted);
   font-size: .86rem;
 }
-.choices { margin: 0; padding: 0; border: 0; min-width: 0; }
-.choices legend { padding: 0; font-size: 1em; line-height: 1.5; font-weight: 650; margin-bottom: .6rem; }
-.owner, .person, .group label { display: flex; gap: .65rem; align-items: center; min-height: 44px; }
-.person, .owner { padding-inline: .7rem; }
-.person span { min-width: 0; }
-.owner { border-radius: 8px; color: var(--chat-accent); background: color-mix(in srgb, var(--chat-accent) 7%, var(--chat-surface)); }
-.choices small { margin-left: auto; flex-shrink: 0; font-size: .82rem; }
-.person small { color: var(--chat-muted); }
-.person + .person { border-top: 1px solid var(--chat-line); }
-.person input { width: 18px; height: 18px; margin: 0; accent-color: var(--chat-accent); flex: none; }
-.group { padding-top: .65rem; margin-top: .7rem; border-top: 1px solid var(--chat-line); }
-.group label { justify-content: space-between; }
+.dialog .fixed {
+  margin-top: 1rem;
+  padding: .7rem .85rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--chat-accent) 6%, var(--chat-surface));
+  font-size: .86rem;
+}
+.group label { display: flex; align-items: center; gap: .65rem; min-height: 44px; justify-content: space-between; }
 .group input {
   appearance: none;
   flex: none;
@@ -69,7 +65,7 @@
 .group input:checked { background: var(--chat-accent); }
 .group input:checked::before { transform: translateX(18px); }
 .group input:disabled { cursor: default; opacity: .65; }
-.person, .group label { cursor: pointer; }
+.group label { cursor: pointer; }
 .dialog .footer {
   border-top: 1px solid var(--chat-line);
   display: flex;
