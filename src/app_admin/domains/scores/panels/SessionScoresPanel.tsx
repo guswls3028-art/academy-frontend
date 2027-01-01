@@ -611,8 +611,8 @@ export default forwardRef<SessionScoresPanelHandle, Props>(function SessionScore
       {hasProgressNotice && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <div role="status" className="min-w-0 break-keep">
-            {pendingCount > 0 && <div>점수 저장됨 · 진도 반영 중 {pendingCount}명</div>}
-            {attentionCount > 0 && <div>진도 반영 확인 필요 {attentionCount}명 · 저장한 점수는 다시 입력할 필요가 없습니다.</div>}
+            {pendingCount > 0 && <div>과제 변경 저장됨 · 진도 반영 중 {pendingCount}명</div>}
+            {attentionCount > 0 && <div>진도 반영 확인 필요 {attentionCount}명 · 과제 변경 사항은 이미 저장됐습니다.</div>}
             {isError && <div className="text-[var(--color-error)]">진도를 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.</div>}
           </div>
           <Button
