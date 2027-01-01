@@ -1,0 +1,94 @@
+.trigger.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  font-size: .88rem;
+  font-weight: 600;
+}
+.trigger.trigger:hover { border-color: var(--chat-accent); }
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: min(29rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--chat-line);
+  border-radius: 14px;
+  color: var(--chat-ink);
+  background: var(--chat-surface);
+  box-shadow: 0 20px 72px rgb(12 25 47 / 20%);
+  font-size: .9375rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog::backdrop { background: rgb(14 22 38 / 40%); }
+.header { padding: 1.25rem 1.25rem 0; }
+.body { padding: 1.1rem 1.25rem 1.25rem; overflow: auto; overscroll-behavior: contain; }
+.dialog .header p, .dialog .group p, .dialog .choices p {
+  margin-top: .3rem;
+  color: var(--chat-muted);
+  font-size: .86rem;
+}
+.choices { margin: 0; padding: 0; border: 0; min-width: 0; }
+.choices legend { padding: 0; font-size: 1em; line-height: 1.5; font-weight: 650; margin-bottom: .6rem; }
+.owner, .person, .group label { display: flex; gap: .65rem; align-items: center; min-height: 44px; }
+.person, .owner { padding-inline: .7rem; }
+.person span { min-width: 0; }
+.owner { border-radius: 8px; color: var(--chat-accent); background: color-mix(in srgb, var(--chat-accent) 7%, var(--chat-surface)); }
+.choices small { margin-left: auto; flex-shrink: 0; font-size: .82rem; }
+.person small { color: var(--chat-muted); }
+.person + .person { border-top: 1px solid var(--chat-line); }
+.person input { width: 18px; height: 18px; margin: 0; accent-color: var(--chat-accent); flex: none; }
+.group { padding-top: .65rem; margin-top: .7rem; border-top: 1px solid var(--chat-line); }
+.group label { justify-content: space-between; }
+.group input {
+  appearance: none;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+  border: 0;
+  margin: 0;
+  background: var(--chat-muted);
+  cursor: pointer;
+}
+.group input::before {
+  content: "";
+  display: block;
+  margin: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+.group input:checked { background: var(--chat-accent); }
+.group input:checked::before { transform: translateX(18px); }
+.group input:disabled { cursor: default; opacity: .65; }
+.person, .group label { cursor: pointer; }
+.dialog .footer {
+  border-top: 1px solid var(--chat-line);
+  display: flex;
+  gap: .5rem;
+  justify-content: flex-end;
+  padding: .9rem 1.25rem;
+}
+.dialog .footer button { min-width: 5rem; font-weight: 600; }
+.dialog .footer .submit { color: var(--text-on-primary, white); background: var(--chat-accent); border-color: var(--chat-accent); }
+.dialog .error, .dialog .saved { padding: 0 1.25rem .95rem; font-size: .88rem; }
+.dialog .error { color: var(--color-status-error, #ac2a2a); }
+.dialog .error button { margin-top: .5rem; display: block; }
+.dialog .saved { color: var(--chat-accent); font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] { animation: openPolicy .16s ease-out; }
+  .group input { transition: background-color .14s; }
+  .group input::before { transition: transform .14s; }
+  @keyframes openPolicy { from { opacity: 0; transform: translateY(5px); } }
+}
+@media (max-width: 480px) {
+  .dialog .footer button { flex: 1; }
+}

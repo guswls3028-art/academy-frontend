@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { listRooms, roomLabel, roomsKey, type Room } from "./api";
@@ -6,7 +6,9 @@ import ContactPicker from "./ContactPicker";
 import RoomConversation, { type Draft } from "./RoomConversation";
 import styles from "./ReviewChat.module.css";
 
-export default function ReviewChat({ userId, staff, ownerOnly = false }: { userId: number; staff: boolean; ownerOnly?: boolean }) {
+export default function ReviewChat({ userId, staff, studentPolicy = false, settingsAction }: {
+  userId: number; staff: boolean; studentPolicy?: boolean; settingsAction?: ReactNode;
+}) {
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const selected = params.get("room");
@@ -42,6 +44,7 @@ export default function ReviewChat({ userId, staff, ownerOnly = false }: { userI
           setFilter(key);
           if (selected && !picking) choose(null);
         }}>{label}</button>)}</div>}
+      {settingsAction}
       {query.isPending ? <p role="status">대화방을 불러오는 중입니다.</p> : query.isError ? <p role="alert">대화방을 불러오지 못했습니다. <button type="button" onClick={() => void query.refetch()}>다시 시도</button></p> :
         shown.length ? <ul>{shown.map(room => <li key={room.id}><button className={styles.room} type="button" aria-current={room.id === selected && !picking ? "true" : undefined} onClick={() => { setCreated(0); choose(room.id); }}>
           <span className={styles.roomTitle}>{room.title}</span>
@@ -51,9 +54,11 @@ export default function ReviewChat({ userId, staff, ownerOnly = false }: { userI
     </section>
     <div className={styles.detail}>
       {created > 1 && <p role="status">{created}명의 개인 대화방을 열었습니다.</p>}
-      {picking ? <ContactPicker ownerOnly={ownerOnly} userId={userId} staff={staff} rooms={rooms} onOpen={opened} onCancel={() => setPicking(false)} /> :
+      {picking ? <ContactPicker studentPolicy={studentPolicy} userId={userId} staff={staff} rooms={rooms} onOpen={opened} onCancel={() => setPicking(false)} /> :
         active && query.isSuccess ? <RoomConversation key={active.id} userId={userId} room={active} draft={drafts[active.id]}
-          readOnly={active.can_send === false || (ownerOnly && (active.kind !== "direct" || active.peer_role !== "owner"))}
+          readOnly={studentPolicy
+            ? !(active.can_send ?? (active.kind === "direct" && active.peer_role === "owner"))
+            : active.can_send === false}
           onDraft={value => setDrafts(previous => ({ ...previous, [active.id]: value }))}
           onSent={clientId => setDrafts(previous => previous[active.id]?.clientId === clientId
             ? { ...previous, [active.id]: undefined } : previous)}

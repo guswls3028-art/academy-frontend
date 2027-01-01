@@ -58,7 +58,10 @@ export default function RoomConversation({ userId, room, readOnly, draft, onDraf
       if (alive.current) { setHistory([]); followTail.current = true; setSendError(""); }
       await Promise.all([cache.invalidateQueries({ queryKey: messagesKey(userId, room.id) }), cache.invalidateQueries({ queryKey: roomsKey(userId) })]);
     },
-    onError: error => { if (alive.current) setSendError(getApiErrorMessage(error, "전송하지 못했습니다. 다시 시도해 주세요.")); },
+    onError: error => {
+      if (alive.current) setSendError(getApiErrorMessage(error, "전송하지 못했습니다. 다시 시도해 주세요."));
+      void cache.invalidateQueries({ queryKey: roomsKey(userId) });
+    },
   });
   function submit() {
     if (!readOnly && draft?.text.trim() && !send.isPending && !current.isError) send.mutate(draft);
@@ -84,7 +87,7 @@ export default function RoomConversation({ userId, room, readOnly, draft, onDraf
         </div>
       </>}
     {readError && <p role="alert">읽음 상태를 저장하지 못했습니다. <button type="button" onClick={() => setReadRetry(readRetry + 1)}>다시 시도</button></p>}
-    {readOnly ? <p role="status">이 대화방에서는 메시지를 읽을 수만 있어요. 새 대화에서 정성원 선생님께 보내 주세요.</p> :
+    {readOnly ? <p role="status">이 대화방에서는 메시지를 읽을 수만 있어요. 새 대화에서 보낼 수 있는 상대를 확인해 주세요.</p> :
     <form className={styles.composer} onSubmit={event => { event.preventDefault(); submit(); }}>
       <textarea aria-label="메시지 내용" placeholder="메시지 입력" maxLength={2000} rows={2} disabled={send.isPending}
         value={draft?.text ?? ""} onChange={event => { setSendError(""); onDraft({ text: event.target.value, clientId: createRandomUuid() }); }}

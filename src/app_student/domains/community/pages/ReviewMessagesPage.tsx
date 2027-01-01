@@ -13,7 +13,7 @@ export default function ReviewMessagesPage() {
   }
   return (
     <StudentPageShell title="메시지">
-      <ReviewChat key={access.user.id} userId={access.user.id} staff={false} ownerOnly={access.ownerOnly} />
+      <ReviewChat key={access.user.id} userId={access.user.id} staff={false} studentPolicy={access.studentPolicy} />
       <div className={styles.choices}>
         <section>
           <h2>상담</h2>
