@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Upload } from "lucide-react";
+import { ChevronDown, ClipboardCheck, ScanLine, Upload } from "lucide-react";
 
 import { AdminOmrBatchUploadBox } from "@admin/domains/submissions/public/omrUpload";
 import type { SessionScoreMeta } from "@/shared/api/contracts/sessionScores";
@@ -30,6 +30,56 @@ type SessionOmrUploadModalProps = {
   onClose: () => void;
   onRefresh: () => void;
 };
+
+export function MixedGradingActions({ dirty, onUpload, onReview }: {
+  dirty: boolean;
+  onUpload: () => void;
+  onReview: () => void;
+}) {
+  return (
+    <section className="scores-exam-workflow" aria-label="현재 시험 채점 경로">
+      <div className="scores-exam-workflow__copy">
+        <span className="scores-exam-workflow__eyebrow">이 시험 작업</span>
+        <strong>OMR와 직접 채점을 한 화면에서 이어서 처리하세요.</strong>
+        <span>스캔 등록과 인식 보정은 OMR 결과에만, 직접 입력은 답변형 문항에만 반영됩니다.</span>
+      </div>
+      <div className="scores-exam-workflow__actions">
+        <span className="scores-exam-workflow__current">
+          <ClipboardCheck size={ICON_FOR_BUTTON.sm} aria-hidden />
+          직접 문항 입력 중
+        </span>
+        <Button
+          intent="secondary"
+          size="sm"
+          leftIcon={<Upload size={ICON_FOR_BUTTON.sm} />}
+          disabled={dirty}
+          title={
+            dirty
+              ? "직접 채점 내용을 확정하거나 초기화한 뒤 OMR 답안을 등록할 수 있습니다."
+              : undefined
+          }
+          onClick={onUpload}
+        >
+          OMR 답안 등록
+        </Button>
+        <Button
+          intent="secondary"
+          size="sm"
+          leftIcon={<ScanLine size={ICON_FOR_BUTTON.sm} />}
+          disabled={dirty}
+          title={
+            dirty
+              ? "직접 채점 내용을 확정하거나 초기화한 뒤 OMR 결과를 보정할 수 있습니다."
+              : undefined
+          }
+          onClick={onReview}
+        >
+          OMR 결과 보정
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 export function SessionOmrUploadModal({
   target,

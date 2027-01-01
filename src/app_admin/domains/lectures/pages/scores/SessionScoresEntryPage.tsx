@@ -13,7 +13,7 @@ import { lazy, Suspense, useId, useState, useMemo, useRef, useEffect, useCallbac
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVisibleNow } from "@/shared/hooks/useVisibleNow";
-import { AlertCircle, ChartColumn, ChevronDown, ClipboardCheck, FileText, HeartPulse, LayoutGrid, LockKeyhole, Pencil, Plus, Printer, ScanLine, Search, Send, Trophy, Upload, UserRound, Users } from "lucide-react";
+import { AlertCircle, ChartColumn, ChevronDown, ClipboardCheck, FileText, HeartPulse, LayoutGrid, LockKeyhole, Pencil, Plus, Printer, Search, Send, Trophy, Upload, UserRound, Users } from "lucide-react";
 import { useConfirm } from "@/shared/ui/confirm";
 
 import SessionScoresPanel, { type SessionScoresPanelHandle } from "@admin/domains/scores/public/SessionScoresPanel";
@@ -125,8 +125,9 @@ const loadBulkScoreModal = () => import("./SessionBulkScoreModal");
 const SessionBulkScoreModal = lazy(loadBulkScoreModal);
 const preloadBulkScoreModal = () => { void loadBulkScoreModal().catch(() => undefined); };
 // Keep the OMR upload workspace (batch ledger, file preparation and upload UI)
-// outside the score-entry module. Both exports share the same lazy chunk.
+// outside the score-entry module. Mixed grading reuses the same lazy chunk.
 const SessionOmrUploadAction = lazy(() => import("./SessionOmrUploadAction"));
+const MixedGradingActions = lazy(() => import("./SessionOmrUploadAction").then(module => ({ default: module.MixedGradingActions })));
 const SessionScoreDraftRecoveryDialog = lazy(() => import("./SessionScoreDraftRecoveryDialog"));
 const SessionExamAnalysisAction = lazy(() => import("./SessionExamAnalysisAction"));
 const SessionOmrUploadModal = lazy(() => import("./SessionOmrUploadAction").then(module => ({ default: module.SessionOmrUploadModal })));
@@ -1975,53 +1976,13 @@ export default function SessionScoresEntryPage({
           <ModalBody>
             <div className="scores-manual-grading-modal__body">
               {gradingExam.gradingMode === "mixed" && (
-                <section className="scores-exam-workflow" aria-label="현재 시험 채점 경로">
-                  <div className="scores-exam-workflow__copy">
-                    <span className="scores-exam-workflow__eyebrow">이 시험 작업</span>
-                    <strong>OMR와 직접 채점을 한 화면에서 이어서 처리하세요.</strong>
-                    <span>스캔 등록과 인식 보정은 OMR 결과에만, 직접 입력은 답변형 문항에만 반영됩니다.</span>
-                  </div>
-                  <div className="scores-exam-workflow__actions">
-                    <span className="scores-exam-workflow__current">
-                      <ClipboardCheck size={ICON_FOR_BUTTON.sm} aria-hidden />
-                      직접 문항 입력 중
-                    </span>
-                    <Button
-                      intent="secondary"
-                      size="sm"
-                      leftIcon={<Upload size={ICON_FOR_BUTTON.sm} />}
-                      disabled={manualGradingDirty}
-                      title={
-                        manualGradingDirty
-                          ? "직접 채점 내용을 확정하거나 초기화한 뒤 OMR 답안을 등록할 수 있습니다."
-                          : undefined
-                      }
-                      onClick={() => setOmrUploadExam({
-                        examId: gradingExam.examId,
-                        title: gradingExam.title,
-                      })}
-                    >
-                      OMR 답안 등록
-                    </Button>
-                    <Button
-                      intent="secondary"
-                      size="sm"
-                      leftIcon={<ScanLine size={ICON_FOR_BUTTON.sm} />}
-                      disabled={manualGradingDirty}
-                      title={
-                        manualGradingDirty
-                          ? "직접 채점 내용을 확정하거나 초기화한 뒤 OMR 결과를 보정할 수 있습니다."
-                          : undefined
-                      }
-                      onClick={() => setOmrReviewExam({
-                        examId: gradingExam.examId,
-                        title: gradingExam.title,
-                      })}
-                    >
-                      OMR 결과 보정
-                    </Button>
-                  </div>
-                </section>
+                <Suspense fallback={<p role="status">OMR 작업을 불러오는 중…</p>}>
+                  <MixedGradingActions
+                    dirty={manualGradingDirty}
+                    onUpload={() => setOmrUploadExam({ examId: gradingExam.examId, title: gradingExam.title })}
+                    onReview={() => setOmrReviewExam({ examId: gradingExam.examId, title: gradingExam.title })}
+                  />
+                </Suspense>
               )}
               <Suspense
                 fallback={<EmptyState scope="panel" tone="loading" title="직접 채점표를 여는 중…" />}
