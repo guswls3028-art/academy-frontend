@@ -236,7 +236,7 @@ function TriggerCard({
                 config.trigger,
                 studentFirst,
                 TRIGGER_DESCRIPTIONS[config.trigger] ?? "해당 이벤트 발생 시 자동 발송합니다.",
-                config.effective_template_is_approved,
+                !isUnimplemented && deliveryReady && (channelActive || "off"),
               )}
             </div>
             {isUnimplemented && (
@@ -313,13 +313,13 @@ function TriggerCard({
                 data-status={status}
                 title={
                   config.effective_template_source === "unified"
-                    ? "현재 설정으로 발송됩니다."
+                    ? "승인된 알림톡 양식이 연결되어 있습니다."
                     : status === "MISSING"
                       ? "승인된 알림톡 양식이 연결되어야 발송할 수 있습니다."
                     : undefined
                 }
               >
-                {statusLabel}
+                {studentFirst && config.trigger === "payment_complete" && status === "APPROVED" ? "양식 승인" : statusLabel}
               </span>
             )}
           </button>
@@ -425,7 +425,7 @@ function AutoSendSummaryStrip({
       )}
       {summary.templateMissing > 0 && (
         <span className={styles.summaryItem} data-tone="warning">
-          <span className={styles.summaryLabel}>내용 없음</span>
+          <span className={styles.summaryLabel}>양식 준비 필요</span>
           <strong>{summary.templateMissing}</strong>
         </span>
       )}
@@ -449,7 +449,7 @@ export default function AutoSendSettingsPanel({
   const navigate = useNavigate();
   const { data: messagingInfo } = useMessagingInfo();
   const canManage = Boolean(messagingInfo?.can_manage_messaging);
-  const operationalDisabled = Boolean(messagingInfo?.messaging_disabled);
+  const operationalDisabled = !messagingInfo || Boolean(messagingInfo.messaging_disabled);
 
   // ---- Data fetching ----
   const { data: allConfigs = EMPTY_CONFIGS, isLoading, isError, refetch } = useQuery({

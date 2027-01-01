@@ -14,12 +14,15 @@ export function recipientDescription(
   trigger: string,
   studentFirst: boolean,
   original: string,
-  paymentReady?: boolean,
+  paymentReady?: boolean | "off",
 ) {
   const detail = clinic[trigger];
   if (!studentFirst) return original;
   if (trigger === "registration_approved_parent") return "첫 수강을 확정할 때 학부모 안내를 별도로 선택한 경우에만 발송합니다.";
   if (trigger === "payment_complete") {
+    if (paymentReady === "off") {
+      return "자동 안내가 꺼져 있습니다. 켜면 이후 새로 완납한 건만 학생에게 안내합니다. 학생 휴대폰이 없으면 연결된 학부모 계정과 일치하는 번호로만 보냅니다.";
+    }
     return paymentReady
       ? "새로 완납한 건만 학생에게 안내합니다. 학생 휴대폰이 없으면 연결된 학부모 계정과 일치하는 번호로만 보냅니다."
       : "현재 결제 완료 알림톡을 보낼 수 없습니다. 학생과 학부모는 수납/결제에서 납부 내역을 확인할 수 있습니다.";

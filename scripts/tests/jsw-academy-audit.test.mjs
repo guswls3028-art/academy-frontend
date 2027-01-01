@@ -116,6 +116,8 @@ test("assistant and auto-send descriptions respect academy and recipient", async
   assert.equal(label("clinic_check_in", false, "공용"), "공용");
   assert.equal(label("payment_complete", false, "기본", true), "기본");
   assert.match(label("payment_complete", true, "", true), /새로 완납.*학생에게.*휴대폰이 없으면.*학부모 계정과 일치/);
+  assert.match(label("payment_complete", true, "", "off"), /꺼져 있습니다.*켜면 이후 새로 완납.*학생에게/);
+  assert.equal(label("payment_complete", false, "기본", "off"), "기본");
   for (const ready of [false, undefined]) {
     const hint = label("payment_complete", true, "", ready);
     assert.match(hint, /보낼 수 없습니다.*수납\/결제/);
