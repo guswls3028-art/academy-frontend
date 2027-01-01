@@ -3,10 +3,12 @@
 // 오늘 홈 — 우선순위 업무 + 오늘 수업 + 빠른 처리
 import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSummary";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
+import TodayAttendanceRoster from "@/shared/ui/attendance/TodayAttendanceRoster";
+import { todaySummary } from "@/shared/api/contracts/todayAttendance";
 import PaymentNotices from "@/shared/product/PaymentNotices";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import { mobileBoardRoot } from "@/core/router/workspaceRoutes";
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState , ICON } from "@/shared/ui/ds";
@@ -18,7 +20,7 @@ import { Badge } from "@teacher/shared/ui/Badge";
 import { AlertCircle, BookOpen, Camera, CheckCircle, ChevronRight, Clock, MessageSquare, Send, Sparkles } from "@teacher/shared/ui/Icons";
 import { TEACHER_PENDING_ROUTES } from "@teacher/domains/notifications/routes";
 import { useAcademyDay } from "@/shared/hooks/useAcademyDay";
-import { fetchTodaySessions, hasAttendanceCounts, todaySessionEntries } from "../api";
+import { fetchTodaySessions, todaySessionEntries } from "../api";
 import { teacherTodayQueryKeys } from "../queryKeys";
 import SessionCard from "../components/SessionCard";
 import styles from "./TodayPage.module.css";
@@ -64,17 +66,14 @@ export default function TodayPage() {
 
   const pendingIsLoading = loadingCounts || isLoading;
   const sessionCount = sessions?.length ?? 0;
-  const incomplete = sessions?.some(session => !hasAttendanceCounts(session));
-
-  const attendanceProgress = useMemo(() => {
-    if (!sessions?.every(hasAttendanceCounts)) return { filled: 0, total: 0, pct: null };
-    const filled = sessions.reduce((s, x) => s + x.attendance_filled, 0);
-    const total = sessions.reduce((s, x) => s + x.attendance_total, 0);
-    const pct = total > 0 ? Math.round((filled / total) * 100) : null;
-    return { filled, total, pct };
-  }, [sessions]);
-
-  const attendanceGap = Math.max(attendanceProgress.total - attendanceProgress.filled, 0);
+  const [selection, setSelection] = useState<number | "all" | null>(null);
+  const selected = selection === "all" ? sessions : sessions?.filter(s => s.id === selection);
+  const attendance = sessions && todaySummary(sessions);
+  const incomplete = attendance === null;
+  const pct = attendance?.total ? Math.min(attendance.missing ? 99 : 100, Math.round((attendance.filled / attendance.total) * 100)) : null;
+  const attendanceGap = attendance?.missing;
+  const canOpenRoster = attendance?.canOpen;
+  const openRoster = () => canOpenRoster ? setSelection("all") : navigate("/workspace/mobile/classes");
   const entries = useMemo(() => todaySessionEntries(sessions ?? [], today)
     .sort((a, b) => (a.startTime ?? "99:99").localeCompare(b.startTime ?? "99:99")), [sessions, today]);
   const nextSession = entries.find(({ startTime, endTime }) =>
@@ -97,8 +96,8 @@ export default function TodayPage() {
   const pendingUnavailable = pendingIsError || pendingFailures.length > 0 || Boolean(incomplete);
   const pendingTotal = pendingIsLoading || pendingUnavailable ? null : pendingCounts?.total ?? 0;
   const pendingQnaCount = pendingCounts?.qnaPending ?? 0;
-  const todayWorkTotal = pendingTotal == null ? null : pendingTotal + attendanceGap;
-  const hasKnownTodayWork = pendingItems.length > 0 || attendanceGap > 0;
+  const todayWorkTotal = pendingTotal == null || attendanceGap == null ? null : pendingTotal + attendanceGap;
+  const hasKnownTodayWork = pendingItems.length > 0 || (attendanceGap != null && attendanceGap > 0);
   const hasTodayWork = todayWorkTotal != null && todayWorkTotal > 0;
   const primaryWork = useMemo(() => {
     if (pendingIsLoading) {
@@ -154,14 +153,14 @@ export default function TodayPage() {
       };
     }
 
-    if (attendanceGap > 0) {
+    if (attendanceGap != null && attendanceGap > 0) {
       return {
         icon: <Clock size={ICON.md} />,
         eyebrow: "오늘 마감",
         title: `출결 미입력 ${attendanceGap}명`,
-        description: "오늘 수업 카드에서 바로 출석 입력으로 이어가세요.",
-        action: "오늘 수업 보기",
-        route: "/workspace/mobile/classes",
+        description: canOpenRoster ? "명단에서 학생을 선택해 해당 수업의 출결을 입력하세요." : "오늘 수업 카드에서 바로 출석 입력으로 이어가세요.",
+        action: canOpenRoster ? "미입력 명단 보기" : "오늘 수업 보기",
+        route: canOpenRoster ? null : "/workspace/mobile/classes",
         tone: "primary" as const,
       };
     }
@@ -187,7 +186,8 @@ export default function TodayPage() {
       route: "/workspace/mobile/classes",
       tone: "success" as const,
     };
-  }, [attendanceGap, nextSession, nextSessionLabel, pendingIsLoading, pendingItems, pendingQnaCount, pendingUnavailable]);
+  }, [attendanceGap, canOpenRoster, nextSession, nextSessionLabel, pendingIsLoading, pendingItems, pendingQnaCount, pendingUnavailable]);
+  const openPrimary = () => primaryWork.route === null ? openRoster() : navigate(primaryWork.route);
 
   if (sessionsQ.isError) {
     return (
@@ -226,12 +226,14 @@ export default function TodayPage() {
         <div className={styles.heroBody}>
           <div className={styles.heroText}>
             <p className={styles.greeting}>안녕하세요, {greetingName}</p>
-            <h1 className={styles.heroTitle}>{primaryWork.title}</h1>
+            <h1 className={styles.heroTitle}>{primaryWork.route === null
+              ? <button type="button" className={styles.rosterTitle} onClick={openRoster}>{primaryWork.title}</button>
+              : primaryWork.title}</h1>
             <p className={styles.heroDescription}>{primaryWork.description}</p>
           </div>
           <button
             type="button"
-            onClick={() => navigate(primaryWork.route)}
+            onClick={openPrimary}
             className={`${styles.primaryWorkButton} ${styles[`primaryWorkButton_${primaryWork.tone}`]}`}
           >
             <span className={styles.primaryWorkIcon}>{primaryWork.icon}</span>
@@ -250,7 +252,7 @@ export default function TodayPage() {
           value={todayWorkTotal ?? "—"}
           sub={pendingIsLoading ? "집계 중" : pendingUnavailable ? "일부 확인" : hasTodayWork ? "건" : "없음"}
           color={pendingIsLoading || pendingUnavailable || hasTodayWork ? "var(--tc-danger)" : "var(--tc-success)"}
-          onClick={() => navigate(primaryWork.route)}
+          onClick={openPrimary}
         />
         <KpiCard
           label="오늘 수업"
@@ -261,10 +263,11 @@ export default function TodayPage() {
         />
         <KpiCard
           label="출결 입력"
-          value={attendanceProgress.pct != null ? `${attendanceProgress.pct}%` : "—"}
-          sub={isLoading ? "확인 중" : incomplete ? "확인 필요" : attendanceProgress.total > 0
-            ? `${attendanceProgress.filled}/${attendanceProgress.total}` : sessionCount ? "배정 학생 없음" : "수업 없음"}
-          color={attendanceProgress.pct != null && attendanceProgress.pct >= 100 ? "var(--tc-success)" : "var(--tc-primary)"}
+          value={pct != null ? `${pct}%` : "—"}
+          sub={isLoading ? "확인 중" : incomplete ? "확인 필요" : canOpenRoster ? `미입력 ${attendanceGap}건` : attendance?.total
+            ? `${attendance.filled}/${attendance.total}` : sessionCount ? "배정 학생 없음" : "수업 없음"}
+          color={pct != null && pct >= 100 ? "var(--tc-success)" : "var(--tc-primary)"}
+          onClick={canOpenRoster ? openRoster : undefined}
         />
         <KpiCard
           label="다음 수업"
@@ -375,16 +378,16 @@ export default function TodayPage() {
                       key={item.type}
                       label={item.label}
                       count={item.count}
-                      isLast={attendanceGap === 0 && idx === pendingItems.length - 1}
+                      isLast={!attendanceGap && idx === pendingItems.length - 1}
                       onClick={() => navigate(TEACHER_PENDING_ROUTES[item.type])}
                     />
                   ))}
-                  {attendanceGap > 0 && (
+                  {attendanceGap != null && attendanceGap > 0 && (
                     <PendingRow
                       label="출결 미입력"
                       count={attendanceGap}
                       isLast
-                      onClick={() => navigate("/workspace/mobile/classes")}
+                      onClick={openRoster}
                     />
                   )}
                 </Card>
@@ -401,12 +404,12 @@ export default function TodayPage() {
                   onClick={() => navigate(TEACHER_PENDING_ROUTES[item.type])}
                 />
               ))}
-              {attendanceGap > 0 && (
+              {attendanceGap != null && attendanceGap > 0 && (
                 <PendingRow
                   label="출결 미입력"
                   count={attendanceGap}
                   isLast
-                  onClick={() => navigate("/workspace/mobile/classes")}
+                  onClick={openRoster}
                 />
               )}
             </Card>
@@ -441,7 +444,8 @@ export default function TodayPage() {
           ) : sessions && sessions.length > 0 ? (
             <div className={styles.sessionList}>
               {sessions.map((s) => (
-                <SessionCard key={s.id} session={s} date={today} time={time} onRefresh={() => void sessionsQ.refetch()} />
+                <SessionCard key={s.id} session={s} date={today} time={time} onRefresh={() => void sessionsQ.refetch()}
+                  onRoster={() => setSelection(s.id)} />
               ))}
             </div>
           ) : (
@@ -459,6 +463,10 @@ export default function TodayPage() {
           )}
         </section>
       </div>
+      {selection !== null && selected && todaySummary(selected)?.canOpen && (
+        <TodayAttendanceRoster date={today} sessions={selected} mobile onClose={() => setSelection(null)}
+          onRefresh={() => void sessionsQ.refetch()} />
+      )}
     </div>
   );
 }

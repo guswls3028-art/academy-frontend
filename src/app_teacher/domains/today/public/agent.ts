@@ -1,2 +1,2 @@
-export { fetchTodaySessions, hasAttendanceCounts, todaySessionEntries } from "../api";
+export { fetchTodaySessions, todaySessionEntries } from "../api";
 export { teacherTodayQueryKeys } from "../queryKeys";

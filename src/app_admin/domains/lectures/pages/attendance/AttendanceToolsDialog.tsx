@@ -10,6 +10,7 @@ type Props = {
   lectureId?: number;
   selectedCount: number;
   scheduleScoped?: boolean;
+  singleStudent?: boolean;
   selectionActions: ReactNode;
   bulkPresentBusy: boolean;
   deleting: boolean;
@@ -36,7 +37,8 @@ export default function AttendanceToolsDialog(props: Props) {
           </section>
           <section className={styles.group} aria-label={props.scheduleScoped ? "수업일 명단 도구" : "전체 명단 도구"}>
             <h3>{props.scheduleScoped ? "선택한 수업일" : "전체 명단"}</h3>
-            {props.scheduleScoped && <p>현장 출석은 선택한 수업일에 적용됩니다. 엑셀에는 강의 전체 출결 기록이 담깁니다.</p>}
+            {props.singleStudent ? <p>한 학생의 출결을 보고 있습니다. 현장 출석은 {props.scheduleScoped ? "해당 수업일" : "해당 차시"} 전체에 적용됩니다. 엑셀에는 강의 전체 출결 기록이 담깁니다.</p>
+              : props.scheduleScoped && <p>현장 출석은 선택한 수업일에 적용됩니다. 엑셀에는 강의 전체 출결 기록이 담깁니다.</p>}
             <div className={styles.actions}>
               <Button size="lg" intent="secondary" onClick={props.onMarkAllPresent} disabled={busy}>
                 {props.bulkPresentBusy ? "처리 중…" : props.scheduleScoped ? "수업일 현장 출석" : "전체 현장 출석"}

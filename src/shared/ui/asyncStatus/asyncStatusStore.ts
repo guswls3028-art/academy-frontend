@@ -2,6 +2,7 @@
 // Workbox: tenant-scoped async tasks. Backend is source of truth for progress.
 // All tasks MUST have tenantScope. Display MUST filter by current tenant only.
 
+import { readAuthTokenEnvelopeSafely } from "@/shared/auth/tokenSession";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import type { OmrUploadBatchSummary } from "@/shared/api/contracts/submissions";
 import { getLocalItem, removeLocalItem, setLocalItem } from "@/shared/utils/safeLocalStorage";
@@ -14,6 +15,9 @@ export interface AsyncTaskMeta {
   jobId: string;
   jobType: string;
   suppressAutoDownload?: boolean;
+  coursePreviewId?: string;
+  courseAcknowledged?: boolean;
+  courseGeneration?: string;
   /** 랜덤 초기 비밀번호 결과를 새로고침 뒤에도 1시간 안에 복구할 작업 */
   expectsCredentialDownload?: boolean;
   /** 이미 한 번 자동 다운로드한 복구 작업은 새로고침 뒤 자동 재다운로드하지 않음 */
@@ -45,6 +49,16 @@ export interface StudentImportFailedRow extends StudentImportResultRow {
 
 export interface StudentImportResult {
   kind?: "student" | "enrollment";
+  course?: {
+    lecture: number;
+    title: string;
+    requestId: string;
+    enrolled: number;
+    already: number;
+    studentFirst: boolean;
+    studentNotice: "auto" | "skip";
+    parentNotice: "auto" | "skip";
+  };
   total: number;
   createdCount: number;
   sessionEnrolledCount?: number;
@@ -163,6 +177,9 @@ function loadRecoverableExcelTasks(): AsyncTask[] {
       ) {
         return [];
       }
+      if (task.meta.coursePreviewId && (!task.meta.courseGeneration
+        || task.meta.courseGeneration !== readAuthTokenEnvelopeSafely()?.generation
+        || task.tenantScope !== getTenantCodeForApiRequest())) return [];
       const wasCompletedCredentialTask =
         task.status === "success" && task.meta.expectsCredentialDownload === true;
       const studentImportResult = parseStoredStudentImportResult(task.studentImportResult);
@@ -189,7 +206,7 @@ function loadRecoverableExcelTasks(): AsyncTask[] {
         tenantScope: task.tenantScope,
         meta: {
           ...task.meta,
-          suppressCredentialAutoDownload: wasCompletedCredentialTask,
+          suppressCredentialAutoDownload: wasCompletedCredentialTask || task.meta.suppressCredentialAutoDownload,
         },
       }];
     });
@@ -210,7 +227,8 @@ function persistRecoverableExcelTasks(): void {
       const isPendingExcel =
         task.status === "pending" && task.meta?.jobType === "excel_parsing";
       const isCompletedCredentialTask =
-        task.status === "success"
+        !task.meta?.coursePreviewId
+        && task.status === "success"
         && task.meta?.jobType === "excel_parsing"
         && task.meta.expectsCredentialDownload === true;
       const isCompletedResultTask =
@@ -228,6 +246,18 @@ function persistRecoverableExcelTasks(): void {
         || isExpired
       ) {
         return [];
+      }
+      if (task.meta?.coursePreviewId) {
+        // Reload from the authenticated endpoint. Never persist the roster, file name, or credentials.
+        return [{
+          id: task.id, label: "엑셀 강의 등록", status: "pending" as const, createdAt: task.createdAt,
+          tenantScope: task.tenantScope,
+          meta: {
+            ...task.meta,
+            courseAcknowledged: task.studentImportResult?.acknowledged ?? task.meta.courseAcknowledged,
+            suppressCredentialAutoDownload: task.status !== "pending" || task.meta.suppressCredentialAutoDownload,
+          },
+        }];
       }
       const { download, ...withoutPlaintextCredentials } = task;
       void download;
@@ -315,6 +345,7 @@ export const asyncStatusStore = {
     sourceId?: string | number,
     options?: {
       suppressAutoDownload?: boolean;
+      coursePreviewId?: string;
       expectsCredentialDownload?: boolean;
     },
   ): string {
@@ -330,6 +361,8 @@ export const asyncStatusStore = {
           jobId,
           jobType,
           sourceId,
+          coursePreviewId: options?.coursePreviewId,
+          courseGeneration: options?.coursePreviewId ? readAuthTokenEnvelopeSafely()?.generation : undefined,
           suppressAutoDownload: options?.suppressAutoDownload,
           expectsCredentialDownload: options?.expectsCredentialDownload,
         },
@@ -427,7 +460,7 @@ export const asyncStatusStore = {
     const bounded = parseStoredStudentImportResult(result);
     if (!bounded) return;
     tasks = tasks.map((task) =>
-      task.id === id ? { ...task, studentImportResult: bounded } : task
+      task.id === id ? { ...task, studentImportResult: { ...bounded, course: result.course } } : task
     );
     emit();
   },

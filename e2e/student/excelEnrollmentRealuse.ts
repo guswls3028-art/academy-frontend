@@ -1,11 +1,11 @@
 import ExcelJS from "exceljs";
 import type { APIRequestContext, Locator, Page, TestInfo } from "@playwright/test";
 import { expect } from "../fixtures/strictTest";
-import { api, assertNoHorizontalOverflow, expectApi, QA_BASE, type QaFamily } from "../helpers/qaStudentParentScenario";
+import { api, assertNoHorizontalOverflow, assertParentProjection, cleanupQaFamily, expectApi, loginApi, QA_BASE, type QaFamily, type QaStudent } from "../helpers/qaStudentParentScenario";
 import { gotoAndSettle } from "../helpers/wait";
 
 /** Owned by the learning case; kept separate from its manual-picker/video graph. */
-export type ExcelEnrollmentState = { lectureId?: number; sessionIds: number[] };
+export type ExcelEnrollmentState = { lectureId?: number; sessionIds: number[]; imported?: QaFamily };
 type Enrollment = { id: number; lecture: number; student: { id: number }; status: string };
 type SessionEnrollment = { id: number; session: number; enrollment: number; student_id: number };
 type Attendance = { id: number; session: number; enrollment_id: number; status: string; memo: string };
@@ -100,6 +100,7 @@ export async function verifyExcelEnrollment(
     await gotoAndSettle(page, `${QA_BASE}/workspace/lectures/${lecture.id}${isLecture ? "" : `/sessions/${targetSession}/attendance`}`);
     await page.getByRole("button", { name: "수강생 등록", exact: true }).first().click();
     if (isLecture) await page.getByRole("button", { name: "엑셀로 일괄 등록", exact: true }).click();
+    if (isLecture) await page.getByRole("button", { name: "기존 학생만 1차시에 등록" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText(isLecture ? "수강생 엑셀 업로드" : "차시 수강생 등록", { exact: true })).toBeVisible();
     await dialog.locator('input[type="file"]').setInputFiles({
@@ -297,6 +298,77 @@ export async function verifyExcelEnrollment(
   }
   expect(submittedJobs.size).toBe(6);
   expect(await studentCount()).toBe(beforeStudentCount);
+
+  // Use only the disposable family and suppress both notices. The same file must never
+  // enroll the new sibling in a session or change historical attendance.
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const beforeRosters = await readRosters();
+  const beforeAttendance = await readAttendance();
+  const name = "QA엑셀신규" + lecture.id;
+  const courseBook = new ExcelJS.Workbook();
+  courseBook.addWorksheet("학생목록").addRows([
+    ["이름", "학부모전화번호"], [first.name, family.parentPhone], [second.name, family.parentPhone],
+    [name, family.parentPhone], ["QA형식오류", "0101234567"],
+  ]);
+  await gotoAndSettle(page, QA_BASE + "/workspace/lectures/" + lecture.id);
+  await page.getByRole("button", { name: "수강생 등록", exact: true }).first().click();
+  await page.getByRole("button", { name: "엑셀로 일괄 등록", exact: true }).click();
+  const requestFor = (endpoint: string) => page.waitForResponse(response =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/students/" + endpoint + "/");
+  const previewResponse = requestFor("course-import-preview");
+  await page.getByRole("dialog").locator('input[type="file"]').setInputFiles({
+    name: "qa-course-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(await courseBook.xlsx.writeBuffer()),
+  });
+  const preview = await previewResponse;
+  expect(preview.status()).toBe(202);
+  const { job_id: previewId } = await preview.json() as { job_id: string };
+  const review = page.getByRole("dialog", { name: "수강생 명단 검토" });
+  await expect(review).toBeVisible({ timeout: 90_000 });
+  await expect(review.getByLabel("처리 구분별 보기")).toContainText(/신규 학생\s*1명.*이미 수강\s*2명.*제외\s*1명/);
+  expect(await studentCount()).toBe(beforeStudentCount);
+  for (const label of ["학생", "학부모"]) await review.getByLabel(label + " 첫 수강 안내", { exact: true }).selectOption("skip");
+  await capture(page, testInfo, "real-excel-course-review-1366");
+  await review.getByRole("button", { name: "1명 등록 검토" }).click();
+  const confirmationDialog = page.getByRole("alertdialog", { name: "강의 등록 최종 확인" });
+  await confirmationDialog.getByRole("radio", { name: "직접 입력" }).first().check();
+  await confirmationDialog.getByLabel("학생 직접 입력 비밀번호").fill(first.password);
+  await confirmationDialog.getByRole("radio", { name: "전화번호 뒤 4자리" }).last().check();
+  const confirmResponse = requestFor("course-import-confirm");
+  await confirmationDialog.getByRole("button", { name: "1명 등록 요청" }).click();
+  const confirmed = await confirmResponse;
+  expect(confirmed.status()).toBe(202);
+  const { job_id: jobId } = await confirmed.json() as { job_id: string };
+  const courseResult = page.getByRole("dialog", { name: "강의 등록 결과" });
+  await expect(courseResult).toBeVisible({ timeout: 90_000 });
+  const enrolled = await enrollments();
+  const added = enrolled.filter(row => row.student.id !== first.id && row.student.id !== second.id);
+  expect(added).toHaveLength(1);
+  const student = await expectApi<QaStudent>(request, "GET", "/students/" + added[0].student.id + "/", token);
+  expect(student).toMatchObject({ name, parent_phone: family.parentPhone, id: added[0].student.id });
+  state.imported = { ...family, students: [{ ...student, password: first.password }] };
+  expect(enrolled).toHaveLength(3);
+  expect(added[0]).toMatchObject({ lecture: lecture.id, status: "ACTIVE" });
+  expect(await studentCount()).toBe(beforeStudentCount + 1);
+  expect(await readRosters()).toEqual(beforeRosters);
+  expect(await readAttendance()).toEqual(beforeAttendance);
+  const status = await expectApi(request, "GET", "/students/excel_job_status/" + jobId + "/", token);
+  expect(status).toMatchObject({ status: "DONE", result: { created: 1, course_registration: {
+    lecture: lecture.id, request_id: previewId, enrolled_count: 1, already_count: 2, student_notice: "skip", parent_notice: "skip",
+  } } });
+  const parent = await loginApi(request, family.parentPhone, family.parentPassword);
+  await assertParentProjection(request, parent.access, student, student.id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(courseResult).toBeVisible({ timeout: 30_000 });
+  await expect(courseResult.getByLabel("등록 결과 요약")).toContainText(/수강 추가\s*1명.*신규 계정\s*1명.*이미 수강\s*2명.*확인 필요\s*1명/);
+  await expect(courseResult).toContainText(name);
+  await courseResult.locator("summary").click();
+  await expect(courseResult.getByText("선택에 따라 미발송", { exact: true })).toHaveCount(2);
+  await capture(page, testInfo, "real-excel-course-result-390");
+  await courseResult.getByRole("button", { name: "확인", exact: true }).click();
+  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  await page.setViewportSize({ width: 1366, height: 900 });
 }
 
 export async function cleanupExcelEnrollment(request: APIRequestContext, token: string, state: ExcelEnrollmentState): Promise<void> {
@@ -321,6 +393,10 @@ export async function cleanupExcelEnrollment(request: APIRequestContext, token: 
     await expectApi(request, "DELETE", `/enrollments/${row.id}/`, token, undefined, [204, 404]);
   }
   expect(await list(request, token, `/enrollments/?lecture=${state.lectureId}`)).toEqual([]);
+  if (state.imported) {
+    await cleanupQaFamily(request, token, state.imported);
+    state.imported = undefined;
+  }
   for (const session of state.sessionIds) {
     await expectApi(request, "DELETE", `/lectures/sessions/${session}/`, token, undefined, [204, 404]);
     expect((await api(request, "GET", `/lectures/sessions/${session}/`, token)).status).toBe(404);

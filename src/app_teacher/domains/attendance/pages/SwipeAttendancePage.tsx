@@ -1,7 +1,7 @@
 // PATH: src/app_teacher/domains/attendance/pages/SwipeAttendancePage.tsx
 // 출석 체크 — 스와이프 UI. 우측=출석, 좌측=결석, 탭=상태 선택
 import { useState, useCallback, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router";
+import { useParams, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback";
@@ -46,6 +46,8 @@ export default function SwipeAttendancePage() {
   const qc = useQueryClient();
   const sid = Number(sessionId);
   const schedule = useSessionScheduleScope();
+  const [params, setParams] = useSearchParams();
+  const enrollment = params.get("enrollment") ?? undefined;
   const scopeRoster = useSessionScheduleRoster(sid, schedule);
   const validSession = Number.isSafeInteger(sid) && sid > 0;
   const runTrackedTask = useTrackedTask();
@@ -60,11 +62,12 @@ export default function SwipeAttendancePage() {
     setSheetRecord(null);
     setUndoItem(null);
     return () => { scope.current = revision + 1; };
-  }, [tenantCode, user?.id, sid, schedule]);
+  }, [tenantCode, user?.id, sid, schedule, enrollment]);
 
+  const rosterKey = teacherAttendanceQueryKeys.completeAttendanceScope(sid, schedule);
   const { data: result, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: teacherAttendanceQueryKeys.completeAttendanceScope(sid, schedule),
-    queryFn: () => fetchAttendanceRoster(sid, schedule),
+    queryKey: enrollment === undefined ? rosterKey : [...rosterKey, enrollment],
+    queryFn: () => fetchAttendanceRoster(sid, schedule, enrollment),
     enabled: validSession,
   });
 
@@ -222,13 +225,18 @@ export default function SwipeAttendancePage() {
         <h1 className={styles.title}>
           출석 체크
         </h1>
-        <button
+        {enrollment !== undefined ? <button type="button" className={styles.bulkButton}
+          onClick={() => {
+            const full = new URLSearchParams(params);
+            full.delete("enrollment");
+            setParams(full, { replace: true });
+          }}>전체 명단 보기</button> : <button
           onClick={() => void confirmBulk()}
           disabled={!rosterReady || isFetching || !records.length || bulkMut.isPending || updateMut.isPending}
           className={styles.bulkButton}
         >
           {schedule === undefined ? '전체출석' : '수업일 전체출석'}
-        </button>
+        </button>}
       </div>
       {schedule !== undefined && <div role={scopeRoster.isError ? 'alert' : 'status'}>
         {scopeRoster.isError ? <><p>선택한 수업일을 확인하지 못했습니다.</p><EmptyActionButton onClick={() => void scopeRoster.refetch()}>수업일 다시 불러오기</EmptyActionButton></> : scopeRoster.data ? <p>{scopeRoster.data.label}</p> : <p>수업일 확인 중…</p>}
@@ -264,7 +272,7 @@ export default function SwipeAttendancePage() {
           : "우측 스와이프 = 현장 · 좌측 = 결석 · 탭 = 상태 선택"}
       </div>
 
-      {batch && <div className={styles.bulkReceipt}>
+      {batch && enrollment === undefined && <div className={styles.bulkReceipt}>
         <span role="status">{batch.updated}명 현장 출석 적용 · {new Date(batch.expiresAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}까지</span>
         <button type="button" disabled={bulkMut.isPending || updateMut.isPending}
           onClick={() => bulkMut.mutate({ token: batch.token, scopeId: scope.current, session: sid, saveReceipt: setBatch })}>
@@ -307,6 +315,9 @@ export default function SwipeAttendancePage() {
             />
           ))}
         </div>
+      ) : enrollment !== undefined ? (
+        <EmptyState scope="panel" tone="empty" title="선택한 학생의 출결이 보이지 않습니다."
+          description="전체 명단에서 수업일과 배정 상태를 확인해 주세요." />
       ) : (
         <EmptyState
           scope="panel"

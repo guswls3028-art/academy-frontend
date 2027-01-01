@@ -1,35 +1,17 @@
 // PATH: src/app_teacher/domains/today/api.ts
 // 오늘 수업 데이터 — 기존 sessions/attendance API 래핑
 import api from "@/shared/api/axios";
-import type { SessionScheduleDate } from '@/shared/product/sessions/sessionScheduleDisplay';
+import type { TodayAttendance } from "@/shared/api/contracts/todayAttendance";
 
-export interface TodaySession {
-  id: number;
-  lecture: number;
+export interface TodaySession extends TodayAttendance {
   section?: number | null;
   section_label?: string | null;
-  order: number;
-  title: string;
   date: string | null;
-  schedule_dates?: SessionScheduleDate[];
-  lecture_title?: string;
   lecture_color?: string | null;
   lecture_chip_label?: string | null;
   start_time?: string | null;
   end_time?: string | null;
   location?: string | null;
-  // 진척률 (?include_progress=1)
-  attendance_filled?: number | null;
-  attendance_total?: number | null;
-}
-
-export function hasAttendanceCounts(session: TodaySession): session is TodaySession & {
-  attendance_filled: number;
-  attendance_total: number;
-} {
-  const { attendance_filled: filled, attendance_total: total } = session;
-  return typeof filled === "number" && typeof total === "number"
-    && Number.isSafeInteger(filled) && Number.isSafeInteger(total) && filled >= 0 && total >= filled;
 }
 
 /** Resolve each actual class date before choosing a Today shortcut. */
@@ -52,15 +34,24 @@ export function todaySessionEntries(sessions: TodaySession[], date: string) {
 /**
  * 오늘 세션 목록 — GET /api/v1/lectures/sessions/?date=YYYY-MM-DD&include_progress=1
  *
- * include_progress=1: 출결 입력 진척(attendance_filled / attendance_total) 포함.
- * 모바일 "오늘" 카드에서만 사용 — 다른 리스트 페이지 응답은 변경 없음.
+ * include_progress=1: 서버의 수업일별 실제 출결 명단 집계 포함.
  */
 export async function fetchTodaySessions(date: string): Promise<TodaySession[]> {
   const res = await api.get("/lectures/sessions/", {
     params: { date, page_size: 50, include_progress: 1 },
   });
   const raw = res.data;
-  if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.results) && !raw.next && (raw.count == null || raw.count === raw.results.length)) return raw.results;
-  throw new Error("오늘 수업 전체를 확인하지 못했습니다.");
+  const sessions: TodaySession[] | undefined = Array.isArray(raw) ? raw
+    : Array.isArray(raw?.results) && !raw.next && (raw.count == null || raw.count === raw.results.length) ? raw.results : undefined;
+  const valid = (s: TodaySession) => {
+    if (!s || !Number.isSafeInteger(s.id) || s.id <= 0 || !Number.isSafeInteger(s.lecture) || s.lecture <= 0) return false;
+    const slots = s.schedule_dates ?? [];
+    if (!Array.isArray(slots) || !slots.every(slot => slot && Number.isSafeInteger(slot.id) && slot.id > 0
+      && typeof slot.date === "string" && typeof slot.label === "string")) return false;
+    return !("attendance_unset" in s) || (slots.length ? slots.some(slot => slot.date === date) : s.date === date);
+  };
+  if (!sessions?.every(valid) || new Set(sessions.map(s => s.id)).size !== sessions.length) {
+    throw new Error("오늘 수업 전체를 확인하지 못했습니다.");
+  }
+  return sessions;
 }

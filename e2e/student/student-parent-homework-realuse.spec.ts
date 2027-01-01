@@ -1010,7 +1010,7 @@ async function gradeHomework(
           ]),
         }]);
         await expect(cell).toContainText(String(value));
-        await expect(staffPage.getByText(/점수 저장됨 · 진도 반영 중|진도 반영 확인 필요/)).toHaveCount(0);
+        await expect(staffPage.getByText(/진도 반영 중|진도 반영 확인 필요/)).toHaveCount(0);
         await assertNoHorizontalOverflow(staffPage);
         await test.info().attach(`assistant-homework-grading-${width}`, {
           body: await staffPage.screenshot({ fullPage: true }), contentType: "image/png",

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router";
 import { compareKoreanText } from "@/shared/utils/dataOrdering";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
 import { fetchLectureEnrollments } from "@/shared/api/contracts/enrollments";
 import type { AttendanceMatrixStudent } from "@/shared/api/contracts/attendance";
@@ -15,7 +15,7 @@ import { fetchAttendanceMatrix, downloadAttendanceExcel } from "@admin/domains/l
 import { sortSessionsByDateDesc } from "@admin/domains/lectures/api/sessions";
 import LectureEnrollStudentModal from "@admin/domains/lectures/components/LectureEnrollStudentModal";
 import EnrollmentNoticeResults from "@/shared/ui/enrollment/EnrollmentNoticeResults";
-import LectureEnrollExcelModal from "@admin/domains/lectures/components/LectureEnrollExcelModal";
+import CourseImportModal from "@admin/domains/lectures/components/CourseImportModal";
 
 import { adminLectureQueryKeys } from "@admin/domains/lectures/queryKeys";
 
@@ -81,7 +81,6 @@ function LectureStudentsSortableTh({
 export default function LectureStudentsPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const qc = useQueryClient();
   const { lectureId } = useParams<{ lectureId: string }>();
   const lectureIdNum = Number(lectureId);
   const validLectureId = Number.isInteger(lectureIdNum) && lectureIdNum > 0;
@@ -320,6 +319,13 @@ export default function LectureStudentsPage() {
           belowSlot={selectionBar}
         />
         <EnrollmentNoticeResults lecture={lectureIdNum} />
+        <CourseImportModal
+          lectureId={lectureIdNum}
+          lectureTitle={lecture?.title ?? lecture?.name ?? ""}
+          open={showEnrollExcelModal}
+          onClose={() => setShowEnrollExcelModal(false)}
+          onOpen={() => setShowEnrollExcelModal(true)}
+        />
 
         <div>
           {isLoading ? (
@@ -337,7 +343,7 @@ export default function LectureStudentsPage() {
               scope="panel"
               tone="empty"
               title={search ? "검색 결과가 없습니다." : "수강 중인 학생이 없습니다."}
-              description={search ? "다른 이름이나 전화번호로 검색해 주세요." : "'수강생 등록'에서 기존 학생을 골라 바로 추가하세요. 차시를 먼저 만들 필요가 없습니다."}
+              description={search ? "다른 이름이나 전화번호로 검색해 주세요." : "‘수강생 등록’에서 기존 학생을 고르거나 엑셀로 신규·기존 학생을 함께 추가하세요."}
               actions={
                 <Button intent="primary" onClick={() => setShowLectureEnroll(true)}>
                   수강생 등록
@@ -509,17 +515,6 @@ export default function LectureStudentsPage() {
         onChooseExcelUpload={() => setShowEnrollExcelModal(true)}
       />
 
-
-      <LectureEnrollExcelModal
-        lectureId={lectureIdNum}
-        lectureTitle={lecture?.title ?? lecture?.name ?? ""}
-        open={showEnrollExcelModal}
-        onClose={() => setShowEnrollExcelModal(false)}
-        onSuccess={() => {
-          qc.invalidateQueries({ queryKey: adminLectureQueryKeys.attendanceMatrix(lectureIdNum) });
-          setShowEnrollExcelModal(false);
-        }}
-      />
     </>
   );
 }
