@@ -301,6 +301,7 @@ export async function verifyExcelEnrollment(
 
   // Use only the disposable family and suppress both notices. The same file must never
   // enroll the new sibling in a session or change historical attendance.
+  await page.setViewportSize({ width: 1366, height: 900 });
   const beforeRosters = await readRosters();
   const beforeAttendance = await readAttendance();
   const name = "QA엑셀신규" + lecture.id;
@@ -327,7 +328,7 @@ export async function verifyExcelEnrollment(
   await expect(review.getByLabel("처리 구분별 보기")).toContainText(/신규 학생\s*1명.*이미 수강\s*2명.*제외\s*1명/);
   expect(await studentCount()).toBe(beforeStudentCount);
   for (const label of ["학생", "학부모"]) await review.getByLabel(label + " 첫 수강 안내", { exact: true }).selectOption("skip");
-  await capture(page, testInfo, "real-course-review-1366");
+  await capture(page, testInfo, "real-excel-course-review-1366");
   await review.getByRole("button", { name: "1명 등록 검토" }).click();
   const confirmationDialog = page.getByRole("alertdialog", { name: "강의 등록 최종 확인" });
   await confirmationDialog.getByRole("radio", { name: "직접 입력" }).first().check();
@@ -364,7 +365,7 @@ export async function verifyExcelEnrollment(
   await expect(courseResult).toContainText(name);
   await courseResult.locator("summary").click();
   await expect(courseResult.getByText("선택에 따라 미발송", { exact: true })).toHaveCount(2);
-  await capture(page, testInfo, "real-course-result-390");
+  await capture(page, testInfo, "real-excel-course-result-390");
   await courseResult.getByRole("button", { name: "확인", exact: true }).click();
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   await page.setViewportSize({ width: 1366, height: 900 });
