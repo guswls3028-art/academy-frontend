@@ -11,9 +11,13 @@ import {
 } from "../utils/clinicPdfGenerator";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { ICON, ICON_FOR_BUTTON } from "@/shared/ui/ds";
+import PasscardPreview from "./PasscardPreview";
 import "./PrintPreviewModal.css";
 
 type Props = ClinicPdfParams & {
+  sessionId: number;
+  sessionDate: string;
+  cardsOnly: boolean;
   open: boolean;
   onClose: () => void;
   attendanceState?: "loading" | "error" | "ready";
@@ -21,6 +25,7 @@ type Props = ClinicPdfParams & {
 };
 
 export default function ClinicPrintPreviewModal({
+  sessionId, sessionDate, cardsOnly,
   open,
   onClose,
   rows,
@@ -33,6 +38,7 @@ export default function ClinicPrintPreviewModal({
   attendanceState = "ready",
   onRetryAttendance,
 }: Props) {
+  const [cards, setCards] = useState(cardsOnly);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [downloading, setDownloading] = useState(false);
   const params = useMemo<ClinicPdfParams>(
@@ -49,14 +55,14 @@ export default function ClinicPrintPreviewModal({
   );
 
   useEffect(() => {
-    if (!open || attendanceState !== "ready" || !iframeRef.current) return;
+    if (!open || cards || attendanceState !== "ready" || !iframeRef.current) return;
     const html = buildClinicPdfHtml(params);
     const doc = iframeRef.current.contentDocument ?? iframeRef.current.contentWindow?.document;
     if (!doc) return;
     doc.open();
     doc.write(html);
     doc.close();
-  }, [attendanceState, open, params]);
+  }, [attendanceState, cards, open, params]);
 
   if (!open) return null;
 
@@ -79,6 +85,7 @@ export default function ClinicPrintPreviewModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="clinic-print-preview-title"
+      onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -89,14 +96,17 @@ export default function ClinicPrintPreviewModal({
           <div className="flex items-center gap-3">
             <FileText size={ICON.md} strokeWidth={2} className="text-[var(--color-text-muted)]" aria-hidden />
             <h2 id="clinic-print-preview-title" className="text-base font-semibold text-[var(--color-text-primary)]">
-              클리닉 대상자 미리보기
+              {cards ? "패스카드 미리보기" : "클리닉 대상자 미리보기"}
             </h2>
             <span className="text-xs text-[var(--color-text-muted)]">
-              {CLINIC_PRINT_PAGE.label}
+              {cards ? "개인 배부용" : CLINIC_PRINT_PAGE.label}
             </span>
           </div>
           <div className="clinic-print-preview-modal__actions flex items-center gap-2">
-            <button
+            {!cardsOnly && <button type="button" className="clinic-print-switch" disabled={downloading} onClick={() => setCards(!cards)}>
+              {cards ? "대상자 명단" : "전원 패스카드"}
+            </button>}
+            {!cards && <button
               type="button"
               onClick={handleDownload}
               disabled={downloading || attendanceState !== "ready"}
@@ -104,7 +114,7 @@ export default function ClinicPrintPreviewModal({
             >
               <Download size={ICON_FOR_BUTTON.md} strokeWidth={2} aria-hidden />
               {downloading ? "PDF 생성 중…" : "PDF 다운로드"}
-            </button>
+            </button>}
             <button
               type="button"
               onClick={onClose}
@@ -116,6 +126,9 @@ export default function ClinicPrintPreviewModal({
         </div>
 
         {/* Preview area */}
+        {cards ? (
+          <PasscardPreview sessionId={sessionId} sessionDate={sessionDate} sessionTitle={sessionTitle} lectureTitle={lectureTitle} />
+        ) : (
         <div className="flex-1 overflow-auto bg-[#e5e7eb] p-4">
           {attendanceState === "loading" ? (
             <div className="mx-auto flex min-h-72 max-w-xl items-center justify-center rounded-lg border border-[var(--color-border-divider)] bg-[var(--color-bg-surface)] p-8 text-sm font-medium text-[var(--color-text-secondary)]" role="status">
@@ -145,6 +158,7 @@ export default function ClinicPrintPreviewModal({
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );
