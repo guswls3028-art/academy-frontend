@@ -2312,6 +2312,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/review-chat/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_review_chat_settings_retrieve"];
+        put: operations["community_review_chat_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/scope-nodes/": {
         parameters: {
             query?: never;
@@ -22584,6 +22600,14 @@ export interface components {
         ReviewChatRoomList: {
             rooms: components["schemas"]["ReviewChatRoomData"][];
         };
+        ReviewChatSettings: {
+            allow_group_messages: boolean;
+            version: number;
+        };
+        ReviewChatSettingsRequest: {
+            allow_group_messages: boolean;
+            version: number;
+        };
         ReviewExamReport: {
             cumulative_leaders?: number[];
             /** Format: date */
@@ -30335,6 +30359,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewChatReadResult"];
+                };
+            };
+        };
+    };
+    community_review_chat_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatSettings"];
+                };
+            };
+        };
+    };
+    community_review_chat_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewChatSettingsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatSettingsRequest"];
+                "multipart/form-data": components["schemas"]["ReviewChatSettingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatSettings"];
                 };
             };
         };
