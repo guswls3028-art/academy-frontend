@@ -1484,16 +1484,15 @@ export default function SessionScoresEntryPage({
                   <span className="scores-tool-card__icon" data-tone="clinic"><Trophy size={ICON_FOR_BUTTON.sm} /></span>
                   <span><strong>명예의 전당</strong><small>주차별 순위 출력</small></span>
                 </button>
-                {isAnonymousBillboardMode ? null : (
-                  <button type="button" role="menuitem" className="scores-tool-card" disabled={recoveryBlocked} onClick={async () => {
-                    if (!await prepareScorePrint()) return;
-                    setShowClinicPreview(true);
-                    setShowMoreMenu(false);
-                  }}>
-                    <span className="scores-tool-card__icon" data-tone="clinic"><HeartPulse size={ICON_FOR_BUTTON.sm} /></span>
-                    <span><strong>클리닉 대상</strong><small>대상자 확인·출력</small></span>
-                  </button>
-                )}
+                <button type="button" role="menuitem" className="scores-tool-card" disabled={recoveryBlocked} onClick={async () => {
+                  if (!await prepareScorePrint()) return;
+                  setShowClinicPreview(true);
+                  setShowMoreMenu(false);
+                }}>
+                  <span className="scores-tool-card__icon" data-tone="clinic"><HeartPulse size={ICON_FOR_BUTTON.sm} /></span>
+                  <span><strong>{isAnonymousBillboardMode ? "패스카드" : "클리닉 대상"}</strong>
+                    <small>{isAnonymousBillboardMode ? "개인 배부용 출력" : "명단·패스카드 출력"}</small></span>
+                </button>
               </div>
             </div>
           </div>
@@ -2107,6 +2106,9 @@ export default function SessionScoresEntryPage({
       {showClinicPreview && data?.meta && (
         <Suspense fallback={null}>
           <ClinicPrintPreviewModal
+            key={numericSessionId}
+            sessionId={numericSessionId}
+            cardsOnly={isAnonymousBillboardMode}
             open={showClinicPreview}
             onClose={() => setShowClinicPreview(false)}
             rows={data.rows}
