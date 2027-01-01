@@ -108,6 +108,21 @@ export async function verifyFirstLessonRecovery(
     expect(unmarked.unset[0].attendance_id).toBeGreaterThan(0);
     expect(attempts).toHaveLength(1);
 
+    // Match the real mobile work list to the saved assignment before the guide records attendance.
+    await page.reload();
+    const work = page.getByRole("region", { name: "차시 업무", exact: true });
+    await expect(work.getByRole("button", { name: /출결 미입력\s*1명/ })).toBeVisible();
+    await work.getByRole("button", { name: "차시 업무 전체 보기" }).click();
+    const list = page.getByRole("dialog", { name: "차시 업무", exact: true });
+    const link = list.getByRole("link", { name: /출결표 열기/ });
+    await expect(link).toHaveCount(1);
+    await expect(link).toContainText(student.name);
+    await expect(link).toHaveAttribute("href",
+      `${new URL(attendance).pathname}?enrollment=${enrollmentId}&workMark=${unmarked.unset[0].attendance_id}`);
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    expect(await readRoster()).toEqual(unmarked);
+
     await page.setViewportSize({ width: 1366, height: 900 });
     await gotoAndSettle(page, `${QA_BASE}/workspace/guide?handbook=teacher&sheet=2`);
     const guide = page.getByRole("region", { name: "첫 수업 준비 확인" });
@@ -124,6 +139,9 @@ export async function verifyFirstLessonRecovery(
     ]);
     expect(saved.ok()).toBe(true);
     expect(new URL(saved.url()).pathname).toMatch(new RegExp(`/lectures/attendance/${unmarked.unset[0].attendance_id}/$`));
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(work.getByRole("button", { name: /출결 미입력\s*0명/ })).toBeVisible();
     await expect(present).toHaveAttribute("aria-pressed", "true");
     await page.goBack();
     await resume.click();
