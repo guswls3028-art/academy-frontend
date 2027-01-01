@@ -23,6 +23,7 @@ export function outstandingHomeworkSubmission(block?: ScoreBlock) {
 }
 
 function hasCompletedAssessmentProgress(row: SessionScoreRow): boolean {
+  if (row.homework_progress_refresh) return false;
   const completed = row.assessment_progress_completed ?? (row.progress_completed === true || row.progress_status === "completed");
   return completed && !row.homeworks?.some(({ block }) => outstandingHomeworkSubmission(block));
 }
@@ -104,6 +105,7 @@ export function getSessionRowAttentionCountLabel(summary: SessionRowAttentionSum
 
 export type SessionScoresTableVerdictKind =
   | "clinic_target"
+  | "progress_refresh"
   | "review"
   | "incomplete"
   | "inspection_pending"
@@ -124,6 +126,8 @@ export function getSessionScoresTableVerdict(row: SessionScoreRow): SessionScore
   if (summary.missingTitles.length > 0) return "incomplete";
   if (summary.failedTitles.length > 0) return "fail";
   if (summary.inspectionTitles.length > 0) return "inspection_pending";
+  // A saved grade is not a completed projection. Keep any concrete follow-up above.
+  if (row.homework_progress_refresh) return "progress_refresh";
   const hasItems = (row.exams?.length ?? 0) + (row.homeworks?.length ?? 0) > 0;
   if (!hasItems) return "dash";
   return "pass";

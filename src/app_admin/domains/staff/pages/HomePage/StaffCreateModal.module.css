@@ -45,6 +45,10 @@
   gap: 10px;
 }
 
+.positionGrid[data-short="true"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .positionGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

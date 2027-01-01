@@ -25,7 +25,7 @@ function syntheticChat(tenant: string) {
       const items = streams.get(id) ?? [];
       const last = items[items.length - 1];
       return { id, kind: id === "lecture-7" ? "lecture" : "direct", title: id === "lecture-7" ? "QA 영어반" : role === "student" ? name.teacher : id === "direct-2" ? "QA 학생 둘" : name.student,
-        peer_role: id === "lecture-7" ? null : role === "student" ? "teacher" : "student", lecture_id: id === "lecture-7" ? 7 : null,
+        peer_role: id === "lecture-7" ? null : role === "student" ? (tenant === "jeongseongwon-lab" ? "owner" : "teacher") : "student", lecture_id: id === "lecture-7" ? 7 : null,
         last_message: last ? render(last) : null, unread_count: items.filter(item => item.sender_role !== role && item.id > (read.get(role + id) ?? 0)).length };
     };
     await page.route("**/api/v1/**", async route => {
@@ -197,6 +197,47 @@ test.describe("학원별 대화방", () => {
     await expect(input).toHaveValue("두 번째 공지 작성 중");
   });
 
+  for (const width of [390, 1366]) test(`정성원영어 학생의 발신 대상과 이전 대화 ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 880 });
+    const origin = await syntheticChat("jeongseongwon-lab")(page, "student");
+    const room = { id: "direct-1", title: "QA 원장", kind: "direct", peer_role: "owner", unread_count: 0, can_send: true };
+    const rooms = [
+      { ...room, id: "direct-7", title: "QA 조교", peer_role: "staff", can_send: undefined },
+      { ...room, id: "direct-8", title: "QA 이전 원장", can_send: false },
+    ];
+    let opens = 0, lookups = 0;
+    await page.route("**/review-chat/rooms/", route => route.fulfill({ json: { rooms } }));
+    await page.route("**/review-chat/contacts/**", route => route.fulfill({ json: { contacts: [
+      { member_id: 72, role: "admin", name: "QA 실장" }, { member_id: 73, role: "staff", name: "QA 조교" },
+      ...(lookups++ ? [{ member_id: 71, role: "owner", name: "QA 원장" }] : []),
+    ], has_more: false } }));
+    await page.route("**/review-chat/direct/", route => {
+      expect(route.request().postDataJSON()).toEqual({ member_ids: [71] });
+      opens++;
+      rooms.push(room);
+      return route.fulfill({ json: { rooms: [room] } });
+    });
+    await page.goto(origin + "/student/messages", { waitUntil: "domcontentloaded" });
+    for (const title of [/QA 조교/, /QA 이전 원장/]) {
+      await page.getByRole("button", { name: title }).click();
+      await expect(page.getByText(/메시지를 읽을 수만 있어요/)).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "메시지 내용" })).toHaveCount(0);
+      await page.getByRole("button", { name: "대화 목록으로" }).click();
+    }
+    await page.getByRole("button", { name: "새 대화", exact: true }).click();
+    const picker = page.getByRole("region", { name: "새 대화" });
+    await expect(picker.getByRole("alert")).toContainText("선생님 계정을 확인하지 못했습니다.");
+    await picker.getByRole("button", { name: "다시 시도" }).click();
+    const start = picker.getByRole("button", { name: "정성원 선생님과 대화 시작" });
+    await expect(start).toBeVisible();
+    await expect(picker).not.toContainText(/QA 조교|QA 실장/);
+    await page.screenshot({ path: info.outputPath(`owner-${width}.png`), animations: "disabled" });
+    await start.click();
+    await expect(page.getByRole("textbox", { name: "메시지 내용" })).toBeVisible();
+    expect(opens).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
   for (const width of [1366, 1100, 390, 320]) {
     test(width + "px 학생과 교직원 대화·읽음·응답 유실 후 재전송", async ({ browser, page }, testInfo) => {
       const install = syntheticChat(width === 320 ? "hakwonplus" : "jeongseongwon-lab");
@@ -266,10 +307,15 @@ test.describe("학원별 대화방", () => {
         await expect(student.locator('[aria-label="안 읽은 메시지 1개"]')).toHaveCount(0);
         await student.getByRole("button", { name: /QA 영어반/ }).click();
         const classroom = student.getByRole("region", { name: "QA 영어반 대화", exact: true });
-        const classMessage = "반 과제도 제출했습니다.";
-        await classroom.getByRole("textbox", { name: "메시지 내용" }).fill(classMessage);
-        await classroom.getByRole("button", { name: "보내기", exact: true }).click();
-        await expect(classroom.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+        const classMessage = width === 320 ? "반 과제도 제출했습니다." : "반 과제 공지입니다.";
+        if (width === 320) {
+          await classroom.getByRole("textbox", { name: "메시지 내용" }).fill(classMessage);
+          await classroom.getByRole("button", { name: "보내기", exact: true }).click();
+          await expect(classroom.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+        } else {
+          await expect(classroom.getByText(/메시지를 읽을 수만 있어요/)).toBeVisible();
+          await expect(classroom.getByRole("textbox", { name: "메시지 내용" })).toHaveCount(0);
+        }
         await page.reload({ waitUntil: "domcontentloaded" });
         const teacherDirect = page.getByRole("region", { name: "QA 학생 대화", exact: true });
         await expect(teacherDirect.locator("article p").filter({ hasText: "확인했습니다." })).toBeVisible();
@@ -278,7 +324,17 @@ test.describe("학원별 대화방", () => {
         await expect(teacherDirect).toHaveCount(0);
         await page.getByRole("button", { name: /QA 영어반/ }).click();
         const teacherClass = page.getByRole("region", { name: "QA 영어반 대화", exact: true });
+        if (width !== 320) {
+          const announcement = teacherClass.getByRole("textbox", { name: "메시지 내용" });
+          await announcement.fill(classMessage);
+          await announcement.press("Enter");
+        }
         await expect(teacherClass.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+        if (width !== 320) {
+          await student.reload({ waitUntil: "domcontentloaded" });
+          await expect(classroom.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+          await expect(classroom.getByRole("textbox", { name: "메시지 내용" })).toHaveCount(0);
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
         await page.screenshot({ path: testInfo.outputPath("review-chat-" + width + ".png"), animations: "disabled" });
       } finally { await studentContext.close(); }
