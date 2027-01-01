@@ -1,3 +1,5 @@
+import { fetchMyProfile } from "@student/domains/profile/public/profile.api";
+import type { WeeklyScan } from "./readWeeklyOmr";
 import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useEffect, useRef, useState } from "react";
 import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
@@ -27,6 +29,9 @@ type WeeklyAnswer = {
   choices?: string;
   photo_id?: number;
 };
+
+type PhotoScan = (WeeklyScan & { uncertain: boolean[] }) | { error: string };
+type PhotoDraft = { file: File; id: string; forTeacher: boolean; scan?: PhotoScan };
 
 function restoreAnswers(key: string | null, count: number) {
   const stored = key && getSessionItem(key);
@@ -85,19 +90,52 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
       ? "이 탭에 임시저장됨 · 제출 전"
       : "임시저장할 수 없어요. 이 화면에서 제출을 마쳐 주세요.");
   }
-  const [file, setFile] = useState<{ file: File; id: string } | null>(null);
+  const [file, setFile] = useState<PhotoDraft | null>(null);
   const [existingId, setExistingId] = useState("");
   const [progress, setProgress] = useState(0);
+  const canScan = day.first_number >= 1 && day.count > 0 && day.first_number + day.count - 1 <= 50;
+  const autoPhoto = mode === "photo" && canScan && !file?.forTeacher ? file : null;
+  const result = autoPhoto?.scan;
+  const profile = useQuery({
+    queryKey: studentQueryKeys.me, queryFn: fetchMyProfile, retry: false,
+    enabled: open && !readOnly && day.online && !day.teacher_locked && mode === "photo" && canScan,
+    staleTime: 30_000,
+  });
+  const reading = !profile.isLoading && open && !readOnly && day.online && !day.teacher_locked && !stale && !result ? autoPhoto : null;
+  useEffect(() => {
+    if (!reading) return;
+    let cancelled = false;
+    function finish(scan: PhotoScan) {
+      if (cancelled) return;
+      setFile(current => current && current === reading ? { ...current, scan } : current);
+    }
+    void import("./readWeeklyOmr").then(async ({ readWeeklyOmr }) => {
+      if (cancelled) return;
+      const { answers, phone } = await readWeeklyOmr(reading.file, day.first_number, day.count, profile.data?.phone);
+      if (answers.length !== day.count || answers.some(answer => !/^[1-5]?$/.test(answer))) {
+        throw new Error("답안 수를 확인할 수 없어요. 답안지 전체를 다시 찍어 주세요.");
+      }
+      finish({ answers, phone, uncertain: answers.map(answer => !answer) });
+    }).catch(error => finish({ error: error instanceof Error && /[가-힣]/.test(error.message)
+      ? error.message : "사진을 읽지 못했어요. 다시 찍거나 직접 입력해 주세요." }));
+    return () => { cancelled = true; };
+  }, [reading, day.first_number, day.count, profile.data?.phone]);
+
+  const scan = result && "answers" in result ? result : null;
+  // An unresolved scan must never fall through to an upload of the original photo.
+  const answers = mode === "manual" ? choices : autoPhoto ? scan?.answers ?? [] : null;
+  const valid = answers ? scan?.phone !== "different" && answers.length === day.count && answers.every(Boolean) : Boolean(file || existingId);
   const media = useQuery({
     queryKey: assessmentKeys.media(day.homework_id, day.enrollment_id),
     queryFn: () => fetchHomeworkMedia(day.homework_id, day.enrollment_id),
     enabled: open && !readOnly && (!day.response || (editing && !confirmed)) && day.online && !day.teacher_locked && mode === "photo",
   });
   async function send() {
+    if (!valid || stale || readOnly || day.teacher_locked || !day.online) throw new Error("제출할 답안을 다시 확인해 주세요.");
     const payload: WeeklyAnswer = { enrollment_id: day.enrollment_id, revision: draft.day };
     if (draft.response) payload.previous_revision = draft.response;
-    if (mode === "manual") {
-      payload.choices = choices.join("");
+    if (answers) {
+      payload.choices = answers.join("");
     } else if (file) {
       const collection = await fetchHomeworkMedia(day.homework_id, day.enrollment_id);
       const saved = collection.files.find((item) => item.client_file_id === file.id);
@@ -144,10 +182,11 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
       setEditing(false);
       await Promise.all([refresh(), refreshResults(qc)]);
     },
-    onError: async () => { if (mode === "photo") void media.refetch(); await refresh(); },
+    onError: async () => { if (!answers) void media.refetch(); await refresh(); },
   });
   function resume() {
     setUnconfirmed(null);
+    if (stale) { setFile(null); setExistingId(""); }
     if (draft.storageKey && draft.storageKey !== storageKey) removeSessionItem(draft.storageKey);
     setDraft({ day: day.revision, response: day.response?.revision, storageKey });
     if (unsent && choices.some(Boolean)) persistAnswers(choices);
@@ -186,24 +225,33 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
   if (day.teacher_locked) return <p>선생님이 과제 확인을 마쳤습니다.</p>;
   if (readOnly || !day.online) return <p>{day.online ? "아직 제출하지 않았습니다." : "온라인 제출이 닫혀 있습니다."}</p>;
   const picked = choices.filter(Boolean).length;
-  const valid = mode === "manual" ? picked === day.count : Boolean(file || existingId);
+  function chooseScannedAnswer(index: number, value: string) {
+    if (!autoPhoto || !scan) return;
+    markEdited();
+    const updated = scan.answers.map((answer, i) => index === i ? value : answer);
+    setFile({ ...autoPhoto, scan: { ...scan, answers: updated } });
+  }
+  function question(answer: string, index: number) {
+    return <div className={styles.question} key={index} role="group" aria-label={`${day.first_number + index}번`}
+      ref={mode === "manual" && index === firstMissing ? missingRow : undefined}>
+      <span>{day.first_number + index}번</span>{["1","2","3","4","5"].map((v) => <button type="button" key={v}
+        className={styles.choice} aria-pressed={answer === v} disabled={submit.isPending || (mode === "photo" && stale)}
+        onClick={() => mode === "manual" ? changeChoice(index, v) : chooseScannedAnswer(index, v)}>{v}</button>)}
+    </div>;
+  }
   return <div className={styles.day}>
     <div className={`${styles.actions} ${sheet.modes}`} aria-label="OMR 제출 방식">
       {(["photo", "manual"] as const).map((value) => <button key={value} type="button" className="stu-btn stu-btn--secondary"
-        aria-pressed={mode === value} disabled={submit.isPending} onClick={() => setMode(value)}>{value === "photo" ? "OMR 사진 업로드" : "직접 입력"}</button>)}
+        aria-pressed={mode === value} disabled={submit.isPending} onClick={() => setMode(value)}>{value === "manual" ? "직접 입력" : canScan ? "사진 자동 채점" : "OMR 사진 업로드"}</button>)}
     </div>
     {mode === "manual" ? <div className={styles.grid}>
       <b aria-live="polite">{picked} / {day.count}문항 선택</b>
       {saveHint && !stale && <small className={sheet.hint} role="status">{saveHint}</small>}
       {editing && day.response?.mode === "photo" && /[-*]/.test(day.response.choices) &&
         <p>사진에서 무응답이나 복수표시로 확인된 문항도 답을 하나씩 선택해 주세요.</p>}
-      {choices.map((answer, index) => <div className={styles.question} key={index} role="group" aria-label={`${day.first_number + index}번`}
-        ref={index === firstMissing ? missingRow : undefined}>
-        <span>{day.first_number + index}번</span>{["1","2","3","4","5"].map((v) => <button type="button" key={v}
-          className={styles.choice} aria-pressed={answer === v} disabled={submit.isPending}
-          onClick={() => changeChoice(index, v)}>{v}</button>)}
-      </div>)}
+      {choices.map(question)}
     </div> : <>
+      {canScan && !existingId && <p className={sheet.hint}>30칸 또는 50칸 OMR 카드만 찍어 주세요. 검은 모서리 4개와 학생 전화번호가 모두 보여야 해요.</p>}
       <label className={sheet.photo}>
         <ImagePlus aria-hidden size={20} />
         <span>{file?.file.name || "답안지 전체 사진 선택"}</span>
@@ -212,26 +260,61 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
           event.currentTarget.value = "";
           if (!selected) return;
           markEdited();
-          setFile({ file: selected, id: createRandomUuid() });
+          submit.reset();
+          setFile({ file: selected, id: createRandomUuid(), forTeacher: false });
           setExistingId(""); setProgress(0);
         }} />
       </label>
-      {media.data?.files.some((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy) && <label>이미 올린 사진 선택{" "}
+      {media.data?.files.some((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy) && <label className={sheet.existing}>이미 올린 사진 선택 (선생님 확인용){" "}
         <select disabled={submit.isPending} value={existingId} onChange={(e) => {
           markEdited();
+          submit.reset();
           setExistingId(e.currentTarget.value);
           if (e.currentTarget.value) { setFile(null); setProgress(0); }
         }}>
           <option value="">사진 선택</option>{media.data.files.filter((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy)
             .map((item) => <option key={item.id} value={item.id}>{item.original_filename}</option>)}</select></label>}
       {media.isError && <button type="button" className="stu-btn stu-btn--secondary" onClick={() => void media.refetch()}>기존 사진 다시 확인</button>}
+      {autoPhoto && !result && !stale && <p role="status" className={sheet.hint}>사진에서 답안을 읽고 있어요…</p>}
+      {result && "error" in result && <p role="alert" className={styles.error}>{result.error}</p>}
+      {scan && <div className={`${styles.grid} ${sheet.scan}`}>
+        {scan.phone !== "match" && <p role="alert" className={styles.error}>
+          {scan.phone === "different" ? "카드 번호가 내 전화번호와 달라요. 본인 답안지와 번호 표시를 확인하고 다시 찍거나 직접 입력해 주세요."
+            : scan.phone === "unclear" ? "전화번호를 읽지 못했어요. 사진이 선명한지, 전화번호 뒤 8자리를 바르게 표시했는지 확인해 주세요. 제출하면 내 계정으로 채점돼요."
+              : "내 전화번호와 대조할 수 없어요. 본인 답안지와 번호 표시가 맞는지 확인해 주세요."}
+        </p>}
+        <strong role="status">{scan.answers.filter(Boolean).length} / {day.count}문항 확인</strong>
+        <div className={sheet.answers} role="list" aria-label="사진에서 읽은 답안">
+          {scan.answers.map((value, index) => <span role="listitem" key={index} data-missing={!value}>
+            <small>{day.first_number + index}번</small> {value || "?"}
+          </span>)}
+        </div>
+        {scan.answers.includes("") && <p className={sheet.hint}>물음표가 있는 문항의 답을 아래에서 선택해 주세요.</p>}
+        {scan.answers.map((answer, i) => scan.uncertain[i] && question(answer, i))}
+        {scan.uncertain.includes(false) && <details onToggle={event => event.stopPropagation()}>
+          <summary>자동으로 읽은 답안 수정</summary>
+          <div className={styles.grid}>{scan.answers.map((answer, i) => !scan.uncertain[i] && question(answer, i))}</div>
+        </details>}
+        {valid && <p className={sheet.hint}>제출하면 답안만 저장하고 바로 채점해요.</p>}
+      </div>}
+      {canScan && file && <label className={sheet.review}>
+        <input type="checkbox" disabled={submit.isPending || stale} checked={file.forTeacher} onChange={event => {
+          markEdited();
+          submit.reset();
+          setFile({ ...file, forTeacher: event.currentTarget.checked });
+          setProgress(0);
+        }} />
+        선생님께 사진 제출
+      </label>}
+      {(existingId || file?.forTeacher || !canScan) && <p className={sheet.hint}>사진을 제출하면 선생님이 확인한 뒤 채점해요.</p>}
       {submit.isPending && progress > 0 && <progress value={progress} max={100} aria-label="OMR 사진 업로드" />}
     </>}
     {stale ? <p role="alert" className={styles.error}>
-      {day.response ? "제출본이 바뀌었어요. 작성 중인 답안은 유지됩니다. 최신 제출본을 확인해 주세요." : "과제 설정이 바뀌었습니다. 문항과 답안을 다시 확인해 주세요."}
+      {mode === "photo" && (file || existingId) ? "과제 또는 제출본이 바뀌었어요. 변경 내용을 확인한 뒤 사진을 다시 선택해 주세요."
+        : day.response ? "제출본이 바뀌었어요. 작성 중인 답안은 유지됩니다. 최신 제출본을 확인해 주세요." : "과제 설정이 바뀌었습니다. 문항과 답안을 다시 확인해 주세요."}
     </p> : submit.isError && <p role="alert" className={styles.error}>{extractApiError(submit.error, "제출하지 못했습니다. 입력한 답안을 확인하고 다시 시도해 주세요.")}</p>}
-    {!valid && !stale && !submit.isPending && (
-      <p className={sheet.hint}>{mode === "photo" ? "답안지 사진을 선택하면 제출할 수 있어요." : "모든 문항의 답을 선택하면 제출할 수 있어요."}</p>
+    {mode === "manual" && !valid && !stale && !submit.isPending && (
+      <p className={sheet.hint}>모든 문항의 답을 선택하면 제출할 수 있어요.</p>
     )}
     <div className={sheet.send}><button type="button" className="stu-btn stu-btn--primary" disabled={!valid || submit.isPending || stale} onClick={() => submit.mutate()}>
       {submit.isPending ? "제출 중…" : day.past_due ? "Day 답안 지각 제출하기" : "Day 답안 제출하기"}</button>

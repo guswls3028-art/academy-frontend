@@ -159,8 +159,8 @@
 .photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .photo:focus-within { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
 .photo:has(input:disabled) { opacity: .6; }
-.panel .photo + label { display: grid; min-width: 0; gap: 6px; }
-.panel .photo + label select {
+.panel .existing { display: grid; min-width: 0; gap: 6px; }
+.panel .existing select {
   min-width: 0;
   width: 100%;
   min-height: 44px;
@@ -171,6 +171,56 @@
   background-color: var(--stu-surface-1);
   font-size: 16px;
 }
+.panel .scan {
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.scan summary {
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--accent-ink);
+}
+.answers {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+@media (min-width: 768px) {
+  .answers { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
+.answers > span {
+  border-radius: 8px;
+  background: var(--stu-surface-soft);
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  padding-block: 4px;
+}
+.answers small {
+  display: block;
+  color: var(--stu-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.answers > span[data-missing=true] {
+  background: color-mix(in srgb, var(--stu-warn) 12%, var(--stu-surface-1));
+  color: var(--stu-warn-text);
+}
+.panel .review {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.review input { margin: 0; width: 20px; height: 20px; accent-color: var(--accent-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .scan { animation: revealScan .16s ease-out; }
+  .answers > span { transition: background-color .12s ease; }
+}
+@keyframes revealScan { from { opacity: 0; transform: translateY(-3px); } }
 .panel .send {
   display: flex;
   flex-wrap: wrap;

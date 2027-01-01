@@ -1,4 +1,6 @@
 import { expect, test } from "../fixtures/strictTest";
+import { createLocalJwt } from "../helpers/localAuthApiStubs";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import ExcelJS from "exceljs";
 import type { Download, Page, Route } from "@playwright/test";
 import {
@@ -3202,4 +3204,89 @@ test.describe("원장 직원 정보 자동 복구", () => {
       });
     }
   }
+});
+
+test.describe("정성원영어 직원 관리", () => {
+  test.use({ serviceWorkers: "block" });
+  for (const width of [390, 1366]) test(`정성원영어 직위와 휴식 링 · 퇴근 대조 ${width}px`, async ({ page }, testInfo) => {
+    const tenant = "jeongseongwon-lab";
+    const token = createLocalJwt(tenant);
+    const origin = await installPreviewOrigin(page, BASE, undefined, { token, role: "teacher" });
+    await page.addInitScript(({ token, tenant }) => {
+      localStorage.setItem("access", token);
+      localStorage.setItem("refresh", token);
+      localStorage.setItem("tenant_code", tenant);
+    }, { token, tenant });
+    await page.setViewportSize({ width: 1366, height: 880 });
+    await installWorkspaceReadApiStubs(page);
+    await mockStaffApi(page);
+    const row = { staff_id: 71, staff_name: "모의조교", role: "ASSISTANT", date: "2026-08-21",
+      started_at: "14:00:00", work_type: 21, break_started_at: "2026-08-21T15:00:00+09:00" };
+    let ends = 0, creates = 0, checks = 0;
+    await page.route("**/api/v1/core/program/", route => route.fulfill({ json: {
+      tenantCode: tenant, display_name: "QA", ui_config: {}, feature_flags: {}, is_active: true,
+    } }));
+    await page.route("**/api/v1/core/me/", route => route.fulfill({ json: {
+      id: 12, name: "QA", username: "qa-owner", tenantRole: "owner", is_staff: true, must_change_password: false,
+    } }));
+    await page.route("**/api/v1/staffs/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path.endsWith("/currently-working/")) return route.fulfill({ json: ends ? [] : [
+        row, { ...row, staff_id: 72, staff_name: "모의실장", break_started_at: null },
+      ] });
+      if (path.endsWith("/71/work-records/current/")) {
+        checks++;
+        return route.fulfill({ json: { ...row, status: "BREAK", work_record_id: 811, started_at: checks === 1 ? "13:50:00" : row.started_at } });
+      }
+      if (path.endsWith("/work-records/811/end_work/")) {
+        expect(route.request().method()).toBe("POST");
+        expect(checks).toBe(2);
+        ends++;
+        return route.fulfill({ json: { id: 811, end_time: "17:30:00" } });
+      }
+      if (path === "/api/v1/staffs/" && route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toMatchObject({ position: "DIRECTOR", role: "ASSISTANT", is_manager: false });
+        creates++;
+        return route.fulfill({ status: 201, json: { id: 77 } });
+      }
+      return route.fallback();
+    });
+    await page.goto(origin + "/workspace/staff/home", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("button", { name: "직원 추가", exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.setViewportSize({ width, height: 880 });
+    await page.getByRole("button", { name: "직원 추가", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "직원 추가" });
+    await expect(dialog.getByRole("radiogroup", { name: "직위 선택" }).getByRole("radio")).toHaveCount(3);
+    await dialog.getByRole("radio", { name: /실장/ }).click();
+    await page.screenshot({ path: testInfo.outputPath(`position-${width}.png`), animations: "disabled" });
+    await expect(dialog.getByRole("radio", { name: /일반 계정/ })).toHaveAttribute("aria-checked", "true");
+    await expect(dialog.getByText("관리 권한", { exact: true })).toBeVisible();
+    await dialog.locator("#staff-create-name").fill("모의실장");
+    await dialog.locator("#staff-create-username").fill("qa-director");
+    await dialog.locator("#staff-create-password").fill("qa-initial");
+    await dialog.getByRole("button", { name: "등록", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    expect(creates).toBe(1);
+    if (width === 390) await page.getByLabel("메뉴 열기").first().click();
+    const avatar = page.getByRole("button", { name: "모의조교 휴식 중 근무 정보 보기" });
+    await expect(avatar).toHaveCSS("border-top-color", "rgb(217, 105, 18)");
+    await expect(page.getByRole("button", { name: "모의실장 근무 중 근무 정보 보기" })).toHaveCSS("border-top-color", /^(?!rgb\(217, 105, 18\)).+/);
+    await avatar.click();
+    const end = page.getByRole("button", { name: "모의조교 퇴근", exact: true });
+    await expect(end).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`shift-${width}.png`), animations: "disabled" });
+    await end.click();
+    await expect.poll(() => checks).toBe(1);
+    await expect(page.getByText(/근무 기록이 바뀌었어요/)).toBeVisible();
+    expect(ends).toBe(0);
+    if (!(await end.isVisible())) await avatar.click();
+    await end.click();
+    await expect(avatar).toHaveCount(0);
+    expect(ends).toBe(1);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "직원 추가", exact: true })).toBeVisible();
+    await expect(avatar).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
 });

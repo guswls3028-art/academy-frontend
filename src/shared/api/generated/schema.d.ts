@@ -21947,12 +21947,15 @@ export interface components {
             sheet: number;
         };
         QuestionImageList: {
+            can_add: boolean;
+            explanation_uses_problem_source: boolean;
             items: components["schemas"]["QuestionImageRow"][];
             sources: string[];
             status: string;
         };
         QuestionImageRow: {
             explanation_image_url: string;
+            explanation_page_index: number | null;
             id: number;
             image_version: string;
             number: number;
@@ -22531,6 +22534,7 @@ export interface components {
             last_read_id: number;
         };
         ReviewChatRoomData: {
+            can_send?: boolean;
             id: string;
             kind: components["schemas"]["ReviewChatRoomDataKindEnum"];
             last_message: components["schemas"]["ReviewChatMessageData"] | null;

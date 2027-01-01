@@ -2,6 +2,8 @@
 // 직원 수정 모달 — 전역 디자인 시스템(AdminModal + ModalHeader/Body/Footer) 적용.
 // 학생 도메인 EditStudentModal과 동일한 구조·클래스 사용.
 
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { useEffect, useState } from "react";
 import { AdminModal, ModalHeader, ModalBody, ModalFooter, MODAL_WIDTH } from "@/shared/ui/modal";
 import { Badge, Button } from "@/shared/ui/ds";
@@ -30,6 +32,10 @@ export default function StaffEditModal({
   onSuccess,
 }: Props) {
   const [busy, setBusy] = useState(false);
+  const { program } = useProgram();
+  const jsw = isJeongseongwon(program);
+  const positions = !jsw || staff?.position === "STAFF" ? STAFF_POSITION_OPTIONS
+    : STAFF_POSITION_OPTIONS.filter(option => option.value !== "STAFF");
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -122,8 +128,8 @@ export default function StaffEditModal({
 
           <div className="modal-form-group">
             <label className="modal-section-label">직위</label>
-            <div className={styles.positionGrid} role="radiogroup" aria-label="직위 선택">
-              {STAFF_POSITION_OPTIONS.map((option) => (
+            <div className={styles.positionGrid} data-short={positions.length === 3} role="radiogroup" aria-label="직위 선택">
+              {positions.map((option) => (
                 <button
                   key={option.value}
                   type="button"
@@ -180,7 +186,7 @@ export default function StaffEditModal({
                   onClick={() => setForm((p) => ({ ...p, role: "ASSISTANT" }))}
                   disabled={busy}
                 >
-                  직원 계정
+                  {jsw ? "일반 계정" : "직원 계정"}
                 </button>
                 <button
                   type="button"
@@ -210,7 +216,7 @@ export default function StaffEditModal({
                   disabled={busy || !form.is_active}
                 />
                 <span>
-                  <strong>직원관리 권한</strong>
+                  <strong>{jsw ? "관리 권한" : "직원관리 권한"}</strong>
                   <small>직원·시급·비용·급여를 조회하고 변경할 수 있습니다.</small>
                 </span>
               </label>
