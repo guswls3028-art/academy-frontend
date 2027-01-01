@@ -160,6 +160,9 @@ async function install(page: Page, task: Task, width: number) {
     if (path === "/lectures/sessions/9002/") return json(session);
     if (path === "/lectures/sessions/") return json([session]);
     if (path === "/lectures/sessions/9002/schedules/") return json({ version: "qa", schedules: [], roster: [student], unassigned_enrollment_ids: [9201] });
+    if (method === "GET" && path === "/results/admin/sessions/9002/work-roster/") {
+      return json({ lecture_id: 9001, session_id: 9002, schedule_id: null, unset: [], grading: [] });
+    }
     if (path === "/lectures/attendance/") return json({ count: 1, results: [{ id: 201, enrollment_id: 9201, status: "PRESENT" }] });
     if (path === "/enrollments/session-enrollments/") return json({ count: 1, results: [{ id: 202, session: 9002, enrollment: 9201, ...student }] });
     if (path === "/lectures/sections/" || path === "/enrollments/") return json([]);

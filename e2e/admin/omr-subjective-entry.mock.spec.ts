@@ -85,6 +85,15 @@ async function installRoutes(page: Page, options: ScoreRouteOptions = {}) {
       return fulfill({ count: 0, next: null, results: [] });
     }
     if (path.endsWith(`/lectures/sessions/${SESSION_ID}/schedules/`) && method === "GET") return fulfill([]);
+    if (path.endsWith(`/results/admin/sessions/${SESSION_ID}/work-roster/`) && method === "GET") {
+      return fulfill({
+        session_id: SESSION_ID, lecture_id: LECTURE_ID, schedule_id: null, unset: [],
+        grading: savedSubjectiveScore == null ? [{
+          enrollment_id: 9911, student_name: "테스트 학생", exam_id: MIXED_EXAM_ID,
+          exam_title: "중대부고 2회차 혼합형", reason: "subjective_pending",
+        }] : [],
+      });
+    }
     const exam = exams.find(item => path === `/api/v1/exams/${item.exam_id}/`);
     if (exam && method === "GET") return fulfill({ ...exam, id: exam.exam_id, max_score: 100, pass_score: 60 });
     if (path.endsWith(`/results/admin/sessions/${SESSION_ID}/scores/`) && method === "GET") {
@@ -127,6 +136,7 @@ async function installRoutes(page: Page, options: ScoreRouteOptions = {}) {
               is_provisional: exam.exam_id === MIXED_EXAM_ID && savedSubjectiveScore == null,
               grading_status: (exam.exam_id === MIXED_EXAM_ID && savedSubjectiveScore == null)
                 || (exam.exam_id === CHOICE_EXAM_ID && options.choicePending) ? "subjective_pending" : null,
+              grading_pending_reason: exam.exam_id === MIXED_EXAM_ID && savedSubjectiveScore == null ? "subjective_pending" : null,
               correction_status: "NOT_REQUIRED",
               meta: {},
             },
@@ -419,6 +429,48 @@ async function openScores(page: Page, options: ScoreRouteOptions & { gradingExam
 }
 
 test.describe("OMR와 서술형 점수 입력 진입", () => {
+  for (const width of [1366, 390]) {
+    test(`@session-work ${width}px 채점 대기에서 선택한 수강만 확정하고 재진입 시 다른 학생을 열지 않는다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const unexpected = await openScores(page, { extraManualRows: true });
+      const strip = page.getByRole("region", { name: "차시 업무" });
+      await strip.getByRole("button", { name: /채점 대기.*1건/ }).click();
+      const link = page.getByRole("dialog", { name: "채점 대기" }).getByRole("link", { name: /테스트 학생/ });
+      await expect(link).toHaveAttribute("target", "_blank");
+      const href = await link.getAttribute("href");
+      expect(href).toContain("workEnrollment=9911&workExam=9815&workReason=subjective_pending");
+      await page.goto(new URL(href!, page.url()).href, { waitUntil: "domcontentloaded" });
+      const dialog = page.getByRole("dialog").filter({ hasText: "중대부고 2회차 혼합형 혼합 채점" });
+      const input = dialog.getByRole("row").filter({ hasText: "테스트 학생" }).locator("input[data-manual-grade-cell]");
+      await expect(input).toBeFocused();
+      expect(unexpected).toEqual([]);
+      await input.fill("0");
+      await dialog.getByRole("button", { name: "입력 내용 확인", exact: true }).click();
+      const saved = page.waitForRequest(request => request.method() === "POST"
+        && request.url().endsWith(`/${MIXED_EXAM_ID}/manual-grading/`) && request.postDataJSON().apply === true);
+      await dialog.getByRole("button", { name: "1명 성적 확정", exact: true }).click();
+      expect((await saved).postDataJSON().rows).toEqual([expect.objectContaining({ enrollment_id: 9911 })]);
+      await expect(page.getByTestId("subjective-pending-banner")).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByRole("alert").filter({ hasText: "이미 처리" })).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      expect(unexpected).toEqual([]);
+    });
+  }
+
+  test("@session-work 다른 창이 같은 학생을 편집하고 있으면 직접 채점표를 열지 않는다", async ({ page }) => {
+    const unexpected = await openScores(page);
+    await page.route(`**/results/admin/sessions/${SESSION_ID}/score-draft/`, route => route.fulfill({ json: {
+      changes: [], stale: false, active_editors: [{
+        client_id: "other", editor_user_id: 13, editor_name: "다른 선생님",
+        active_cell: { type: "exam", enrollmentId: 9911, examId: MIXED_EXAM_ID, sub: "subjective" },
+      }],
+    } }));
+    await page.goto(`${page.url().split("?")[0]}?workEnrollment=9911&workExam=${MIXED_EXAM_ID}&workReason=subjective_pending`);
+    await expect(page.getByRole("alert").filter({ hasText: "이 학생의 점수를 편집 중" })).toBeVisible();
+    await expect(page.getByRole("dialog").filter({ hasText: "혼합 채점" })).toHaveCount(0);
+    expect(unexpected).toEqual([]);
+  });
   for (const { width, failure } of [
     { width: 1366, failure: null }, { width: 390, failure: null },
     { width: 1366, failure: "conflict" }, { width: 390, failure: "network" },

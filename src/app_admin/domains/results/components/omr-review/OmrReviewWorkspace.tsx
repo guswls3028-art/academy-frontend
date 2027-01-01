@@ -325,7 +325,9 @@ export default function OmrReviewWorkspace({
     if (!open || editDirty) return;
     // A caller opening one exact answer must never fall back to another student,
     // even when a completed answer is outside the latest 200 or the issues list.
-    if (exactInitialSelection && initialSubmissionId != null) return;
+    // A pending match may not have a submission yet. Let the teacher choose
+    // deliberately instead of opening another student's first answer.
+    if (exactInitialSelection) return;
     if (initialSubmissionId != null && focusedIssue.isPending) return;
     setSelectedId((prev) => {
       if (visibleRows.length === 0) return prev === null ? prev : null;

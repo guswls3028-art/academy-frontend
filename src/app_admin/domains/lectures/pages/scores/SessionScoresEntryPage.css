@@ -332,6 +332,14 @@
 }
 
 @media (max-width: 640px) {
+  /* Keep the first name above the bottom navigation with either work strip. */
+  .scores-entry-page.flex { row-gap: var(--space-1); }
+  .scores-entry-page .domain-list-toolbar.scores-toolbar-body { padding-block: var(--space-1); }
+  .scores-entry-page .scores-table-layout-controls { margin-bottom: var(--space-1); }
+  .scores-entry-page .ds-table-wrap .ds-table.ds-table--flat.ds-scores-table thead th {
+    padding-block: 4px;
+  }
+
   .scores-entry-page .ds-table-wrap .ds-table.ds-table--flat.ds-scores-table[data-summary-column="exam_wrong"] thead th[data-col-type="attendance"],
   .scores-entry-page .ds-table-wrap .ds-table.ds-table--flat.ds-scores-table[data-summary-column="exam_wrong"] tbody td[data-col-type="attendance"] {
     position: static !important;

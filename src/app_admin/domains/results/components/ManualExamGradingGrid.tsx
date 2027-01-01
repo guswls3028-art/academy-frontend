@@ -77,6 +77,7 @@ import omrFillStyles from "./ManualExamGradingOmrFill.module.css";
 type Props = {
   examId: number;
   focusEnrollmentId?: number;
+  requireFocusEnrollment?: boolean;
   onApplied?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   showUnavailableState?: boolean;
@@ -196,6 +197,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
   onApplied,
   onDirtyChange,
   focusEnrollmentId,
+  requireFocusEnrollment = false,
   showUnavailableState = false,
   autoFocusFirstCell = true,
 }, forwardedRef) {
@@ -1225,6 +1227,12 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
     );
   }
   if (!data) return null;
+  if (requireFocusEnrollment && !data.rows.some(row => row.enrollment_id === focusEnrollmentId)) {
+    return (
+      <EmptyState scope="panel" tone="error" title="이 학생이 현재 채점 명단에 없습니다."
+        description="원래 차시의 업무 목록을 다시 확인해 주세요." />
+    );
+  }
   if (visibleQuestions.length === 0) {
     if (!showUnavailableState) return null;
     return (

@@ -385,6 +385,57 @@ async function retireSharedExamContext(request: APIRequestContext, failures: str
   }
 }
 
+async function verifyAttemptOrigin(
+  staff: Page, request: APIRequestContext, token: string, peerEnrollment: number,
+) {
+  // This QA student actually submitted from B. Opening A's grade sheet must not decide the sitting.
+  const enrollment = created.primaryEnrollmentId!;
+  const b = created.sharedSessionId!;
+  const history = (id: number) => expectApi(request, "GET",
+    `/results/admin/attempt-history/?enrollment_id=${id}&exam_id=${created.examId}`, token);
+  const untouched = { kind: "unconfirmed", sessions: [] };
+  expect(await history(enrollment)).toMatchObject({
+    attempts: [{ attempt_index: 1, score: 60, sitting: { ...untouched, choices: expect.arrayContaining([
+      expect.objectContaining({ id: created.sessionId }), expect.objectContaining({ id: b }),
+    ]) } }],
+  });
+  const name = created.family!.students[0].name;
+  const drawer = staff.getByRole("complementary", { name: `${name} 학생 상세` });
+  const open = async () => {
+    await staff.getByRole("region", { name: "차시 성적표" }).getByText(name, { exact: true }).click();
+    await drawer.getByRole("button").filter({ hasText: examTitle }).click();
+  };
+  await gotoAndSettle(staff, `${QA_BASE}/workspace/lectures/${created.lectureId}/sessions/${created.sessionId}/scores`);
+  await open();
+  const first = drawer.locator(".ssd-attempt-card").filter({ hasText: "1차 시험" });
+  const record = first.getByRole("button", { name: "실시 차시 기록" });
+  await record.click();
+  const review = first.getByRole("button", { name: "선택 확인" });
+  await expect(review).toBeDisabled();
+  await first.getByRole("checkbox", { name: /QA 공유 차시 B/ }).check();
+  await review.click();
+  await expect(first.getByRole("group", { name: "실시 차시 확인" })).toContainText(`QA 공유 차시 B ${runStamp}`);
+  const [saved] = await Promise.all([
+    staff.waitForResponse(r => r.request().method() === "POST" &&
+      new URL(r.url()).pathname.startsWith(`/api/v1/results/admin/exams/${created.examId}/enrollments/${enrollment}/attempts/`) &&
+      new URL(r.url()).pathname.endsWith("/sitting/")),
+    first.getByRole("button", { name: "실시 차시 확정" }).click(),
+  ]);
+  expect(saved.status()).toBe(200);
+  expect(saved.request().postDataJSON()).toMatchObject({ session_ids: [b], confirmed: true });
+  const summary = first.getByRole("status", { name: "실시 차시" });
+  await expect(summary).toContainText(`QA 공유 차시 B ${runStamp}`);
+  await staff.setViewportSize({ width: 390, height: 844 });
+  await staff.reload({ waitUntil: "domcontentloaded" });
+  await open();
+  await expect(summary).toContainText(`QA 공유 차시 B ${runStamp}`);
+  await expect(record).toHaveCount(0);
+  await assertNoHorizontalOverflow(staff);
+  expect(await history(peerEnrollment)).toMatchObject({
+    attempts: [{ attempt_index: 1, score: 20, sitting: untouched }],
+  });
+}
+
 async function verifySharedSubmissionOrigins(
   parentPage: Page, request: APIRequestContext, admin: QaTokens, recordedId: number, unknownId: number,
 ) {
@@ -428,6 +479,7 @@ async function verifySharedSubmissionOrigins(
     await expect(staff).toHaveURL(QA_BASE + target);
     await staff.reload({ waitUntil: "domcontentloaded" });
     await expect(staff.getByRole("dialog").filter({ hasText: `${examTitle} 답안 상세` })).toBeVisible();
+    await verifyAttemptOrigin(staff, request, admin.access, peerEnrollment);
     const gradePath = `/results/admin/exams/${created.examId}/enrollments/`;
     for (const [enrollment, score] of [[created.primaryEnrollmentId!, 60], [peerEnrollment, 20]]) {
       expect(await expectApi(request, "GET", gradePath + enrollment + "/", admin.access)).toMatchObject({ total_score: score });
@@ -604,6 +656,13 @@ test.describe.serial("[real-use] 학생과 학부모의 시험 제출", () => {
       const failures: string[] = [];
       await retireSharedExamContext(request, failures);
       expect(failures).toEqual([]);
+      // Removing B's current roster must not move the prior sitting to A.
+      const history = await expectApi(request, "GET",
+        `/results/admin/attempt-history/?enrollment_id=${created.primaryEnrollmentId}&exam_id=${created.examId}`, admin.access);
+      expect(history).toMatchObject({ attempts: [{
+        attempt_index: 1, score: 60,
+        sitting: { kind: "single", sessions: [{ title: `QA 공유 차시 B ${runStamp}` }], choices: [] },
+      }] });
     });
     await test.step("teacher submission inbox", () => verifySubmissionInbox(page, request, admin, parentSubmissionId));
 

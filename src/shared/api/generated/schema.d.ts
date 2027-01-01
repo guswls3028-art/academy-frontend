@@ -9507,6 +9507,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/attempts/{attempt_id}/sitting/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["results_admin_exams_enrollments_attempts_sitting_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/admin/exams/{exam_id}/enrollments/{enrollment_id}/feedback-context/": {
         parameters: {
             query?: never;
@@ -10355,6 +10371,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["results_admin_sessions_weekly_guide_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/admin/sessions/{session_id}/work-roster/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["results_admin_sessions_work_roster_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16460,6 +16492,10 @@ export interface components {
         };
         ConfirmationRequest: {
             token: string;
+        };
+        ConfirmedSitting: {
+            attempt_id: number;
+            sitting: components["schemas"]["Sitting"];
         };
         ConfirmRequest: {
             token: string;
@@ -23800,6 +23836,34 @@ export interface components {
          * @enum {string}
          */
         SessionTypeEnum: "REGULAR" | "SUPPLEMENT";
+        SessionWorkGrade: {
+            enrollment_id: number;
+            exam_id: number;
+            exam_title: string;
+            reason: components["schemas"]["SessionWorkGradeReasonEnum"];
+            student_name: string;
+            submission_id?: number;
+        };
+        /**
+         * @description * `subjective_pending` - subjective_pending
+         *     * `objective_pending` - objective_pending
+         *     * `manual_review_required` - manual_review_required
+         *     * `unknown` - unknown
+         * @enum {string}
+         */
+        SessionWorkGradeReasonEnum: "subjective_pending" | "objective_pending" | "manual_review_required" | "unknown";
+        SessionWorkMark: {
+            attendance_id: number;
+            enrollment_id: number;
+            student_name: string;
+        };
+        SessionWorkRoster: {
+            grading: components["schemas"]["SessionWorkGrade"][];
+            lecture_id: number;
+            schedule_id: number | null;
+            session_id: number;
+            unset: components["schemas"]["SessionWorkMark"][];
+        };
         Sheet: {
             /** Format: date-time */
             readonly created_at: string;
@@ -23856,6 +23920,27 @@ export interface components {
          * @enum {string}
          */
         SignalEnum: "up" | "down";
+        Sitting: {
+            choices: components["schemas"]["SittingSession"][];
+            kind: string;
+            revision: string | null;
+            sessions: components["schemas"]["SittingSession"][];
+        };
+        SittingSelectionRequest: {
+            confirmed: boolean;
+            revision: string;
+            session_ids: number[];
+        };
+        SittingSession: {
+            /** Format: date */
+            date: string | null;
+            id: number;
+            lecture_title: string;
+            order: number;
+            section_label: string | null;
+            session_type: string;
+            title: string;
+        };
         /**
          * @description * `` - 미신청
          *     * `PENDING` - 검수 대기
@@ -37649,7 +37734,16 @@ export interface operations {
     };
     lectures_attendance_partial_update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Selected enrollment. Required with work_unset. */
+                work_enrollment?: number;
+                /** @description Omit for all, 0 for unassigned, or the selected schedule. */
+                work_schedule?: number;
+                /** @description Selected session. Required with work_unset. */
+                work_session?: number;
+                /** @description 1 requires the selected work roster row still to be unset. */
+                work_unset?: number;
+            };
             header?: never;
             path: {
                 /** @description attendance을 식별하는 고유한 정수 값. */
@@ -42742,6 +42836,35 @@ export interface operations {
             };
         };
     };
+    results_admin_exams_enrollments_attempts_sitting_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+                enrollment_id: number;
+                exam_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SittingSelectionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SittingSelectionRequest"];
+                "multipart/form-data": components["schemas"]["SittingSelectionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedSitting"];
+                };
+            };
+        };
+    };
     results_admin_exams_enrollments_feedback_context_retrieve: {
         parameters: {
             query?: never;
@@ -44249,6 +44372,30 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    results_admin_sessions_work_roster_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Omit for all, use 0 for unassigned, or supply a schedule ID from this session. */
+                schedule?: number;
+            };
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionWorkRoster"];
                 };
             };
         };

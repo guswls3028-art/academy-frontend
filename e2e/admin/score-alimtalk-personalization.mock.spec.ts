@@ -64,6 +64,9 @@ async function installScoreAlimtalkRoutes(
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
+    if (method === "GET" && path === "/api/v1/results/admin/sessions/9002/work-roster/") {
+      return route.fulfill({ json: { lecture_id: 9001, session_id: 9002, schedule_id: null, unset: [], grading: [] } });
+    }
     if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
       return route.fulfill({ json: { count: 0, next: null, results: [] } });
     }

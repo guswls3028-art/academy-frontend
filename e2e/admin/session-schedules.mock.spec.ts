@@ -43,16 +43,17 @@ function fixture(configured = false) {
   };
   return state;
 }
-async function install(page: Page, state: ReturnType<typeof fixture>, expanded = true) {
-  await installTenantOneInitScript(page);
+async function install(page: Page, state: ReturnType<typeof fixture>, expanded = true, allTabs = false) {
+  const host = allTabs ? page.context() : page;
+  await installTenantOneInitScript(host);
   const payload = Buffer.from(JSON.stringify({ exp: 2_000_000_000, user_id: 12, tenant_code: 'hakwonplus' })).toString('base64url');
-  await page.addInitScript(({ jwt, expanded }) => {
+  await host.addInitScript(({ jwt, expanded }) => {
     localStorage.setItem('access', jwt);
     localStorage.setItem('refresh', `${jwt}-refresh`);
     const key = 'session-strip:expanded:hakwonplus:user:12';
     if (expanded && localStorage.getItem(key) === null) localStorage.setItem(key, '1');
   }, { jwt: `e30.${payload}.sig`, expanded });
-  await page.route('**/api/v1/**', async route => {
+  await host.route('**/api/v1/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
     const endpoint = url.pathname.replace(/^\/api\/v1/, '');
@@ -156,6 +157,99 @@ async function install(page: Page, state: ReturnType<typeof fixture>, expanded =
     return json({ count: 0, next: null, results: [] });
   });
 }
+
+for (const width of [1366, 1100, 390]) test(`@session-work ${width}px 차시 업무에서 한 명의 출결만 저장하고 검색·선택한 명단으로 돌아온다`, async ({ page, context }) => {
+  await page.setViewportSize({ width, height: 844 });
+  const state = fixture(true);
+  await install(page, state, true, true);
+  const writes: string[] = [];
+  let conflict = width === 1100;
+  let wrongScope = width === 390;
+  await context.route('**/api/v1/results/admin/sessions/9902/work-roster/**', async route => {
+    expect(route.request().method()).toBe('GET');
+    expect(new URL(route.request().url()).searchParams.get('schedule')).toBe('72');
+    await route.fulfill({ json: {
+      session_id: 9902, lecture_id: 9901, schedule_id: wrongScope ? 71 : 72,
+      unset: state.presentEnrollmentIds.has(32) ? [] : [{ ...roster[1], attendance_id: 132 }],
+      grading: [
+        { ...roster[1], exam_id: 81, exam_title: '독해 서술형', reason: 'subjective_pending' },
+        { ...roster[1], exam_id: 82, exam_title: '모의고사', reason: 'objective_pending' },
+        { ...roster[1], exam_id: 83, exam_title: '추가 시험', reason: 'manual_review_required', submission_id: 507 },
+        { ...roster[1], exam_id: 84, exam_title: '상태 불명', reason: 'unknown' },
+      ],
+    } });
+  });
+  await context.route('**/api/v1/lectures/attendance/132/**', async route => {
+    const request = route.request();
+    expect(request.method()).toBe('PATCH');
+    expect(Object.fromEntries(new URL(request.url()).searchParams)).toEqual({
+      work_unset: '1', work_session: '9902', work_enrollment: '32', work_schedule: '72',
+    });
+    expect(request.postDataJSON()).toEqual({ status: 'PRESENT' });
+    writes.push(request.method());
+    if (conflict) {
+      conflict = false;
+      return route.fulfill({ status: 409, json: { detail: '상태 변경' } });
+    }
+    state.presentEnrollmentIds.add(32);
+    return route.fulfill({ json: { id: 132, ...roster[1], status: 'PRESENT' } });
+  });
+  await page.goto(BASE + path + '/attendance?schedule=72');
+  const strip = page.getByRole('region', { name: '차시 업무' });
+  if (wrongScope) {
+    await expect(strip).toContainText('확인할 수 없습니다');
+    await expect(strip.getByRole('link')).toHaveCount(0);
+    wrongScope = false;
+    await strip.getByRole('button', { name: '업무 다시 조회' }).click();
+  }
+  await expect(strip.getByRole('button', { name: /출결 미입력.*1명/ })).toBeVisible();
+  expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (width === 390) await expect(strip.getByRole('button')).toHaveCount(2);
+  else await expect(strip.getByRole('button', { name: /채점 대기.*1건/ })).toBeVisible();
+  const search = page.getByPlaceholder('이름 / 전화번호 검색');
+  await search.fill('이목현');
+  const selected = page.getByRole('checkbox', { name: '이목현 선택' });
+  await selected.check();
+  await strip.getByRole('button', { name: /전체 보기/ }).click();
+  const list = page.getByRole('dialog', { name: '차시 업무' });
+  await expect(list.getByRole('link')).toHaveCount(4);
+  await expect(list).toContainText('OMR 매칭 대기');
+  await expect(list).toContainText('답안 검토');
+  await expect(list.getByRole('link', { name: /답안 검토/ })).toHaveAttribute('href', /workSubmission=507$/);
+  await expect(list.getByRole('link', { name: /OMR 매칭 대기/ })).not.toHaveAttribute('href', /workSubmission/);
+  await expect(list).toContainText('확인할 수 없는 시험 기록이 1건');
+  expect(writes).toEqual([]);
+  const link = list.getByRole('link', { name: /이목현.*출결표 열기/ });
+  const popup = context.waitForEvent('page');
+  await link.click();
+  const child = await popup;
+  await child.setViewportSize({ width, height: 844 });
+  await expect(child).toHaveURL(/attendance\?schedule=72&enrollment=32&workMark=132$/);
+  const entry = child.getByRole('region', { name: '개별 출결 입력' });
+  await expect(entry).toBeVisible();
+  await expect(child.getByRole('button', { name: /퇴원|일괄 출석/ })).toHaveCount(0);
+  const present = entry.getByRole('button', { name: '현장', exact: true });
+  await present.click();
+  if (width === 1100) {
+    await expect(entry.getByRole('alert')).toBeVisible();
+    await expect(present).toHaveCount(0);
+    await entry.getByRole('button', { name: '미입력 여부 다시 확인' }).click();
+    await present.click();
+  }
+  await expect(entry).toContainText('현장 출결을 저장했습니다.');
+  await child.reload();
+  await expect(child.getByRole('alert').filter({ hasText: '이미 처리' })).toBeVisible();
+  await expect(present).toHaveCount(0);
+  await child.close();
+  await page.bringToFront();
+  await expect(list).toContainText('출결 미입력 항목이 없습니다.');
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('이목현');
+  await expect(selected).toBeChecked();
+  await expect(page).toHaveURL(/attendance\?schedule=72$/);
+  expect(writes).toHaveLength(width === 1100 ? 2 : 1);
+  expect(state.bulk).toEqual([]);
+});
 
 for (const width of [390, 1366]) test(`저장한 강의의 반별 기본 일정은 새 공통 차시에 적용된다 ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });

@@ -426,6 +426,7 @@ export default function AnswerKeyRegisterModal({
 
   const choiceBubbleRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const essayInputRefs = useRef<(HTMLInputElement | HTMLTextAreaElement | null)[]>([]);
+  const manualScoreAlert = useRef<HTMLSpanElement>(null);
 
   const resetLocalDraftState = useCallback(() => {
     setActiveTab(initialTab);
@@ -492,6 +493,8 @@ export default function AnswerKeyRegisterModal({
   const essayTotalScore = essayQuestions.reduce((sum, q) => sum + getScore(q), 0) + scoreAdjustmentDraft.subjective;
   const totalScore = questionTotalScore + scoreAdjustmentDraft.objective + scoreAdjustmentDraft.subjective;
   const examMaxScore = Number(exam?.max_score);
+  const manualScoreMismatch = (manualTargets.objective !== undefined && Math.abs(choiceTotalScore - manualTargets.objective) > 0.01)
+    || (manualTargets.subjective !== undefined && Math.abs(essayTotalScore - manualTargets.subjective) > 0.01);
   const guidedScoreMismatch = flowStep === "answer" && Number.isFinite(examMaxScore)
     && examMaxScore > 0 && Math.abs(totalScore - examMaxScore) > 0.01;
 
@@ -792,9 +795,8 @@ export default function AnswerKeyRegisterModal({
       feedback.info("시험 구조가 준비되지 않아 아직 수정할 수 없습니다.");
       return;
     }
-    if ((manualTargets.objective !== undefined && Math.abs(choiceTotalScore - manualTargets.objective) > 0.01)
-      || (manualTargets.subjective !== undefined && Math.abs(essayTotalScore - manualTargets.subjective) > 0.01)) {
-      feedback.error("문항별 배점을 목표 총점에 맞추거나 자동 배점 설정에서 목표를 조정해 주세요.");
+    if (manualScoreMismatch) {
+      manualScoreAlert.current?.focus();
       return;
     }
     if (flowStep === "answer") {
@@ -1174,12 +1176,20 @@ export default function AnswerKeyRegisterModal({
                 </Button>
               </div>
             )}
-            {guidedScoreMismatch && sortedQuestions.length > 0 && (
+            {(manualScoreMismatch || (guidedScoreMismatch && sortedQuestions.length > 0)) && (
               <div className="answer-key-score-guide" role="status">
-                <span>저장하려면 배점 합계를 시험 만점에 맞춰 주세요.</span>
-                <Button type="button" intent="secondary" size="sm" onClick={alignGuidedScores} disabled={!canEditStructure || initMut.isPending || Boolean(pendingVerification)}>
-                  만점에 맞게 균등 배점
-                </Button>
+                {manualScoreMismatch ? (
+                  <span ref={manualScoreAlert} role="alert" tabIndex={-1}>
+                    문항별 배점을 목표 총점에 맞추거나 자동 배점 설정에서 목표를 조정해 주세요.
+                  </span>
+                ) : (
+                  <span>저장하려면 배점 합계를 시험 만점에 맞춰 주세요.</span>
+                )}
+                {guidedScoreMismatch && sortedQuestions.length > 0 && (
+                  <Button type="button" intent="secondary" size="sm" onClick={alignGuidedScores} disabled={!canEditStructure || initMut.isPending || Boolean(pendingVerification)}>
+                    만점에 맞게 균등 배점
+                  </Button>
+                )}
               </div>
             )}
             <div className="answer-key-two-panels">

@@ -3,6 +3,14 @@
  * PATH: src/app_admin/domains/lectures/pages/attendance/attendance-ui.css
  * ============================================================================ */
 
+/* Keep both recovery actions above the fixed bottom menu on short phones. */
+.ds-empty.attendance-read-error {
+  padding: 6px 10px 12px;
+}
+.attendance-read-error .ds-empty__actions {
+  margin-top: 6px;
+}
+
 /* ---- 팝오버 등장: scale + opacity (위치 보정은 SSOT useFloatingPosition이 담당) ---- */
 .attendance-popover {
   animation: attendance-popover-enter 0.16s cubic-bezier(0.22, 1, 0.36, 1) forwards;

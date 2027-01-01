@@ -74,6 +74,11 @@ async function installOrderingRoutes(page: Page, supplement = false, progress?: 
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (method === "GET" && path.endsWith(`/results/admin/sessions/${SESSION_ID}/work-roster/`)) {
+      return route.fulfill({ json: {
+        session_id: SESSION_ID, lecture_id: LECTURE_ID, schedule_id: null, unset: [], grading: [],
+      } });
+    }
     if (method === "GET" && path === "/api/v1/billing/overdue-notices/") {
       return route.fulfill({ json: { count: 0, next: null, results: [] } });
     }
@@ -352,18 +357,40 @@ async function expectDocumentOverflowZero(page: Page) {
 
 test("390px 성적표 첫 진입에서 학생과 수정이 보이고 차시·평가 작업은 펼쳐서 사용한다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  await openScores(page);
+  const harness = await openScores(page);
   const firstStudent = page.getByText("모바일순서학생", { exact: true }).first();
   const edit = page.getByRole("button", { name: "수정", exact: true });
   const tools = page.locator(".scores-management > summary");
   await expect(tools).toHaveText("차시·성적 작업");
-  await expect(edit).toBeInViewport({ ratio: 1 });
-  await expect(firstStudent).toBeInViewport({ ratio: 1 });
-  const bounds = await firstStudent.boundingBox();
-  const navigation = await page.getByRole("navigation", { name: "하단 메뉴" }).boundingBox();
-  expect(bounds!.y + bounds!.height).toBeLessThan(navigation!.y);
-  await expectDocumentOverflowZero(page);
+  async function expectFirstRowAboveNavigation() {
+    await expect(edit).toBeInViewport({ ratio: 1 });
+    await expect(firstStudent).toBeInViewport({ ratio: 1 });
+    const bounds = await firstStudent.boundingBox();
+    const navigation = await page.getByRole("navigation", { name: "하단 메뉴" }).boundingBox();
+    expect(bounds!.y + bounds!.height).toBeLessThan(navigation!.y);
+    await expectDocumentOverflowZero(page);
+  }
+  const allWork = page.getByRole("button", { name: "차시 업무 전체 보기" });
+  await expect(allWork).toBeVisible();
+  await expectFirstRowAboveNavigation();
   await page.screenshot({ path: testInfo.outputPath("score-initial-390x900.png"), animations: "disabled" });
+
+  let wrongSession = true;
+  await page.route((url) => url.pathname.endsWith(`/results/admin/sessions/${SESSION_ID}/work-roster/`), async (route) => {
+    if (!wrongSession || route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({ json: {
+      session_id: SESSION_ID + 1, lecture_id: LECTURE_ID, schedule_id: null, unset: [], grading: [],
+    } });
+  });
+  await reloadScores(page);
+  const retry = page.getByRole("button", { name: "업무 다시 조회" });
+  await expect(retry).toBeVisible();
+  await expectFirstRowAboveNavigation();
+  wrongSession = false;
+  await retry.click();
+  await expect(allWork).toBeVisible();
+  await expectFirstRowAboveNavigation();
+  expect(harness.unexpectedMutations).toEqual([]);
 
   await tools.focus();
   await tools.press("Enter");
