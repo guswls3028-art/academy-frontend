@@ -87,6 +87,8 @@ export async function fetchAttendance(
   options?: { page?: number; page_size?: number; search?: string; status?: string; ordering?: string; schedule?: string | number; enrollment?: number }
 ): Promise<AttendanceListResponse> {
   const params: Record<string, string | number> = { session: sessionId };
+  // The attendance page maps an invalid enrollment link to 0. Keep its scoped empty view.
+  if (options?.enrollment === 0) return { data: [], count: 0, pageSize: options.page_size ?? 50 };
   if (options?.enrollment !== undefined) params.enrollment = options.enrollment;
   if (options?.schedule !== undefined) params.schedule = options.schedule;
   if (options?.page != null) params.page = options.page;
