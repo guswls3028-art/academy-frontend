@@ -479,6 +479,7 @@ for (const width of [390, 1366]) {
       const request = route.request();
       const path = new URL(request.url()).pathname.replace("/api/v1", "");
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/students/me/activity/") return route.fulfill({ status: 204 });
       if (request.method() !== "GET") {
         writes++;
         expect(path).toBe("/homeworks/33/weekly-omr/submit/");
