@@ -197,32 +197,47 @@ test("delegated student support closes independently of the staff session", asyn
   assert.equal((await fetchAsset("/assets/pupil.css",grants)).status,403);
 });
 
-test("preview requires both private assets to return 403, retrying only transient 404s", () => {
+test("preview waits for both private assets before checking session denial exactly once", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/quality-gate.yml", import.meta.url), "utf8").replaceAll("\r", "");
-  const probe = workflow.match(/^          for ROLE_MASK in 2 4; do$[\s\S]*?^          done$/m)?.[0];
+  const probe = workflow.match(/^          for ROLE_MASK in 2 4; do$[\s\S]*?(?=^          OMR=)/m)?.[0];
   assert.ok(probe);
-  function run(first, second) {
+  function run(first, second, session = "403", cookie = "") {
     return spawnSync("bash", ["-c", `
       set -euo pipefail
       PREVIEW_URL=https://preview.invalid
+      trap 'if [[ -n "$SESSION_HEADERS" ]]; then rm -f -- "$SESSION_HEADERS"; fi' EXIT
+      SESSION_HEADERS=""
       jq() { echo "/assets/$ROLE_MASK.js"; }
       sleep() { :; }
       curl() {
         echo "\${!#}" >&2
-        if [[ "$ROLE_MASK" == 4 ]]; then echo "$SECOND"
+        if [[ "\${!#}" == "$PREVIEW_URL/__app-session" ]]; then
+          [[ "$SESSION" != timeout ]] || return 28
+          echo "$COOKIE" > "$SESSION_HEADERS"
+          echo "$SESSION"
+        elif [[ "$ROLE_MASK" == 4 ]]; then echo "$SECOND"
         elif (( ATTEMPT == 1 )); then echo "$FIRST"
         else echo 403; fi
       }
       ${probe}
-    `], { encoding: "utf8", env: { ...process.env, FIRST: first, SECOND: second } });
+    `], { encoding: "utf8", env: { ...process.env, FIRST: first, SECOND: second, SESSION: session, COOKIE: cookie } });
   }
   const role = mask => `https://preview.invalid/assets/${mask}.js\n`;
+  const post = "https://preview.invalid/__app-session\n";
   const ready = run("403", "403");
   assert.equal(ready.status, 0, ready.stderr);
-  assert.equal(ready.stderr, role(2) + role(4));
+  assert.equal(ready.stderr, role(2) + role(4) + post);
   const delayed = run("404", "403");
   assert.equal(delayed.status, 0, delayed.stderr);
-  assert.equal(delayed.stderr, role(2) + role(2) + role(4));
+  assert.equal(delayed.stderr, role(2) + role(2) + role(4) + post);
+  for (const code of ["404", "200", "302", "401", "503", "timeout"]) {
+    const rejected = run("403", "403", code);
+    assert.equal(rejected.status, code === "timeout" ? 28 : 1);
+    assert.equal(rejected.stderr, ready.stderr);
+  }
+  const granted = run("403", "403", "403", "Set-Cookie: __Host-academy-app=unexpected");
+  assert.equal(granted.status, 1);
+  assert.equal(granted.stderr, ready.stderr);
   const missing = run("403", "404");
   assert.equal(missing.status, 1);
   assert.equal(missing.stderr, role(2) + role(4).repeat(12));
