@@ -7,6 +7,7 @@ const asyncStatusQueryKeys = {
   videoStats: ["video-stats"] as const,
   videoStatsFor: (videoId: number) => ["video-stats", videoId] as const,
   lectureEnrollments: ["lecture-enrollments"] as const,
+  registrationNotices: ["lecture-registration-notices"] as const,
   sessionEnrollments: ["session-enrollments"] as const,
   attendanceMatrix: ["attendance-matrix"] as const,
   sessions: ["sessions"] as const,
@@ -48,6 +49,7 @@ export function invalidateExcelSuccessCaches(queryClient: QueryClient) {
   invalidateMany(queryClient, [
     asyncStatusQueryKeys.sessionEnrollments,
     asyncStatusQueryKeys.lectureEnrollments,
+    asyncStatusQueryKeys.registrationNotices,
     asyncStatusQueryKeys.attendanceMatrix,
     asyncStatusQueryKeys.sessions,
     asyncStatusQueryKeys.lecture,

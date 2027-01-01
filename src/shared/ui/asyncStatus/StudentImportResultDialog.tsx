@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, FileCheck2, RotateCcw, UsersRound } from "lucide-react";
 
+import EnrollmentNoticeResults from "@/shared/ui/enrollment/EnrollmentNoticeResults";
 import { Button } from "@/shared/ui/ds";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
 import type {
@@ -64,6 +65,7 @@ function FailedRow({ item }: { item: StudentImportFailedRow }) {
 }
 
 export default function StudentImportResultDialog({ result, onClose }: Props) {
+  const course = result.course;
   const isEnrollment = result.kind === "enrollment";
   const preservedCount = result.withdrawnSessionPreservedCount ?? 0;
   const successfulCount = result.createdCount + result.restoredCount;
@@ -83,7 +85,7 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
         title={(
           <span className={styles.title}>
             <FileCheck2 aria-hidden size={24} />
-            {isEnrollment ? "수강 등록 결과" : "학생 등록 결과"}
+            {course ? "강의 등록 결과" : isEnrollment ? "수강 등록 결과" : "학생 등록 결과"}
           </span>
         )}
         description="엑셀의 각 행이 어떻게 처리됐는지 한눈에 확인할 수 있습니다."
@@ -91,23 +93,32 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
       <ModalBody>
         <div className={styles.body}>
           <div className={styles.totalLine}>
-            <span>처리 완료</span>
+            <span className="min-w-0 break-all">{course ? course.title : "처리 완료"}</span>
             <strong>전체 {result.total.toLocaleString()}명</strong>
           </div>
 
           <div className={styles.summary} aria-label="등록 결과 요약">
-            <SummaryCard label={isEnrollment ? "수강 등록" : "신규 등록"} value={result.createdCount} tone="created" />
+            {course && <SummaryCard label="수강 추가" value={course.enrolled} tone="created" />}
+            <SummaryCard label={course ? "신규 계정" : isEnrollment ? "수강 등록" : "신규 등록"} value={result.createdCount} tone="created" />
             {isEnrollment && result.sessionEnrolledCount !== undefined && (
               <SummaryCard label="차시 등록" value={result.sessionEnrolledCount} tone="neutral" />
             )}
             {isEnrollment && preservedCount > 0 && (
               <SummaryCard label="차시 퇴원 유지" value={preservedCount} tone="existing" />
             )}
-            {!isEnrollment && <SummaryCard label="복원" value={result.restoredCount} tone="neutral" />}
-            {!isEnrollment && <SummaryCard label="이미 등록" value={result.duplicateCount} tone="existing" />}
+            {!isEnrollment && !course && <SummaryCard label="복원" value={result.restoredCount} tone="neutral" />}
+            {course && <SummaryCard label="이미 수강" value={course.already} tone="existing" />}
+            {!isEnrollment && !course && <SummaryCard label="이미 등록" value={result.duplicateCount} tone="existing" />}
             <SummaryCard label="확인 필요" value={result.failedCount} tone="failed" />
           </div>
 
+          {course && <>
+            <p className={styles.legacyNote}>수강 추가 {course.enrolled}명 중 신규 학생은 {result.createdCount}명, 기존 학생은 {result.duplicateCount}명입니다. 차시와 출결은 변경하지 않았습니다.</p>
+            {course.enrolled > 0 && <details className="mb-4">
+              <summary className="cursor-pointer py-2 text-sm font-semibold">첫 수강 안내 확인 · 학생 {course.studentNotice === "auto" ? "첫 수강만" : "미발송"} · 학부모 {course.parentNotice === "auto" ? "첫 수강만" : "미발송"}</summary>
+              <EnrollmentNoticeResults lecture={course.lecture} requestId={course.requestId} />
+            </details>}
+          </>}
           <p className={styles.legacyNote}>
             행별 목록은 유형별 최대 500명의 표본이며, 위 요약은 전체 처리 건수입니다.
           </p>
@@ -119,8 +130,8 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
                   <CheckCircle2 aria-hidden size={18} />
                 </span>
                 <span>
-                  <strong id="student-import-success-title">등록 완료</strong>
-                  <small>{isEnrollment ? "기존 수강을 포함한 학생 수" : "새 계정과 복원된 계정"}</small>
+                  <strong id="student-import-success-title">{course ? "신규 학생 수강 추가" : "등록 완료"}</strong>
+                  <small>{course ? "학생 명부에 새로 등록" : isEnrollment ? "기존 수강을 포함한 학생 수" : "새 계정과 복원된 계정"}</small>
                 </span>
                 <b>{successfulCount.toLocaleString()}명</b>
               </header>
@@ -164,14 +175,14 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
                   <UsersRound aria-hidden size={18} />
                 </span>
                 <span>
-                  <strong id="student-import-existing-title">이미 등록된 학생</strong>
+                  <strong id="student-import-existing-title">{course ? "기존 학생 수강 추가" : "이미 등록된 학생"}</strong>
                   <small>기존 계정은 변경하지 않음</small>
                 </span>
                 <b>{result.duplicateCount.toLocaleString()}명</b>
               </header>
               <div className={styles.listViewport}>
                 {result.duplicateRows.length === 0 ? (
-                  <EmptyRows>{result.duplicateCount > 0 ? "중복 건수는 확인되었으나 행별 상세 목록이 제공되지 않았습니다." : "중복으로 확인된 학생이 없습니다."}</EmptyRows>
+                  <EmptyRows>{result.duplicateCount > 0 ? "중복 건수는 확인되었으나 행별 상세 목록이 제공되지 않았습니다." : course ? "추가된 기존 학생이 없습니다." : "중복으로 확인된 학생이 없습니다."}</EmptyRows>
                 ) : (
                   <ul className={styles.rows}>
                     {result.duplicateRows.map((item, index) => (
@@ -220,7 +231,7 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
           {result.failedCount > 0 && (
             <div className={styles.retryHint}>
               <RotateCcw aria-hidden size={16} />
-              {isEnrollment
+              {isEnrollment || course
                 ? "제외된 행의 입력과 학생 명부를 확인한 뒤 해당 행만 다시 업로드해 주세요. 완료된 수강 등록은 유지됩니다."
                 : "실패한 행만 수정해 다시 업로드해도 이미 등록된 학생 정보는 덮어쓰지 않습니다."}
             </div>

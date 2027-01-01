@@ -68,6 +68,10 @@ function pollAiWorkerTask(
   const generation = readAuthTokenEnvelopeSafely()?.generation;
   const sessionGeneration = asyncStatusStore.getSessionGeneration();
   if (!tenantScope || !generation) return;
+  if (task.meta?.coursePreviewId && task.meta.courseGeneration !== generation) {
+    asyncStatusStore.removeTask(task.id);
+    return;
+  }
   const key = `${tenantScope}:${generation}:${task.id}`;
   const isCurrent = () => cohort.isCurrent()
     && getTenantCodeForApiRequest() === tenantScope

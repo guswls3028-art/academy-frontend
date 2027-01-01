@@ -648,6 +648,13 @@ export async function bulkCreateStudents(
   return res.data as { created: number; failed: Array<{ row: number; name: string; error: string }>; total: number };
 }
 
+export function appendRegistrationPasswords(form: FormData, passwordSettings: RegistrationPasswordChoice) {
+  form.append("password_mode", passwordSettings.initialPasswordMode ?? "");
+  form.append("initial_password", passwordSettings.initialPassword);
+  form.append("parent_initial_password_mode", passwordSettings.parentInitialPasswordMode ?? "");
+  form.append("parent_initial_password", passwordSettings.parentInitialPassword);
+}
+
 /** 학생 엑셀 일괄 등록 — 워커 전담. 파일 업로드 → excel_parsing job → 폴링으로 완료 대기 */
 export async function uploadStudentBulkFromExcel(
   file: File,
@@ -656,10 +663,7 @@ export async function uploadStudentBulkFromExcel(
   const form = new FormData();
   form.append("file", file);
   if (!("mode" in passwordSettings)) {
-    form.append("password_mode", passwordSettings.initialPasswordMode ?? "");
-    form.append("initial_password", passwordSettings.initialPassword);
-    form.append("parent_initial_password_mode", passwordSettings.parentInitialPasswordMode ?? "");
-    form.append("parent_initial_password", passwordSettings.parentInitialPassword);
+    appendRegistrationPasswords(form, passwordSettings);
   } else {
     form.append("password_mode", passwordSettings.mode);
     form.append("initial_password", passwordSettings.mode === "fixed" ? passwordSettings.fixedPassword : "");

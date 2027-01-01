@@ -54,17 +54,17 @@ function Recipient({ role, notice, lecture, requestId }: {
   </div>;
 }
 
-export default function EnrollmentNoticeResults({ lecture, confirmed }: { lecture: number; confirmed?: RegistrationReceipt }) {
+export default function EnrollmentNoticeResults({ lecture, confirmed, requestId = confirmed?.request_id }: { lecture: number; confirmed?: RegistrationReceipt; requestId?: string }) {
   const scope = useRegistrationScope(lecture);
   const polling = useRef({ requestId: "", until: 0 });
   const latestKey = notificationQueryKeys.registration(scope);
-  const heading = confirmed ? "이번 강의 등록 알림톡 결과" : "최근 등록 알림톡 결과";
+  const heading = requestId ? "이번 강의 등록 알림톡 결과" : "최근 등록 알림톡 결과";
   const result = useQuery({
-    queryKey: confirmed ? [...latestKey, confirmed.request_id] : latestKey,
+    queryKey: requestId ? [...latestKey, requestId] : latestKey,
     initialData: confirmed,
     queryFn: async () => {
-      const receipt = await fetchRegistrationReceipt(lecture, confirmed?.request_id);
-      if (confirmed && receipt?.request_id !== confirmed.request_id) throw new Error("이번 등록 결과를 확인하지 못했습니다.");
+      const receipt = await fetchRegistrationReceipt(lecture, requestId);
+      if (requestId && receipt?.request_id !== requestId) throw new Error("이번 등록 결과를 확인하지 못했습니다.");
       if (receipt && polling.current.requestId !== receipt.request_id) {
         polling.current = { requestId: receipt.request_id, until: Date.now() + 120_000 };
       }
@@ -79,6 +79,7 @@ export default function EnrollmentNoticeResults({ lecture, confirmed }: { lectur
         ? 15_000 : false;
     },
   });
+  if (requestId && scope && result.isLoading) return <p role="status">발송 결과를 조회하고 있습니다.</p>;
   if (!scope || (!result.data && !result.isError)) return null;
   const receipt = result.data;
   return <section className={styles.results} aria-label={heading}>
