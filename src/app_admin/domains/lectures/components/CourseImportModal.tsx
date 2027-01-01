@@ -17,6 +17,7 @@ import { feedback } from "@/shared/ui/feedback/feedback";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
+import { adminLectureQueryKeys } from "../queryKeys";
 import LectureEnrollExcelModal from "./LectureEnrollExcelModal";
 import CourseImportReview from "./CourseImportReview";
 import styles from "./CourseImport.module.css";
@@ -69,7 +70,7 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
   useEffect(() => () => { version.current++; }, []);
 
   const review = useQuery({
-    queryKey: ["course-import-preview", storageKey, previewId],
+    queryKey: adminLectureQueryKeys.courseImportPreview(storageKey, previewId),
     enabled: !!previewId && !busy && (open || !!pending),
     queryFn: ({ signal }) => readCoursePreview(lectureId, previewId, { ...registrationSession(), signal }),
     retry: false,

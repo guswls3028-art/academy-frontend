@@ -33,6 +33,7 @@ export const adminLectureQueryKeys = {
   olderSessionRoster: (lectureId: number, sessionId: number, earlierIds: number[]) =>
     ["session-roster-older", lectureId, sessionId, earlierIds] as const,
   sessionVideos: (sessionId: number | null | undefined) => ["session-videos", sessionId] as const,
+  courseImportPreview: (scope: string | null, previewId: string) => ["course-import-preview", scope, previewId] as const,
   lectureEnrollStudents: (lectureId: number, search: string, page: number, filters: object = {}) =>
     ["lecture-enroll-students", lectureId, search, page, filters] as const,
   sessionEnrollModalStudents: ["session-enroll-modal-students"] as const,
