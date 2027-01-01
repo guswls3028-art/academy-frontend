@@ -1,5 +1,6 @@
 import { useAuthContext } from "@/auth/context/AuthContext";
 import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "./jeongseongwon";
 import { hasLearningFeatures } from "./learningFeatures";
 
 export function useReviewChatAccess() {
@@ -9,6 +10,8 @@ export function useReviewChatAccess() {
   const role = user?.tenantRole;
   return {
     user, isLoading, error, refetch,
+    ownerOnly: role === "student" && isJeongseongwon(program),
+    manageStudentPolicy: role === "owner" && isJeongseongwon(program),
     student: review && (role === "student" || role === "parent"),
     staff: review && (role === "owner" || role === "admin" || role === "teacher" || role === "staff"),
   };

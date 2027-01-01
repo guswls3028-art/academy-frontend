@@ -110,10 +110,11 @@ export async function bulkCreateEnrollments(
 export async function lectureEnrollFromExcelUpload(
   lectureId: number,
   file: File,
-  options?: { sessionId?: number }
+  options: { worksheetName: string; sessionId?: number }
 ) {
   const form = new FormData();
   form.append("file", file);
+  form.append("worksheet_name", options.worksheetName);
   form.append("lecture_id", String(lectureId));
   if (options?.sessionId != null) {
     form.append("session_id", String(options.sessionId));

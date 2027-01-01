@@ -2312,6 +2312,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/review-chat/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["community_review_chat_settings_retrieve"];
+        put: operations["community_review_chat_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/scope-nodes/": {
         parameters: {
             query?: never;
@@ -3597,7 +3613,7 @@ export interface paths {
          * @description 강의 엑셀 수강등록 — 워커 전담.
          *     API는 파일 수신 → R2 엑셀 버킷 업로드 → SQS EXCEL_PARSING job 등록만 수행하며,
          *     파싱·등록 로직은 워커에서만 실행됩니다 (구조적으로 API에서 동기 처리 불가).
-         *     POST: multipart/form-data — file (엑셀), lecture_id, session_id(선택)
+         *     POST: multipart/form-data — file (엑셀), lecture_id, session_id(선택), worksheet_name(명단 시트)
          *     학생 명부에 이미 등록된 학생만 학생번호 exact 우선, 학생번호가 없으면
          *     exact 이름·정규화 학부모 전화번호로 매칭합니다.
          *     응답: { "job_id": str } → 클라이언트는 excel_job_status 로 폴링.
@@ -7116,6 +7132,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["lectures_sessions_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/lectures/sessions/{id}/attendance-roster/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lectures_sessions_attendance_roster_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/lectures/sessions/{id}/schedules/": {
@@ -15196,6 +15228,11 @@ export interface components {
             start_time: string;
             work_type: string;
         };
+        AttendanceRosterStudent: {
+            enrollment_id: number;
+            schedule_id: number | null;
+            student_name: string;
+        };
         /**
          * @description * `online` - Online
          *     * `offline` - Offline
@@ -16588,6 +16625,7 @@ export interface components {
             file: string;
             lecture_id: number;
             session_id?: number;
+            worksheet_name?: string;
         };
         EnrollmentNoticeDelivery: {
             log_id: number | null;
@@ -17753,6 +17791,12 @@ export interface components {
             /** Format: int64 */
             round_unit_percent?: number;
         };
+        /**
+         * @description * `pending` - pending
+         *     * `attention` - attention
+         * @enum {string}
+         */
+        HomeworkProgressRefreshEnum: "pending" | "attention";
         HomeworkRequest: {
             /**
              * @description 비어 있으면 차시 공통 과제 정책을 사용한다.
@@ -18410,13 +18454,15 @@ export interface components {
             start_time: string;
         };
         LectureSession: {
-            readonly attendance_filled: number;
+            readonly attendance_filled?: number;
+            readonly attendance_roster_difference?: number;
+            readonly attendance_roster_total?: number;
             /**
-             * @description 진척률 표시용 분모. include_progress 컨텍스트가 켜진 경우에만 계산.
-             *     - section이 있으면: 해당 section의 ACTIVE class_assignments 수
-             *     - 없으면: lecture의 ACTIVE enrollments 수
+             * @description 기존 진척률 분모. 날짜별 수업일 배정, 분반, 강의 순으로 활성 수강 범위를 적용한다.
+             *     실제 미입력은 date와 include_progress=1로 조회한 attendance_unset을 사용한다.
              */
-            readonly attendance_total: number | null;
+            readonly attendance_total?: number | null;
+            readonly attendance_unset?: number;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date */
@@ -20379,7 +20425,7 @@ export interface components {
             /** Format: date */
             date?: string | null;
             insert_after_order?: number | null;
-            lecture?: number;
+            lecture: number;
             order?: number | null;
             regular_order?: number | null;
             /** @description 반별 차시 (section_mode=true). null이면 반 무관 공통 차시. */
@@ -21947,12 +21993,15 @@ export interface components {
             sheet: number;
         };
         QuestionImageList: {
+            can_add: boolean;
+            explanation_uses_problem_source: boolean;
             items: components["schemas"]["QuestionImageRow"][];
             sources: string[];
             status: string;
         };
         QuestionImageRow: {
             explanation_image_url: string;
+            explanation_page_index: number | null;
             id: number;
             image_version: string;
             number: number;
@@ -22531,6 +22580,7 @@ export interface components {
             last_read_id: number;
         };
         ReviewChatRoomData: {
+            can_send?: boolean;
             id: string;
             kind: components["schemas"]["ReviewChatRoomDataKindEnum"];
             last_message: components["schemas"]["ReviewChatMessageData"] | null;
@@ -22549,6 +22599,14 @@ export interface components {
         ReviewChatRoomDataKindEnum: "direct" | "lecture" | "section" | "staff";
         ReviewChatRoomList: {
             rooms: components["schemas"]["ReviewChatRoomData"][];
+        };
+        ReviewChatSettings: {
+            allow_group_messages: boolean;
+            version: number;
+        };
+        ReviewChatSettingsRequest: {
+            allow_group_messages: boolean;
+            version: number;
         };
         ReviewExamReport: {
             cumulative_leaders?: number[];
@@ -23634,6 +23692,7 @@ export interface components {
             exam_not_submitted_count: number;
             exam_total?: components["schemas"]["SessionAssessmentTotal"];
             exams: components["schemas"]["ExamScoreBlock"][];
+            homework_progress_refresh?: (components["schemas"]["HomeworkProgressRefreshEnum"] | components["schemas"]["NullEnum"]) | null;
             homework_total?: components["schemas"]["SessionAssessmentTotal"];
             homeworks: components["schemas"]["HomeworkScoreBlock"][];
             lecture_chip_label?: string | null;
@@ -23780,6 +23839,13 @@ export interface components {
          * @enum {string}
          */
         SourceTypeEnum: "s3" | "youtube";
+        StaffAttendanceRoster: {
+            /** Format: date */
+            date: string;
+            roster_difference: components["schemas"]["AttendanceRosterStudent"][];
+            session_id: number;
+            unset: components["schemas"]["UnsetAttendanceStudent"][];
+        };
         /**
          * @description * `notice` - 공지사항
          *     * `resource` - 자료실
@@ -24877,6 +24943,20 @@ export interface components {
             entry_session_id?: number | null;
             expected_attempt_count?: number | null;
         };
+        StudentExcelUploadAccepted: {
+            readonly job_id: string;
+            readonly status: components["schemas"]["EnrollmentExcelUploadAcceptedStatusEnum"];
+        };
+        StudentExcelUploadRequest: {
+            /** Format: binary */
+            file: string;
+            initial_password?: string;
+            initial_password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            parent_initial_password?: string;
+            parent_initial_password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            worksheet_name?: string;
+        };
         StudentFee: {
             /**
              * Format: int64
@@ -25938,6 +26018,12 @@ export interface components {
          * @enum {string}
          */
         TypeEnum: "exam" | "homework";
+        UnsetAttendanceStudent: {
+            attendance_id: number;
+            enrollment_id: number;
+            schedule_id: number | null;
+            student_name: string;
+        };
         VideoBulkPolicyRequest: {
             allow_skip?: boolean;
             /** Format: double */
@@ -30273,6 +30359,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewChatReadResult"];
+                };
+            };
+        };
+    };
+    community_review_chat_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatSettings"];
+                };
+            };
+        };
+    };
+    community_review_chat_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewChatSettingsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewChatSettingsRequest"];
+                "multipart/form-data": components["schemas"]["ReviewChatSettingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewChatSettings"];
                 };
             };
         };
@@ -38348,7 +38478,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["PatchedLectureSessionRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["PatchedLectureSessionRequest"];
@@ -38362,6 +38492,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LectureSession"];
+                };
+            };
+        };
+    };
+    lectures_sessions_attendance_roster_retrieve: {
+        parameters: {
+            query: {
+                date: string;
+                schedule?: number;
+            };
+            header?: never;
+            path: {
+                /** @description session을 식별하는 고유한 정수 값. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAttendanceRoster"];
                 };
             };
         };
@@ -47855,18 +48010,16 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StudentDetailRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["StudentDetailRequest"];
-                "multipart/form-data": components["schemas"]["StudentDetailRequest"];
+                "multipart/form-data": components["schemas"]["StudentExcelUploadRequest"];
             };
         };
         responses: {
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudentDetail"];
+                    "application/json": components["schemas"]["StudentExcelUploadAccepted"];
                 };
             };
         };

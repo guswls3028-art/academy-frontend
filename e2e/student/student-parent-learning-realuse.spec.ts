@@ -34,6 +34,7 @@ import { emitLearningFlowFailure, verifyAttendanceExcel, type LearningFlowPhase 
 import { verifyStudentLearningSummary } from "../helpers/studentLearningSummary";
 import { guardUnmockedYouTubeRequests, installYouTubeSdkFixture } from "../helpers/youtubeSdkFixture";
 import { cleanupExcelEnrollment, verifyExcelEnrollment, type ExcelEnrollmentState } from "./excelEnrollmentRealuse";
+import { verifyFirstLessonRecovery } from "./firstLessonRecoveryRealuse";
 import { verifyWithdrawnSessionVideos, type SessionVideoFixture } from "./withdrawnSessionVideosRealuse";
 
 test.setTimeout(300_000);
@@ -394,7 +395,7 @@ async function seedLearningGraph(request: APIRequestContext, adminAccess: string
     await enrollmentPage.getByLabel("강의명 *", { exact: true }).fill(`${lectureTitle} 수정 전`);
     await enrollmentPage.getByLabel("강사 *", { exact: true }).fill("QA학습");
     await enrollmentPage.getByLabel("과목 *", { exact: true }).fill("수학");
-    await enrollmentPage.getByLabel("수업 시간 *", { exact: true }).fill("19:00~21:00");
+    await enrollmentPage.getByLabel("수업 시간 *", { exact: true }).fill("19:00~20:30");
     await enrollmentPage.getByLabel("강의 딱지 2글자", { exact: true }).fill("학습");
     await enrollmentPage.getByLabel("시작일", { exact: true }).fill(todayKst);
     await enrollmentPage.getByLabel("종료일", { exact: true }).fill(todayKst);
@@ -428,8 +429,22 @@ async function seedLearningGraph(request: APIRequestContext, adminAccess: string
   await expect(editor.getByLabel("과목 (필수)")).toHaveValue("수학");
   await expect(editor.getByLabel("담당 강사 (필수)")).toContainText("QA학습");
   await expect(editor.getByLabel("설명", { exact: true })).toHaveValue("qa-* student/parent learning projection");
+  const endTime = editor.getByRole("button", { name: "종료 시간 선택", exact: true });
+  const timePicker = enrollmentPage.getByRole("dialog", { name: "시간 선택", exact: true });
+  const timeInput = timePicker.getByLabel("분 단위 직접 입력");
+  await endTime.click();
+  await expect(timeInput).toHaveValue("20:30");
+  await timePicker.locator(".time-picker__list").hover();
+  await enrollmentPage.mouse.wheel(0, 80);
+  await expect(timeInput).toHaveValue("21:00");
+  await timePicker.getByRole("button", { name: "적용", exact: true }).click();
+  await expect(endTime).toHaveText("오후 9:00");
   await editor.screenshot({ path: testInfo.outputPath("lecture-edit-desktop.png") });
   await enrollmentPage.setViewportSize({ width: 390, height: 844 });
+  await editor.getByRole("button", { name: "시작 시간 선택", exact: true }).click();
+  await expect(timeInput).toHaveValue("19:00");
+  await timePicker.getByRole("button", { name: "적용", exact: true }).click();
+  await expect(endTime).toHaveText("오후 9:00");
   await editor.getByLabel("강의 이름 (필수)").fill(lectureTitle);
   await editor.getByRole("button", { name: "종료일 지우기", exact: true }).click();
   await assertNoHorizontalOverflow(enrollmentPage);
@@ -444,6 +459,11 @@ async function seedLearningGraph(request: APIRequestContext, adminAccess: string
   expect(persisted).toMatchObject({ title: lectureTitle, name: "QA학습", subject: "수학", end_date: null, chip_label: "학습", color: "#0f766e", lecture_time: "19:00~21:00" });
   await enrollmentPage.reload({ waitUntil: "domcontentloaded" });
   await expect(enrollmentPage.getByRole("link", { name: `${lectureTitle} 강의 열기`, exact: true })).toBeVisible();
+
+  await enrollmentPage.getByRole("button", { name: `${lectureTitle} 설정`, exact: true }).click();
+  await enrollmentPage.getByRole("menuitem", { name: "강의 수정", exact: true }).click();
+  await expect(endTime).toHaveText("오후 9:00");
+  await editor.getByRole("button", { name: "취소", exact: true }).click();
 
   // Exercise the staff entry before any session exists, then consume the same
   // persisted enrollments throughout teacher/student/parent learning checks.
@@ -764,6 +784,8 @@ test.describe.serial("[real-use] 학생/학부모 학습 projection", () => {
       // Remove only the auxiliary Excel graph before the original learning projections.
       await gotoAndSettle(enrollmentPage, `${QA_BASE}/workspace/lectures/${created.lectureId}`);
       await cleanupExcelEnrollment(request, admin.access, created.excel);
+      await test.step("등록 응답 유실 후 차시 배정과 첫 출결을 저장하고 다시 확인", () =>
+        verifyFirstLessonRecovery(enrollmentPage, request, admin.access, primary, todayKst));
       enrollmentBoundary.assertClean();
       enrollmentBrowser.assertZeroDefects();
     } finally {

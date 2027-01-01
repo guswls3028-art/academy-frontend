@@ -659,9 +659,11 @@ export function appendRegistrationPasswords(form: FormData, passwordSettings: Re
 export async function uploadStudentBulkFromExcel(
   file: File,
   passwordSettings: StudentInitialPasswordSettings | RegistrationPasswordChoice,
+  worksheetName: string,
 ): Promise<{ job_id: string; status: string }> {
   const form = new FormData();
   form.append("file", file);
+  form.append("worksheet_name", worksheetName);
   if (!("mode" in passwordSettings)) {
     appendRegistrationPasswords(form, passwordSettings);
   } else {

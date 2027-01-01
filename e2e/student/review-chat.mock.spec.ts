@@ -25,7 +25,7 @@ function syntheticChat(tenant: string) {
       const items = streams.get(id) ?? [];
       const last = items[items.length - 1];
       return { id, kind: id === "lecture-7" ? "lecture" : "direct", title: id === "lecture-7" ? "QA 영어반" : role === "student" ? name.teacher : id === "direct-2" ? "QA 학생 둘" : name.student,
-        peer_role: id === "lecture-7" ? null : role === "student" ? "teacher" : "student", lecture_id: id === "lecture-7" ? 7 : null,
+        peer_role: id === "lecture-7" ? null : role === "student" ? (tenant === "jeongseongwon-lab" ? "owner" : "teacher") : "student", lecture_id: id === "lecture-7" ? 7 : null,
         last_message: last ? render(last) : null, unread_count: items.filter(item => item.sender_role !== role && item.id > (read.get(role + id) ?? 0)).length };
     };
     await page.route("**/api/v1/**", async route => {
@@ -197,6 +197,148 @@ test.describe("학원별 대화방", () => {
     await expect(input).toHaveValue("두 번째 공지 작성 중");
   });
 
+  for (const width of [390, 1366]) test(`정성원영어 학생 메시지 설정 저장·변경 충돌·허용 취소 ${width}px`, async ({ page, browser }, info) => {
+    const viewport = { width, height: 900 };
+    await page.setViewportSize(viewport);
+    const install = syntheticChat("jeongseongwon-lab");
+    const admin = await install(page, "teacher");
+    let policy = { version: 0, allow_group_messages: false };
+    let saves = 0;
+    await page.route("**/api/v1/core/me/", route => route.fulfill({ json: {
+      id: 12, name: "QA 원장", username: "qa-owner", tenantRole: "owner", is_staff: true, must_change_password: false,
+    } }));
+    await page.route("**/review-chat/settings/", route => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (req.method() === "PUT") {
+        const input = req.postDataJSON();
+        expect(input.version).toBe(policy.version);
+        expect(Object.keys(input).sort()).toEqual(["allow_group_messages", "version"]);
+        saves++;
+        if (saves === 1) {
+          policy = { ...policy, version: 1 };
+          return route.fulfill({ status: 409, json: { detail: "새 설정이 있습니다." } });
+        }
+        if (saves === 2) return route.fulfill({ status: 503, json: { detail: "잠시 후 다시 저장해 주세요." } });
+        policy = { ...input, version: input.version + 1 };
+      }
+      return route.fulfill({ json: policy });
+    });
+    await page.goto(admin + (width === 390 ? "/workspace/mobile/chat" : "/workspace/message"), { waitUntil: "domcontentloaded" });
+    const open = page.getByRole("button", { name: "학생 메시지 설정", exact: true });
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "학생 메시지 설정" });
+    const group = dialog.getByRole("switch", { name: "반 단체방에서 학생 발신 허용" });
+    const save = dialog.getByRole("button", { name: "설정 저장" });
+    await expect(dialog.getByText(/1:1 메시지는 항상 정성원 선생님께만/)).toBeVisible();
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    await expect(group).not.toBeChecked();
+    await expect(save).toBeDisabled();
+    await group.click();
+    await save.click();
+    await expect(dialog.getByRole("alert")).toContainText("다른 곳에서 설정을 변경했습니다");
+    await expect(save).toBeDisabled();
+    await dialog.getByRole("button", { name: "최신 설정 불러오기" }).click();
+    await group.click();
+    await expect(dialog.getByText(/해당 단체방의 학생과 교직원/)).toBeVisible();
+    await save.click();
+    await expect(dialog.getByRole("alert")).toContainText("잠시 후 다시 저장해 주세요.");
+    await expect(group).toBeChecked();
+    await save.click();
+    await expect(dialog.getByRole("status")).toContainText("저장했습니다");
+    expect(policy).toEqual({ version: 2, allow_group_messages: true });
+    await dialog.getByRole("button", { name: "닫기" }).click();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open.click();
+    await expect(group).toBeChecked();
+    await expect(dialog).toBeInViewport({ ratio: 0.99 });
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`student-policy-${width}.png`), animations: "disabled" });
+
+    const context = await browser.newContext({ viewport, serviceWorkers: "block" });
+    try {
+      const student = await context.newPage();
+      const origin = await install(student, "student");
+      await student.route("**/review-chat/rooms/", route => route.fulfill({ json: { rooms: [
+        { id: "direct-31", title: "QA 실장", kind: "direct", peer_role: "admin", unread_count: 0, can_send: true },
+        { id: "lecture-7", title: "QA 영어반", kind: "lecture", unread_count: 0, can_send: policy.allow_group_messages },
+      ] } }));
+      await student.route("**/review-chat/contacts/**", route => route.fulfill({ json: { contacts: [
+        { member_id: 25, name: "QA 원장", role: "owner" },
+        { member_id: 31, name: "QA 실장", role: "admin", can_send: true },
+      ], has_more: false } }));
+      await student.goto(origin + "/student/messages", { waitUntil: "domcontentloaded" });
+      await student.getByRole("button", { name: "새 대화", exact: true }).click();
+      const picker = student.getByRole("region", { name: "새 대화" });
+      await expect(picker.getByRole("button", { name: "정성원 선생님과 대화 시작" })).toBeVisible();
+      await expect(picker.getByRole("button", { name: /QA 실장/ })).toHaveCount(0);
+      await picker.getByRole("button", { name: "닫기" }).click();
+      await student.getByRole("button", { name: /QA 실장/ }).click();
+      const thread = student.getByRole("region", { name: "QA 실장 대화" });
+      await expect(thread.getByText(/읽을 수만 있어요/)).toBeVisible();
+      await expect(thread.getByRole("textbox")).toHaveCount(0);
+      await thread.getByRole("button", { name: "대화 목록으로" }).click();
+      await student.getByRole("button", { name: /QA 영어반/ }).click();
+      const classroom = student.getByRole("region", { name: "QA 영어반 대화" });
+      const input = classroom.getByRole("textbox", { name: "메시지 내용" });
+      await input.fill("열린 단체방에서 보낸 글");
+      await input.press("Enter");
+      await classroom.getByRole("button", { name: "다시 보내기" }).click();
+      await expect(classroom.locator("article p")).toHaveText("열린 단체방에서 보낸 글");
+
+      await group.click();
+      await save.click();
+      await expect(dialog.getByRole("status")).toContainText("저장했습니다");
+      expect(policy).toEqual({ version: 3, allow_group_messages: false });
+      await student.reload({ waitUntil: "domcontentloaded" });
+      await expect(classroom.getByText(/읽을 수만 있어요/)).toBeVisible();
+      await expect(classroom.locator("article p")).toHaveText("열린 단체방에서 보낸 글");
+      await expect(input).toHaveCount(0);
+      await expect(student.getByRole("button", { name: "학생 메시지 설정" })).toHaveCount(0);
+    } finally { await context.close(); }
+  });
+
+  for (const width of [390, 1366]) test(`정성원영어 학생의 발신 대상과 이전 대화 ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 880 });
+    const origin = await syntheticChat("jeongseongwon-lab")(page, "student");
+    const room = { id: "direct-1", title: "QA 원장", kind: "direct", peer_role: "owner", unread_count: 0, can_send: true };
+    const rooms = [
+      { ...room, id: "direct-7", title: "QA 조교", peer_role: "staff", can_send: undefined },
+      { ...room, id: "direct-8", title: "QA 이전 원장", can_send: false },
+    ];
+    let opens = 0, lookups = 0;
+    await page.route("**/review-chat/rooms/", route => route.fulfill({ json: { rooms } }));
+    await page.route("**/review-chat/contacts/**", route => route.fulfill({ json: { contacts: [
+      { member_id: 72, role: "admin", name: "QA 실장" }, { member_id: 73, role: "staff", name: "QA 조교" },
+      ...(lookups++ ? [{ member_id: 71, role: "owner", name: "QA 원장" }] : []),
+    ], has_more: false } }));
+    await page.route("**/review-chat/direct/", route => {
+      expect(route.request().postDataJSON()).toEqual({ member_ids: [71] });
+      opens++;
+      rooms.push(room);
+      return route.fulfill({ json: { rooms: [room] } });
+    });
+    await page.goto(origin + "/student/messages", { waitUntil: "domcontentloaded" });
+    for (const title of [/QA 조교/, /QA 이전 원장/]) {
+      await page.getByRole("button", { name: title }).click();
+      await expect(page.getByText(/메시지를 읽을 수만 있어요/)).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "메시지 내용" })).toHaveCount(0);
+      await page.getByRole("button", { name: "대화 목록으로" }).click();
+    }
+    await page.getByRole("button", { name: "새 대화", exact: true }).click();
+    const picker = page.getByRole("region", { name: "새 대화" });
+    await expect(picker.getByRole("alert")).toContainText("선생님 계정을 확인하지 못했습니다.");
+    await picker.getByRole("button", { name: "다시 시도" }).click();
+    const start = picker.getByRole("button", { name: "정성원 선생님과 대화 시작" });
+    await expect(start).toBeVisible();
+    await expect(picker).not.toContainText(/QA 조교|QA 실장/);
+    await page.screenshot({ path: info.outputPath(`owner-${width}.png`), animations: "disabled" });
+    await start.click();
+    await expect(page.getByRole("textbox", { name: "메시지 내용" })).toBeVisible();
+    expect(opens).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
   for (const width of [1366, 1100, 390, 320]) {
     test(width + "px 학생과 교직원 대화·읽음·응답 유실 후 재전송", async ({ browser, page }, testInfo) => {
       const install = syntheticChat(width === 320 ? "hakwonplus" : "jeongseongwon-lab");
@@ -210,6 +352,7 @@ test.describe("학원별 대화방", () => {
         await page.goto(teacher + (width === 390 ? "/workspace/mobile/chat" : "/workspace/message"), { waitUntil: "domcontentloaded" });
         const compose = page.getByRole("button", { name: "새 대화", exact: true });
         await expect(compose).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByRole("button", { name: "학생 메시지 설정" })).toHaveCount(0);
         const filter = page.getByRole("group", { name: "대화방 분류" });
         await filter.getByRole("button", { name: "학부모" }).click();
         await expect(page.getByRole("button", { name: /QA 보호자/ })).toBeVisible();
@@ -266,10 +409,15 @@ test.describe("학원별 대화방", () => {
         await expect(student.locator('[aria-label="안 읽은 메시지 1개"]')).toHaveCount(0);
         await student.getByRole("button", { name: /QA 영어반/ }).click();
         const classroom = student.getByRole("region", { name: "QA 영어반 대화", exact: true });
-        const classMessage = "반 과제도 제출했습니다.";
-        await classroom.getByRole("textbox", { name: "메시지 내용" }).fill(classMessage);
-        await classroom.getByRole("button", { name: "보내기", exact: true }).click();
-        await expect(classroom.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+        const classMessage = width === 320 ? "반 과제도 제출했습니다." : "반 과제 공지입니다.";
+        if (width === 320) {
+          await classroom.getByRole("textbox", { name: "메시지 내용" }).fill(classMessage);
+          await classroom.getByRole("button", { name: "보내기", exact: true }).click();
+          await expect(classroom.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+        } else {
+          await expect(classroom.getByText(/메시지를 읽을 수만 있어요/)).toBeVisible();
+          await expect(classroom.getByRole("textbox", { name: "메시지 내용" })).toHaveCount(0);
+        }
         await page.reload({ waitUntil: "domcontentloaded" });
         const teacherDirect = page.getByRole("region", { name: "QA 학생 대화", exact: true });
         await expect(teacherDirect.locator("article p").filter({ hasText: "확인했습니다." })).toBeVisible();
@@ -278,7 +426,17 @@ test.describe("학원별 대화방", () => {
         await expect(teacherDirect).toHaveCount(0);
         await page.getByRole("button", { name: /QA 영어반/ }).click();
         const teacherClass = page.getByRole("region", { name: "QA 영어반 대화", exact: true });
+        if (width !== 320) {
+          const announcement = teacherClass.getByRole("textbox", { name: "메시지 내용" });
+          await announcement.fill(classMessage);
+          await announcement.press("Enter");
+        }
         await expect(teacherClass.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+        if (width !== 320) {
+          await student.reload({ waitUntil: "domcontentloaded" });
+          await expect(classroom.locator("article p").filter({ hasText: classMessage })).toBeVisible();
+          await expect(classroom.getByRole("textbox", { name: "메시지 내용" })).toHaveCount(0);
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
         await page.screenshot({ path: testInfo.outputPath("review-chat-" + width + ".png"), animations: "disabled" });
       } finally { await studentContext.close(); }

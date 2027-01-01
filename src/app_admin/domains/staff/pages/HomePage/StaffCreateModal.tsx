@@ -1,4 +1,6 @@
 // PATH: src/app_admin/domains/staff/pages/HomePage/StaffCreateModal.tsx
+import { useProgram } from "@/shared/program";
+import { isJeongseongwon } from "@/shared/tenant/jeongseongwon";
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -30,6 +32,10 @@ type PermissionRole = "TEACHER" | "ASSISTANT";
 export default function StaffCreateModal({ open, onClose }: Props) {
   const qc = useQueryClient();
 
+  const { program } = useProgram();
+  const jsw = isJeongseongwon(program);
+  const positions = !jsw ? STAFF_POSITION_OPTIONS
+    : STAFF_POSITION_OPTIONS.filter(option => option.value !== "STAFF");
   const [form, setForm] = useState({
     username: "",
     password: "",
@@ -145,8 +151,8 @@ export default function StaffCreateModal({ open, onClose }: Props) {
               <strong>직위</strong>
               <span>명부와 상세 화면에 보이는 조직상의 호칭입니다.</span>
             </div>
-            <div className={styles.positionGrid} role="radiogroup" aria-label="직위 선택">
-              {STAFF_POSITION_OPTIONS.map((option) => (
+            <div className={styles.positionGrid} data-short={positions.length === 3} role="radiogroup" aria-label="직위 선택">
+              {positions.map((option) => (
                 <button
                   key={option.value}
                   type="button"
@@ -202,7 +208,7 @@ export default function StaffCreateModal({ open, onClose }: Props) {
                 data-selected={form.permission_role === "ASSISTANT" ? "true" : "false"}
                 onClick={() => setForm((previous) => ({ ...previous, permission_role: "ASSISTANT" }))}
               >
-                <strong>직원 계정</strong>
+                <strong>{jsw ? "일반 계정" : "직원 계정"}</strong>
                 <span>일반 업무·본인 출퇴근 사용</span>
               </button>
               <button
@@ -224,7 +230,7 @@ export default function StaffCreateModal({ open, onClose }: Props) {
                 onChange={(event) => setForm((previous) => ({ ...previous, is_manager: event.target.checked }))}
               />
               <span>
-                <strong>직원관리 권한</strong>
+                <strong>{jsw ? "관리 권한" : "직원관리 권한"}</strong>
                 <small>직원·시급·비용·급여 정보를 조회하고 변경할 수 있습니다.</small>
               </span>
             </label>

@@ -1,3 +1,4 @@
+import { clinicRecipientHint, type ClinicContact } from "@/shared/product/recipientDescription";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -19,6 +20,7 @@ export type ClinicParticipantActionPayload = {
 type Props = {
   action: ClinicParticipantAction;
   participantName: string;
+  contacts?: ClinicContact[];
   reminderDeadline?: number;
   withoutArrival?: boolean;
   arrivalLabel?: string;
@@ -88,6 +90,7 @@ function ActionIcon({ action }: { action: ClinicParticipantAction }) {
 export default function ClinicParticipantActionDialog({
   action,
   participantName,
+  contacts,
   reminderDeadline,
   withoutArrival = false,
   arrivalLabel,
@@ -240,6 +243,7 @@ export default function ClinicParticipantActionDialog({
                 </label>
               ))}
             </div>
+            {studentFirst && <p role="status" className={styles.note}>{clinicRecipientHint(sendTo, contacts)}</p>}
             <p className={styles.note}>승인된 공용 알림톡 양식이 없으면 발송하지 않습니다.</p>
           </fieldset>}
 

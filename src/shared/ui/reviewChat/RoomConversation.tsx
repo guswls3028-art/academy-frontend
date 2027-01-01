@@ -8,8 +8,8 @@ import styles from "./ReviewChat.module.css";
 export type Draft = { text: string; clientId: string };
 const messageClock = new Intl.DateTimeFormat("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
 
-export default function RoomConversation({ userId, room, draft, onDraft, onSent, onBack }: {
-  userId: number; room: Room; draft?: Draft; onDraft: (draft: Draft) => void; onSent: (clientId: string) => void; onBack: () => void;
+export default function RoomConversation({ userId, room, readOnly, draft, onDraft, onSent, onBack }: {
+  userId: number; room: Room; readOnly: boolean; draft?: Draft; onDraft: (draft: Draft) => void; onSent: (clientId: string) => void; onBack: () => void;
 }) {
   const cache = useQueryClient();
   const [history, setHistory] = useState<number[]>([]);
@@ -58,10 +58,13 @@ export default function RoomConversation({ userId, room, draft, onDraft, onSent,
       if (alive.current) { setHistory([]); followTail.current = true; setSendError(""); }
       await Promise.all([cache.invalidateQueries({ queryKey: messagesKey(userId, room.id) }), cache.invalidateQueries({ queryKey: roomsKey(userId) })]);
     },
-    onError: error => { if (alive.current) setSendError(getApiErrorMessage(error, "전송하지 못했습니다. 다시 시도해 주세요.")); },
+    onError: error => {
+      if (alive.current) setSendError(getApiErrorMessage(error, "전송하지 못했습니다. 다시 시도해 주세요."));
+      void cache.invalidateQueries({ queryKey: roomsKey(userId) });
+    },
   });
   function submit() {
-    if (draft?.text.trim() && !send.isPending && !current.isError) send.mutate(draft);
+    if (!readOnly && draft?.text.trim() && !send.isPending && !current.isError) send.mutate(draft);
   }
   return <section className={styles.thread} aria-label={room.title + " 대화"}>
     <div className={styles.bar}><button type="button" onClick={onBack} aria-label="대화 목록으로">← 목록</button>
@@ -76,7 +79,7 @@ export default function RoomConversation({ userId, room, draft, onDraft, onSent,
         <div ref={scrollBox} className={styles.stream} tabIndex={0} aria-label="메시지 내역" onScroll={event => {
           const box = event.currentTarget; followTail.current = box.scrollHeight - box.scrollTop - box.clientHeight < 50;
         }}>
-          {!current.data.messages.length && <p>첫 메시지를 보내세요.</p>}
+          {!current.data.messages.length && <p>{readOnly ? "아직 받은 메시지가 없습니다." : "첫 메시지를 보내세요."}</p>}
           {current.data.messages.map(message => <article key={message.id} className={message.mine ? styles.mine : styles.theirs}>
             <small>{message.mine ? "나" : message.sender_name} · <time dateTime={message.created_at}>{messageClock.format(new Date(message.created_at))}</time></small>
             <p>{message.body}</p></article>)}
@@ -84,6 +87,7 @@ export default function RoomConversation({ userId, room, draft, onDraft, onSent,
         </div>
       </>}
     {readError && <p role="alert">읽음 상태를 저장하지 못했습니다. <button type="button" onClick={() => setReadRetry(readRetry + 1)}>다시 시도</button></p>}
+    {readOnly ? <p role="status">이 대화방에서는 메시지를 읽을 수만 있어요. 새 대화에서 정성원 선생님께 보내 주세요.</p> :
     <form className={styles.composer} onSubmit={event => { event.preventDefault(); submit(); }}>
       <textarea aria-label="메시지 내용" placeholder="메시지 입력" maxLength={2000} rows={2} disabled={send.isPending}
         value={draft?.text ?? ""} onChange={event => { setSendError(""); onDraft({ text: event.target.value, clientId: createRandomUuid() }); }}
@@ -92,7 +96,7 @@ export default function RoomConversation({ userId, room, draft, onDraft, onSent,
         }} />
       <button type="submit" className={styles.primary} disabled={!draft?.text.trim() || send.isPending || !current.isSuccess}>
         {send.isPending ? "보내는 중…" : sendError ? "다시 보내기" : "보내기"}</button>
-    </form>
-    {sendError && <p role="alert">{sendError}</p>}
+    </form>}
+    {!readOnly && sendError && <p role="alert">{sendError}</p>}
   </section>;
 }

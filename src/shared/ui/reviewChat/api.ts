@@ -1,12 +1,10 @@
 import api from "@/shared/api/axios";
+import type { components } from "@/shared/api/generated/schema";
 
 const base = "/community/review-chat";
-export type Message = { id: number; body: string; sender_name: string; sender_role: string; mine: boolean; created_at: string };
-export type Room = {
-  id: string; kind: "direct" | "lecture" | "section" | "staff"; title: string;
-  peer_role: string | null; lecture_id: number | null; last_message: Message | null; unread_count: number;
-};
-export type Contact = { member_id: number; name: string; role: string };
+export type Message = components["schemas"]["ReviewChatMessageData"];
+export type Room = components["schemas"]["ReviewChatRoomData"];
+export type Contact = components["schemas"]["ReviewChatContact"];
 export const roomsKey = (userId: number) => ["jsw-review-chat", userId, "rooms"] as const;
 export const messagesKey = (userId: number, room: string) => ["jsw-review-chat", userId, "messages", room] as const;
 const roomPath = (id: string) => base + "/rooms/" + encodeURIComponent(id);
@@ -49,3 +47,21 @@ export const contactsKey = (user: number, audience: string, q: string, lecture: 
   ["jsw-review-chat", user, "contacts", audience, q, lecture, offset] as const;
 export const messagePageKey = (user: number, room: string, before?: string | number | null) =>
   [...messagesKey(user, room), before ?? "latest"] as const;
+
+type StudentPolicy = components["schemas"]["ReviewChatSettings"];
+export type StudentPolicyInput = components["schemas"]["ReviewChatSettingsRequest"];
+
+function validatePolicy(data: StudentPolicy) {
+  if (!Number.isSafeInteger(data?.version) || typeof data.allow_group_messages !== "boolean") {
+    throw new Error("학생 메시지 설정을 확인할 수 없습니다.");
+  }
+  return data;
+}
+
+export async function getStudentPolicy({ signal }: { signal: AbortSignal }) {
+  return validatePolicy((await api.get<StudentPolicy>(base + "/settings/", { signal })).data);
+}
+
+export async function saveStudentPolicy(input: StudentPolicyInput) {
+  return validatePolicy((await api.put<StudentPolicy>(base + "/settings/", input)).data);
+}
