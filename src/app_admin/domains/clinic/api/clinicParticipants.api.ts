@@ -79,6 +79,7 @@ export type ClinicParticipant = {
 };
 
 export type ClinicParticipantListParams = {
+  student?: number;
   session?: number; // ParticipantFilter.session (session_id)
   session_date_from?: string;
   session_date_to?: string;
