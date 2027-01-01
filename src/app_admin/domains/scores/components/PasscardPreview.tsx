@@ -5,6 +5,7 @@ import { readActiveAuthGenerationSafely } from "@/shared/auth/tokenSession";
 import { getTenantCodeForApiRequest } from "@/shared/tenant";
 import { Button, ICON_FOR_BUTTON } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
+import { scoresQueryKeys } from "../api/queryKeys";
 import { fetchPasscards } from "../utils/passcardData";
 import { buildPasscardHtml, hasPasscardOverflow, type PasscardDensity, type PasscardDocument } from "../utils/passcardPrint";
 import styles from "./PasscardPreview.module.css";
@@ -27,7 +28,7 @@ export default function PasscardPreview({ sessionId, sessionTitle, lectureTitle 
   const frame = useRef<HTMLIFrameElement>(null);
   const [layout, setLayout] = useState<{ doc: PasscardDocument; density: number; overflow: boolean }>();
   const { data, dataUpdatedAt, isFetching, isError, refetch } = useQuery({
-    queryKey: ["clinic-print", tenant, generation, sessionId],
+    queryKey: scoresQueryKeys.clinicPasscards(tenant, generation, sessionId),
     queryFn: async ({ signal }) => {
       if (!sameUser()) throw new Error("다시 로그인해 주세요.");
       const result = await fetchPasscards(sessionId, signal);

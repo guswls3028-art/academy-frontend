@@ -5,8 +5,7 @@ import { fetchLectureEnrollmentPages } from "@/shared/api/contracts/enrollments"
 import { fetchClinicSessionPages } from "@/shared/clinic/fetchClinicSessionPages";
 import { clinicCutoffForStart, clinicSessionCutoff, type CutoffSession } from "@/shared/clinic/bookingCutoff";
 import { matchSeatSlots } from "@/shared/clinic/bookingRules";
-import { fetchClinicParticipants, type ClinicParticipant } from "@admin/domains/clinic/api/clinicParticipants.api";
-import { fetchClinicAvailability } from "@admin/domains/clinic/api/clinicSessions.api";
+import { fetchClinicAvailability, fetchClinicParticipants, type ClinicParticipant } from "@admin/domains/clinic/public/passcard";
 import { getSessionScoresTableVerdict, isHomeworkReviewComplete } from "./sessionScoreRowVerdict";
 import type { PasscardDocument, PasscardRow, PasscardSlot } from "./passcardPrint";
 
