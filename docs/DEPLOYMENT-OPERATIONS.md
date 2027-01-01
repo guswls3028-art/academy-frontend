@@ -1281,23 +1281,26 @@ GitHub Ubuntu 24.04 이미지의 기존 AWS CLI/Session Manager plugin을 재사
   실행한다. production dependency advisory가 생기면 preview와 운영 배포로
   진행하지 않으며 audit ignore나 취약 버전 override로 통과시키지 않는다.
 - ExcelJS 4.4의 공개 API와 브라우저 XLSX 경로를 유지하면서 Node ZIP 의존성은
-  `exceljs>unzipper` 0.12.5, `archiver-utils>glob` 15.0.14,
-  `readdir-glob>minimatch` 11.0.25로 고정한다. `archiver-utils` 2.x와 3.x는
-  `glob.sync()`를 사용하므로 glob 15에서 제거된 스트림 API에 의존하지 않는다.
-  제외 경로 처리 오류(GHSA-w4g8-mp59-hhc3)를 수정한 glob 15의 minimatch는
-  패키지가 요구하는 범위에서 잠금 파일로 고정한다. 다른 glob/minimatch
-  소비자에는 이 override를 적용하지 않는다. `follow-redirects`는 1.16.2로
+  `exceljs>unzipper` 0.12.5, `archiver-utils>glob` 15.0.20,
+  `readdir-glob>minimatch` 11.0.25로 고정한다. 두 archiver-utils 경로에서
+  glob의 동기 API와 파일 제외 규칙을 함께 검증한다. glob 15에는 제거한
+  `glob@14>minimatch` 고정을 적용하지 않고 glob이 요구하는 호환 버전을
+  잠금 파일로 관리한다. `follow-redirects`는 1.16.2로
   고정해 다른 JavaScript 실행 영역에서 받은 민감 헤더 목록도 유지한다.
   보안 검사 다음의 `Excel dependency compatibility`는 재귀·한글·확장자·제외
   패턴과 XLSX 셀·날짜·수식·병합·스트리밍 ZIP 왕복을 확인한다. 실패 시 배포를
   중단하고 해당 의존성 조합을 수정하며 audit 예외로 넘기지 않는다.
 - TypeScript ESLint의 `@typescript-eslint/typescript-estree>minimatch`는
-  11.0.3으로 고정한다. 기존 10.2.6의 패턴 증폭 문제
+  11.0.25로 고정한다. 기존 10.2.6의 패턴 증폭 문제
   ([GHSA-g3hv-75wg-m249](https://github.com/isaacs/minimatch/security/advisories/GHSA-g3hv-75wg-m249))를
   수정하며, 소비자가 사용하는 named `minimatch` API와 Node 22 범위를 유지한다.
   이전 major를 사용하는 ESLint·OpenAPI 소비자까지 일괄 교체하지 않는다.
   전체 의존성 감사에 남는 이전 major 경고를 숨기거나 해결된 것으로 보고하지
   않으며, 필수 lint·타입·build·브라우저 CI로 통합 호환성을 검증한다.
+- ESLint와 OpenAPI 타입 생성 도구가 사용하는 `js-yaml`은 과도한 메모리 사용 문제
+  ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j))를
+  수정한 4.3.3으로 고정한다. 이 개발 의존성은 `pnpm audit --prod` 범위 밖이므로
+  변경 시 전체 `pnpm audit`와 `pnpm lint`, `pnpm api-types:check`로 확인한다.
 - 2026-09-20 개발 도구 전이 의존성의 최소 수정 버전을 `js-yaml` 4.3.2
   (GHSA-2883-xcg3-v3hh), `browserslist` 4.28.7 (GHSA-73wf-gq98-2v4g),
   `baseline-browser-mapping` 2.11.0 (GHSA-w5vr-8v7q-w6rv), `nanoid` 3.3.18
