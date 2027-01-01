@@ -1,6 +1,7 @@
 // PATH: src/app_student/domains/fees/pages/StudentFeesPage.tsx
 // 학생 본인과 보호자가 선택한 자녀의 월 청구서 및 교재 안내
 
+import { familyPayments, type Payment } from "@student/shared/api/familyPayments";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -43,15 +44,6 @@ interface Invoice {
   deposit_account?: { bank: string; holder: string; number: string } | null;
 }
 
-interface Payment {
-  id: number;
-  invoice_number: string;
-  amount: number;
-  payment_method_display: string;
-  public_receipt?: string | null;
-  paid_at: string;
-}
-
 export default function StudentFeesPage() {
   const selectedStudentId = getParentStudentId();
   return <FamilyFees key={selectedStudentId ?? "self"} selectedStudentId={selectedStudentId} />;
@@ -90,16 +82,7 @@ function FamilyFees({ selectedStudentId }: { selectedStudentId: number | null })
     refetchOnWindowFocus: true,
   });
 
-  const { data: payments, isLoading: paymentsLoading, isError: paymentsError, refetch: refetchPayments } = useQuery({
-    queryKey: studentQueryKeys.feesPayments(selectedStudentId),
-    queryFn: async ({ signal }) => {
-      if (selectedStudentId !== getParentStudentId()) throw new Error("선택한 자녀가 변경되었습니다.");
-      const res = await studentApi.get<Payment[]>("/student/fees/payments/", { signal });
-      return res.data;
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-  });
+  const { data: payments, isLoading: paymentsLoading, isError: paymentsError, refetch: refetchPayments } = useQuery(familyPayments(selectedStudentId));
 
   // A reissued older billing month may be the newest document.
   const current = invoices?.reduce<Invoice | undefined>((latest, row) => {

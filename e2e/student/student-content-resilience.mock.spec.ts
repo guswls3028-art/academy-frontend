@@ -717,6 +717,47 @@ test.describe("정성원영어 검토본 학생 홈", () => {
     expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y + 1);
   }
 
+  for (const parentDashboard of [false, true]) {
+    test(`정성원영어 ${parentDashboard ? "학부모" : "학생"} 납부 알림 재시도와 취소 후 재확인`, async ({ page }) => {
+      await page.setViewportSize({ width: parentDashboard ? 1366 : 390, height: 844 });
+      const origin = await installPreviewOrigin(page, BASE);
+      await installStudentApi(page, { programTenantCode: tenant, parentDashboard });
+      const headers: Array<string | undefined> = [];
+      let state = "error";
+      await page.route("**/api/v1/student/fees/**", async route => {
+        if (route.request().method() !== "GET") return route.fallback();
+        if (!new URL(route.request().url()).pathname.endsWith("/payments/")) return route.fulfill({ json: [] });
+        headers.push(route.request().headers()["x-student-id"]);
+        if (state === "error") return route.fulfill({ status: 400, json: { detail: "다시 확인해 주세요." } });
+        const payment = { id: 10, amount: 50000, invoice_number: "QA-10", payment_method_display: "계좌이체" };
+        return route.fulfill({ json: state === "cancelled" ? [] : [
+          { ...payment, paid_at: new Date(Date.now() - 60_000).toISOString() },
+          { ...payment, id: 20, paid_at: new Date(Date.now() - 8 * 86_400_000).toISOString() },
+        ] });
+      });
+      await page.goto(`${origin}/student/notifications`, { waitUntil: "domcontentloaded" });
+      const retry = page.getByRole("button", { name: "납부 내역 다시 불러오기" });
+      await expect(retry).toBeVisible();
+      state = "paid";
+      await retry.click();
+      const item = page.getByRole("link", { name: /납부가 확인되었습니다/ });
+      await expect(item).toHaveCount(1);
+      await expect(item).toBeVisible();
+      expect(await item.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await item.click();
+      await expect(page).toHaveURL(/\/student\/fees$/);
+      await expect(page.getByText(/계좌이체 ·/).first()).toBeVisible();
+      state = "cancelled";
+      const before = headers.length;
+      await page.goBack();
+      await expect.poll(() => headers.length).toBeGreaterThan(before);
+      await expect(page.getByText("납부 내역을 확인하고 있습니다.")).toHaveCount(0);
+      await expect(item).toHaveCount(0);
+      await expect(retry).toHaveCount(0);
+      expect(headers.every(value => value === (parentDashboard ? "11" : undefined))).toBe(true);
+    });
+  }
+
   test("정성원영어 학생은 카드 전체와 필터를 누르고 긴 공지와 출석 안내를 읽는다", async ({ page }) => {
     const origin = await installPreviewOrigin(page, BASE);
     await installStudentApi(page, { programTenantCode: tenant, legacyHtml: true });

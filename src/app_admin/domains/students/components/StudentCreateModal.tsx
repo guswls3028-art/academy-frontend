@@ -30,6 +30,7 @@ import {
   type ParseStudentExcelResult,
 } from "../excel/studentExcel";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
+import { schoolLevelError, schoolLevelFromName } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { useConfirm } from "@/shared/ui/confirm";
@@ -72,7 +73,6 @@ type StudentCreateForm = {
 
 type EditableStudentCreateField = Exclude<keyof StudentCreateForm, "active" | "customFields">;
 
-const schoolSuffix: Record<SchoolType, string> = { ELEMENTARY: "초", MIDDLE: "중", HIGH: "고" };
 
 function createInitialForm(defaultSchoolType: SchoolType): StudentCreateForm {
   return {
@@ -190,13 +190,15 @@ export default function StudentCreateModal({
       const next = { ...p, [field]: value };
       if (name === "school") {
         const school = value.trim();
-        return withSchoolType(next, slm.schoolTypes.find(type => school.endsWith(schoolSuffix[type])));
+        return withSchoolType(next, slm.schoolTypes.find(type => type === schoolLevelFromName(school)));
       }
       return next;
     });
   }
 
   function validate(): string | null {
+    const invalidSchool = schoolLevelError(form.school, form.schoolType, slm.schoolTypes);
+    if (invalidSchool) return invalidSchool;
     if (!String(form.name || "").trim()) return "이름을 입력해 주세요.";
     if (form.initialPassword && form.initialPassword.length < 4) {
       return "학생 초기 비밀번호를 4자 이상 입력해 주세요.";
@@ -209,7 +211,7 @@ export default function StudentCreateModal({
     if (!/^010\d{8}$/.test(parent)) return "학부모 전화번호는 010 뒤 8자리 숫자여야 합니다.";
 
     const phone = String(form.studentPhone || "").trim();
-    if (phone.length > 0 && phone.length < 11) return "학생 전화는 비우거나 010 뒤 8자리를 입력해 주세요.";
+    if (phone.length > 0 && phone.length !== 11) return "학생 전화는 비우거나 010 뒤 8자리를 입력해 주세요.";
     if (phone.length === 11 && !/^010\d{8}$/.test(phone)) return "학생 전화번호는 010 뒤 8자리 숫자여야 합니다.";
 
     return null;
@@ -749,7 +751,7 @@ export default function StudentCreateModal({
                 ))}
               </select>
               <p id={schoolHintId} className="modal-phone-desc">
-                학교명 끝 글자({slm.schoolTypes.map(type => schoolSuffix[type]).join("·")})에 맞춰 학교급을 자동으로 선택합니다.
+                학교명으로 학교급({slm.schoolTypes.map(slm.getLabel).join("·")})을 선택합니다. 필요하면 직접 바꿀 수 있습니다.
               </p>
             </div>
             {slm.showOriginMiddleSchool(form.schoolType) && (
