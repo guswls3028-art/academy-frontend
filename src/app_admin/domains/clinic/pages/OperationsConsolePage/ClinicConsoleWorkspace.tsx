@@ -1,3 +1,4 @@
+import { recipientDescription } from "@/shared/product/recipientDescription";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { countStudents, isActiveRosterParticipant, participantStudentKey } from "../../utils/clinicRoster";
 import { clinicBookingRangeText, clinicDateTime } from "@/shared/ui/clinic/clinicTimeRange";
@@ -1789,7 +1790,7 @@ export default function ClinicConsoleWorkspace({
                     type="button"
                     className={`clinic-ops__trigger-badge clinic-ops__trigger-badge--clickable ${on ? "clinic-ops__trigger-badge--on" : "clinic-ops__trigger-badge--off"}`}
                     onClick={() => setPreviewTrigger(t.key)}
-                    title={studentFirst ? t.desc.replace("학부모에게", "학생에게") : t.desc}
+                    title={recipientDescription(t.key, studentFirst, t.desc)}
                   >
                     {t.label}
                   </button>
@@ -1805,7 +1806,7 @@ export default function ClinicConsoleWorkspace({
                     <div className="clinic-ops__trigger-preview-header">
                       <div>
                         <div className="clinic-ops__trigger-preview-title">{previewMeta.label}</div>
-                        <div className="clinic-ops__trigger-preview-desc">{studentFirst ? previewMeta.desc.replace("학부모에게", "학생에게") : previewMeta.desc}</div>
+                        <div className="clinic-ops__trigger-preview-desc">{recipientDescription(previewMeta.key, studentFirst, previewMeta.desc)}</div>
                       </div>
                       <button type="button" onClick={() => setPreviewTrigger(null)} className="clinic-ops__trigger-preview-close" aria-label="닫기">
                         <X size={16} />
@@ -3226,6 +3227,7 @@ export default function ClinicConsoleWorkspace({
       {actionDialog && (
         <ClinicParticipantActionDialog
           action={actionDialog.action}
+          contacts={actionDialog.participant.recipient_contacts}
           reminderDeadline={clinicReminderDeadline(actionDialog.participant)}
           participantName={actionDialog.participant.student_name}
           withoutArrival={!actionDialog.participant.checked_in_at}

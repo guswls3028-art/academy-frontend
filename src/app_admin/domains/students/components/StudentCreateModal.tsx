@@ -5,8 +5,9 @@ import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 // 학생 등록 모달 — 초기 선택(1명만 등록 / 엑셀 업로드) 후 해당 폼 표시
 
 import { useEffect, useId, useRef, useState } from "react";
-import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
-import { FiCheckCircle, FiInfo, FiSmartphone, FiUsers } from "react-icons/fi";
+import { StudentExcelReview } from "./StudentExcelReview";
+import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
+import { FiInfo } from "react-icons/fi";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_WIDTH } from "@/shared/ui/modal";
 import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { Button } from "@/shared/ui/ds";
@@ -27,6 +28,7 @@ import {
 import {
   downloadStudentExcelTemplate,
   parseStudentExcel,
+  studentExcelPasswordOptions,
   type ParseStudentExcelResult,
 } from "../excel/studentExcel";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
@@ -118,13 +120,14 @@ export default function StudentCreateModal({
   onBulkProgress,
   customFieldDefinitions = [],
 }: Props) {
+  const jsw = useJeongseongwonProgram();
   const slm = useSchoolLevelMode();
   const loginHintId = useId();
   const schoolHintId = useId();
   const confirm = useConfirm();
-  const jsw = useJeongseongwonProgram();
   const [noPhone, setNoPhone] = useState(false);
   const confirmPasswords = useRegistrationPasswordConfirmation();
+  const chooseWorksheet = useChooseStudentWorksheet();
   const confirmationInFlightRef = useRef(false);
   const excelReadVersionRef = useRef(0);
   const excelSubmissionRef = useRef(false);
@@ -132,6 +135,7 @@ export default function StudentCreateModal({
   const [busy, setBusy] = useState(false);
   const [selectedExcelFile, setSelectedExcelFile] = useState<File | null>(null);
   const [parsedExcel, setParsedExcel] = useState<ParseStudentExcelResult | null>(null);
+  const [excelParseError, setExcelParseError] = useState("");
   const [deletedStudentConflict, setDeletedStudentConflict] = useState<{ student: ClientStudent; formData: StudentCreateForm & RegistrationPasswordChoice } | null>(null);
   const [submitError, setSubmitError] = useState("");
 
@@ -149,6 +153,7 @@ export default function StudentCreateModal({
     onBulkProgress?.(null);
     setSelectedExcelFile(null);
     setParsedExcel(null);
+    setExcelParseError("");
     setSubmitError("");
     setForm(createInitialForm(slm.defaultSchoolType));
     return () => { excelReadVersionRef.current += 1; };
@@ -160,18 +165,20 @@ export default function StudentCreateModal({
     setBusy(true);
     setSelectedExcelFile(null);
     setParsedExcel(null);
+    setExcelParseError("");
     try {
-      const parsed = await parseStudentExcel(file, true, jsw);
+      const parsed = await parseStudentExcel(file, true, jsw, (names) =>
+        readVersion === excelReadVersionRef.current ? chooseWorksheet(names) : Promise.resolve(""));
       if (readVersion !== excelReadVersionRef.current) return;
       if (!parsed.rows.length && !parsed.issues?.length) {
-        feedback.error("등록할 학생 데이터가 없습니다.");
+        setExcelParseError("등록할 학생 데이터가 없습니다. 파일을 확인한 뒤 다시 선택해 주세요.");
         return;
       }
       setSelectedExcelFile(file);
       setParsedExcel(parsed);
     } catch (error) {
       if (readVersion !== excelReadVersionRef.current) return;
-      feedback.error(error instanceof Error ? error.message : "엑셀 파일을 읽지 못했습니다.");
+      setExcelParseError(error instanceof Error ? error.message : "엑셀 파일을 읽지 못했습니다.");
     } finally {
       if (readVersion === excelReadVersionRef.current) setBusy(false);
     }
@@ -438,14 +445,13 @@ export default function StudentCreateModal({
     confirmationInFlightRef.current = true;
     const passwordChoice = await confirmPasswords({
       title: "학생 일괄 등록 최종 확인",
-      studentPhoneAvailable: parsedExcel.rows.every((row) => !row.usesIdentifier && /^010\d{8}$/.test(row.studentPhone)),
-      skipParent: jsw && parsedExcel.rows.every(row => !row.parentPhone),
-      parentPhoneAvailable: parsedExcel.rows.every((row) => /^010\d{8}$/.test(row.parentPhone)),
+      ...studentExcelPasswordOptions(parsedExcel.rows, jsw),
       message: "파일과 등록 인원을 확인해 주세요. 확인 후 작업박스에서 처리 결과를 볼 수 있습니다.",
       review: {
         eyebrow: "학생 명부 일괄 등록 검토",
         items: [
           { label: "파일", value: selectedExcelFile.name },
+          { label: "명단 시트", value: parsedExcel.worksheetName },
           { label: "전체 행", value: `${parsedExcel.rows.length + (parsedExcel.issues?.length ?? 0)}명` },
           { label: "등록 요청", value: `${eligibleCount}명`, tone: "accent" },
           ...(parsedExcel.issues?.length ? [{ label: "입력 오류", value: `${parsedExcel.issues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
@@ -466,6 +472,7 @@ export default function StudentCreateModal({
       const { job_id } = await uploadStudentBulkFromExcel(
         selectedExcelFile,
         passwordChoice,
+        parsedExcel.worksheetName,
       );
       if (!job_id) {
         feedback.error("작업 ID를 받지 못했습니다. 다시 시도해 주세요.");
@@ -518,10 +525,6 @@ export default function StudentCreateModal({
           : undefined;
   const excelRowCount = parsedExcel?.rows.length ?? 0;
   const excelIssues = parsedExcel?.issues ?? [];
-  const invalidExcelStudentPhoneNames = parsedExcel?.rows
-    .filter((row) => row.usesIdentifier || !/^010\d{8}$/.test(row.studentPhone))
-    .map((row) => row.name || "(이름 없음)") ?? [];
-  const excelStudentPhoneCount = parsedExcel?.rows.filter((row) => !row.usesIdentifier).length ?? 0;
   const excelEligibleRowCount = excelRowCount;
 
   const studentPhoneField = (
@@ -866,59 +869,14 @@ export default function StudentCreateModal({
             {busy && !parsedExcel ? (
               <p className="modal-hint" role="status">엑셀 파일을 읽고 있습니다…</p>
             ) : null}
-
-            {parsedExcel ? (
-              <div
-                className={styles.fileReview}
-                data-tone={excelIssues.length ? "warning" : "ready"}
-                role="region"
-                aria-label="엑셀 파일 확인 결과"
-                aria-live="polite"
-              >
-                <div className={styles.fileReviewHeading}>
-                  {excelIssues.length ? <FiInfo aria-hidden /> : <FiCheckCircle aria-hidden />}
-                  <strong>{excelIssues.length ? "확인 필요한 행이 있습니다" : "파일을 읽었습니다"}</strong>
-                  <span>{excelIssues.length ? `정상 ${excelRowCount}명 · 입력 확인 ${excelIssues.length}명` : "등록 전에 아래 인원을 확인해 주세요."}</span>
-                </div>
-                <div className={styles.fileMetrics}>
-                  <div className={styles.fileMetric}>
-                    <FiUsers aria-hidden />
-                    <span>읽은 학생</span>
-                    <strong>{excelRowCount + excelIssues.length}명</strong>
-                  </div>
-                  <div className={styles.fileMetric}>
-                    <FiSmartphone aria-hidden />
-                    <span>학생 전화번호 있음</span>
-                    <strong>{excelStudentPhoneCount}명</strong>
-                  </div>
-                  <div
-                    className={styles.fileMetric}
-                    data-tone={invalidExcelStudentPhoneNames.length > 0 ? "notice" : "neutral"}
-                  >
-                    <FiInfo aria-hidden />
-                    <span>없음·식별번호 사용</span>
-                    <strong>{invalidExcelStudentPhoneNames.length}명</strong>
-                  </div>
-                </div>
-                {excelIssues.length > 0 ? (
-                  <div className={styles.phoneCoverageNotice} data-tone="warning" role="alert">
-                    <strong>입력 확인 필요 {excelIssues.length}명</strong>
-                    <p>{excelRowCount > 0
-                      ? `아래 행은 등록되지 않습니다. 파일을 수정해 다시 선택하거나 정상 ${excelRowCount}명만 먼저 등록할 수 있습니다.`
-                      : "등록 가능한 행이 없습니다. 아래 오류를 수정한 뒤 파일을 다시 선택해 주세요."}</p>
-                    <ExcelRowIssues issues={excelIssues} />
-                  </div>
-                ) : null}
-                {invalidExcelStudentPhoneNames.length > 0 ? (
-                  <div
-                    className={styles.phoneCoverageNotice}
-                    data-tone="ready"
-                  >
-                    {invalidExcelStudentPhoneNames.length}명도 자동 아이디를 받아 함께 등록됩니다.
-                  </div>
-                ) : null}
+            {excelParseError && (
+              <div className={styles.submitError} role="alert">
+                <FiInfo aria-hidden />
+                <span className="min-w-0 break-all">{excelParseError}</span>
               </div>
-            ) : null}
+            )}
+
+            {parsedExcel && <StudentExcelReview parsedExcel={parsedExcel} />}
           </section>
 
           <section className={styles.excelSection} aria-labelledby="student-excel-password-heading">

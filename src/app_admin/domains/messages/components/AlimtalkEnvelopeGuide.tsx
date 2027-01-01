@@ -131,7 +131,7 @@ export function AlimtalkTriggerEnvelope({
           <div className={styles.triggerMeta}>
             {editable
               ? `${fallbackTrigger || "이 알림"}에 보낼 문구를 수정할 수 있습니다. 이름과 일정은 발송할 때 채워집니다.`
-              : `${fallbackTrigger || "이 알림"}은 정해진 내용으로 발송되며 켜고 끄기만 할 수 있습니다.`}
+              : `${fallbackTrigger || "이 알림"} 발송에는 정해진 양식을 사용합니다.`}
           </div>
         </div>
       <div className={styles.memoPreview}>

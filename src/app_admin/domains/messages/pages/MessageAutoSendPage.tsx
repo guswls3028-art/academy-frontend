@@ -111,7 +111,7 @@ function AutoSendSummaryStrip({
       )}
       {summary.templateMissing > 0 && (
         <span className={styles.summaryItem} data-tone="warning">
-          <span className={styles.summaryLabel}>내용 없음</span>
+          <span className={styles.summaryLabel}>양식 준비 필요</span>
           <strong>{summary.templateMissing}</strong>
         </span>
       )}
@@ -232,13 +232,16 @@ function TriggerCard({
                 {AUTO_SEND_TRIGGER_LABELS[config.trigger] ?? config.trigger}
               </span>
               <span className={styles.policyBadge} data-policy={policy}>
-                {POLICY_LABELS[policy]}
+                {studentFirst && config.trigger === "payment_complete" ? "자동 안내" : POLICY_LABELS[policy]}
               </span>
             </div>
             <div className={styles.triggerDescription}>
-              {studentFirst && config.trigger === "payment_complete" && !config.effective_template_is_approved
-                ? "수납용 승인 양식이 없어 알림톡이 발송되지 않습니다. 학생과 학부모는 수납/결제에서 납부 내역을 확인할 수 있습니다."
-                : recipientDescription(config.trigger, studentFirst, TRIGGER_DESCRIPTIONS[config.trigger] ?? "해당 이벤트 발생 시 자동 발송합니다.")}
+              {recipientDescription(
+                config.trigger,
+                studentFirst,
+                TRIGGER_DESCRIPTIONS[config.trigger] ?? "해당 이벤트 발생 시 자동 발송합니다.",
+                !isDisabled && !isUnimplemented && deliveryReady && (isActive || "off"),
+              )}
             </div>
             {isUnimplemented && (
               <div className={styles.unimplementedHint}>
@@ -338,13 +341,13 @@ function TriggerCard({
                       data-status={status}
                       title={
                         config.effective_template_source === "unified"
-                          ? "현재 설정으로 발송됩니다."
+                          ? "승인된 알림톡 양식이 연결되어 있습니다."
                           : status === "MISSING"
                             ? "승인된 알림톡 양식이 연결되어야 발송할 수 있습니다."
                           : undefined
                       }
                     >
-                      {statusLabel}
+                      {studentFirst && config.trigger === "payment_complete" && status === "APPROVED" ? "양식 승인" : statusLabel}
                     </span>
                   )}
                 </div>
