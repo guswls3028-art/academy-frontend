@@ -15,7 +15,9 @@ async function forceChangePassword(payload: { old_password: string; new_password
 export default function ForcePasswordChangeModal({
   onSuccess,
   onDismiss,
+  academyOwner = false,
 }: {
+  academyOwner?: boolean;
   onSuccess: () => void;
   onDismiss: () => void;
 }) {
@@ -120,7 +122,9 @@ export default function ForcePasswordChangeModal({
         <header className={styles.header}>
           <h2 id="force-password-change-title" className={styles.title}>비밀번호 변경 권장</h2>
           <p className={styles.description}>공용 초기 비밀번호는 다른 사람이 추측할 수 있어요</p>
-          <p className={styles.description}>지금 바꾸는 것을 권장하며, 나중에 변경해도 계속 이용할 수 있습니다</p>
+          <p className={styles.description}>{academyOwner
+            ? "원장님이 직접 변경한 뒤 새 비밀번호로 다시 로그인해 주세요. 나중에 변경해도 계속 이용할 수 있습니다."
+            : "지금 바꾸는 것을 권장하며, 나중에 변경해도 계속 이용할 수 있습니다"}</p>
         </header>
 
         <div className={styles.body}>

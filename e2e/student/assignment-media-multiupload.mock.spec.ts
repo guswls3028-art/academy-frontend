@@ -1370,6 +1370,11 @@ for (const width of [1366, 390]) {
     await expect(page.getByRole("button", { name: "사진 찍기" }).locator("svg")).toHaveCount(0);
     const saved = page.getByRole("region", { name: "이미 제출한 파일" });
     await expect(saved.getByText("기존 제출.jpg")).toBeVisible();
+    // Measure after the 180ms translateY entrance. During the transition Chromium
+    // can subtract fractional viewport coordinates into a 43.99997px box.
+    await page.locator('[data-guide="submit-file"]').evaluate(async element => {
+      await Promise.all(element.getAnimations().map(animation => animation.finished));
+    });
     for (const name of ["미리보기", "빼기"]) {
       const action = await saved.getByRole("button", { name, exact: true }).boundingBox();
       expect(action!.width).toBeGreaterThanOrEqual(44);

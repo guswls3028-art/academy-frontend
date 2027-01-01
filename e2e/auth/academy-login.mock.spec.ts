@@ -1,10 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/strictTest";
 import { TENANTS } from "../../src/shared/tenant/tenants";
+import { JEONGSEONGWON_LAB_DOMAIN } from "../../src/shared/tenant/tenants/jeongseongwon-lab";
 
 const BASE = new URL(process.env.E2E_BASE_URL || "http://127.0.0.1:5174");
 const publicHost = "https://hakwonplus.com";
 const academy = "https://parkhong.hakwonplus.com";
+const jswHosts = [`https://${JEONGSEONGWON_LAB_DOMAIN}`, `https://www.${JEONGSEONGWON_LAB_DOMAIN}`];
 const challenge = "11111111-1111-4111-8111-111111111111";
 test.skip(!["127.0.0.1", "localhost"].includes(BASE.hostname), "Built loopback assets only");
 test.use({ serviceWorkers: "block" });
@@ -46,7 +48,7 @@ async function intercept(page: Page) {
       if (path.endsWith("/token/")) return route.fulfill({ headers, status: 401, json: { detail: "Invalid credentials" } });
       return route.fulfill({ headers, json: { has_published: false, count: 0, results: [] } });
     }
-    if (![publicHost, "https://www.hakwonplus.com", academy].includes(url.origin) || req.method() !== "GET") {
+    if (![publicHost, "https://www.hakwonplus.com", academy, ...jswHosts].includes(url.origin) || req.method() !== "GET") {
       return route.fulfill({ status: 204 });
     }
     const response = await page.request.get(BASE.origin + path + url.search, { maxRedirects: 0, maxRetries: 2 });
@@ -91,6 +93,24 @@ test("공용 코드 링크와 전용 호스트의 인증 범위를 분리한다"
 });
 
 for (const width of [1366, 390]) {
+  test(`정성원영어 로그인에서 공통 가이드의 제공자와 목적지를 확인한다 (${width}px)`, async ({ page }) => {
+    const posts = await intercept(page);
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+    const guide = page.getByRole("link", { name: "학원플러스 공통 가이드", exact: true });
+    for (const host of jswHosts) {
+      await page.goto(host + "/login");
+      await expect(page.getByTestId("login-username")).toBeVisible();
+      await expect(guide).toBeVisible();
+      await expect(guide).toHaveAttribute("href", "https://hakwonplus.com/promo/guide?role=student");
+      await expect(page.getByRole("link", { name: "사용 가이드", exact: true })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    }
+    await page.goto(academy + "/login");
+    await expect(page.getByTestId("login-username")).toBeVisible();
+    await expect(guide).toHaveCount(0);
+    expect(posts).toHaveLength(0);
+  });
+
   test(`학원 찾기와 대표 계정 인증 실패 후 재시도 (${width}px)`, async ({ page }, info) => {
     const posts = await intercept(page);
     await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });

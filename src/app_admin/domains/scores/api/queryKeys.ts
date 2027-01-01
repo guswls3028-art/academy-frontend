@@ -14,6 +14,8 @@ export const scoresQueryKeys = {
     sourceId: number,
     enrollmentId: number,
   ) => ["attempt-history", sourceType, sourceId, enrollmentId] as const,
+  clinicPasscards: (tenant: string | null, generation: string | null, sessionId: number) =>
+    ["clinic-print", tenant, generation, sessionId] as const,
   clinicTargets: ["clinic-targets"] as const,
   adminExamResults: ["admin-exam-results"] as const,
   studentScoreReportComparison: (tenant: string, sessionId: number, lectureId: number, examIds: number[]) =>

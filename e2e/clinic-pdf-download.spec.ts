@@ -95,12 +95,12 @@ const scoreRows = [
     homeworks: [],
     updated_at: new Date().toISOString(),
     clinic_required: false,
-    progress_completed: false,
+    progress_completed: true,
     progress_status: "in_progress",
   },
 ];
 
-async function openClinicPreview(page: Page, options: { failFirstAttendance?: boolean } = {}) {
+async function openClinicPreview(page: Page, options: { failFirstAttendance?: boolean; regrading?: boolean } = {}) {
   const baseUrl = getBaseUrl("admin");
   test.skip(!isLocalBaseUrl(baseUrl), "클리닉 PDF 회귀 검증은 로컬 route mock 전용");
 
@@ -141,8 +141,40 @@ async function openClinicPreview(page: Page, options: { failFirstAttendance?: bo
       return;
     }
     if (pathname.endsWith(`/lectures/sessions/${SESSION_ID}/`)) {
-      await route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", json: { id: SESSION_ID, lecture: LECTURE_ID, order: 6, regular_order: 6, title: "6차시" } });
+      await route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", json: { id: SESSION_ID, lecture: LECTURE_ID, order: 6, regular_order: 6, title: "6차시", date: "2099-01-10" } });
       return;
+    }
+    if (pathname.endsWith("/enrollments/session-enrollments/")) {
+      const members = [...scoreRows, { enrollment_id: 9106, student_id: 9106, student_name: "성적없음" }];
+      return route.fulfill({ headers: corsHeaders, json: members.map((row) => ({
+        ...row, id: row.enrollment_id, enrollment: row.enrollment_id, session: SESSION_ID, enrollment_status: "ACTIVE",
+      })) });
+    }
+    if (pathname.endsWith("/clinic/participants/")) {
+      return route.fulfill({ headers: corsHeaders, json: ["booked", "pending", "cancelled"].map((status, i) => ({
+        id: 201 + i, student: [9103, 9104, 9102][i], status, session: 101,
+        session_date: "2099-01-11", session_start_time: "15:00", session_end_time: "20:00",
+        booking_start_time: "17:15", booking_end_time: "17:45", session_location: "가람관",
+      })) });
+    }
+    if (pathname.endsWith("/clinic/sessions/")) {
+      const session = { date: "2099-01-11", start_time: "16:00:00", end_time: "17:00:00", booking_mode: "fixed_slot",
+        target_lecture_ids: [LECTURE_ID], is_full: false, booking_window_state: "open" };
+      return route.fulfill({ headers: corsHeaders, json: [
+        { ...session, id: 100, location: "가람관" },
+        { ...session, id: 106, location: "나래관" },
+        { ...session, id: 101, start_time: "12:00", is_full: true },
+        { ...session, id: 102, start_time: "13:00", booking_window_state: "closed" },
+        { ...session, id: 103, start_time: "14:00", target_lecture_ids: [1111] },
+        { ...session, id: 104, date: "2099-01-12", booking_mode: "time_range" },
+        { ...session, id: 105, start_time: "09:30", booking_cutoff_mode: "before_start", booking_cutoff_at: "2020-01-01T00:00:00Z" },
+      ] });
+    }
+    if (pathname.endsWith("/clinic/sessions/104/availability/")) {
+      return route.fulfill({ headers: corsHeaders, json: { booking_window_state: "open", slots: [
+        { start_time: "18:00", end_time: "18:30", remaining_capacity: 0 },
+        { start_time: "19:00", end_time: "19:30", remaining_capacity: 2 },
+      ] } });
     }
     if (pathname.endsWith("/lectures/attendance/")) {
       attendanceAttempts += 1;
@@ -184,7 +216,9 @@ async function openClinicPreview(page: Page, options: { failFirstAttendance?: bo
             exams: [{ exam_id: 3101, title: "주간평가", pass_score: 70, max_score: 100, display_order: 1, questions: [] }],
             homeworks: [{ homework_id: 4101, title: "오늘 과제", unit: null, grading_mode: "COMPLETION", max_score: 100, display_order: 1 }],
           },
-          rows: scoreRows,
+          rows: options.regrading ? scoreRows.map((row) => row.enrollment_id === 9105 ? {
+            ...row, exams: row.exams.map((exam) => ({ ...exam, block: { ...exam.block, lock_reason: "GRADING" } })),
+          } : row) : scoreRows,
         },
       });
       return;
@@ -284,4 +318,72 @@ test.describe("성적표 공식 클리닉 대상 PDF", () => {
     await expect(frame.locator(".footer-left")).toContainText("클리닉 대상 3명 / 전체 출석 4명", { timeout: 10_000 });
     expect(state.getAttendanceAttempts()).toBeGreaterThanOrEqual(2);
   });
+});
+
+test("차시 등록 전원의 패스카드에 최신 예약·잔여석을 반영하고 재조회 후 A4로 인쇄한다", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await openClinicPreview(page);
+  const sessions = "**/api/v1/clinic/sessions/?*";
+  await page.route(sessions, (route) => route.request().method() === "GET"
+    ? route.fulfill({ status: 503, json: { detail: "temporary" } }) : route.fallback());
+  await page.getByRole("button", { name: "전원 패스카드" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "패스카드 정보" })).toBeVisible();
+  await page.unroute(sessions);
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  const frame = page.frameLocator('iframe[title="패스카드 미리보기"]');
+  await expect(frame.locator(".passcard-page")).toHaveCount(2);
+  await expect(frame.locator(".passcard")).toHaveCount(6);
+  const card = (status: string) => frame.locator('[data-status="' + status + '"]');
+  await expect(card("review")).toHaveCount(2);
+  await expect(card("review").first()).toContainText("성적없음");
+  await expect(card("confirmed")).toContainText("현장과제");
+  await expect(card("confirmed")).toContainText("17:15–17:45");
+  await expect(card("pending")).toContainText("영상대상");
+  await expect(card("passed")).toContainText("서버해소");
+  await expect(card("required")).toContainText("현장시험");
+  await expect(card("required")).toContainText("가람관");
+  await expect(card("required")).toContainText("나래관");
+  await expect(card("required")).toContainText("2099-01-10");
+  await expect(card("required")).toContainText("16:00–17:00");
+  await expect(card("required")).toContainText("19:00–19:30");
+  await expect(card("required")).not.toContainText(/09:30|12:00|13:00|14:00|18:00|17:15/);
+  await expect(frame.locator(".choices")).toHaveCount(1);
+  await expect(frame.locator("body")).not.toContainText(/점수|커트라인|9101|3101/);
+  const print = page.getByRole("button", { name: "인쇄 / PDF 저장" });
+  await expect(print).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath("cards-1366.png") });
+  for (const width of [1100, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const modal = page.getByRole("dialog", { name: "패스카드 미리보기" });
+    await expect(modal).toBeVisible();
+    await expect.poll(() => modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(print).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath("cards-" + width + ".png") });
+  }
+  await page.getByRole("button", { name: "6분할" }).click();
+  await expect(frame.locator(".passcard-page")).toHaveCount(1);
+  await page.getByText("예약 가능일 전체").click();
+  await page.getByLabel("종료일", { exact: true }).selectOption("2099-01-11");
+  await expect(card("required")).not.toContainText("19:00");
+  await expect(card("confirmed")).toContainText("17:15");
+  await page.getByRole("button", { name: "2분할" }).click();
+  await expect(frame.locator(".passcard-page")).toHaveCount(3);
+  await expect(print).toBeEnabled();
+  await frame.locator("body").evaluate((el) => {
+    window.print = () => { el.setAttribute("data-printed", String(el.querySelectorAll(".passcard").length)); };
+  });
+  await print.click();
+  await expect(frame.locator("body")).toHaveAttribute("data-printed", "6");
+  await page.getByRole("button", { name: "명단과 예약 새로 조회" }).click();
+  await expect(card("required")).toContainText("19:00");
+  await page.getByRole("button", { name: "대상자 명단" }).click();
+  await expect(page.frameLocator('iframe[title="클리닉 대상자 미리보기"]').locator(".footer-left")).toContainText("전체 출석 4명");
+});
+
+test("이미 성적이 있어도 재채점 중인 학생에게 합격 카드를 주지 않는다", async ({ page }) => {
+  await openClinicPreview(page, { regrading: true });
+  await page.getByRole("button", { name: "전원 패스카드" }).click();
+  const card = page.frameLocator('iframe[title="패스카드 미리보기"]').locator(".passcard").filter({ hasText: "서버해소" });
+  await expect(card).toHaveAttribute("data-status", "review");
+  await expect(card).not.toContainText("합격");
 });
