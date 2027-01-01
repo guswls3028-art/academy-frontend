@@ -135,6 +135,7 @@ export function useStaffClock() {
     || endBreakMutation.isPending;
 
   return {
+    invalidateTotals,
     canUseClock,
     staffMeQ,
     currentQ,

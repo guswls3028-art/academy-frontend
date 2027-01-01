@@ -1,3 +1,5 @@
+import { fetchMyProfile } from "@student/domains/profile/public/profile.api";
+import type { WeeklyScan } from "./readWeeklyOmr";
 import { assessmentKeys } from "@/shared/api/assessmentKeys";
 import { useEffect, useRef, useState } from "react";
 import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
@@ -28,7 +30,7 @@ type WeeklyAnswer = {
   photo_id?: number;
 };
 
-type PhotoScan = { answers: string[]; uncertain: boolean[] } | { error: string };
+type PhotoScan = (WeeklyScan & { uncertain: boolean[] }) | { error: string };
 type PhotoDraft = { file: File; id: string; forTeacher: boolean; scan?: PhotoScan };
 
 function restoreAnswers(key: string | null, count: number) {
@@ -94,7 +96,12 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
   const canScan = day.first_number >= 1 && day.count > 0 && day.first_number + day.count - 1 <= 50;
   const autoPhoto = mode === "photo" && canScan && !file?.forTeacher ? file : null;
   const result = autoPhoto?.scan;
-  const reading = open && !readOnly && day.online && !day.teacher_locked && !stale && !result ? autoPhoto : null;
+  const profile = useQuery({
+    queryKey: studentQueryKeys.me, queryFn: fetchMyProfile, retry: false,
+    enabled: open && !readOnly && day.online && !day.teacher_locked && mode === "photo" && canScan,
+    staleTime: 30_000,
+  });
+  const reading = !profile.isLoading && open && !readOnly && day.online && !day.teacher_locked && !stale && !result ? autoPhoto : null;
   useEffect(() => {
     if (!reading) return;
     let cancelled = false;
@@ -104,20 +111,20 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
     }
     void import("./readWeeklyOmr").then(async ({ readWeeklyOmr }) => {
       if (cancelled) return;
-      const answers = await readWeeklyOmr(reading.file, day.first_number, day.count);
+      const { answers, phone } = await readWeeklyOmr(reading.file, day.first_number, day.count, profile.data?.phone);
       if (answers.length !== day.count || answers.some(answer => !/^[1-5]?$/.test(answer))) {
         throw new Error("답안 수를 확인할 수 없어요. 답안지 전체를 다시 찍어 주세요.");
       }
-      finish({ answers, uncertain: answers.map(answer => !answer) });
+      finish({ answers, phone, uncertain: answers.map(answer => !answer) });
     }).catch(error => finish({ error: error instanceof Error && /[가-힣]/.test(error.message)
       ? error.message : "사진을 읽지 못했어요. 다시 찍거나 직접 입력해 주세요." }));
     return () => { cancelled = true; };
-  }, [reading, day.first_number, day.count]);
+  }, [reading, day.first_number, day.count, profile.data?.phone]);
 
   const scan = result && "answers" in result ? result : null;
   // An unresolved scan must never fall through to an upload of the original photo.
   const answers = mode === "manual" ? choices : autoPhoto ? scan?.answers ?? [] : null;
-  const valid = answers ? answers.length === day.count && answers.every(Boolean) : Boolean(file || existingId);
+  const valid = answers ? scan?.phone !== "different" && answers.length === day.count && answers.every(Boolean) : Boolean(file || existingId);
   const media = useQuery({
     queryKey: assessmentKeys.media(day.homework_id, day.enrollment_id),
     queryFn: () => fetchHomeworkMedia(day.homework_id, day.enrollment_id),
@@ -244,7 +251,7 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
         <p>사진에서 무응답이나 복수표시로 확인된 문항도 답을 하나씩 선택해 주세요.</p>}
       {choices.map(question)}
     </div> : <>
-      {canScan && !existingId && <p className={sheet.hint}>정성원영어 주간지 50칸 OMR의 검은 모서리 표시 4개가 모두 보이게 찍어 주세요.</p>}
+      {canScan && !existingId && <p className={sheet.hint}>30칸 또는 50칸 OMR 카드만 찍어 주세요. 검은 모서리 4개와 학생 전화번호가 모두 보여야 해요.</p>}
       <label className={sheet.photo}>
         <ImagePlus aria-hidden size={20} />
         <span>{file?.file.name || "답안지 전체 사진 선택"}</span>
@@ -268,16 +275,21 @@ function DayAnswer({ day, readOnly, open, refresh }: { day: MyWeeklyOmrDay; read
           <option value="">사진 선택</option>{media.data.files.filter((item) => item.media_kind === "image" && item.mime_type?.startsWith("image/") && item.status === "uploaded" && !item.legacy)
             .map((item) => <option key={item.id} value={item.id}>{item.original_filename}</option>)}</select></label>}
       {media.isError && <button type="button" className="stu-btn stu-btn--secondary" onClick={() => void media.refetch()}>기존 사진 다시 확인</button>}
-      {reading && <p role="status" className={sheet.hint}>사진에서 답안을 읽고 있어요…</p>}
+      {autoPhoto && !result && !stale && <p role="status" className={sheet.hint}>사진에서 답안을 읽고 있어요…</p>}
       {result && "error" in result && <p role="alert" className={styles.error}>{result.error}</p>}
       {scan && <div className={`${styles.grid} ${sheet.scan}`}>
+        {scan.phone !== "match" && <p role="alert" className={styles.error}>
+          {scan.phone === "different" ? "카드 번호가 내 전화번호와 달라요. 본인 답안지와 번호 표시를 확인하고 다시 찍거나 직접 입력해 주세요."
+            : scan.phone === "unclear" ? "전화번호를 읽지 못했어요. 사진이 선명한지, 전화번호 뒤 8자리를 바르게 표시했는지 확인해 주세요. 제출하면 내 계정으로 채점돼요."
+              : "내 전화번호와 대조할 수 없어요. 본인 답안지와 번호 표시가 맞는지 확인해 주세요."}
+        </p>}
         <strong role="status">{scan.answers.filter(Boolean).length} / {day.count}문항 확인</strong>
         <div className={sheet.answers} role="list" aria-label="사진에서 읽은 답안">
           {scan.answers.map((value, index) => <span role="listitem" key={index} data-missing={!value}>
             <small>{day.first_number + index}번</small> {value || "?"}
           </span>)}
         </div>
-        {!valid && <p className={sheet.hint}>물음표가 있는 문항의 답을 아래에서 선택해 주세요.</p>}
+        {scan.answers.includes("") && <p className={sheet.hint}>물음표가 있는 문항의 답을 아래에서 선택해 주세요.</p>}
         {scan.answers.map((answer, i) => scan.uncertain[i] && question(answer, i))}
         {scan.uncertain.includes(false) && <details onToggle={event => event.stopPropagation()}>
           <summary>자동으로 읽은 답안 수정</summary>

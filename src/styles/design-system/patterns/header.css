@@ -312,6 +312,14 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-success, #22c55e) 20%, transparent);
 }
 
+[data-app="admin"] .app-header__centerClockAvatarCard--break {
+  border-color: #d96912;
+  box-shadow: 0 0 0 1px #ed8029;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-app="admin"] .app-header__centerClockAvatarCard { transition: none; }
+}
+
 [data-app="admin"] .app-header__centerClockAvatarIcon {
   display: flex;
   align-items: center;

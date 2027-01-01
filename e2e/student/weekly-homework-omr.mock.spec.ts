@@ -80,7 +80,7 @@ for (const width of [1366, 390]) {
     const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
     await expect(panel).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByLabel(/답안지 전체 사진/)).toBeVisible();
-    await expect(panel.getByText("정성원영어 주간지 50칸 OMR의 검은 모서리 표시 4개가 모두 보이게 찍어 주세요.")).toBeVisible();
+    await expect(panel.getByText("30칸 또는 50칸 OMR 카드만 찍어 주세요. 검은 모서리 4개와 학생 전화번호가 모두 보여야 해요.")).toBeVisible();
     const due = panel.getByText("마감 2026-12-05", { exact: true });
     await expect(due).toBeVisible();
     expect(await due.evaluate(el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
@@ -419,7 +419,7 @@ test("학원플러스 과제 제출에는 정성원영어 주간지 조회와 �
 });
 
 // Independent synthetic 20 + 20 + 10 card. No student photos or printed material.
-async function weeklyPhoto(page: Page, kind: "clean" | "mixed" | "exam" | "cropped", portrait: boolean) {
+async function weeklyPhoto(page: Page, kind: "clean" | "mixed" | "damaged" | "cropped" | "short" | "wrongPhone", portrait: boolean) {
   const jpg = await page.evaluate(({ kind, portrait }) => {
     const canvas = document.createElement("canvas");
     canvas.width = portrait ? 980 : 1380;
@@ -437,15 +437,22 @@ async function weeklyPhoto(page: Page, kind: "clean" | "mixed" | "exam" | "cropp
       ctx.fillRect(x, y, x === 207 ? 16 : -16, y === 268 ? 33 : -33);
     }
     for (const x of [607, 629, 651, 672, 694, 778, 800, 821, 843, 864, 946, 969, 992, 1015, 1039]) {
-      if (x < 900 || kind !== "exam") ctx.fillRect(x - 6, 301, 12, 15);
+      if (x < 900 || (kind !== "short" && kind !== "damaged")) ctx.fillRect(x - 6, 301, 12, 15);
     }
     ctx.lineWidth = 2;
     ctx.strokeRect(558, 387, 150, 723);
-    ctx.strokeRect(728, 387, 150, 723);
-    ctx.strokeRect(898, 385, 150, 375);
+    ctx.strokeRect(728, 387, 150, kind === "short" ? 380 : 723);
+    if (kind !== "short") ctx.strokeRect(898, 385, 150, 375);
+    if (kind === "wrongPhone" || kind === "short") {
+      [297, 324, 350, 377, 426, 452, 478, 504].forEach((x, i) => {
+        ctx.beginPath();
+        ctx.arc(x, 785 + (kind === "wrongPhone" ? 1 : i) * 33.75, 6, 0, 2 * Math.PI);
+        ctx.fill();
+      });
+    }
     ctx.strokeStyle = "#b4b4b4";
     ctx.lineWidth = 1;
-    for (let q = 0; q < 50; q++) {
+    for (let q = 0; q < (kind === "short" ? 30 : 50); q++) {
       const cx = 607 + 170 * Math.floor(q / 20);
       const y = 437 + 34.65 * (q % 20) - (q >= 40 ? 2 : 0);
       for (let i = 0; i < 5; i++) {
@@ -461,13 +468,13 @@ async function weeklyPhoto(page: Page, kind: "clean" | "mixed" | "exam" | "cropp
   return { name: kind + ".jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpg.split(",")[1], "base64") };
 }
 
-for (const width of [390, 1366]) {
+for (const width of [390, 1100, 1366]) {
   test(`주간지 사진 자동 채점 · 판독 실패 복구와 사진 없는 제출·재조회 ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 850 });
     const origin = await installStudent(page, tenant);
     const day = {
       homework_id: 33, enrollment_id: 71, session_id: 51, lecture: "영어 독해", title: "주간지 변형 문제",
-      week: 1, day: 2, first_number: width === 390 ? 1 : 38, count: width === 390 ? 50 : 7,
+      week: 1, day: 2, first_number: width === 1366 ? 38 : 1, count: width === 1366 ? 7 : width === 390 ? 50 : 30,
       threshold: 60, online: true, revision: "q1", class_assigned: 2, class_late: 0, past_due: false, teacher_locked: false,
     };
     const answers = Array.from({ length: 50 }, (_, i) => String(1 + (3 * i + Math.floor(i / 7)) % 5));
@@ -489,38 +496,49 @@ for (const width of [390, 1366]) {
       if (path === "/community/review-chat/rooms/") return route.fulfill({ json: { rooms: [] } });
       if (path === "/core/program/") return route.fulfill({ json: { tenantCode: tenant, display_name: "QA", is_active: true, ui_config: {}, feature_flags: {} } });
       if (path === "/core/me/") return route.fulfill({ json: { id: 12, username: "qa-student", name: "QA", tenantRole: "student", linkedStudents: [], is_staff: false, must_change_password: false } });
-      if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA" } });
+      if (path === "/student/me/") return route.fulfill({ json: { id: 12, name: "QA", ps_number: "QA", phone: "01001234567" } });
       if (path === "/student/grades/") return route.fulfill({ json: { exams: [], homeworks: [{ ...day, is_weekly_omr: true }] } });
       if (path === "/homeworks/weekly-omr/mine/") return route.fulfill({ json: [{ ...day, class_submitted: writes, response: writes ? saved : null }] });
       return route.fulfill({ json: { files: [], results: [], count: 0 } });
     });
-    await page.goto(origin + "/student/submit/assignment?homeworkId=33");
+    await page.goto(origin + "/student/submit/assignment?homeworkId=33", { waitUntil: "domcontentloaded" });
     const panel = page.getByRole("region", { name: "주간지 숙제 OMR" });
     const submit = panel.getByRole("button", { name: "Day 답안 제출하기" });
     const photo = panel.getByLabel("답안지 전체 사진");
     const preview = panel.getByLabel("사진에서 읽은 답안");
     await expect(panel.getByRole("button", { name: "사진 자동 채점" })).toHaveAttribute("aria-pressed", "true");
-    await photo.setInputFiles(await weeklyPhoto(page, width === 390 ? "cropped" : "exam", width === 390));
+    await photo.setInputFiles(await weeklyPhoto(page, width === 390 ? "cropped" : "damaged", width === 390));
     await expect(panel.getByRole("alert")).toContainText("다시 찍어");
     await expect(submit).toBeDisabled();
-    await photo.setInputFiles(await weeklyPhoto(page, "mixed", width === 390));
-    await expect(preview).toContainText("40번 ?");
-    await expect(preview).toContainText("41번 ?");
+    await photo.setInputFiles(await weeklyPhoto(page, "wrongPhone", width === 390));
+    await expect(panel.getByRole("alert")).toContainText("내 전화번호와 달라요");
     await expect(submit).toBeDisabled();
-    for (const n of [40, 41]) await panel.getByRole("group", { name: n + "번", exact: true })
-      .getByRole("button", { name: answers[n - 1], exact: true }).click();
-    await expect(submit).toBeEnabled();
-    if (width === 390) await photo.setInputFiles(await weeklyPhoto(page, "clean", true));
+    if (width === 1100) {
+      await photo.setInputFiles(await weeklyPhoto(page, "short", true));
+      await expect(submit).toBeEnabled();
+      await expect(panel.getByRole("alert")).toHaveCount(0);
+    } else {
+      await photo.setInputFiles(await weeklyPhoto(page, "mixed", width === 390));
+      await expect(panel.getByRole("alert")).toContainText("전화번호 뒤 8자리");
+      await expect(preview).toContainText("40번 ?");
+      await expect(preview).toContainText("41번 ?");
+      await expect(submit).toBeDisabled();
+      for (const n of [40, 41]) await panel.getByRole("group", { name: n + "번", exact: true })
+        .getByRole("button", { name: answers[n - 1], exact: true }).click();
+      await expect(submit).toBeEnabled();
+      if (width === 390) await photo.setInputFiles(await weeklyPhoto(page, "clean", true));
+    }
+    const check = width === 1100 ? 29 : 41;
     await expect(panel.getByText("제출하면 답안만 저장하고 바로 채점해요.")).toBeVisible();
     await expect(preview.getByRole("listitem")).toHaveCount(day.count);
-    await expect(preview).toContainText("41번 " + answers[40]);
+    await expect(preview).toContainText(check + "번 " + answers[check - 1]);
     expect(writes).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await panel.screenshot({ path: testInfo.outputPath(`weekly-auto-${width}.png`), animations: "disabled" });
     await submit.click();
     await expect(panel).toContainText(`${day.count - 1}/${day.count}문항 정답 · Day 달성`);
-    await page.reload();
-    await expect(panel.getByLabel("제출한 답안")).toContainText("41번 " + answers[40]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(panel.getByLabel("제출한 답안")).toContainText(check + "번 " + answers[check - 1]);
     expect(writes).toBe(1);
   });
 }
