@@ -944,8 +944,21 @@ async function gradeHomework(
           });
         }
         gradingPhase = "reload";
-        await staffPage.reload({ waitUntil: "domcontentloaded" });
+        const [refreshed] = await Promise.all([
+          staffPage.waitForResponse(r => r.request().method() === "GET" &&
+            new URL(r.url()).pathname === `/api/v1/results/admin/sessions/${created.sessionId}/scores/`),
+          staffPage.reload({ waitUntil: "domcontentloaded" }),
+        ]);
+        expect(refreshed.status()).toBe(200);
+        const { rows } = await refreshed.json() as { rows: Array<{ enrollment_id: number }> };
+        expect(rows.filter(row => row.enrollment_id === created.enrollmentId)).toMatchObject([{
+          homework_progress_refresh: null,
+          homeworks: expect.arrayContaining([
+            expect.objectContaining({ homework_id: created.homeworkId, block: expect.objectContaining({ score: value }) }),
+          ]),
+        }]);
         await expect(cell).toContainText(String(value));
+        await expect(staffPage.getByText(/점수 저장됨 · 진도 반영 중|진도 반영 확인 필요/)).toHaveCount(0);
         await assertNoHorizontalOverflow(staffPage);
         await test.info().attach(`assistant-homework-grading-${width}`, {
           body: await staffPage.screenshot({ fullPage: true }), contentType: "image/png",
