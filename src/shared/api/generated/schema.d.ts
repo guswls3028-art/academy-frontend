@@ -12695,6 +12695,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/course-import-confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 같은 파일과 검토 결과를 확인해 신규 학생과 강의 수강을 함께 등록합니다. */
+        post: operations["students_course_import_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/course-import-preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 선택한 강의의 엑셀 명단을 변경 없이 검토합니다. */
+        post: operations["students_course_import_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/custom-fields/": {
         parameters: {
             query?: never;
@@ -16486,6 +16520,26 @@ export interface components {
             id: number;
             name: string;
         };
+        CourseConfirmRequest: {
+            /** Format: binary */
+            file: string;
+            initial_password?: string;
+            lecture: number;
+            parent_initial_password?: string;
+            parent_initial_password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            parent_notice: components["schemas"]["ParentNotice8ddEnum"];
+            password_mode?: (components["schemas"]["AccountPasswordModeEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: uuid */
+            preview_job_id: string;
+            student_notice: components["schemas"]["StudentNotice8ddEnum"];
+            worksheet_name?: string;
+        };
+        CoursePreviewRequest: {
+            /** Format: binary */
+            file: string;
+            lecture: number;
+            worksheet_name?: string;
+        };
         CurrentlyWorkingStaff: {
             break_minutes?: number;
             /** Format: date-time */
@@ -19931,6 +19985,12 @@ export interface components {
             parent_initial_password?: string;
             parent_initial_password_mode?: components["schemas"]["AccountPasswordModeEnum"];
         };
+        /**
+         * @description * `auto` - auto
+         *     * `skip` - skip
+         * @enum {string}
+         */
+        ParentNotice8ddEnum: "auto" | "skip";
         /**
          * @description * `target` - Target
          *     * `manual` - Manual
@@ -25263,6 +25323,12 @@ export interface components {
             /** @description True면 학생 전화 없음, 식별자(010+8자리)로 가입. 표시 시 '식별자 XXXX-XXXX' */
             uses_identifier?: boolean;
         };
+        /**
+         * @description * `auto` - auto
+         *     * `skip` - skip
+         * @enum {string}
+         */
+        StudentNotice8ddEnum: "auto" | "skip";
         StudentPermanentDeletionResult: {
             deleted: number;
             storage_cleanup: components["schemas"]["StudentStorageCleanup"];
@@ -48170,6 +48236,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudentDetail"];
+                };
+            };
+        };
+    };
+    students_course_import_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseConfirmRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CourseConfirmRequest"];
+                "multipart/form-data": components["schemas"]["CourseConfirmRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentExcelUploadAccepted"];
+                };
+            };
+        };
+    };
+    students_course_import_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoursePreviewRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CoursePreviewRequest"];
+                "multipart/form-data": components["schemas"]["CoursePreviewRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentExcelUploadAccepted"];
                 };
             };
         };
