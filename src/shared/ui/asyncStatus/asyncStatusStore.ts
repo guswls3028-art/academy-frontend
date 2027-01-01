@@ -55,6 +55,7 @@ export interface StudentImportResult {
     requestId: string;
     enrolled: number;
     already: number;
+    studentFirst: boolean;
     studentNotice: "auto" | "skip";
     parentNotice: "auto" | "skip";
   };

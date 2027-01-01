@@ -136,6 +136,7 @@ export function pollExcelJob(
           }
           course = {
             lecture: row.lecture, title: row.lecture_title, requestId: row.request_id, enrolled, already,
+            studentFirst: row.student_first === true,
             studentNotice: row.student_notice, parentNotice: row.parent_notice,
           };
         }

@@ -7,7 +7,8 @@ import { readCoursePreview, requestCourseImport, type FirstNotices } from "@/sha
 import { registrationSession } from "@/shared/api/contracts/registrationNotices";
 import { fetchStudentCustomFields } from "@/shared/api/contracts/students";
 import { useRegistrationPasswordConfirmation } from "@/shared/product/students/RegistrationPasswordConfirmation";
-import { downloadStudentExcelTemplate } from "@/shared/product/students/studentExcel";
+import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
+import { downloadStudentExcelTemplate, parseStudentExcel } from "@/shared/product/students/studentExcel";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
 import { useConfirm } from "@/shared/ui/confirm";
 import { Button } from "@/shared/ui/ds";
@@ -56,10 +57,12 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
   const studentFirst = useJeongseongwonProgram();
   const slm = useSchoolLevelMode();
   const confirmPasswords = useRegistrationPasswordConfirmation();
+  const chooseWorksheet = useChooseStudentWorksheet();
   const confirm = useConfirm();
   const [legacy, setLegacy] = useState(false);
   const [pending, setPending] = useState(() => restore(storageKey));
   const [previewId, setPreviewId] = useState(pending?.previewId ?? "");
+  const [sheet, setSheet] = useState<{ name: string; title?: string }>();
   const [file, setFile] = useState<File | null>(null);
   const [notices, setNotices] = useState<FirstNotices>(pending ?? initialNotices);
   const [accepted, setAccepted] = useState(!!pending);
@@ -78,7 +81,13 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
     refetchOnWindowFocus: false,
     refetchInterval: query => query.state.data === null && !query.state.error ? 1500 : false,
   });
-  const plan = review.data;
+  const sheetChanged = !!sheet && !!review.data && review.data.worksheet_name !== sheet.name;
+  // A labeled course name is stronger evidence than text inferred from a free-form heading.
+  // Neither can change the destination or classify students.
+  const plan = sheetChanged ? null : review.data && sheet?.title
+    ? { ...review.data, file_lecture_title: sheet.title }
+    : review.data;
+  const studentNoticeOnly = plan?.student_first ?? studentFirst;
   const mismatch = !!plan?.file_lecture_title?.trim() && plan.file_lecture_title.trim() !== plan.lecture_title.trim();
   const count = plan ? plan.new_count + plan.existing_count : 0;
 
@@ -88,6 +97,7 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
     setBusy(false);
     setProblem("");
     setFile(null);
+    setSheet(undefined);
     setAccepted(false);
     setPreviewId("");
     setNotices(initialNotices);
@@ -106,7 +116,6 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
     if (!asyncStatusStore.getState().some(task => task.id === jobId)) {
       asyncStatusStore.addWorkerJob("엑셀 강의 등록", jobId, "excel_parsing", lectureId,
         { coursePreviewId: ticket.previewId, expectsCredentialDownload: ticket.random });
-      feedback.success("작업박스에서 등록 결과를 확인하세요.");
     }
     reset();
     onClose();
@@ -130,10 +139,19 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
     setProblem("");
     setFile(selected);
     try {
-      const id = await requestCourseImport(lectureId, selected, registrationSession());
+      const config = registrationSession();
+      // Reuse the shared sheet/merged-contact checks. Only the server may classify a row.
+      const { worksheetName, lectureNameFromExcel } = await parseStudentExcel(selected, false, studentFirst, names =>
+        version.current === run ? chooseWorksheet(names) : Promise.resolve(""));
+      if (version.current !== run) return;
+      setSheet({ name: worksheetName, title: lectureNameFromExcel?.trim() });
+      const id = await requestCourseImport(lectureId, selected, config, undefined, worksheetName);
       if (run === version.current) setPreviewId(id);
     } catch (error) {
-      if (run === version.current) setProblem(extractApiError(error, "엑셀 검토를 시작하지 못했습니다. 다시 시도해 주세요."));
+      if (run === version.current) {
+        if (!isAxiosError(error)) setFile(null);
+        setProblem(extractApiError(error, "엑셀 검토를 시작하지 못했습니다. 다시 시도해 주세요."));
+      }
     } finally {
       if (run === version.current) {
         lock.current = false;
@@ -167,11 +185,13 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
         review: {
           items: [
             { label: "파일", value: file.name },
+            { label: "명단 시트", value: plan.worksheet_name },
             { label: "강의", value: plan.lecture_title },
             { label: "수강 추가", value: "신규 " + plan.new_count + "명 · 기존 " + plan.existing_count + "명" },
-            { label: "첫 수강 안내", value: "학생 " + noticeLabel(choices.student_notice) + " · 학부모 " + noticeLabel(choices.parent_notice) },
+            { label: "첫 수강 안내", value: "학생 " + noticeLabel(choices.student_notice) + " · 학부모 " + (studentNoticeOnly ? "별도 자동 발송 없음" : noticeLabel(choices.parent_notice)) },
           ],
-          note: "차시와 출결은 그대로 유지합니다." + (plan.fee_count ? " 수강료 " + plan.fee_count + "개 항목이 자동 배정됩니다." : ""),
+          note: "차시와 출결은 그대로 유지합니다." + (plan.fee_count ? " 수강료 " + plan.fee_count + "개 항목이 자동 배정됩니다." : "")
+            + " 등록 결과는 작업박스에서 확인하세요.",
         },
         confirmText: count + "명 등록 요청",
         cancelText: "다시 확인",
@@ -179,6 +199,8 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
       const passwords = plan.new_count ? await confirmPasswords({
         ...options, studentPhoneAvailable: plan.student_phone_available,
         parentPhoneAvailable: plan.parent_phone_available, skipParent: !plan.parent_required,
+        parentAccountRowCount: plan.parent_account_row_count != null && plan.parent_account_row_count < plan.new_count
+          ? plan.parent_account_row_count : undefined,
       }) : null;
       if (plan.new_count ? !passwords : !await confirm(options)) return;
       if (run !== version.current) return;
@@ -213,7 +235,7 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
     <Button size="sm" intent="secondary" onClick={onOpen}>등록 결과 다시 확인</Button>
   </div> : null;
   if (legacy) return <LectureEnrollExcelModal open lectureId={lectureId} lectureTitle={lectureTitle} onClose={close} />;
-  const loading = (busy && !previewId) || (!!previewId && !review.isError && !plan);
+  const loading = (busy && !previewId) || (!!previewId && !review.isError && !review.data);
   return <AdminModal open type="action" noMinimize closeDisabled={busy && !!previewId} onClose={close}
     width={plan ? "min(960px, calc(100vw - 24px))" : "min(600px, calc(100vw - 24px))"}>
     <ModalHeader type="action" title={plan ? "수강생 명단 검토" : "엑셀로 일괄 등록"}
@@ -223,11 +245,13 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
         <div className={styles.line}><strong>등록할 강의 · {plan?.lecture_title || lectureTitle}</strong>
           {!!file && !pending && <Button size="sm" intent="ghost" disabled={busy && !!previewId} onClick={reset}>파일 다시 선택</Button>}
         </div>
-        {file && <p>{file.name}{plan?.worksheet_name && " · " + plan.worksheet_name}</p>}
+        {file && <p>{file.name}{plan?.worksheet_name && " · 명단 시트 " + plan.worksheet_name}</p>}
+        {sheetChanged && <p className={styles.warning} role="alert">선택한 명단 시트와 검토 결과가 다릅니다. 파일을 다시 선택해 주세요.</p>}
         {pending && <div role="status" className={styles.warning}>
           <b>{review.isFetching ? "이전 등록 요청의 접수 여부를 확인 중입니다." : "이전 요청의 접수 여부를 아직 확인하지 못했습니다."}</b>
           <p>같은 요청을 다시 시도해도 등록과 안내가 중복되지 않습니다. 발송 선택은 유지합니다.</p>
           <Button size="sm" intent="secondary" disabled={busy || review.isFetching} onClick={() => void review.refetch()}>접수 여부 다시 확인</Button>
+          {file && <Button size="sm" intent="ghost" disabled={busy} onClick={() => setFile(null)}>원본 파일 다시 선택</Button>}
           {!file && plan && <><p>같은 요청으로 다시 시도하려면 원본 파일을 선택하세요.</p><ExcelUploadZone onFileSelect={preview} /></>}
         </div>}
         {problem && <div className={styles.warning} role="alert">{problem}</div>}
@@ -250,7 +274,7 @@ function ImportFlow({ lectureId, lectureTitle, open, onOpen, onClose, storageKey
           </div>
         </>}
         {loading && !pending && <p role="status">학생 명부와 수강 내역을 대조하고 있습니다. 아직 등록되지 않았습니다.</p>}
-        {plan && <CourseImportReview plan={plan} mismatch={mismatch} accepted={accepted} onAccept={setAccepted}
+        {plan && <CourseImportReview plan={plan} studentNoticeOnly={studentNoticeOnly} mismatch={mismatch} accepted={accepted} onAccept={setAccepted}
           notices={notices} onChange={setNotices} locked={busy || !!pending} />}
       </div>
     </ModalBody>

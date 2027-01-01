@@ -115,7 +115,7 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
           {course && <>
             <p className={styles.legacyNote}>수강 추가 {course.enrolled}명 중 신규 학생은 {result.createdCount}명, 기존 학생은 {result.duplicateCount}명입니다. 차시와 출결은 변경하지 않았습니다.</p>
             {course.enrolled > 0 && <details className="mb-4">
-              <summary className="cursor-pointer py-2 text-sm font-semibold">첫 수강 안내 확인 · 학생 {course.studentNotice === "auto" ? "첫 수강만" : "미발송"} · 학부모 {course.parentNotice === "auto" ? "첫 수강만" : "미발송"}</summary>
+              <summary className="cursor-pointer py-2 text-sm font-semibold">첫 수강 안내 확인 · 학생 {course.studentNotice === "auto" ? "첫 수강만" : "미발송"} · 학부모 {course.studentFirst ? "별도 자동 발송 없음" : course.parentNotice === "auto" ? "첫 수강만" : "미발송"}</summary>
               <EnrollmentNoticeResults lecture={course.lecture} requestId={course.requestId} />
             </details>}
           </>}

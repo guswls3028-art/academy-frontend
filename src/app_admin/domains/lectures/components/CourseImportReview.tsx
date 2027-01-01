@@ -50,6 +50,7 @@ function ReviewRows({ plan }: { plan: CoursePreview }) {
 
 type Props = {
   plan: CoursePreview;
+  studentNoticeOnly: boolean;
   mismatch: boolean;
   accepted: boolean;
   onAccept: (value: boolean) => void;
@@ -58,7 +59,7 @@ type Props = {
   locked: boolean;
 };
 
-export default function CourseImportReview({ plan, mismatch, accepted, onAccept, notices, onChange, locked }: Props) {
+export default function CourseImportReview({ plan, studentNoticeOnly, mismatch, accepted, onAccept, notices, onChange, locked }: Props) {
   const count = plan.new_count + plan.existing_count;
   return <>
     {mismatch && <div role="alert" className={styles.warning}>
@@ -79,6 +80,7 @@ export default function CourseImportReview({ plan, mismatch, accepted, onAccept,
         <h3>첫 수강 안내 알림톡 · 대상 {plan.first_count}명</h3>
         {plan.first_count ? <>
           {(["student_notice", "parent_notice"] as const).map(field => {
+            if (studentNoticeOnly && field === "parent_notice") return null;
             const label = field === "student_notice" ? "학생" : "학부모";
             return <label className={styles.line} key={field}>{label}
               <select aria-label={label + " 첫 수강 안내"} className="ds-input" disabled={locked} value={notices[field]}
@@ -88,7 +90,9 @@ export default function CourseImportReview({ plan, mismatch, accepted, onAccept,
               </select>
             </label>;
           })}
-          <p>연락처와 발송 설정에 따라 실제 발송 인원이 달라질 수 있습니다.</p>
+          <p>{studentNoticeOnly
+            ? "학생 로그인 정보만 안내합니다. 학생 휴대폰이 없으면 학부모가 대신 받습니다. 학부모 계정 안내는 별도로 자동 발송하지 않습니다."
+            : "학부모 안내에는 학생 로그인 정보가 포함됩니다. 연락처와 발송 설정에 따라 실제 발송 인원이 달라질 수 있습니다."}</p>
           {(notices.student_notice === "skip" || notices.parent_notice === "skip") &&
             <p role="status">‘보내지 않음’을 선택한 대상은 다음 수강 때도 첫 수강 안내가 자동 발송되지 않습니다.</p>}
         </> : <p>첫 수강자가 없어 안내를 발송하지 않습니다.</p>}

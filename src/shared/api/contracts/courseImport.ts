@@ -20,6 +20,8 @@ export type CoursePreview = {
   student_phone_available: boolean;
   parent_phone_available: boolean;
   parent_required: boolean;
+  parent_account_row_count?: number;
+  student_first?: boolean;
   rows: { row: number; name: string; status: "new" | "existing" | "already" | "excluded"; reason: string }[];
   confirmed_job_id?: string;
 };
@@ -37,7 +39,13 @@ export async function requestCourseImport(
     form.append("preview_job_id", confirmation.previewId);
     form.append("student_notice", confirmation.student_notice);
     form.append("parent_notice", confirmation.parent_notice);
-    if (confirmation.passwords) appendRegistrationPasswords(form, confirmation.passwords);
+    if (confirmation.passwords) {
+      appendRegistrationPasswords(form, confirmation.passwords);
+      if (!confirmation.passwords.parentInitialPasswordMode) {
+        form.delete("parent_initial_password_mode");
+        form.delete("parent_initial_password");
+      }
+    }
   }
   const endpoint = confirmation ? "/students/course-import-confirm/" : "/students/course-import-preview/";
   const { data } = await api.post<{ job_id: string }>(endpoint, form, config);
