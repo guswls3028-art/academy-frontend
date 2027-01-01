@@ -68,6 +68,10 @@ function centerRow(top: number): number {
   return Math.round((top + (VISIBLE_HEIGHT - ROW_HEIGHT) / 2) / ROW_HEIGHT);
 }
 
+function topForRow(row: number): number {
+  return row * ROW_HEIGHT - (VISIBLE_HEIGHT - ROW_HEIGHT) / 2;
+}
+
 export interface TimeScrollPopoverProps {
   value: string;
   anchorEl: HTMLElement;
@@ -110,13 +114,19 @@ export function TimeScrollPopover({
     setSelectedIdx(initialIdx);
     setManualTime(isValidTime(value) ? value : "00:00");
     if (centerRow(el.scrollTop) !== blockLen + initialIdx) {
-      el.scrollTop = (blockLen + initialIdx) * ROW_HEIGHT - (VISIBLE_HEIGHT - ROW_HEIGHT) / 2;
+      el.scrollTop = topForRow(blockLen + initialIdx);
     }
 
     let settle: ReturnType<typeof setTimeout> | undefined;
     let wheelTarget: number | undefined;
     let wheelDelta = 0;
 
+    const finishScroll = () => {
+      wheelTarget = undefined;
+      const idx = centerRow(el.scrollTop) % blockLen;
+      if (idx !== initialIdx) selectSlot(idx);
+    };
+    const hasScrollEnd = "onscrollend" in el;
     const handleScroll = () => {
       clearTimeout(settle);
       const top = el.scrollTop;
@@ -125,12 +135,9 @@ export function TimeScrollPopover({
         el.scrollTop = top + shift;
         if (wheelTarget !== undefined) wheelTarget += shift;
       }
-      const idx = centerRow(el.scrollTop) % blockLen;
-      setSelectedIdx(idx);
-      settle = setTimeout(() => {
-        wheelTarget = undefined;
-        if (idx !== initialIdx) selectSlot(idx);
-      }, EMIT_DELAY_MS);
+      setSelectedIdx(centerRow(el.scrollTop) % blockLen);
+      // 프레임이 늦어져도 애니메이션 도중의 값을 확정하지 않는다.
+      if (!hasScrollEnd) settle = setTimeout(finishScroll, EMIT_DELAY_MS);
     };
 
     const handleWheel = (event: WheelEvent) => {
@@ -142,10 +149,7 @@ export function TimeScrollPopover({
       clearTimeout(settle);
       // 연속 입력은 애니메이션 중간 위치가 아닌 이전 목표에서 이어간다.
       const row = centerRow(wheelTarget ?? el.scrollTop) + steps;
-      wheelTarget = Math.max(0, Math.min(
-        row * ROW_HEIGHT - (VISIBLE_HEIGHT - ROW_HEIGHT) / 2,
-        el.scrollHeight - VISIBLE_HEIGHT,
-      ));
+      wheelTarget = Math.max(0, Math.min(topForRow(row), el.scrollHeight - VISIBLE_HEIGHT));
       el.scrollTo({
         top: wheelTarget,
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
@@ -153,10 +157,12 @@ export function TimeScrollPopover({
     };
 
     el.addEventListener("scroll", handleScroll, { passive: true });
+    el.addEventListener("scrollend", finishScroll);
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => {
       el.removeEventListener("wheel", handleWheel);
       el.removeEventListener("scroll", handleScroll);
+      el.removeEventListener("scrollend", finishScroll);
       clearTimeout(settle);
     };
   }, [initialIdx, selectSlot, value]);
@@ -176,6 +182,9 @@ export function TimeScrollPopover({
       const currentlyAfternoon = isAfternoon(selectedIdx);
       if (currentlyAfternoon === wantAfternoon) return;
       const newIdx = flipPeriod(selectedIdx);
+      // 시작 시간 없이 종료를 먼저 열어도 목록과 오전·오후를 함께 이동한다.
+      if (listRef.current) listRef.current.scrollTop = topForRow(ALL_SLOTS.length + newIdx);
+      setSelectedIdx(newIdx);
       selectSlot(newIdx);
     },
     [selectedIdx, selectSlot]

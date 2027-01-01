@@ -104,6 +104,14 @@ test.describe("강의 생성 반응형 회귀", () => {
       const apply = picker.getByRole("button", { name: "적용", exact: true });
       const list = picker.locator(".time-picker__list");
 
+      if (width === 1366) {
+        await end.click();
+        await picker.getByRole("button", { name: "오후", exact: true }).click();
+        await list.hover();
+        await page.mouse.wheel(0, 80);
+        await expect(input).toHaveValue("12:30");
+        await page.keyboard.press("Escape");
+      }
       await start.click();
       await input.fill("16:30");
       await apply.click();
