@@ -1297,6 +1297,10 @@ GitHub Ubuntu 24.04 이미지의 기존 AWS CLI/Session Manager plugin을 재사
   이전 major를 사용하는 ESLint·OpenAPI 소비자까지 일괄 교체하지 않는다.
   전체 의존성 감사에 남는 이전 major 경고를 숨기거나 해결된 것으로 보고하지
   않으며, 필수 lint·타입·build·브라우저 CI로 통합 호환성을 검증한다.
+- ESLint와 OpenAPI 타입 생성 도구가 사용하는 `js-yaml`은 과도한 메모리 사용 문제
+  ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j))를
+  수정한 4.3.3으로 고정한다. 이 개발 의존성은 `pnpm audit --prod` 범위 밖이므로
+  변경 시 전체 `pnpm audit`와 `pnpm lint`, `pnpm api-types:check`로 확인한다.
 - 2026-09-20 개발 도구 전이 의존성의 최소 수정 버전을 `js-yaml` 4.3.2
   (GHSA-2883-xcg3-v3hh), `browserslist` 4.28.7 (GHSA-73wf-gq98-2v4g),
   `baseline-browser-mapping` 2.11.0 (GHSA-w5vr-8v7q-w6rv), `nanoid` 3.3.18
