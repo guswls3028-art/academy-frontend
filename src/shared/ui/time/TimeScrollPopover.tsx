@@ -63,6 +63,11 @@ function flipPeriod(idx: number): number {
   return idx - 24; // 오후 → 오전
 }
 
+// 확대/축소 시 스냅된 scrollTop도 소수다. 중앙에 가장 가까운 행을 선택한다.
+function centerRow(top: number): number {
+  return Math.round((top + (VISIBLE_HEIGHT - ROW_HEIGHT) / 2) / ROW_HEIGHT);
+}
+
 export interface TimeScrollPopoverProps {
   value: string;
   anchorEl: HTMLElement;
@@ -79,14 +84,6 @@ export function TimeScrollPopover({
   const popoverRef = useRef<HTMLDivElement>(null);
   useDialogSurface(true, popoverRef, onClose);
   const listRef = useRef<HTMLDivElement>(null);
-  const isMountedRef = useRef(false);
-  const isJumpingRef = useRef(false);
-  const lastIdxRef = useRef(slotIndex(value));
-  const scrollEndTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isUserScrollingRef = useRef(false);
-  const wheelAccumRef = useRef(0);
-  const lastWheelTimeRef = useRef(0);
-
   const initialIdx = slotIndex(value);
   const [selectedIdx, setSelectedIdx] = useState(initialIdx);
   const [manualTime, setManualTime] = useState(isValidTime(value) ? value : "00:00");
@@ -96,128 +93,63 @@ export function TimeScrollPopover({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const emit = useCallback((idx: number) => {
-    onSelectRef.current(slotTo24h(idx));
+  const selectSlot = useCallback((idx: number) => {
+    const time = slotTo24h(idx);
+    setManualTime(time);
+    onSelectRef.current(time);
   }, []);
 
-  const scrollToIdx = useCallback((idx: number, options?: { smooth?: boolean }) => {
-    const el = listRef.current;
-    if (!el) return;
-    isUserScrollingRef.current = false;
-    if (scrollEndTimeoutRef.current) {
-      clearTimeout(scrollEndTimeoutRef.current);
-      scrollEndTimeoutRef.current = null;
-    }
-    lastIdxRef.current = idx;
-    const blockHeight = ALL_SLOTS.length * ROW_HEIGHT;
-    const top = blockHeight + idx * ROW_HEIGHT - VISIBLE_HEIGHT / 2 + ROW_HEIGHT / 2;
-    const clampedTop = Math.max(0, Math.min(top, el.scrollHeight - VISIBLE_HEIGHT));
-    setSelectedIdx(idx);
-    emit(idx);
-    if (options?.smooth) {
-      el.scrollTo({ top: clampedTop, behavior: "smooth" });
-    } else {
-      el.scrollTop = clampedTop;
-    }
-  }, [emit]);
-
-  // 외부 value 변경 시 동기화 (스크롤 중에는 덮어쓰지 않음)
-  useEffect(() => {
-    if (isUserScrollingRef.current) return;
-    const idx = slotIndex(value);
-    lastIdxRef.current = idx;
-    setSelectedIdx(idx);
-    if (isValidTime(value)) setManualTime(value);
-  }, [value]);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      if (scrollEndTimeoutRef.current) {
-        clearTimeout(scrollEndTimeoutRef.current);
-        scrollEndTimeoutRef.current = null;
-      }
-    };
-  }, []);
-
-  // 초기 스크롤 (마운트 시 1회)
   useLayoutEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    const blockHeight = ALL_SLOTS.length * ROW_HEIGHT;
-    el.scrollTop =
-      blockHeight + initialIdx * ROW_HEIGHT - VISIBLE_HEIGHT / 2 + ROW_HEIGHT / 2;
-  }, [initialIdx]);
-
-  // 스크롤 → 인덱스 반영 + 무한 순환 + 스크롤 종료 시에만 emit
-  useEffect(() => {
     const el = listRef.current;
     if (!el) return;
     const blockLen = ALL_SLOTS.length;
     const blockHeight = blockLen * ROW_HEIGHT;
     const EMIT_DELAY_MS = 120;
 
+    // 열기나 외부 값 동기화는 사용자 선택이 아니다. 19:20 같은 원본도 유지한다.
+    setSelectedIdx(initialIdx);
+    setManualTime(isValidTime(value) ? value : "00:00");
+    if (centerRow(el.scrollTop) !== blockLen + initialIdx) {
+      el.scrollTop = (blockLen + initialIdx) * ROW_HEIGHT - (VISIBLE_HEIGHT - ROW_HEIGHT) / 2;
+    }
+
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    let wheelTarget: number | undefined;
+    let wheelDelta = 0;
+
     const handleScroll = () => {
-      isUserScrollingRef.current = true;
-      if (scrollEndTimeoutRef.current) {
-        clearTimeout(scrollEndTimeoutRef.current);
+      clearTimeout(settle);
+      const top = el.scrollTop;
+      const shift = top < blockHeight * 0.5 ? blockHeight : top > blockHeight * 2.5 ? -blockHeight : 0;
+      if (shift) {
+        el.scrollTop = top + shift;
+        if (wheelTarget !== undefined) wheelTarget += shift;
       }
-      if (isJumpingRef.current) {
-        isJumpingRef.current = false;
-      }
-      let st = el.scrollTop;
-      if (st < blockHeight * 0.5) {
-        isJumpingRef.current = true;
-        el.scrollTop = st + blockHeight;
-        st = el.scrollTop;
-      } else if (st > blockHeight * 2 - blockHeight * 0.5) {
-        isJumpingRef.current = true;
-        el.scrollTop = st - blockHeight;
-        st = el.scrollTop;
-      }
-      const centerY = st + VISIBLE_HEIGHT / 2;
-      const row = Math.floor((centerY - ROW_HEIGHT / 2) / ROW_HEIGHT);
-      const idx = ((row % blockLen) + blockLen) % blockLen;
-      if (idx !== lastIdxRef.current) {
-        lastIdxRef.current = idx;
-        setSelectedIdx(idx);
-      }
-      scrollEndTimeoutRef.current = setTimeout(() => {
-        scrollEndTimeoutRef.current = null;
-        isUserScrollingRef.current = false;
-        if (isMountedRef.current) {
-          emit(lastIdxRef.current);
-        }
+      const idx = centerRow(el.scrollTop) % blockLen;
+      setSelectedIdx(idx);
+      settle = setTimeout(() => {
+        wheelTarget = undefined;
+        if (idx !== initialIdx) selectSlot(idx);
       }, EMIT_DELAY_MS);
     };
 
-    const handleWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const now = performance.now();
-      const timeSinceLast = now - lastWheelTimeRef.current;
-      lastWheelTimeRef.current = now;
-      wheelAccumRef.current += e.deltaY;
-      const isBurst = timeSinceLast < 100;
-      const threshold = isBurst ? 25 : 100;
-      const steps: number[] = [];
-      while (Math.abs(wheelAccumRef.current) >= threshold) {
-        const step = wheelAccumRef.current > 0 ? 1 : -1;
-        wheelAccumRef.current -= step * threshold;
-        steps.push(step);
-      }
-      if (steps.length === 0 && Math.abs(wheelAccumRef.current) < 12) return;
-      if (steps.length === 0) {
-        const step = wheelAccumRef.current > 0 ? 1 : -1;
-        wheelAccumRef.current = 0;
-        steps.push(step);
-      }
-      const totalDelta = steps.reduce((a, b) => a + b, 0) * ROW_HEIGHT;
-      const nextTop = Math.max(
-        0,
-        Math.min(el.scrollTop + totalDelta, el.scrollHeight - VISIBLE_HEIGHT)
-      );
-      el.scrollTo({ top: nextTop, behavior: "smooth" });
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      wheelDelta += event.deltaY;
+      if (Math.abs(wheelDelta) < 12) return;
+      const steps = Math.trunc(wheelDelta / 100) || Math.sign(wheelDelta);
+      wheelDelta = 0;
+      clearTimeout(settle);
+      // 연속 입력은 애니메이션 중간 위치가 아닌 이전 목표에서 이어간다.
+      const row = centerRow(wheelTarget ?? el.scrollTop) + steps;
+      wheelTarget = Math.max(0, Math.min(
+        row * ROW_HEIGHT - (VISIBLE_HEIGHT - ROW_HEIGHT) / 2,
+        el.scrollHeight - VISIBLE_HEIGHT,
+      ));
+      el.scrollTo({
+        top: wheelTarget,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
     };
 
     el.addEventListener("scroll", handleScroll, { passive: true });
@@ -225,12 +157,9 @@ export function TimeScrollPopover({
     return () => {
       el.removeEventListener("wheel", handleWheel);
       el.removeEventListener("scroll", handleScroll);
-      if (scrollEndTimeoutRef.current) {
-        clearTimeout(scrollEndTimeoutRef.current);
-        scrollEndTimeoutRef.current = null;
-      }
+      clearTimeout(settle);
     };
-  }, [emit]);
+  }, [initialIdx, selectSlot, value]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -247,9 +176,9 @@ export function TimeScrollPopover({
       const currentlyAfternoon = isAfternoon(selectedIdx);
       if (currentlyAfternoon === wantAfternoon) return;
       const newIdx = flipPeriod(selectedIdx);
-      scrollToIdx(newIdx, { smooth: true });
+      selectSlot(newIdx);
     },
-    [selectedIdx, scrollToIdx]
+    [selectedIdx, selectSlot]
   );
 
   const isPM = isAfternoon(selectedIdx);
@@ -325,7 +254,7 @@ export function TimeScrollPopover({
                   type="button"
                   className="time-picker__item"
                   onClick={() => {
-                    scrollToIdx(i, { smooth: true });
+                    selectSlot(i);
                     onCloseRef.current();
                   }}
                 >

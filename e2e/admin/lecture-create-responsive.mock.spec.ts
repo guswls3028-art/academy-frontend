@@ -88,6 +88,50 @@ async function seedLocalAdmin(page: Page): Promise<Array<Record<string, unknown>
 test.describe("강의 생성 반응형 회귀", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  for (const width of [390, 1100, 1366]) {
+    test(`${width}px 확대된 시간 목록에서 휠로 고른 시간과 기존 종료 시간을 유지한다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await seedLocalAdmin(page);
+      await page.goto(`${BASE}/workspace/lectures`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      const addLecture = page.getByRole("button", { name: "강의 추가", exact: true });
+      await expect(addLecture).toBeVisible({ timeout: 30_000 });
+      await addLecture.click();
+      await page.addStyleTag({ content: ".time-picker__list { zoom: 1.1; }" });
+      const start = page.getByRole("button", { name: "시작 시간 선택", exact: true });
+      const end = page.getByRole("button", { name: "종료 시간 선택", exact: true });
+      const picker = page.getByRole("dialog", { name: "시간 선택", exact: true });
+      const input = picker.getByLabel("분 단위 직접 입력");
+      const apply = picker.getByRole("button", { name: "적용", exact: true });
+      const list = picker.locator(".time-picker__list");
+
+      await start.click();
+      await input.fill("16:30");
+      await apply.click();
+      await start.click();
+      await list.hover();
+      await page.mouse.wheel(0, 240);
+      await expect(start).toHaveText("오후 5:30");
+      await expect(input).toHaveValue("17:30");
+      await apply.click();
+      await expect(start).toHaveText("오후 5:30");
+
+      await end.click();
+      await input.fill("19:20");
+      await apply.click();
+      await start.click();
+      await expect(input).toHaveValue("17:30");
+      await apply.click();
+      await expect(end).toHaveText("오후 7:20");
+      await page.clock.install();
+      await end.click();
+      // 초기 정렬 후에도 분 단위 원본을 보존하는지 지연 반영까지 확인한다.
+      await page.clock.runFor(350);
+      await expect(input).toHaveValue("19:20");
+      await page.keyboard.press("Escape");
+      await expect(end).toHaveText("오후 7:20");
+    });
+  }
+
   test("강사 목록을 불러오는 동안 Enter를 눌러도 취소하지 않는다", { tag: "@dialog-journey" }, async ({ page }) => {
     const created = await seedLocalAdmin(page);
     let release!: () => void;
