@@ -24,7 +24,7 @@ import { useNavigate, useParams } from "react-router";
 import CloseButton from "@/shared/ui/ds/CloseButton";
 import { ReviewedScan } from "@/shared/ui/assessment/ReviewedScan";
 import { fetchAdminExamResultDetail, type ExamResultItem } from "../api/adminExamResultDetail";
-import { fetchAttemptHistory, type AttemptEntry } from "@admin/domains/scores/api/attemptHistory";
+import { useAttemptHistory, SittingSummary, type AttemptEntry } from "@admin/domains/scores/public/attemptHistory";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
 import WrongNotePanel from "./WrongNotePanel";
@@ -139,11 +139,7 @@ export default function StudentResultDrawer({ examId, enrollmentId, studentName,
   });
   const { data: detail, isLoading: detailLoading, error: detailError, refetch: refetchDetail } = detailQ;
 
-  const attemptQ = useQuery({
-    queryKey: adminResultsQueryKeys.attemptHistoryExam(examId, enrollmentId),
-    queryFn: () => fetchAttemptHistory({ enrollment_id: enrollmentId, exam_id: examId }),
-    enabled: Number.isFinite(examId) && Number.isFinite(enrollmentId),
-  });
+  const { query: attemptQ, scope } = useAttemptHistory("exam", examId, enrollmentId);
   const attemptData = attemptQ.data;
 
   const questionsQ = useQuery({
@@ -247,6 +243,13 @@ export default function StudentResultDrawer({ examId, enrollmentId, studentName,
   }, [qc, examId, enrollmentId]);
 
   const selectedAttemptEntry = attempts.find((a) => a.attempt_index === selectedAttempt);
+  // The result detail can point to a different representative attempt.
+  const selectedSitting = scope && !attemptQ.isError && attemptData?.source_type === "exam"
+    && attemptData.source_id === examId && selectedAttemptEntry?.attempt_id && selectedAttemptEntry.attempt_id > 0
+    && (selectedAttempt > 1 || (!answerError && !answerLoading && mainTab === "answer" && !isEditMode
+      && detail?.target_id === examId && detail.enrollment_id === enrollmentId
+      && detail.attempt_id === selectedAttemptEntry.attempt_id))
+    ? selectedAttemptEntry.sitting : undefined;
 
   const enterEdit = useCallback(async () => {
     if (isStartingEdit) return;
@@ -563,6 +566,7 @@ export default function StudentResultDrawer({ examId, enrollmentId, studentName,
                 : undefined
             }
           >
+            <SittingSummary sitting={selectedSitting} />
             {selectedAttempt === 1 && mainTab === "answer" && (
               <>
                 {detail?.scan_publication && !isEditMode && !detailError && (
