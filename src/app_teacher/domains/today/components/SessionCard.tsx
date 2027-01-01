@@ -7,7 +7,8 @@ import LectureChip from "@/shared/ui/chips/LectureChip";
 import { cx } from "@/shared/utils/cx";
 import { Check, Edit3 } from "@teacher/shared/ui/Icons";
 import { Badge } from "@teacher/shared/ui/Badge";
-import { hasAttendanceCounts, type TodaySession } from "../api";
+import { todayProgress } from "@/shared/api/contracts/todayAttendance";
+import type { TodaySession } from "../api";
 import styles from "./SessionCard.module.css";
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   date: string;
   time: string;
   onRefresh: () => void;
+  onRoster: () => void;
 }
 
 type SessionPhase = "upcoming" | "ongoing" | "ended" | "unknown";
@@ -49,7 +51,7 @@ const PHASE_BADGE: Record<SessionPhase, { label: string; tone: "info" | "primary
   unknown: null,
 };
 
-export default function SessionCard({ session, date, time, onRefresh }: Props) {
+export default function SessionCard({ session, date, time, onRefresh, onRoster }: Props) {
   const navigate = useNavigate();
   const [selectedScheduleId, setSelectedScheduleId] = useState<number | null>(null);
   const choiceRef = useRef<HTMLDivElement>(null);
@@ -70,11 +72,12 @@ export default function SessionCard({ session, date, time, onRefresh }: Props) {
   const phase = getPhase(time, current?.start_time, current?.end_time);
   const phaseBadge = PHASE_BADGE[phase];
 
-  const filled = session.attendance_filled ?? 0;
-  const total = session.attendance_total ?? 0;
-  const hasProgress = hasAttendanceCounts(session) && total > 0;
+  const progress = todayProgress(session);
+  const filled = progress?.filled ?? 0;
+  const total = progress?.total ?? 0;
+  const hasProgress = total > 0;
   const attendanceDone = hasProgress && filled >= total;
-  const progressPct = hasProgress ? Math.min(100, Math.round((filled / total) * 100)) : 0;
+  const progressPct = hasProgress ? Math.min(attendanceDone ? 100 : 99, Math.round((filled / total) * 100)) : 0;
 
   return (
     <div className={cx(styles.card, phase === "ended" && styles.cardEnded)}>
@@ -125,28 +128,32 @@ export default function SessionCard({ session, date, time, onRefresh }: Props) {
       {configured && !matching.length && <div className="px-3 pb-3" role="alert"><p className="text-sm">오늘 수업일을 확인하지 못했습니다.</p><Button size="sm" onClick={onRefresh}>수업일 다시 불러오기</Button></div>}
 
       {/* Attendance progress */}
-      {hasProgress && (
+      {(hasProgress || progress?.difference != null) && (
         <div className={styles.progressSection}>
           <div className={styles.progressHeader}>
             <span className={styles.progressLabel}>
               {configured ? '오늘 수업일 출결 입력' : '출결 입력'}
             </span>
+            {progress?.difference != null && <button type="button" className={styles.roster} onClick={onRoster}
+              aria-label={`${session.lecture_title || session.title} 오늘 미입력 ${progress.missing}명 보기`}>
+              미입력 {progress.missing}명
+            </button>}
             <span
               className={cx(
                 styles.progressValue,
                 attendanceDone && styles.progressValueDone,
               )}
             >
-              {filled} / {total}
+              {total ? `${filled} / ${total}` : "배정 학생 없음"}
               {attendanceDone && " ✓"}
             </span>
           </div>
-          <progress
+          {hasProgress && <progress
             className={cx(styles.progressBar, attendanceDone && styles.progressBarDone)}
             value={progressPct}
             max={100}
             aria-label="출결 입력 진행률"
-          />
+          />}
         </div>
       )}
 

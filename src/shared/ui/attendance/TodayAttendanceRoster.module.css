@@ -1,0 +1,30 @@
+.roster {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+}
+.roster h3 { margin: 0 0 6px; font-size: 15px; font-weight: 700; }
+.roster ul { margin: 0; padding: 0; list-style: none; }
+.roster li { border-top: 1px solid var(--color-border-divider); }
+.roster a, .roster li > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+  min-height: 44px;
+  color: inherit;
+}
+.roster strong { flex: none; display: inline-flex; align-items: center; font-size: 13px; color: var(--color-primary); }
+.roster small, .roster p { color: var(--color-text-secondary); line-height: 1.55; }
+.roster small { margin-inline-start: 8px; }
+.roster summary { cursor: pointer; min-height: 44px; padding-block: 12px; font-weight: 650; }
+.roster details section { margin-top: 14px; }
+.roster :is(a, summary):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.roster a:hover strong { text-decoration: underline; }
+@media (prefers-reduced-motion: no-preference) {
+  .roster a svg { transition: transform 140ms ease; }
+  .roster a:is(:hover, :focus-visible) svg { transform: translateX(2px); }
+}

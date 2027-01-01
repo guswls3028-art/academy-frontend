@@ -1867,9 +1867,19 @@ for (const width of [390, 1366]) {
     await expect(attendanceChoices(page, "김가람")).toBeVisible();
     await page.getByRole("button", { name: "전체 명단 보기" }).click();
     await expect(attendanceChoices(page, "미입력학생")).toBeVisible();
+    let invalidLookups = 0;
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/lectures/attendance/") && url.searchParams.has("enrollment")) {
+        invalidLookups += 1;
+      }
+    });
     await page.goto(`${BASE}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/attendance?enrollment=invalid`);
     await expect(page.getByText("선택한 학생의 출결이 보이지 않습니다.")).toBeVisible();
     await expect(attendanceChoices(page, "미입력학생")).toHaveCount(0);
+    await page.getByRole("button", { name: "전체 명단 보기" }).click();
+    await expect(attendanceChoices(page, "미입력학생")).toBeVisible();
+    expect(invalidLookups).toBe(0);
     expect(state.attendanceStatusUpdates).toEqual([]);
   });
 }

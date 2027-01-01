@@ -43,6 +43,7 @@ type ProgressRead = {
   state: components["schemas"]["SessionScoreRow"]["homework_progress_refresh"];
   fail?: boolean;
   correctedToZero?: boolean;
+  noScore?: boolean;
 };
 
 async function installOrderingRoutes(page: Page, supplement = false, progress?: ProgressRead): Promise<OrderingHarness> {
@@ -217,9 +218,9 @@ async function installOrderingRoutes(page: Page, supplement = false, progress?: 
               homework_id: homeworkId,
               title: homeworkTitles[homeworkId],
               block: {
-                score: progress?.correctedToZero ? 0 : supplement ? 50 : 90,
+                score: progress?.noScore ? null : progress?.correctedToZero ? 0 : supplement ? 50 : 90,
                 max_score: 100,
-                passed: !supplement && !progress?.correctedToZero,
+                passed: progress?.noScore ? null : !supplement && !progress?.correctedToZero,
                 clinic_required: Boolean(progress?.correctedToZero),
                 is_locked: false,
                 meta: {},
@@ -429,6 +430,15 @@ test.describe("성적 컬럼 모바일 순서 제어", () => {
   });
 
   for (const width of [1366, 390]) {
+    test(`@homework-progress ${width}px 점수 없는 과제 변경을 점수 저장으로 표시하지 않는다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const harness = await openScores(page, false, { state: "pending", noScore: true });
+      await expect(page.getByText("과제 변경 저장됨 · 진도 반영 중 1명")).toBeVisible();
+      await expect(page.getByText(/점수 저장됨/)).toHaveCount(0);
+      await expectDocumentOverflowZero(page);
+      expect(harness.unexpectedMutations).toEqual([]);
+    });
+
     test(`@homework-progress ${width}px 점수 저장 후 진도만 다시 조회하고 중복 저장·발송하지 않는다`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       const progress: ProgressRead = { state: "pending" };
@@ -436,7 +446,7 @@ test.describe("성적 컬럼 모바일 순서 제어", () => {
       const row = page.locator(".ds-scores-table tbody tr").filter({ hasText: "모바일순서학생" });
       const verdict = row.locator('td[data-col-type="clinic"]');
       const refresh = page.getByRole("button", { name: "진도 다시 조회" });
-      await expect(page.getByText("점수 저장됨 · 진도 반영 중 1명")).toBeVisible();
+      await expect(page.getByText("과제 변경 저장됨 · 진도 반영 중 1명")).toBeVisible();
       await expect(row.getByText("진도 반영 중", { exact: true })).toBeVisible();
       await expect(verdict).toContainText("진도 확인");
       await expectDocumentOverflowZero(page);

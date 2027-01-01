@@ -369,7 +369,7 @@ export default function StudentScoresDrawer({
           {row.homework_progress_refresh && (
             <div role="status">
               <Badge tone={row.homework_progress_refresh === "attention" ? "warning" : "info"}>
-                {row.homework_progress_refresh === "attention" ? "진도 반영 확인 필요" : "점수 저장됨 · 진도 반영 중"}
+                {row.homework_progress_refresh === "attention" ? "진도 반영 확인 필요" : "과제 변경 저장됨 · 진도 반영 중"}
               </Badge>
             </div>
           )}

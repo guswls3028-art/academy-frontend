@@ -79,6 +79,18 @@ export async function verifyFirstLessonRecovery(
     });
     await expect(picker).toHaveCount(0);
     await expect(members.getByRole("button", { name: "강의 등록 이어서 확인" })).toHaveCount(0);
+    const readRoster = () => expectApi<{
+      session_id: number; date: string;
+      unset: Array<{ attendance_id: number; enrollment_id: number; student_name: string }>;
+      roster_difference: Array<{ enrollment_id: number; student_name: string }>;
+    }>(request, "GET", `/lectures/sessions/${session.id}/attendance-roster/?date=${date}`, token);
+    // Reading an active lecture member without a session assignment must never create a mark.
+    const missing = await readRoster();
+    expect(missing).toMatchObject({
+      session_id: session.id, date, unset: [], roster_difference: [{ student_name: student.name, schedule_id: null }],
+    });
+    const enrollmentId = missing.roster_difference[0].enrollment_id;
+    expect(enrollmentId).toBeGreaterThan(0);
     const assignments = await expectApi<unknown[]>(request, "GET", `/enrollments/session-enrollments/?session=${session.id}`, token);
     expect(assignments).toEqual([]);
     await members.getByRole("checkbox", choice).check();
@@ -88,6 +100,12 @@ export async function verifyFirstLessonRecovery(
     await expect(members).toHaveCount(0);
     const group = page.getByRole("group", { name: `${student.name} 출결 상태 선택`, exact: true });
     await expect(group).toBeVisible();
+    const unmarked = await readRoster();
+    expect(unmarked).toMatchObject({
+      session_id: session.id, date, roster_difference: [],
+      unset: [{ enrollment_id: enrollmentId, student_name: student.name, schedule_id: null }],
+    });
+    expect(unmarked.unset[0].attendance_id).toBeGreaterThan(0);
     expect(attempts).toHaveLength(1);
 
     await page.setViewportSize({ width: 1366, height: 900 });
@@ -105,6 +123,7 @@ export async function verifyFirstLessonRecovery(
       present.click(),
     ]);
     expect(saved.ok()).toBe(true);
+    expect(new URL(saved.url()).pathname).toMatch(new RegExp(`/lectures/attendance/${unmarked.unset[0].attendance_id}/$`));
     await expect(present).toHaveAttribute("aria-pressed", "true");
     await page.goBack();
     await resume.click();
@@ -112,6 +131,7 @@ export async function verifyFirstLessonRecovery(
     await page.reload();
     await resume.click();
     await expect(guide.getByText(/‘현장’ 상태로 저장/)).toBeVisible();
+    expect(await readRoster()).toMatchObject({ session_id: session.id, date, unset: [], roster_difference: [] });
     const roster = await expectApi<unknown[] | { results: unknown[] }>(
       request, "GET", `/enrollments/?lecture=${lecture.id}`, token,
     );

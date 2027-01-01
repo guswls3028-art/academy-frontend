@@ -49,8 +49,22 @@
 .progressHeader {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
   justify-content: space-between;
   margin-bottom: 4px;
+}
+
+.roster {
+  min-height: 44px;
+  color: var(--tc-primary);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
 }
 
 .progressLabel {

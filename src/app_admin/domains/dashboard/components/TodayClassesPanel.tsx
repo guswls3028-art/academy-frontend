@@ -6,9 +6,10 @@ import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import type { fetchTodayClasses } from "../todayClasses";
 import styles from "./TodayClassesPanel.module.css";
 
-export default function TodayClassesPanel({ classes, time }: {
+export default function TodayClassesPanel({ classes, time, onRoster }: {
   classes: UseQueryResult<Awaited<ReturnType<typeof fetchTodayClasses>>>;
   time: string;
+  onRoster: (id: number) => void;
 }) {
   const { data, isPending, isError, isFetching, refetch } = classes;
   return (
@@ -31,11 +32,15 @@ export default function TodayClassesPanel({ classes, time }: {
             </div>
             <div className={styles.progress}>
               {times.length > 1 && <small>오늘 합계</small>}
-              {!progress ? "출결 확인 필요" : !progress.total ? "배정 학생 없음" : <>
-                <span>{progress.missing ? `미입력 ${progress.missing}명` : "입력 완료"}</span>
+              {!progress ? <button type="button" onClick={() => void refetch()}>출결 확인 필요 · 재조회</button>
+                : progress.difference !== null ? <button type="button" onClick={() => onRoster(id)}
+                  aria-label={`${lecture} ${title} 미입력 ${progress.missing}명 보기`}>
+                  미입력 {progress.missing}명<ChevronRight size={ICON.xs} aria-hidden />
+                </button> : progress.total > 0 && <span>{progress.missing ? `미입력 ${progress.missing}명` : "입력 완료"}</span>}
+              {progress && (!progress.total ? <small>배정 학생 없음</small> : <>
                 <progress value={progress.filled} max={progress.total} aria-label={`${lecture} ${title} 출결 입력`} />
                 <small>{progress.filled}/{progress.total}명</small>
-              </>}
+              </>)}
             </div>
             <div className={styles.times}>
               {times.map(({ href, start, end, label }) => {

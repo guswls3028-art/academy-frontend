@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
@@ -14,6 +15,8 @@ import SchoolReportSummary from "@/shared/product/schoolReports/SchoolReportSumm
 import PaymentNotices from "@/shared/product/PaymentNotices";
 import StaffNoticePanel from "@/shared/staff/board/StaffNoticePanel";
 import DashboardAttendanceQr from "@/shared/ui/attendance/DashboardAttendanceQr";
+import TodayAttendanceRoster from "@/shared/ui/attendance/TodayAttendanceRoster";
+import { todaySummary } from "@/shared/api/contracts/todayAttendance";
 import { Badge, Button, ICON } from "@/shared/ui/ds";
 import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { DomainLayout } from "@/shared/ui/layout";
@@ -37,13 +40,15 @@ export default function DashboardPage() {
     refetchInterval: 30_000,
   });
   const lessons = classes.isSuccess ? classes.data : undefined;
-  const missing = lessons?.every(row => row.progress)
-    ? lessons.reduce((total, row) => total + (row.progress?.missing ?? 0), 0) : undefined;
+  const [selection, setSelection] = useState<"all" | number | null>(null);
+  const sessions = lessons?.map(row => row.session) ?? [];
+  const summary = lessons && todaySummary(sessions);
+  const selected = selection === "all" ? sessions : sessions.filter(s => s.id === selection);
   const overview = arrivals.isSuccess && arrivals.data.today === day ? arrivals.data : undefined;
   const today = overview?.items.filter(item => item.date === day);
   const metrics = [
     { label: "수업", count: lessons?.length, pending: classes.isPending },
-    { label: "출결 미입력", count: missing, pending: classes.isPending },
+    { label: "출결 미입력", count: summary?.missing, pending: classes.isPending, interactive: summary?.canOpen },
     { label: "보강 등원", count: today?.filter(item => item.source === "supplement").length, pending: arrivals.isPending },
     { label: "클리닉 등원", count: today?.filter(item => item.source === "clinic").length, pending: arrivals.isPending },
   ];
@@ -72,10 +77,13 @@ export default function DashboardPage() {
             <time dateTime={day}>{dayLabel}</time>
           </div>
           <dl>
-            {metrics.map(({ label, count, pending }) => (
+            {metrics.map(({ label, count, pending, interactive }) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{count == null ? <span>{pending ? "확인 중" : "확인 필요"}</span> : <>{count}<small>건</small></>}</dd>
+                <dd>{count == null ? <span>{pending ? "확인 중" : "확인 필요"}</span>
+                  : interactive ? <button type="button" aria-label={`출결 미입력 ${count}건 보기`} onClick={() => setSelection("all")}>
+                    {count}<small>건</small><ChevronRight size={ICON.sm} aria-hidden />
+                  </button> : <>{count}<small>건</small></>}</dd>
               </div>
             ))}
           </dl>
@@ -86,7 +94,7 @@ export default function DashboardPage() {
             <PendingWork />
           </div>
           <div className={styles.schedule}>
-            <TodayClassesPanel classes={classes} time={time} />
+            <TodayClassesPanel classes={classes} time={time} onRoster={setSelection} />
             <ArrivalOperationsBoard
               data={overview}
               loading={arrivals.isPending}
@@ -102,6 +110,10 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+        {selection !== null && todaySummary(selected)?.canOpen && (
+          <TodayAttendanceRoster date={day} sessions={selected} onClose={() => setSelection(null)}
+            onRefresh={() => void classes.refetch()} />
+        )}
       </div>
     </DomainLayout>
   );
