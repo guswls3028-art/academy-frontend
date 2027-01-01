@@ -114,7 +114,13 @@ test("assistant and auto-send descriptions respect academy and recipient", async
   const { recipientDescription: label } = await import(moduleUrl("src/shared/product/recipientDescription.ts"));
   assert.match(label("clinic_check_in", true, ""), /학부모 번호로 대신/);
   assert.equal(label("clinic_check_in", false, "공용"), "공용");
-  assert.equal(label("payment_complete", false, "기본"), "기본");
+  assert.equal(label("payment_complete", false, "기본", true), "기본");
+  assert.match(label("payment_complete", true, "", true), /새로 완납.*학생에게.*휴대폰이 없으면.*학부모 계정과 일치/);
+  for (const ready of [false, undefined]) {
+    const hint = label("payment_complete", true, "", ready);
+    assert.match(hint, /보낼 수 없습니다.*수납\/결제/);
+    assert.doesNotMatch(hint, /양식이 없어|보냅니다/);
+  }
   assert.match(label("registration_approved_parent", true, ""), /별도로 선택/);
 });
 
