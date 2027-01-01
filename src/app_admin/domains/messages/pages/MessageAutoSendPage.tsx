@@ -1,3 +1,5 @@
+import { recipientDescription } from "@/shared/product/recipientDescription";
+import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/messages/pages/MessageAutoSendPage.tsx
 // 자동발송 — 좌측 구간 폴더 트리 + 우측 설정 (템플릿 저장과 동일한 흐름)
 
@@ -194,6 +196,7 @@ function TriggerCard({
   operationalDisabled: boolean;
   canManage: boolean;
 }) {
+  const studentFirst = useJeongseongwonProgram();
   const [showPreview, setShowPreview] = useState(false);
 
   const policy = getPolicyKey(config.policy_mode);
@@ -233,7 +236,9 @@ function TriggerCard({
               </span>
             </div>
             <div className={styles.triggerDescription}>
-              {TRIGGER_DESCRIPTIONS[config.trigger] ?? "해당 이벤트 발생 시 자동 발송합니다."}
+              {studentFirst && config.trigger === "payment_complete" && !config.effective_template_is_approved
+                ? "수납용 승인 양식이 없어 알림톡이 발송되지 않습니다. 학생과 학부모는 수납/결제에서 납부 내역을 확인할 수 있습니다."
+                : recipientDescription(config.trigger, studentFirst, TRIGGER_DESCRIPTIONS[config.trigger] ?? "해당 이벤트 발생 시 자동 발송합니다.")}
             </div>
             {isUnimplemented && (
               <div className={styles.unimplementedHint}>
@@ -246,7 +251,7 @@ function TriggerCard({
         {/* 활성화 토글 — SYSTEM_AUTO는 항상 켜짐, 토글 비활성화 */}
         <div className={styles.cardActions}>
           <Switch
-            checked={isSystem ? deliveryReady : isUnimplemented ? false : config.enabled}
+            checked={deliveryReady && (isSystem || (!isUnimplemented && config.enabled))}
             onChange={(checked) => onUpdate({ trigger: config.trigger, enabled: checked })}
             disabled={!canManage || operationalDisabled || isSystem || isDisabled || isUnimplemented || !config.effective_template_is_approved}
             aria-label={`${AUTO_SEND_TRIGGER_LABELS[config.trigger] ?? config.trigger} 자동 발송`}

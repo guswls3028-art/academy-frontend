@@ -1,0 +1,21 @@
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tc-text-secondary);
+}
+.field select {
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--tc-border);
+  border-radius: var(--tc-radius);
+  font: inherit;
+  font-size: 14px;
+  color: var(--tc-text);
+  background: var(--tc-surface);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .field select { transition: border-color 140ms ease; }
+}
+.field select:focus-visible { border-color: var(--tc-primary); }

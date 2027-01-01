@@ -16,7 +16,7 @@ import { bulkCreateAttendance, updateAttendance, fetchSessionRosterAttendance } 
 import { fetchStudents, type ClientStudent } from "@/shared/api/contracts/students";
 import StudentCreateModal from "@admin/domains/students/components/StudentCreateModal";
 import EnrollmentNoticeResults from "@/shared/ui/enrollment/EnrollmentNoticeResults";
-import { useRegistrationScope } from "@/shared/ui/enrollment/useNoticeRegistration";
+import { hasPendingRegistration, useRegistrationScope } from "@/shared/ui/enrollment/useNoticeRegistration";
 import { notificationQueryKeys } from "@/shared/api/queryKeys/notifications";
 import type { RegistrationReceipt } from "@/shared/api/contracts/registrationNotices";
 import LectureEnrollStudentModal from "./LectureEnrollStudentModal";
@@ -241,6 +241,10 @@ export default function SessionEnrollModal({
   const [search, setSearch] = useState("");
   const [lecturePickerOpen, setLecturePickerOpen] = useState(false);
   const noticeScope = useRegistrationScope(lectureId);
+  const resumeRegistration = useMemo(
+    () => isOpen && !lecturePickerOpen && hasPendingRegistration(noticeScope, lectureId),
+    [isOpen, lecturePickerOpen, noticeScope, lectureId],
+  );
   const [confirmedNotice, setConfirmedNotice] = useState<{ scope: string; session: number; receipt: RegistrationReceipt } | null>(null);
   const [blockedSearch, setBlockedSearch] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -947,6 +951,15 @@ export default function SessionEnrollModal({
         />
 
         <ModalBody>
+          {resumeRegistration && (
+            <section className="session-roster-source mb-3" aria-label="이전 강의 등록 확인">
+              <strong>결과를 확인할 강의 등록 요청이 있습니다.</strong>
+              <p>기존 요청을 확인한 뒤 이 차시에 배정할 학생을 선택하세요.</p>
+              <Button type="button" intent="secondary" size="sm" onClick={() => setLecturePickerOpen(true)}>
+                강의 등록 이어서 확인
+              </Button>
+            </section>
+          )}
           {confirmedNotice && confirmedNotice.scope === noticeScope && confirmedNotice.session === sessionId
             && confirmedNotice.receipt.lecture === lectureId && <EnrollmentNoticeResults lecture={lectureId} confirmed={confirmedNotice.receipt} />}
           {prerequisiteError && (
@@ -1062,7 +1075,7 @@ export default function SessionEnrollModal({
                             {selectedItems.length}명 선택됨
                           </span>
                         )}
-                        {(hiddenInactiveLectureInPage > 0 || blockedSearch === search) && (
+                        {!resumeRegistration && (hiddenInactiveLectureInPage > 0 || blockedSearch === search) && (
                           <div className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-text-muted)]">
                             <span>강의에서 퇴원했거나 대기 중인 학생은 강의 수강부터 등록해 주세요.</span>
                             <Button type="button" intent="secondary" size="sm" onClick={() => setLecturePickerOpen(true)}>강의 수강 등록 열기</Button>

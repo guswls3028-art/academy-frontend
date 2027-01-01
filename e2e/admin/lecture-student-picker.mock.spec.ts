@@ -623,7 +623,8 @@ for (const committed of [true, false]) {
     const { state, dialog } = await openPicker(page);
     state.loseResponse = committed;
     state.loseBeforeCommit = !committed;
-    await dialog.getByRole("checkbox", { name: "기존학생002 선택", exact: true }).check();
+    await dialog.getByRole("checkbox", { name: committed ? "기존학생004 선택" : "기존학생002 선택", exact: true }).check();
+    await expect(dialog.getByText(committed ? /강의에 등록하면 설정에 따라 자동 수납 항목/ : /강의 수강과 자동 수납 설정을 복구/)).toBeVisible();
     await dialog.getByText("수신자별 발송 설정", { exact: true }).click();
     for (const role of ["학생", "학부모"]) await dialog.getByRole("combobox", { name: `${role} 안내 발송` }).selectOption("skip");
     await dialog.getByRole("button", { name: "1명 강의에 추가" }).click();
@@ -634,6 +635,7 @@ for (const committed of [true, false]) {
     state.loseBeforeCommit = false;
     await page.reload();
     await page.getByRole("button", { name: "수강생 등록", exact: true }).first().click();
+    await expect(dialog.getByText(/이전 등록과 안내 결과를 확인합니다/)).toBeVisible();
     await dialog.getByRole("button", { name: "등록 결과 다시 확인" }).click();
     if (!committed) {
       await expect(dialog.getByRole("alert")).toContainText("이전 등록 요청을 아직 찾지 못했습니다");

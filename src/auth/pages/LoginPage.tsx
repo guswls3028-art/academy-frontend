@@ -365,7 +365,7 @@ export default function LoginPage() {
       <footer className={styles.legalFooter}>
         {isJeongseongwon && (
           <>
-            <a href="https://hakwonplus.com/promo/guide?role=student" className={styles.legalLink}>사용 가이드</a>
+            <a href="https://hakwonplus.com/promo/guide?role=student" className={styles.legalLink}>학원플러스 공통 가이드</a>
             <span className={styles.legalSep} aria-hidden="true">|</span>
           </>
         )}

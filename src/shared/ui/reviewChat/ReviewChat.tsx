@@ -6,7 +6,7 @@ import ContactPicker from "./ContactPicker";
 import RoomConversation, { type Draft } from "./RoomConversation";
 import styles from "./ReviewChat.module.css";
 
-export default function ReviewChat({ userId, staff }: { userId: number; staff: boolean }) {
+export default function ReviewChat({ userId, staff, ownerOnly = false }: { userId: number; staff: boolean; ownerOnly?: boolean }) {
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const selected = params.get("room");
@@ -51,8 +51,9 @@ export default function ReviewChat({ userId, staff }: { userId: number; staff: b
     </section>
     <div className={styles.detail}>
       {created > 1 && <p role="status">{created}명의 개인 대화방을 열었습니다.</p>}
-      {picking ? <ContactPicker userId={userId} staff={staff} rooms={rooms} onOpen={opened} onCancel={() => setPicking(false)} /> :
+      {picking ? <ContactPicker ownerOnly={ownerOnly} userId={userId} staff={staff} rooms={rooms} onOpen={opened} onCancel={() => setPicking(false)} /> :
         active && query.isSuccess ? <RoomConversation key={active.id} userId={userId} room={active} draft={drafts[active.id]}
+          readOnly={active.can_send === false || (ownerOnly && (active.kind !== "direct" || active.peer_role !== "owner"))}
           onDraft={value => setDrafts(previous => ({ ...previous, [active.id]: value }))}
           onSent={clientId => setDrafts(previous => previous[active.id]?.clientId === clientId
             ? { ...previous, [active.id]: undefined } : previous)}

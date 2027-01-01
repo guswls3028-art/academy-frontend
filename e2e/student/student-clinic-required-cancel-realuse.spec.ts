@@ -21,6 +21,7 @@ import {
 } from "../helpers/qaStudentParentScenario";
 import { acknowledgeInitialAccountPromptsIfVisible } from "../helpers/firstLoginGuide";
 import { gotoAndSettle, waitForCondition } from "../helpers/wait";
+import { revealScoreManagement } from "../helpers/revealScoreManagement";
 import { verifyClinicDayPass } from "../helpers/clinicDayPassRealuse";
 
 test.setTimeout(360_000);
@@ -367,6 +368,41 @@ test.describe.serial("[development] 필수 클리닉 2회 예약 중 1회 취소
       created.clinicSessionIds.push(Number(session.id));
     }
 
+    async function inspectPaperCard(state: "required" | "confirmed", width: number) {
+      const context = await page.context().browser()!.newContext({
+        viewport: { width, height: 900 }, serviceWorkers: "block",
+      });
+      try {
+        const adminPage = await context.newPage();
+        const guard = await installQaStudentParentBoundary(adminPage, request);
+        await seedBrowserAuth(adminPage, admin);
+        await gotoAndSettle(adminPage,
+          `${QA_BASE}/workspace/lectures/${created.lectureId}/sessions/${created.sourceSessionId}/scores`);
+        await acknowledgeInitialAccountPromptsIfVisible(adminPage);
+        await revealScoreManagement(adminPage);
+        await adminPage.getByRole("button", { name: "성적 도구", exact: true }).click();
+        const entry = adminPage.getByRole("menuitem", { name: /패스카드/ });
+        const listFirst = (await entry.innerText()).includes("클리닉 대상");
+        await entry.click();
+        if (listFirst) await adminPage.getByRole("button", { name: "전원 패스카드" }).click();
+        const paper = adminPage.frameLocator('iframe[title="패스카드 미리보기"]');
+        await expect(paper.locator(".passcard")).toHaveCount(1);
+        const card = paper.locator(`.passcard[data-status="${state}"]`);
+        await expect(card).toContainText(student.name);
+        await expect(card).toContainText("18:00");
+        await expect(card.locator(".choices")).toHaveCount(state === "required" ? 1 : 0);
+        if (state === "required") await expect(card).toContainText("17:00");
+        else await expect(card.locator("dd span")).toHaveCount(1);
+        await expect(adminPage.getByRole("button", { name: "인쇄 / PDF 저장" })).toBeEnabled();
+        await expect.poll(() => adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await testInfo.attach("paper-passcard-" + state, { body: await adminPage.screenshot(), contentType: "image/png" });
+        guard.assertClean();
+      } finally {
+        await context.close();
+      }
+    }
+    await inspectPaperCard("required", 1366);
+
     const booking = await expectApi<{ count: number; participants: Participant[] }>(
       request,
       "POST",
@@ -516,6 +552,7 @@ test.describe.serial("[development] 필수 클리닉 2회 예약 중 1회 취소
           admin.access, { status: "booked" }, [200]);
         expect(confirmed).toMatchObject({ id: participant.id, status: "booked" });
       }
+      await inspectPaperCard("confirmed", 390);
       const family = created.family!;
       await expectApi(request, "POST", "/enrollments/bulk_create/", admin.access,
         { lecture: created.lectureId, students: [family.students[1].id] }, [201]);
