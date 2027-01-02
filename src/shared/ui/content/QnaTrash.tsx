@@ -68,8 +68,9 @@ function TrashDialog({ refresh, close }: TrashProps & { close: () => void }) {
       message: question ? "함께 삭제한 답변과 첨부파일도 학생에게 다시 보입니다."
         : "이 답변과 함께 삭제한 답글 및 첨부 사진이 원래 질문에 다시 표시됩니다.",
       review: { eyebrow: "복구 전 확인", items: [
-        { label: "질문", value: item.title },
-        ...(!question && item.preview ? [{ label: "답변", value: item.preview }] : []),
+        { label: question ? "질문 제목" : "원 질문", value: item.title },
+        ...(item.preview ? [{ label: question ? "질문 내용" : "답변", value: item.preview }] : []),
+        { label: "삭제 시각", value: deletionTime.format(new Date(item.deleted_at)) },
         { label: "함께 복구", value: impact(item) },
       ] },
       confirmText: question ? "질문 복구" : "답변 복구",
@@ -80,7 +81,7 @@ function TrashDialog({ refresh, close }: TrashProps & { close: () => void }) {
   return <AdminModal open type="action" trapFocus noMinimize width={MODAL_WIDTH.form}
     closeDisabled={restore.isPending} onClose={close}>
     <ModalHeader type="action" title="질문과 답변 휴지통"
-      description="따로 삭제한 답변은 질문을 먼저 복구한 뒤 휴지통에서 다시 선택해 주세요." />
+      description="질문도 삭제했다면 먼저 질문을 복구하세요. 따로 삭제한 답변은 휴지통에서 다시 선택해 주세요." />
     <ModalBody>
       {list.isLoading && <p role="status">휴지통을 불러오는 중입니다.</p>}
       {(list.isError || restore.isError) && <div role="alert" className={styles.error}>
@@ -99,8 +100,13 @@ function TrashDialog({ refresh, close }: TrashProps & { close: () => void }) {
                   <strong>{noun}</strong>
                   <time dateTime={item.deleted_at}>{deletionTime.format(new Date(item.deleted_at))} 삭제</time>
                 </div>
-                <strong>{item.title}</strong>
-                {item.preview && <p>{item.preview}</p>}
+                {item.kind === "question" ? <>
+                  <strong>{item.title}</strong>
+                  {item.preview && <p>{item.preview}</p>}
+                </> : <>
+                  <strong>답변 · <span>{item.preview || "사진 답변"}</span></strong>
+                  <p>원 질문 · {item.title}</p>
+                </>}
                 <span className={styles.count}>{impact(item)}</span>
               </div>
               <Button type="button" size="sm" intent="secondary" disabled={busy} onClick={() => void requestRestore(item)}>

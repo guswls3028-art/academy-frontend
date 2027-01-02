@@ -520,7 +520,8 @@ function ThreadView({
         eyebrow: "질문 전체 삭제",
         items: [
           { label: "질문", value: post.title },
-          { label: "함께 삭제", value: `답변 ${replies.data.length}개 · 질문 첨부 ${attachmentCount}개 · 답변 사진 ${photos}장`, tone: "warning" },
+          { label: "함께 삭제", value: `답변 ${replies.data.length}개 · 질문 첨부 ${attachmentCount}개` },
+          { label: "답변 사진", value: `${photos}장` },
         ],
         note: "답변만 지우려면 취소한 뒤 해당 답변 아래의 ‘이 답변 삭제’를 선택하세요.",
       },
