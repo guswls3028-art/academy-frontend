@@ -1150,6 +1150,9 @@ exact artifact identity와 cleanup0을 요구한다. `public-video-1366.png`,
 결과는 앱 검증 결과와 구분한다. 실제 앱 오류는 기존 `passed:false` 및
 `public-video-primary` 단계로 남기며, 봇 확인 관측을 Play → Pause 성공 증명으로 쓰지 않는다.
 
+첫 수업 복구 검사에서 오류가 나면 `student-parent-learning-realuse.spec.ts`에서만
+`firstLessonRecoveryRealuse.ts`의 파일명·행·열을 기록한다. 전체 경로와 오류 원문은 남기지 않는다.
+
 평가 복사 helper도 원 오류를 정리 뒤 그대로 throw하고 `assessment-copy`와
 `assessment-copy-cleanup`의 닫힌 단계/kind만 남긴다. 이 두 단계는
 `student-parent-assessment-realuse.spec.ts`에서만 허용하며 source 위치는
