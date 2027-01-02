@@ -63,6 +63,10 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
     await dialog.getByRole("textbox", { name: "학교명", exact: true }).fill("검수중");
     await expect(dialog.getByRole("combobox", { name: "학교급", exact: true })).toHaveValue("MIDDLE");
     await expect(dialog.getByRole("combobox", { name: "학년", exact: true })).toHaveValue("2");
+  } else if (row.key === "no-phone") {
+    await dialog.getByRole("combobox", { name: "학교급", exact: true }).selectOption("ELEMENTARY");
+    await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("6");
+    await expect(dialog.getByRole("textbox", { name: "학교명", exact: true })).toHaveValue("");
   }
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
@@ -113,6 +117,14 @@ async function saveRegistration(page: Page, confirmation: Locator, row: ReturnTy
 }
 
 async function proveFamily(page: Page, request: APIRequestContext, family: QaFamily, width = 390) {
+  if (family.scenarioKey === "no-phone") {
+    const saved = await expectApi<{ school_type: string; elementary_school: string | null; grade: number }>(
+      request, "GET", `/students/${family.students[0].id}/`, admin,
+    );
+    expect(saved.school_type).toBe("ELEMENTARY");
+    expect(saved.elementary_school).toBeFalsy();
+    expect(saved.grade).toBe(6);
+  }
   for (const role of ["student", "parent"] as const) {
     const student = family.students[0];
     const username = role === "student" ? student.ps_number : family.parentPhone;
@@ -273,6 +285,7 @@ test("no phone: mandatory selection and short-input failures recover to a succes
   page.on("request", (r) => { if (r.method() === "POST" && /\/api\/v1\/students\/$/.test(r.url())) posts += 1; });
   const row = fixture("no-phone");
   let confirmation = await openRegistration(page, row, false);
+  await expect(confirmation.getByText("초등 · 6학년", { exact: true })).toBeVisible();
   await expect(confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByLabel("전화번호 뒤 4자리", { exact: true })).toBeDisabled();
   await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
   await expect(confirmation.getByText("학생 비밀번호 방식을 선택해 주세요.", { exact: true })).toBeVisible();

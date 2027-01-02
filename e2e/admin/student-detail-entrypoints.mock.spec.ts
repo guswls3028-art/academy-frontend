@@ -26,8 +26,8 @@ for (const width of [1366, 390]) {
     sheet.addRows([
       [],
       ["이름", "학부모전화번호", "학생전화번호", "학교유형", "학년"],
-      ["숫자연락처학생", 1077778888, 1099990000, "MIDDLE", 2],
-      ["번호없는학생", "01077778888", "", "MIDDLE", 2],
+      ["숫자연락처학생", 1077778888, 1099990000, "", 6],
+      ["번호없는학생", "01077778888", "", "초등", 2],
       ["번호오타학생", "01077778888", "0101234567", "MIDDLE", 2],
       ["보호자누락학생", "", "01011113333", "MIDDLE", 2],
       ["보호자와같은번호학생", "01077778888", "01077778888", "MIDDLE", 2],
@@ -35,6 +35,7 @@ for (const width of [1366, 390]) {
     const file = { name: "student-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await workbook.xlsx.writeBuffer()) };
     await dialog.locator('input[type="file"]').setInputFiles(file);
     await expect(dialog.getByText("입력 확인 필요 2명", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("초등 2명 · 중등 1명", { exact: true })).toBeVisible();
     await expect(dialog.getByText(/5행 · 번호오타학생/)).toBeVisible();
     await expect(dialog.getByText(/6행 · 보호자누락학생/)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "3명 등록 요청", exact: true })).toBeEnabled();

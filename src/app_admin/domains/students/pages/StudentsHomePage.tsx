@@ -225,6 +225,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
                   name: s.name,
                   parentPhone: s.parentPhone ?? null,
                   studentPhone: s.studentPhone ?? null,
+                  schoolType: s.schoolType,
                   school: s.school ?? null,
                   grade: s.grade ?? null,
                   schoolClass: s.schoolClass ?? null,
