@@ -333,6 +333,7 @@ export async function verifyExcelEnrollment(
   const confirmationDialog = page.getByRole("alertdialog", { name: "강의 등록 최종 확인" });
   await confirmationDialog.getByRole("radio", { name: "직접 입력" }).first().check();
   await confirmationDialog.getByLabel("학생 직접 입력 비밀번호").fill(first.password);
+  await confirmationDialog.getByLabel("학생 비밀번호 확인").fill(first.password);
   await confirmationDialog.getByRole("radio", { name: "전화번호 뒤 4자리" }).last().check();
   const confirmResponse = requestFor("course-import-confirm");
   await confirmationDialog.getByRole("button", { name: "1명 등록 요청" }).click();

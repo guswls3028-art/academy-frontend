@@ -63,6 +63,10 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
     await dialog.getByRole("textbox", { name: "학교명", exact: true }).fill("검수중");
     await expect(dialog.getByRole("combobox", { name: "학교급", exact: true })).toHaveValue("MIDDLE");
     await expect(dialog.getByRole("combobox", { name: "학년", exact: true })).toHaveValue("2");
+  } else if (row.key === "no-phone") {
+    await dialog.getByRole("combobox", { name: "학교급", exact: true }).selectOption("ELEMENTARY");
+    await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("6");
+    await expect(dialog.getByRole("textbox", { name: "학교명", exact: true })).toHaveValue("");
   }
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
@@ -73,10 +77,13 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
   return confirmation;
 }
 
-async function choose(confirmation: Locator, role: "학생" | "학부모", kind: Kind, password = direct) {
+async function choose(confirmation: Locator, role: "학생" | "학부모", kind: Kind, password = direct, publicSignup = false) {
   const label = { fixed: "직접 입력", phone_last4: "전화번호 뒤 4자리", random: "랜덤 번호" }[kind];
   await confirmation.getByRole("group", { name: `${role} 초기 비밀번호`, exact: true }).getByLabel(label, { exact: true }).check();
-  if (kind === "fixed") await confirmation.getByLabel(`${role} 직접 입력 비밀번호`, { exact: true }).fill(password);
+  if (kind === "fixed") {
+    await confirmation.getByLabel(`${role} 직접 입력 비밀번호`, { exact: true }).fill(password);
+    if (!publicSignup) await confirmation.getByLabel(`${role} 비밀번호 확인`, { exact: true }).fill(password);
+  }
 }
 
 async function saveRegistration(page: Page, confirmation: Locator, row: ReturnType<typeof fixture>, kind: Kind, withPhone = true, parentPassword?: string) {
@@ -110,6 +117,14 @@ async function saveRegistration(page: Page, confirmation: Locator, row: ReturnTy
 }
 
 async function proveFamily(page: Page, request: APIRequestContext, family: QaFamily, width = 390) {
+  if (family.scenarioKey === "no-phone") {
+    const saved = await expectApi<{ school_type: string; elementary_school: string | null; grade: number }>(
+      request, "GET", `/students/${family.students[0].id}/`, admin,
+    );
+    expect(saved.school_type).toBe("ELEMENTARY");
+    expect(saved.elementary_school).toBeFalsy();
+    expect(saved.grade).toBe(6);
+  }
   for (const role of ["student", "parent"] as const) {
     const student = family.students[0];
     const username = role === "student" ? student.ps_number : family.parentPhone;
@@ -270,6 +285,7 @@ test("no phone: mandatory selection and short-input failures recover to a succes
   page.on("request", (r) => { if (r.method() === "POST" && /\/api\/v1\/students\/$/.test(r.url())) posts += 1; });
   const row = fixture("no-phone");
   let confirmation = await openRegistration(page, row, false);
+  await expect(confirmation.getByText("초등 · 6학년", { exact: true })).toBeVisible();
   await expect(confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByLabel("전화번호 뒤 4자리", { exact: true })).toBeDisabled();
   await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
   await expect(confirmation.getByText("학생 비밀번호 방식을 선택해 주세요.", { exact: true })).toBeVisible();
@@ -284,8 +300,36 @@ test("no phone: mandatory selection and short-input failures recover to a succes
   confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirmation.locator('input[type="radio"]:checked')).toHaveCount(0);
   await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
-  await proveFamily(page, request, await saveRegistration(page, confirmation, row, "fixed", false));
+  const family = await saveRegistration(page, confirmation, row, "fixed", false);
   expect(posts).toBe(1);
+  const search = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return response.request().method() === "GET" && url.pathname === "/api/v1/students/" && url.searchParams.get("search") === row.name;
+  });
+  await page.locator("[data-guide=students-search]").fill(row.name);
+  expect((await search).status()).toBe(200);
+  await page.getByRole("checkbox", { name: `${row.name} 선택`, exact: true }).check();
+  await page.getByRole("button", { name: "초기 비밀번호 정정", exact: true }).click();
+  const repair = page.getByRole("dialog", { name: "초기 비밀번호 정정" });
+  const studentPassword = " qa-student-repaired ";
+  const parentPassword = "qa-parent-repaired";
+  for (const [role, value] of [["학생", studentPassword], ["학부모", parentPassword]]) {
+    await repair.getByRole("checkbox", { name: `${role} 계정` }).check();
+    await repair.getByLabel(`${role} 새 비밀번호`).fill(value);
+    await repair.getByLabel(`${role} 비밀번호 확인`).fill(value);
+  }
+  await repair.getByRole("button", { name: "정정 대상 확인" }).click();
+  await expect(repair.getByRole("status")).toHaveText("정정 예정 2개 · 유지 0개");
+  await expect(repair).toContainText("알림톡 예약 예정 0건");
+  await assertNoHorizontalOverflow(page);
+  await repair.getByRole("button", { name: "학생·학부모 2개 정정" }).click();
+  await expect(repair.getByRole("status")).toHaveText("정정 완료 2개 · 유지 0개");
+  await repair.getByRole("button", { name: "닫기", exact: true }).last().click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("[data-guide=students-search]")).toBeVisible();
+  family.students[0].password = studentPassword;
+  family.parentPassword = parentPassword;
+  await proveFamily(page, request, family);
 });
 
 test("existing Parent: a new child's choice preserves the exact existing Parent hash and login", async ({ page, request }) => {
@@ -335,7 +379,7 @@ for (const autoApprove of [false, true]) {
       await dialog.getByRole("button", { name: "가입 신청", exact: true }).click();
       const confirmation = signupPage.getByRole("alertdialog", { name: "가입 신청 최종 확인" });
       await expect(confirmation.locator('input[type="radio"]:checked')).toHaveCount(0);
-      await choose(confirmation, "학부모", "fixed");
+      await choose(confirmation, "학부모", "fixed", direct, true);
       const submitted = signupPage.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/students/registration_requests/"));
       await confirmation.getByRole("button", { name: "가입 신청", exact: true }).click();
       const response = await submitted;

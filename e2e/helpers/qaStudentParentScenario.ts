@@ -77,8 +77,6 @@ export const QA_ADMIN_USER = (process.env.E2E_ADMIN_USER || "ymath-qa-teacher").
 export const QA_ADMIN_PASSWORD = (process.env.E2E_ADMIN_PASS || "").trim();
 export const QA_STUDENT_PASSWORD = (process.env.E2E_STUDENT_PASS || "").trim();
 
-const TOKEN_MAX_ATTEMPTS = 5;
-
 function stableDigits(value: string, length: number): string {
   const hex = createHash("sha256").update(value).digest("hex").slice(0, 14);
   const ceiling = 10n ** BigInt(length);
@@ -165,34 +163,32 @@ export async function expectApi<T = unknown>(
   return result.body;
 }
 
+function loginRetryDelayMs(retryAfter?: string): number | null {
+  const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : Number.NaN;
+  return Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= 300 ? (seconds + 1) * 1000 : null;
+}
+
 export async function loginApi(
   request: APIRequestContext,
   username: string,
   password: string,
 ): Promise<QaTokens> {
-  let lastStatus = 0;
-  for (let attempt = 0; attempt < TOKEN_MAX_ATTEMPTS; attempt += 1) {
-    const response = await request.post(`${QA_API}/api/v1/token/`, {
-      headers: headers(),
-      data: { username, password, tenant_code: QA_TENANT },
-      timeout: 60_000,
-    });
-    if (response.status() === 200) return await response.json() as QaTokens;
-
-    const responseText = await response.text();
-    lastStatus = response.status();
-    if (response.status() !== 429 || attempt === TOKEN_MAX_ATTEMPTS - 1) break;
-
-    const retryAfter = Number.parseInt(response.headers()["retry-after"] || "", 10);
-    const bodySeconds = Number.parseInt(responseText.match(/(\d+)\s*초/)?.[1] || "", 10);
-    const waitSeconds = Number.isFinite(retryAfter) && retryAfter > 0
-      ? retryAfter + 1
-      : Number.isFinite(bodySeconds) && bodySeconds > 0
-        ? bodySeconds + 1
-        : 5;
-    await new Promise((resolve) => setTimeout(resolve, Math.min(waitSeconds, 75) * 1000));
+  // Do not leave a token connection pooled across a server-requested pause.
+  const submit = () => request.post(`${QA_API}/api/v1/token/`, {
+    headers: { ...headers(), Connection: "close" },
+    data: { username, password, tenant_code: QA_TENANT },
+    timeout: 60_000,
+  });
+  let response = await submit();
+  if (response.status() === 429) {
+    const delay = loginRetryDelayMs(response.headers()["retry-after"]);
+    if (delay !== null) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      response = await submit();
+    }
   }
-  throw new Error(`POST /api/v1/token/ returned ${lastStatus}: synthetic account login failed`);
+  if (response.status() === 200) return await response.json() as QaTokens;
+  throw new Error(`POST /api/v1/token/ returned ${response.status()}: synthetic account login failed`);
 }
 
 export async function loginAdmin(request: APIRequestContext): Promise<QaTokens> {
@@ -222,11 +218,9 @@ export async function submitQaLoginForm(page: Page) {
   };
   const response = await submit();
   if (response.status() !== 429) return response;
-  const retryAfter = response.headers()["retry-after"] ?? "";
-  const seconds = /^\d+$/.test(retryAfter) ? Number(retryAfter) : Number.NaN;
-  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 300) return response;
-  // Only a rejected sign-in with an explicit server wait permits one more form submission.
-  await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
+  const delay = loginRetryDelayMs(response.headers()["retry-after"]);
+  if (delay === null) return response;
+  await new Promise((resolve) => setTimeout(resolve, delay));
   return submit();
 }
 

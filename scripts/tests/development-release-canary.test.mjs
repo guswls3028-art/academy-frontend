@@ -4425,11 +4425,56 @@ test("real 307/308 authentication redirects never forward the credential body to
   }
 });
 
+function tokenWaitSource(scenario) {
+  return stripTypeScriptTypes(scenario.slice(scenario.indexOf("function loginRetryDelayMs("), scenario.indexOf("export async function loginApi(")));
+}
+
+test("isolated API sign-in honors one exact throttle delay without replaying transport failures", async () => {
+  const source = readFileSync(new URL("../../e2e/helpers/qaStudentParentScenario.ts", import.meta.url), "utf8");
+  const body = stripTypeScriptTypes(source.slice(source.indexOf("async function loginApi("), source.indexOf("export async function loginAdmin(")));
+  const code = tokenWaitSource(source) + "\n" + body + "\nreturn loginApi;";
+  const success = { status: () => 200, json: async () => ({ authenticated: true }) };
+  const rejected = (seconds, status = 429) => ({
+    status: () => status, headers: () => ({ "retry-after": seconds }), text: async () => "private error 5초",
+  });
+  const lost = new Error("connection interrupted");
+  async function check(replies, expectedWait, failure) {
+    const waits = [];
+    const submit = new Function("QA_API", "QA_TENANT", "headers", "setTimeout", code)(
+      "https://qa.invalid", "qa-test", () => ({ "X-Tenant-Code": "qa-test" }),
+      (resolve, ms) => { waits.push(ms); resolve(); },
+    );
+    const request = { post: async (url, options) => {
+      assert.equal(url, "https://qa.invalid/api/v1/token/");
+      assert.deepEqual(options.headers, { "X-Tenant-Code": "qa-test", Connection: "close" });
+      assert.deepEqual(options.data, { username: "example", password: "synthetic", tenant_code: "qa-test" });
+      assert.equal(options.timeout, 60_000);
+      const next = replies.shift();
+      assert.ok(next, "no extra login request");
+      if (next instanceof Error) throw next;
+      return next;
+    } };
+    const result = submit(request, "example", "synthetic");
+    if (failure === lost) await assert.rejects(result, error => error === lost);
+    else if (failure) await assert.rejects(result, { message: "POST /api/v1/token/ returned " + failure + ": synthetic account login failed" });
+    else assert.deepEqual(await result, { authenticated: true });
+    assert.equal(replies.length, 0);
+    assert.deepEqual(waits, expectedWait);
+  }
+  await check([success], []);
+  for (const seconds of [1, 75, 185, 300]) await check([rejected(String(seconds)), success], [(seconds + 1) * 1000]);
+  for (const value of [undefined, "", "0", "-1", "1.5", "301", "5 seconds"]) await check([rejected(value)], [], 429);
+  for (const status of [400, 401, 403, 500]) await check([rejected("5", status)], [], status);
+  await check([rejected("185"), rejected("10")], [186000], 429);
+  await check([lost], [], lost);
+  await check([rejected("185"), lost], [186000], lost);
+});
+
 test("registration staff UI login preserves the real throttle window and rejects other failures", async (t) => {
   const source = readFileSync(new URL("../../e2e/student/student-parent-registration-realuse.spec.ts", import.meta.url), "utf8");
   const body = stripTypeScriptTypes(source.slice(source.indexOf("async function staffLogin("), source.indexOf("async function openRegistration(")));
   const scenario = readFileSync(new URL("../../e2e/helpers/qaStudentParentScenario.ts", import.meta.url), "utf8");
-  const submitForm = stripTypeScriptTypes(scenario.slice(scenario.indexOf("async function submitQaLoginForm("), scenario.indexOf("export async function loginThroughUi(")));
+  const submitForm = tokenWaitSource(scenario) + "\n" + stripTypeScriptTypes(scenario.slice(scenario.indexOf("async function submitQaLoginForm("), scenario.indexOf("export async function loginThroughUi(")));
   assert.match(body, /await submitQaLoginForm\(page\)/);
   function harness(replies, redirect = true) {
     const state = { clicks: 0, waits: [], acknowledged: 0, url: "/login/qa-registration" };

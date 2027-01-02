@@ -13,7 +13,7 @@ import type {
   ClientStudentCustomFieldDefinition,
   StudentCustomFieldValues,
 } from "@/shared/api/contracts/students";
-import { schoolLevelFromName } from "./schoolLevel";
+import { SCHOOL_LEVEL_LABELS, schoolLevelFromName } from "./schoolLevel";
 import { normalizeExcelPhone as toRawPhone } from "@/shared/utils/excelPhone";
 
 /** 엑셀 양식 컬럼 — 구분(예시여부), 필수 우선, 선택옵션 뒤로 */
@@ -56,7 +56,7 @@ const HEADER_ALIASES: Record<string, readonly string[]> = {
   name: ["이름", "성명", "학생명", "학생 이름", "이름(학생)", "성함", "학생성명", "수강생", "name", "student name"],
   parentPhone: ["학부모전화번호", "부모핸드폰", "부모 전화", "학부모 전화", "보호자 전화", "보호자전화", "학부모연락처", "부모 연락처", "보호자 연락처", "연락처(학부모)", "전화(학부모)", "휴대폰", "핸드폰", "연락처", "전화번호", "전화", "폰", "폰번호", "부모핸드", "학부모", "보호자", "parent phone", "parent mobile", "guardian phone", "guardian mobile", "emergency contact"],
   studentPhone: ["학생전화번호", "학생핸드폰", "학생 전화", "학생연락처", "학생 연락처", "연락처(학생)", "전화(학생)", "학생폰", "학생 폰", "학생핸드", "학생전화", "student phone", "student mobile"],
-  schoolType: ["학교유형", "학교 유형", "school type"],
+  schoolType: ["학교유형", "학교급", "학교 유형", "school type"],
   school: ["학교", "학교(학년)", "학교명", "출신학교", "school", "school / grade"],
   grade: ["학년", "학년도", "grade"],
   gender: ["성별", "남자", "여자", "남성", "여성", "남", "여", "녀"],
@@ -235,7 +235,9 @@ function parseSchoolGrade(value: string): { school: string; grade: string } {
 
 function parseSchoolTypeFromCell(raw: string): "ELEMENTARY" | "MIDDLE" | "HIGH" | null {
   const u = String(raw ?? "").trim().toUpperCase();
-  if (u === "ELEMENTARY" || u === "MIDDLE" || u === "HIGH") return u;
+  if (u === "초등" || u === "ELEMENTARY") return "ELEMENTARY";
+  if (u === "중등" || u === "MIDDLE") return "MIDDLE";
+  if (u === "고등" || u === "HIGH") return "HIGH";
   return null;
 }
 
@@ -254,20 +256,20 @@ export async function downloadStudentExcelTemplate(
     .map((definition) => definition.label);
 
   // ── 헤더 & 데이터 구성 ──
-  const baseHeaders = isElemMode
-    ? ["구분", "이름", "학부모전화번호", "학생전화번호", "성별", "학교", "학년", "반", "메모"]
-    : ["구분", "이름", "학부모전화번호", "학생전화번호", "성별", "학교", "학년", "반", "계열", "메모"];
+  const baseHeaders = EXCEL_HEADERS.filter(({ key }) => !isElemMode || key !== "major").map(({ label }) => label);
   const headers = [...baseHeaders, ...customHeaders];
   const baseExampleRow1 = isElemMode
-    ? ["예시", "홍길동", "01087654321", "01012345678", "M", "한빛초등학교", "3", "2", ""]
-    : ["예시", "홍길동", "01087654321", "01012345678", "M", "한국고등학교", "1", "3", "이과", ""];
+    ? ["예시", "홍길동", "01087654321", "01012345678", "M", "초등", "", "3", "2", ""]
+    : ["예시", "홍길동", "01087654321", "01012345678", "M", "초등", "", "3", "2", "", ""];
   const baseExampleRow2 = isElemMode
-    ? ["예시", "김영희", "01011112222", "", "F", "서울중학교", "2", "1", ""]
-    : ["예시", "김영희", "01011112222", "", "F", "서울중학교", "2", "1", "", ""];
+    ? ["예시", "김영희", "01011112222", "", "F", "중등", "서울중학교", "2", "1", ""]
+    : ["예시", "김영희", "01011112222", "", "F", "고등", "한국고등학교", "2", "1", "이과", ""];
   const exampleRow1 = [...baseExampleRow1, ...customHeaders.map(() => "")];
   const exampleRow2 = [...baseExampleRow2, ...customHeaders.map(() => "")];
 
-  const schoolHint = isElemMode ? "학교 입력 시 초/중 자동 판별" : "학교 입력 시 고/중 자동 판별";
+  const schoolHint = isElemMode
+    ? "학교명이 없으면 학교유형에 초등 또는 중등 입력"
+    : "학교명 없이 1~3학년 등록 시 학교유형 입력 (초등·중등·고등, 기본 고등)";
   const guide = [
     ["학생 일괄 등록 양식"],
     [""],
@@ -282,8 +284,8 @@ export async function downloadStudentExcelTemplate(
 
   const data = [...guide, headers, exampleRow1, exampleRow2];
   const baseWidths = isElemMode
-    ? [8, 10, 16, 16, 6, 14, 6, 6, 16]
-    : [8, 10, 16, 16, 6, 14, 6, 6, 8, 16];
+    ? [8, 10, 16, 16, 6, 12, 14, 6, 6, 16]
+    : [8, 10, 16, 16, 6, 12, 14, 6, 6, 8, 16];
   const widths = [...baseWidths, ...customHeaders.map(() => 14)];
   const sheet = addArrayWorksheet(workbook, "학생목록", data, widths);
 
@@ -305,6 +307,15 @@ export type StudentPhoneNote = {
   name: string;
   reason: "shared" | "blank" | "identifier" | "noColumn";
 };
+
+export function schoolLevelSummary(rows: ParsedStudentRow[]) {
+  const counts = { ELEMENTARY: 0, MIDDLE: 0, HIGH: 0 };
+  for (const row of rows) counts[row.schoolType]++;
+  return (Object.keys(counts) as ParsedStudentRow["schoolType"][])
+    .filter((type) => counts[type])
+    .map((type) => `${SCHOOL_LEVEL_LABELS[type]} ${counts[type]}명`)
+    .join(" · ");
+}
 
 /** parseStudentExcel 반환 타입 — 강의명은 엑셀 내 컬럼/첫 행에서 추출(선택) */
 export interface ParseStudentExcelResult {
@@ -401,10 +412,11 @@ export async function parseStudentExcel(
           const schoolTypeCell = cellStr(map, row, "schoolType");
           const explicitSchoolType = parseSchoolTypeFromCell(schoolTypeCell);
           if (schoolTypeCell && !explicitSchoolType) {
-            issues.push({ row: r + 1, name, reason: "학교유형은 ELEMENTARY, MIDDLE, HIGH 중 하나로 입력해 주세요." });
+            issues.push({ row: r + 1, name, reason: "학교유형은 초등, 중등, 고등 중 하나로 입력해 주세요." });
             continue;
           }
-          const schoolType = schoolLevelFromName(school) ?? explicitSchoolType ?? "HIGH";
+          const schoolType = schoolLevelFromName(school) ?? explicitSchoolType
+            ?? (!school && Number(grade) >= 4 && Number(grade) <= 6 ? "ELEMENTARY" : "HIGH");
           const genderRaw = cellStr(map, row, "gender").toUpperCase();
           const gender = ({ M: "M", MALE: "M", 남: "M", 남자: "M", 남성: "M",
             F: "F", FEMALE: "F", 여: "F", 여자: "F", 여성: "F" } as Record<string, string>)[genderRaw] || "";
@@ -526,6 +538,7 @@ export interface StudentExportRow {
   name: string;
   parentPhone: string | null;
   studentPhone: string | null;
+  schoolType: ParsedStudentRow["schoolType"] | null;
   school: string | null;
   grade: number | null;
   schoolClass: string | null;
@@ -574,6 +587,7 @@ export async function downloadStudentsExcel(
     "이름",
     "학부모 전화",
     "학생 전화",
+    "학교유형",
     "학교",
     "학년",
     "반",
@@ -591,6 +605,7 @@ export async function downloadStudentsExcel(
       r.name ?? "",
       r.parentPhone ?? "",
       r.studentPhone ?? "",
+      r.schoolType ? SCHOOL_LEVEL_LABELS[r.schoolType] : "",
       r.school ?? "",
       r.grade != null ? `${r.grade}학년` : "",
       r.schoolClass ?? "",
@@ -606,6 +621,6 @@ export async function downloadStudentsExcel(
     filename,
     sheetName: "학생목록",
     rows: data,
-    columnWidths: headers.map((_, i) => (i === 0 ? 12 : i === 9 ? 18 : 14)),
+    columnWidths: headers.map((_, i) => (i === 0 ? 12 : i === 10 ? 18 : 14)),
   });
 }

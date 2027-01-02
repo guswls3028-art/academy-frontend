@@ -26,8 +26,8 @@ for (const width of [1366, 390]) {
     sheet.addRows([
       [],
       ["이름", "학부모전화번호", "학생전화번호", "학교유형", "학년"],
-      ["숫자연락처학생", 1077778888, 1099990000, "MIDDLE", 2],
-      ["번호없는학생", "01077778888", "", "MIDDLE", 2],
+      ["숫자연락처학생", 1077778888, 1099990000, "", 6],
+      ["번호없는학생", "01077778888", "", "초등", 2],
       ["번호오타학생", "01077778888", "0101234567", "MIDDLE", 2],
       ["보호자누락학생", "", "01011113333", "MIDDLE", 2],
       ["보호자와같은번호학생", "01077778888", "01077778888", "MIDDLE", 2],
@@ -35,6 +35,7 @@ for (const width of [1366, 390]) {
     const file = { name: "student-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await workbook.xlsx.writeBuffer()) };
     await dialog.locator('input[type="file"]').setInputFiles(file);
     await expect(dialog.getByText("입력 확인 필요 2명", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("초등 2명 · 중등 1명", { exact: true })).toBeVisible();
     await expect(dialog.getByText(/5행 · 번호오타학생/)).toBeVisible();
     await expect(dialog.getByText(/6행 · 보호자누락학생/)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "3명 등록 요청", exact: true })).toBeEnabled();
@@ -761,6 +762,7 @@ test("삭제 학생 복원은 누락 학부모 계정에만 명시 비밀번호�
   confirmation = page.getByRole("alertdialog", { name: "학생 복원 최종 확인" });
   await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "직접 입력", exact: true }).check();
   await confirmation.getByLabel("학부모 직접 입력 비밀번호", { exact: true }).fill("teacher-selected-password");
+  await confirmation.getByLabel("학부모 비밀번호 확인", { exact: true }).fill("teacher-selected-password");
   await confirmation.getByRole("button", { name: "복원", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(restorePayloads[0]).toEqual({ ids: [1002], parent_initial_password_mode: "fixed", parent_initial_password: "teacher-selected-password" });
@@ -1599,3 +1601,118 @@ test("보관함의 중복 확인은 읽기만 하고 선택한 학생만 최종 
   await expect(page.getByText(/일부 파일 정리는 재시도 대기 중입니다/).first()).toBeVisible();
   expect(requests).toEqual(["/api/v1/students/bulk_permanent_delete/"]);
 });
+
+for (const width of [390, 1100, 1366]) {
+  test(`초기 비밀번호 정정은 선택한 계정만 확인하고 만료 후 다시 검토한다 (${width}px)`, async ({ page }, info) => {
+    await prepareDetail(page);
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+    const students = [
+      { id: 1002, name: "반가운학생", is_managed: true },
+      { id: 1003, name: "가나다라마바사아자차카타파하길게표시되는학생이름", is_managed: true },
+      { id: 1004, name: "미선택학생", is_managed: true },
+    ];
+    await page.route(/\/api\/v1\/students\/(?:\?.*)?$/, (route) => route.fulfill({ json: { count: 3, results: students } }));
+    const attempts: Record<string, unknown>[] = [];
+    let applied = false;
+    let previews = 0;
+    await page.route("**/api/v1/students/repair_initial_passwords/", (route) => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+      const body = route.request().postDataJSON();
+      attempts.push(body);
+      if (body.preview_token === "preview-2") return route.fulfill({ status: 409, json: { detail: "다시 확인해 주세요." } });
+      if (body.preview_token === "preview-3") return route.fulfill({ status: 503, json: {
+        detail: "알림톡 접수에 실패해 전체 정정을 취소했습니다. 발송 설정을 확인한 뒤 다시 시도해 주세요.",
+      } });
+      if (body.preview_token) applied = true;
+      else previews++;
+      const rows = [
+        { student_id: 1002, target: "student", eligible: !applied || !!body.preview_token, reason: "신규 학생", notice: false },
+        { student_id: 1003, target: "student", eligible: false, reason: "이미 로그인한 계정입니다.", notice: false },
+        ...(body.parent_password ? [
+          { student_id: 1002, target: "parent", eligible: true, reason: "", notice: true },
+          { student_id: 1003, target: "parent", eligible: false, reason: "다른 학생과 공유하는 학부모 계정입니다.", notice: false },
+        ] : []),
+      ];
+      const eligible = rows.filter((row) => row.eligible).length;
+      return route.fulfill({ json: {
+        applied: !!body.preview_token, eligible, skipped: rows.length - eligible,
+        notices: body.parent_password ? 1 : 0, rows,
+        preview_token: body.preview_token || !eligible ? "" : `preview-${previews}`,
+      } });
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/students/home`, { timeout: 45_000 });
+    const firstStudent = page.getByRole("checkbox", { name: "반가운학생 선택" });
+    await expect(firstStudent).toBeVisible({ timeout: 45_000 });
+    const open = page.getByRole("button", { name: "초기 비밀번호 정정", exact: true });
+    await expect(open).toHaveCount(0);
+    for (const student of students.slice(0, 2)) await page.getByRole("checkbox", { name: `${student.name} 선택` }).check();
+    await expect(page.getByRole("button", { name: "비밀번호 변경", exact: true })).toBeVisible();
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "초기 비밀번호 정정" });
+    const preview = dialog.getByRole("button", { name: "정정 대상 확인" });
+    await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    await preview.click();
+    await expect(dialog.getByRole("alert")).toContainText("선택");
+    await dialog.getByRole("checkbox", { name: "학생 계정" }).check();
+    await dialog.getByLabel("학생 새 비밀번호").fill("qa-first");
+    await dialog.getByLabel("학생 비밀번호 확인").fill("qa-frist");
+    await preview.click();
+    await expect(dialog.getByRole("alert")).toContainText("일치하지 않습니다");
+    await expect(dialog.getByLabel("학생 비밀번호 확인")).toBeFocused();
+    expect(attempts).toHaveLength(0);
+    await dialog.getByLabel("학생 비밀번호 확인").fill("qa-first");
+    await preview.click();
+    await expect(dialog.getByRole("status")).toHaveText("정정 예정 1개 · 유지 1개");
+    expect(attempts).toEqual([{ student_ids: [1002, 1003], student_password: "qa-first" }]);
+    await page.keyboard.press("Enter");
+    await dialog.getByRole("button", { name: "입력 수정" }).click();
+    await dialog.getByRole("checkbox", { name: "학부모 계정" }).check();
+    await dialog.getByLabel("학부모 새 비밀번호").fill("qa-second");
+    await dialog.getByLabel("학부모 비밀번호 확인").fill("qa-second");
+    await expect(dialog.getByLabel("학생 새 비밀번호")).toHaveValue("qa-first");
+    await expect(dialog.getByLabel("학부모 새 비밀번호")).toHaveAttribute("type", "password");
+    await page.screenshot({ path: info.outputPath(`repair-input-${width}.png`) });
+    await preview.click();
+    const apply = dialog.getByRole("button", { name: "학생·학부모 2개 정정" });
+    await expect(dialog.getByRole("status")).toHaveText("정정 예정 2개 · 유지 2개");
+    await expect(dialog).toContainText("알림톡 예약 예정 1건 · 예약 예정으로 표시한 계정에만 알림톡을 보냅니다.");
+    await expect(dialog.getByText("알림톡 예약 예정", { exact: true })).toBeVisible();
+    await expect(dialog).toContainText("이미 로그인한 계정");
+    await expect(dialog).toContainText("공유하는 학부모");
+    await expect(dialog).not.toContainText("qa-first");
+    await expect(dialog.getByRole("listitem")).toHaveCount(4);
+    await expect(apply).toBeInViewport();
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: info.outputPath(`repair-preview-${width}.png`) });
+    await apply.click();
+    await expect(dialog.getByRole("alert")).toContainText("다시 확인");
+    await expect(dialog.getByLabel("학부모 새 비밀번호")).toHaveValue("qa-second");
+    await preview.click();
+    await apply.click();
+    await expect(dialog.getByRole("alert")).toContainText("전체 정정을 취소했습니다. 발송 설정을 확인");
+    await preview.click();
+    await apply.click();
+    await expect(dialog.getByRole("status")).toHaveText("정정 완료 2개 · 유지 2개");
+    await expect(dialog).toContainText("알림톡 예약 1건 · 예약된 계정에만 알림톡을 보냅니다.");
+    await expect(dialog.locator("input")).toHaveCount(0);
+    const expected = { student_ids: [1002, 1003], student_password: "qa-first", parent_password: "qa-second" };
+    expect(attempts.slice(1)).toEqual(["preview-2", "preview-3", "preview-4"].flatMap((token) => [
+      expected, { ...expected, preview_token: token },
+    ]));
+    await dialog.getByRole("button", { name: "닫기", exact: true }).last().click();
+    await expect(open).toHaveCount(0);
+    await page.reload();
+    await expect(firstStudent).toBeVisible({ timeout: 45_000 });
+    await firstStudent.check();
+    await page.getByRole("checkbox", { name: `${students[1].name} 선택` }).check();
+    await open.click();
+    await dialog.getByRole("checkbox", { name: "학생 계정" }).check();
+    await expect(dialog.getByLabel("학생 새 비밀번호")).toHaveValue("");
+    await dialog.getByLabel("학생 새 비밀번호").fill("qa-first");
+    await dialog.getByLabel("학생 비밀번호 확인").fill("qa-first");
+    await preview.click();
+    await expect(dialog.getByRole("status")).toContainText("정정할 계정이 없습니다");
+    await expect(dialog.getByRole("button", { name: /개 정정/ })).toHaveCount(0);
+  });
+}

@@ -212,6 +212,7 @@ test(`선생님이 사진 실행표를 390px에서 확인하고 ONLINE 영상 �
   await expect(confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByRole("radio", { name: "전화번호 뒤 4자리", exact: true })).toBeDisabled();
   await confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByRole("radio", { name: "직접 입력", exact: true }).check();
   await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill("teacher-choice-0982");
+  await confirmation.getByLabel("학생 비밀번호 확인", { exact: true }).fill("teacher-choice-0982");
   await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "전화번호 뒤 4자리", exact: true }).check();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await confirmation.getByRole("button", { name: "확정하고 실행", exact: true }).click();

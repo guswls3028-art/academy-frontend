@@ -34,6 +34,7 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
   const editedRoles = useRef(new Set<Role>());
   const [modes, setModes] = useState<Record<Role, AccountPasswordMode | null>>({ student: null, parent: null });
   const [passwords, setPasswords] = useState({ student: options.studentPassword ?? "", parent: options.parentPassword ?? "" });
+  const [repeats, setRepeats] = useState({ student: "", parent: "" });
   const [errors, setErrors] = useState<Partial<Record<Role, string>>>({});
   const [visible, setVisible] = useState(false);
   const [defaults, setDefaults] = useState<AccountPasswordPolicy | null>(null);
@@ -66,11 +67,18 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
         const label = role === "student" ? "학생" : "학부모";
         if (!modes[role]) next[role] = `${label} 비밀번호 방식을 선택해 주세요.`;
         else if (modes[role] === "fixed" && passwords[role].length < 4) next[role] = `${label} 비밀번호를 4자 이상 입력해 주세요.`;
-        else if (modes[role] === "phone_last4" && !available[role]) next[role] = `${label} 본인 번호가 없습니다. 직접 입력 또는 랜덤 번호를 선택해 주세요.`;
+        else if (modes[role] === "fixed" && !options.publicSignup && passwords[role] !== repeats[role]) {
+          next[role] = `${label} 비밀번호가 일치하지 않습니다. 다시 입력해 주세요.`;
+        } else if (modes[role] === "phone_last4" && !available[role]) next[role] = `${label} 본인 번호가 없습니다. 직접 입력 또는 랜덤 번호를 선택해 주세요.`;
       }
       setErrors(next);
       const first = roles.find((role) => next[role]);
-      if (first) groups.current[first]?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
+      if (first) {
+        const target = modes[first] === "fixed"
+          ? document.getElementById(`${id}-${first}-${passwords[first].length < 4 ? "password" : "repeat"}`)
+          : groups.current[first]?.querySelector<HTMLInputElement>("input:not(:disabled)");
+        target?.focus();
+      }
       return !first;
     },
     value: () => ({
@@ -103,6 +111,7 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
                     onChange={() => {
                       editedRoles.current.add(role);
                       setModes({ ...modes, [role]: method.value });
+                      setRepeats({ ...repeats, [role]: "" });
                       setErrors({ ...errors, [role]: "" });
                     }} />
                   <span>{method.label}</span>
@@ -116,10 +125,21 @@ export default function RegistrationPasswordChoices({ choiceRef, ...options }: P
                 className="ds-input w-full min-w-0" value={passwords[role]} onChange={(event) => {
                   editedRoles.current.add(role);
                   setPasswords({ ...passwords, [role]: event.target.value });
+                  setErrors({ ...errors, [role]: "" });
                 }} />
+              {!options.publicSignup && <>
+                <label htmlFor={`${id}-${role}-repeat`} className="block text-sm">{label} 비밀번호 확인</label>
+                <input id={`${id}-${role}-repeat`} type={visible ? "text" : "password"} autoComplete="new-password"
+                  placeholder="같은 비밀번호를 다시 입력" className="ds-input w-full min-w-0"
+                  aria-describedby={errors[role] ? `${id}-${role}-error` : undefined}
+                  value={repeats[role]} onChange={(event) => {
+                    setRepeats({ ...repeats, [role]: event.target.value });
+                    setErrors({ ...errors, [role]: "" });
+                  }} />
+              </>}
             </div>}
             {modes[role] === "random" && <p className="text-xs">등록할 때 서버에서 6자리 숫자를 생성합니다.</p>}
-            {errors[role] && <p role="alert" className="text-sm text-[var(--color-danger)]">{errors[role]}</p>}
+            {errors[role] && <p id={`${id}-${role}-error`} role="alert" className="text-sm text-[var(--color-danger)]">{errors[role]}</p>}
           </fieldset>
         );
       })}

@@ -1,7 +1,7 @@
 import { FiCheckCircle, FiInfo, FiSmartphone, FiUsers } from "react-icons/fi";
 import { StudentPhoneReview } from "@/shared/product/students/StudentPhoneReview";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
-import type { ParseStudentExcelResult } from "../excel/studentExcel";
+import { schoolLevelSummary, type ParseStudentExcelResult } from "../excel/studentExcel";
 import styles from "./StudentCreateModal.module.css";
 
 export function StudentExcelReview({ parsedExcel }: { parsedExcel: ParseStudentExcelResult }) {
@@ -24,6 +24,7 @@ export function StudentExcelReview({ parsedExcel }: { parsedExcel: ParseStudentE
         <span>{excelIssues.length ? `정상 ${excelRowCount}명 · 입력 확인 ${excelIssues.length}명` : "등록 전에 아래 인원을 확인해 주세요."}</span>
       </div>
       <p className="break-all text-sm">명단 시트 · {parsedExcel.worksheetName}</p>
+      {excelRowCount > 0 && <p className="text-sm">{schoolLevelSummary(parsedExcel.rows)}</p>}
       <div className={styles.fileMetrics}>
         <div className={styles.fileMetric}>
           <FiUsers aria-hidden />

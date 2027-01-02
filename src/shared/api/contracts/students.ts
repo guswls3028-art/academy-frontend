@@ -1101,3 +1101,42 @@ export { fetchAccountPasswordSettings } from "./accountPasswordDefaults";
 export async function saveAccountPasswordSettings(policy: Partial<AccountPasswordPolicy>): Promise<AccountPasswordPolicy> {
   return (await api.patch("/students/account-password-settings/", policy)).data;
 }
+
+export type InitialPasswordRepair = {
+  student_ids: number[];
+  student_password?: string;
+  parent_password?: string;
+  preview_token?: string;
+};
+
+export type InitialPasswordRepairResult = {
+  applied: boolean;
+  preview_token: string;
+  eligible: number;
+  skipped: number;
+  notices: number;
+  rows: Array<{
+    student_id: number;
+    target: "student" | "parent";
+    eligible: boolean;
+    reason: string;
+    notice: boolean;
+  }>;
+};
+
+export async function repairInitialPasswords(input: InitialPasswordRepair): Promise<InitialPasswordRepairResult> {
+  const { data } = await api.post<InitialPasswordRepairResult>("/students/repair_initial_passwords/", input, { timeout: 90_000 });
+  const expected = new Set(input.student_ids.flatMap((id) => [
+    ...(input.student_password ? [`${id}:student`] : []),
+    ...(input.parent_password ? [`${id}:parent`] : []),
+  ]));
+  if (data.applied !== Boolean(input.preview_token) || !Array.isArray(data.rows)
+    || !data.rows.every((row) => typeof row.eligible === "boolean" && typeof row.notice === "boolean"
+      && typeof row.reason === "string" && expected.delete(`${row.student_id}:${row.target}`))
+    || expected.size || data.eligible !== data.rows.filter((row) => row.eligible).length
+    || data.skipped !== data.rows.length - data.eligible || data.notices !== data.rows.filter((row) => row.notice).length
+    || (!data.applied && data.eligible > 0 && !data.preview_token)) {
+    throw new Error("초기 비밀번호 정정 결과를 확인할 수 없습니다.");
+  }
+  return data;
+}

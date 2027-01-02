@@ -274,6 +274,7 @@ test.describe.serial("[E2E] 이상행동/업로드 edge fixture 감사", () => {
     await fillParentPhone(dialog, generatedPhone(201));
     await dialog.getByRole("button", { name: "남자" }).click();
     await dialog.locator("select").nth(1).selectOption("1");
+    await dialog.getByRole("button", { name: /^추가 정보/ }).click();
     await dialog.getByPlaceholder("메모").fill(`${RUN} duplicate-click guard`);
     await dialog.getByRole("button", { name: "등록", exact: true }).dblclick();
     const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
@@ -281,6 +282,7 @@ test.describe.serial("[E2E] 이상행동/업로드 edge fixture 감사", () => {
     await expect(confirmation.locator('input[type="radio"]:checked')).toHaveCount(0);
     await confirmation.getByRole("group", { name: "학생 초기 비밀번호" }).getByLabel("직접 입력", { exact: true }).check();
     await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill(ORIGINAL_PW);
+    await confirmation.getByLabel("학생 비밀번호 확인", { exact: true }).fill(ORIGINAL_PW);
     await confirmation.getByRole("group", { name: "학부모 초기 비밀번호" }).getByLabel("전화번호 뒤 4자리", { exact: true }).check();
     await confirmation.getByRole("button", { name: "확인하고 등록" }).dblclick();
     await expect(dialog).toBeHidden({ timeout: 30_000 });

@@ -1,4 +1,5 @@
 // PATH: src/app_admin/domains/students/components/StudentsTable.tsx
+import { schoolNameOrLevel } from "@/shared/product/students/schoolLevel";
 import { type RefObject, useMemo } from "react";
 import { Badge, EmptyState } from "@/shared/ui/ds";
 import { DomainTable, TABLE_COL, ResizableTh } from "@/shared/ui/domain";
@@ -265,7 +266,9 @@ export default function StudentsTable({
       case "studentPhone":
         return highlight(formatStudentPhoneDisplay(s.studentPhone), search);
       case "school":
-        return s.school || "-";
+        return !academyRoster && !s.school && s.schoolType && s.grade != null
+          ? `${schoolNameOrLevel(s)} ${s.grade}학년`
+          : schoolNameOrLevel(s) || "-";
       case "grade":
         return s.grade ?? "—";
       case "schoolClass":

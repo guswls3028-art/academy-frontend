@@ -542,6 +542,7 @@ for (const width of [390, 1100, 1366]) {
     await submit.click();
     await confirm.getByRole("radio", { name: "직접 입력" }).first().check();
     await confirm.getByLabel("학생 직접 입력 비밀번호").fill("qa-8731");
+    await confirm.getByLabel("학생 비밀번호 확인").fill("qa-8731");
     await confirm.getByRole("radio", { name: "전화번호 뒤 4자리" }).last().check();
     await confirm.getByRole("button", { name: "2명 등록 요청" }).evaluate((node: HTMLButtonElement) => { node.click(); node.click(); });
     const result = page.getByRole("dialog", { name: "강의 등록 결과" });
