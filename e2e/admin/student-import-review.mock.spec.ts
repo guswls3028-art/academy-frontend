@@ -136,6 +136,79 @@ async function confirmStudentImport(page: Page, count = 3): Promise<void> {
 
 test.use({ serviceWorkers: "block" });
 
+for (const width of [1366, 1100, 390]) {
+  test(`학부모와 같은 번호 8명의 행과 이름을 등록 전 확인하고 수정한다 ${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await installStudentPage(page);
+    await openExcelRegistration(page);
+    const dialog = page.getByRole("dialog");
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Sheet1");
+    sheet.addRows([["학생 명단"], ["이름", "학부모전화번호", "학생전화번호"]]);
+    const shared = [3, 6, 12, 21, 24, 30, 47, 53];
+    for (let row = 3; row <= 53; row++) {
+      const suffix = String(1000 + row);
+      sheet.addRow([`학생${row}`, "010-7000-" + suffix,
+        shared.includes(row) ? Number("0107000" + suffix) : "0108000" + suffix]);
+    }
+    const select = async () => dialog.locator('input[type="file"]').setInputFiles({
+      name: "연락처-확인.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from(await workbook.xlsx.writeBuffer()),
+    });
+    await select();
+    const review = dialog.getByRole("region", { name: "별도 아이디 대상 학생" });
+    await expect(review.getByText("학부모 번호와 동일 8명")).toBeVisible();
+    await expect(review.getByRole("listitem")).toHaveText(shared.map(row => `${row}행 학생${row}`));
+    await expect(review).not.toContainText("010");
+    await expect(dialog.getByText("본인 번호 사용").locator("..")).toContainText("43명");
+    await expect(dialog.getByText("별도 아이디 사용").locator("..")).toContainText("8명");
+    await review.scrollIntoViewIfNeeded();
+    expect(await review.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath(`phone-review-${width}.png`) });
+    await dialog.getByRole("button", { name: "51명 등록 요청" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm.getByText("학부모 번호와 동일 8명")).toBeVisible();
+    await confirm.getByRole("button", { name: "다시 확인" }).click();
+    for (const row of shared) sheet.getCell("C" + row).value = "0109000" + String(1000 + row);
+    await select();
+    await expect(dialog.getByText("본인 번호 사용").locator("..")).toContainText("51명");
+    await expect(review).toHaveCount(0);
+  });
+}
+
+test("입력 오류와 같은 번호, 빈칸, 식별번호, 학생 번호 열 누락을 구분한다", async ({ page }) => {
+  await installStudentPage(page);
+  await openExcelRegistration(page);
+  const dialog = page.getByRole("dialog");
+  const upload = async (rows: string[][]) => {
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet("목록").addRows(rows);
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "명단.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from(await workbook.xlsx.writeBuffer()),
+    });
+  };
+  await upload([["이름", "학부모전화번호", "학생전화번호"], [], ["가족", "01070001111", "70001111"],
+    ["공란", "01070001111", ""], ["식별", "01070001111", "81234567"], ["오류", "01070001111", "123"]]);
+  const region = dialog.getByRole("region", { name: "별도 아이디 대상 학생" });
+  for (const [label, person] of [["학부모 번호와 동일", "3행 가족"], ["학생 번호 빈칸", "4행 공란"], ["8자리 식별번호", "5행 식별"]]) {
+    await expect(region.locator("details").filter({ hasText: label }).getByRole("listitem")).toHaveText(person);
+  }
+  await expect(region).not.toContainText("오류");
+  await expect(dialog.getByText("입력 확인 필요 1명")).toBeVisible();
+  await upload([["이름", "학부모전화번호"], ...Array.from({ length: 51 }, (_, i) => [`학생${i}`, "01070001111"])]);
+  const summary = region.locator("summary");
+  await expect(summary).toContainText("학생 전화번호 열을 찾지 못함 51명");
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(region.getByRole("listitem")).toHaveCount(50);
+  await region.getByRole("button", { name: "다음 학생" }).click();
+  await expect(region.getByRole("listitem")).toHaveText("52행 학생50");
+});
+
 for (const width of [1366, 390]) {
   test(`표지 뒤 영문 명단의 학생·보호자와 오류 행을 구분하고 등록한다 (${width}px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
@@ -168,7 +241,7 @@ for (const width of [1366, 390]) {
     await expect(dialog.getByText(/4행 · 오류학생/)).toBeVisible();
     await expect(dialog.getByText(/정상 1명만 먼저 등록할 수 있습니다/)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "1명 등록 요청", exact: true })).toBeEnabled();
-    await expect(dialog.getByText("없음·식별번호 사용").locator("..")).toContainText("1명");
+    await expect(dialog.getByText("별도 아이디 사용").locator("..")).toContainText("1명");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`multisheet-import-${width}.png`), fullPage: true });
     await dialog.getByRole("button", { name: "1명 등록 요청", exact: true }).click();
@@ -322,15 +395,15 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
 
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("읽은 학생").locator("..")).toContainText("3명");
-    await expect(dialog.getByText("학생 전화번호 있음").locator("..")).toContainText("1명");
-    await expect(dialog.getByText("없음·식별번호 사용").locator("..")).toContainText("2명");
-    await expect(dialog.getByText("2명도 자동 아이디를 받아 함께 등록됩니다.")).toBeVisible();
+    await expect(dialog.getByText("본인 번호 사용").locator("..")).toContainText("1명");
+    await expect(dialog.getByText("별도 아이디 사용").locator("..")).toContainText("2명");
+    await expect(dialog.getByText("학생 번호 빈칸 2명")).toBeVisible();
     await expect(dialog.getByText(/등록 마지막 확인창/)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "3명 등록 요청" })).toBeEnabled();
     await expect(dialog.getByText("김지우a·김지우1·괄호 표기도 이름 그대로")).toBeVisible();
     await expect(dialog.getByText("형제·자매는 학부모 번호가 같아도 됩니다.")).toBeVisible();
 
-    await expect(dialog.getByText("2명도 자동 아이디를 받아 함께 등록됩니다.")).toBeVisible();
+    await expect(dialog.getByRole("region", { name: "별도 아이디 대상 학생" }).getByRole("listitem")).toHaveText(["3행 김지우1", "4행 김지우(쌍둥이)"]);
     await expect(dialog.getByRole("button", { name: "3명 등록 요청" })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath("student-import-review-desktop.png") });
   });
@@ -512,7 +585,7 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
     await openExcelRegistration(page, { allStudentPhonesMissing: true });
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("3명도 자동 아이디를 받아 함께 등록됩니다.")).toBeVisible();
+    await expect(dialog.getByText("학생 번호 빈칸 3명")).toBeVisible();
     const registerButton = dialog.getByRole("button", { name: "3명 등록 요청" });
     await expect(dialog.getByText(/등록 마지막 확인창/)).toBeVisible();
     await expect(registerButton).toBeEnabled();

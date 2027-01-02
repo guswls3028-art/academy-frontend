@@ -141,13 +141,19 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
         [],
         ["Guardian Name", "Student Name", "Guardian Phone", "Student Mobile", "School Type", "Grade", "성별"],
         ["QA 보호자", "QA 엑셀 첫째", annotatedParent, Number(phone), "MIDDLE", "2학년", "남자"],
-        ["QA 보호자", "QA 엑셀 둘째", Number(target.parentPhone), corrected ? "" : "0101234567", "MIDDLE", "１ 학년", "여자"],
+        ["QA 보호자", "QA 엑셀 둘째", Number(target.parentPhone), corrected ? annotatedParent : "0101234567", "MIDDLE", "１ 학년", "여자"],
       ]);
       await dialog.locator('input[type="file"]').setInputFiles({ name: "qa-student-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await workbook.xlsx.writeBuffer()) });
       if (!corrected) await expect(dialog.getByText("입력 확인 필요 1명", { exact: true })).toBeVisible();
+      if (corrected) {
+        const review = dialog.getByRole("region", { name: "별도 아이디 대상 학생" });
+        await expect(review.getByText("학부모 번호와 동일 1명")).toBeVisible();
+        await expect(review.getByRole("listitem")).toHaveText("4행 QA 엑셀 둘째");
+      }
       await assertNoHorizontalOverflow(uploadPage);
       await dialog.getByRole("button", { name: `${corrected ? 2 : 1}명 등록 요청`, exact: true }).click();
       const confirmation = uploadPage.getByRole("alertdialog", { name: "학생 일괄 등록 최종 확인" });
+      if (corrected) await expect(confirmation.getByText("학부모 번호와 동일 1명")).toBeVisible();
       await confirmation.getByRole("group", { name: "학생 초기 비밀번호" }).getByLabel("직접 입력", { exact: true }).check();
       await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill(QA_STUDENT_PASSWORD);
       await confirmation.getByRole("group", { name: "학부모 초기 비밀번호" }).getByLabel("직접 입력", { exact: true }).check();
@@ -171,6 +177,7 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
         expect(student.gender).toBe(corrected ? "F" : "M");
         expect(student.name).toBe(corrected ? "QA 엑셀 둘째" : "QA 엑셀 첫째");
         expect(student.parent_phone).toBe(target.parentPhone);
+        if (corrected) expect(student.ps_number).not.toBe(target.parentPhone);
         const importedLogin = await loginApi(request, student.ps_number, QA_STUDENT_PASSWORD);
         const ownProfile = await expectApi<{ name: string; grade: number; gender: string }>(
           request, "GET", "/student/me/", importedLogin.access,

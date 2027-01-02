@@ -1,4 +1,5 @@
 import { FiCheckCircle, FiInfo, FiSmartphone, FiUsers } from "react-icons/fi";
+import { StudentPhoneReview } from "@/shared/product/students/StudentPhoneReview";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
 import type { ParseStudentExcelResult } from "../excel/studentExcel";
 import styles from "./StudentCreateModal.module.css";
@@ -6,8 +7,8 @@ import styles from "./StudentCreateModal.module.css";
 export function StudentExcelReview({ parsedExcel }: { parsedExcel: ParseStudentExcelResult }) {
   const excelRowCount = parsedExcel.rows.length;
   const excelIssues = parsedExcel.issues ?? [];
-  const excelStudentPhoneCount = parsedExcel.rows.filter(row => !row.usesIdentifier && /^010[0-9]{8}$/.test(row.studentPhone)).length;
-  const identifierCount = excelRowCount - excelStudentPhoneCount;
+  const identifierCount = parsedExcel.phoneNotes.length;
+  const excelStudentPhoneCount = excelRowCount - identifierCount;
 
   return (
     <div
@@ -31,7 +32,7 @@ export function StudentExcelReview({ parsedExcel }: { parsedExcel: ParseStudentE
         </div>
         <div className={styles.fileMetric}>
           <FiSmartphone aria-hidden />
-          <span>학생 전화번호 있음</span>
+          <span>본인 번호 사용</span>
           <strong>{excelStudentPhoneCount}명</strong>
         </div>
         <div
@@ -39,7 +40,7 @@ export function StudentExcelReview({ parsedExcel }: { parsedExcel: ParseStudentE
           data-tone={identifierCount > 0 ? "notice" : "neutral"}
         >
           <FiInfo aria-hidden />
-          <span>없음·식별번호 사용</span>
+          <span>별도 아이디 사용</span>
           <strong>{identifierCount}명</strong>
         </div>
       </div>
@@ -52,14 +53,7 @@ export function StudentExcelReview({ parsedExcel }: { parsedExcel: ParseStudentE
           <ExcelRowIssues issues={excelIssues} />
         </div>
       ) : null}
-      {identifierCount > 0 ? (
-        <div
-          className={styles.phoneCoverageNotice}
-          data-tone="ready"
-        >
-          {identifierCount}명도 자동 아이디를 받아 함께 등록됩니다.
-        </div>
-      ) : null}
+      <StudentPhoneReview notes={parsedExcel.phoneNotes} />
     </div>
   );
 }

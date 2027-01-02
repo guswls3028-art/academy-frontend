@@ -202,7 +202,7 @@ test("Ymath 고객 제보 회귀: 소유자 화면에서 Excel 양식과 파일 
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer: workbookBuffer,
   });
-  await expect(dialog.getByText("1명도 자동 아이디를 받아 함께 등록됩니다.")).toBeVisible();
+  await expect(dialog.getByText("학생 번호 빈칸 1명")).toBeVisible();
   await expect(pageErrors, pageErrors.join("\n")).toEqual([]);
 });
 

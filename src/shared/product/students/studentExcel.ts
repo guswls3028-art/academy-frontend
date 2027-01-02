@@ -300,10 +300,18 @@ export async function downloadStudentExcelTemplate(
   await downloadWorkbook(workbook, "학생_일괄등록_양식.xlsx");
 }
 
+export type StudentPhoneNote = {
+  row: number;
+  name: string;
+  reason: "shared" | "blank" | "identifier" | "noColumn";
+};
+
 /** parseStudentExcel 반환 타입 — 강의명은 엑셀 내 컬럼/첫 행에서 추출(선택) */
 export interface ParseStudentExcelResult {
   worksheetName: string;
   rows: ParsedStudentRow[];
+  /** Preview only, from accepted rows before phone values are discarded. */
+  phoneNotes: StudentPhoneNote[];
   issues?: { row: number; name: string; reason: string }[];
   /** 엑셀에 적힌 강의명(강의 일치 확인용). 없으면 undefined */
   lectureNameFromExcel?: string;
@@ -342,6 +350,7 @@ export async function parseStudentExcel(
         }
 
         const result: ParsedStudentRow[] = [];
+        const phoneNotes: StudentPhoneNote[] = [];
         const issues: NonNullable<ParseStudentExcelResult["issues"]> = [];
         for (let r = headerRowIndex + 1; r < rows.length; r++) {
           const row = rows[r] as unknown[];
@@ -352,9 +361,7 @@ export async function parseStudentExcel(
           }
           const name = cellStr(map, row, "name");
           const rawStudent = toRawPhone(cellStr(map, row, "studentPhone"));
-          let studentPhone = rawStudent;
           const parentPhone = toRawPhone(cellStr(map, row, "parentPhone"));
-          let usesIdentifier = false;
 
           if (!name && !rawStudent && !parentPhone) continue;
           const reason = !name
@@ -375,20 +382,15 @@ export async function parseStudentExcel(
             continue;
           }
 
-          // 8자리 숫자만 있으면 식별자(010+8자리)로 해석
-          if (rawStudent.length === 8 && /^\d{8}$/.test(rawStudent)) {
-            studentPhone = `010${rawStudent}`;
-            usesIdentifier = true;
-          }
-          // 학생 전화 없을 때: 학부모 전화 8자리로 OMR 식별 (백엔드에서 처리)
-          else if (!studentPhone) {
-            studentPhone = "";
-            usesIdentifier = true;
-          }
-          if (studentPhone === parentPhone) {
-            studentPhone = "";
-            usesIdentifier = true;
-          }
+          // Match the worker: expand a legacy identifier before comparing the two contacts.
+          const expanded = rawStudent.length === 8 ? `010${rawStudent}` : rawStudent;
+          const phoneReason: StudentPhoneNote["reason"] | undefined =
+            map.studentPhone === undefined ? "noColumn"
+            : !expanded ? "blank"
+            : expanded === parentPhone ? "shared"
+            : rawStudent.length === 8 ? "identifier"
+            : undefined;
+          const studentPhone = phoneReason === "shared" ? "" : expanded;
 
           const schoolCell = cellStr(map, row, "school");
           const gradeCell = cellStr(map, row, "grade");
@@ -419,12 +421,13 @@ export async function parseStudentExcel(
             continue;
           }
 
+          if (phoneReason) phoneNotes.push({ row: r + 1, name, reason: phoneReason });
           result.push({
             name,
             gender,
             studentPhone,
             parentPhone,
-            usesIdentifier,
+            usesIdentifier: Boolean(phoneReason),
             schoolType,
             school,
             grade,
@@ -433,7 +436,7 @@ export async function parseStudentExcel(
             memo: cellStr(map, row, "memo"),
           });
         }
-        return { worksheetName, rows: result, issues, lectureNameFromExcel: lectureNameFromExcel || undefined };
+        return { worksheetName, rows: result, phoneNotes, issues, lectureNameFromExcel: lectureNameFromExcel || undefined };
   } catch (err) {
     throw err instanceof Error ? err : new Error("파일 파싱 실패");
   }

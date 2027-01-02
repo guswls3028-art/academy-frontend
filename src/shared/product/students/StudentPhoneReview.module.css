@@ -1,0 +1,80 @@
+.review {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary, inherit);
+}
+
+.review details {
+  margin-bottom: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-divider, var(--tc-border));
+  border-radius: var(--radius-md, 10px);
+  background: var(--color-bg-surface, var(--tc-surface));
+}
+
+.review summary {
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.review summary span {
+  color: var(--color-primary, var(--tc-primary));
+}
+
+.review details[open] summary span {
+  display: none;
+}
+
+.body {
+  padding-bottom: 10px;
+}
+
+.review p {
+  font-size: 12px;
+  color: var(--color-text-secondary, var(--tc-text));
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 4px 12px;
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  min-width: 0;
+}
+
+.rows li span {
+  display: inline-block;
+  min-width: 3em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary, var(--tc-text));
+}
+
+.paging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .review details[open] .body {
+    animation: reveal 140ms ease-out;
+  }
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
