@@ -514,14 +514,14 @@ async function openCourseImport(page: Page, mode: "mixed" | "existing" | "empty"
   }
   const review = page.getByRole("dialog", { name: "수강생 명단 검토" });
   await expect(review).toBeVisible();
-  return { review, submissions, previewFiles, unexpected, receipts, previewId, file };
+  return { review, submissions, previewFiles, unexpected, receipts, previewId, confirmedId, file };
 }
 
 for (const width of [390, 1100, 1366]) {
   test("한 파일 강의 등록은 학생과 수강을 구분하고 응답 유실 후 같은 접수 결과만 복구한다 " + width, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 900 });
-    const { review, submissions, previewFiles, unexpected, receipts, previewId } = await openCourseImport(page, "mixed");
+    const { review, submissions, previewFiles, unexpected, receipts, previewId, confirmedId } = await openCourseImport(page, "mixed");
     const submit = review.getByRole("button", { name: "2명 등록 검토" });
     await expect(submit).toBeDisabled();
     await expect(review.getByRole("alert")).toContainText("다른 강의");
@@ -555,6 +555,24 @@ for (const width of [390, 1100, 1366]) {
     await result.locator("summary").click();
     await expect(result).toContainText("최종 전달 성공");
     expect(receipts).toContain(previewId);
+    // Before acknowledgement reload restores the dialog. After acknowledgement
+    // reload must still read the job, without opening either layer over the page.
+    await result.getByRole("button", { name: "확인", exact: true }).click();
+    await expect(result).toHaveCount(0);
+    const [restored] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === "GET" &&
+        new URL(response.url()).pathname.endsWith("/students/excel_job_status/" + confirmedId + "/"),
+      { timeout: 30_000 }),
+      page.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }),
+    ]);
+    expect(restored.ok()).toBe(true);
+    const workbox = page.getByRole("button", { name: /^작업박스/ });
+    await expect(workbox).toHaveAttribute("aria-expanded", "false");
+    await expect(result).toHaveCount(0);
+    await workbox.click();
+    await page.getByText(/^엑셀 강의 등록 — 수강 추가 2명/).click();
+    await expect(result).toBeVisible();
+    await expect(result.getByLabel("등록 결과 요약")).toContainText(/수강 추가\s*2명.*확인 필요\s*1명/);
     expect(previewFiles).toHaveLength(1);
     expect(previewFiles[0]).not.toContain("initial_password");
     expect(submissions).toHaveLength(1);
