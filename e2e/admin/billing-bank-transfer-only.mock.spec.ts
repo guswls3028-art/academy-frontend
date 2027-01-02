@@ -468,6 +468,7 @@ test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출�
   apiState.enablePopbill();
   await page.reload();
   const receiptKind = page.getByLabel("구독료 결제 증빙");
+  await expect(receiptKind).toBeVisible();
   await receiptKind.selectOption("CASH");
   await expect(page.getByLabel("현금영수증용 휴대전화번호")).toBeVisible();
   await expect(page.getByLabel("세금계산서용 주민등록번호")).toHaveCount(0);
@@ -617,11 +618,11 @@ for (const [width, path] of [[1100, desktopBilling], [1366, desktopBilling], [39
     expect(state.callbacks).toHaveLength(1);
     await section.getByRole("button", { name: "카드 삭제" }).click();
     await expect(page.getByText(/계좌이체로 변경됩니다. 카드를 삭제/)).toBeVisible();
-    await page.getByRole("button", { name: "카드 삭제", exact: true }).last().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "카드 삭제", exact: true }).click();
     await expect(section).toHaveCount(0);
     expect(state.deletes).toBe(1);
     await page.reload();
-    await expect(page.getByText(/계좌이체/).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /계좌이체 및 증빙/ })).toBeVisible();
     await expect(section).toHaveCount(0);
   });
 }
