@@ -370,7 +370,9 @@ test(`${width}px 선생님 등록은 학생·학부모 비밀번호와 로그인
   await confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByRole("radio", { name: "직접 입력", exact: true }).check();
   await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "직접 입력", exact: true }).check();
   await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill("teacher-selected-password");
+  await confirmation.getByLabel("학생 비밀번호 확인", { exact: true }).fill("teacher-selected-password");
   await confirmation.getByLabel("학부모 직접 입력 비밀번호", { exact: true }).fill(" parent chosen password ");
+  await confirmation.getByLabel("학부모 비밀번호 확인", { exact: true }).fill(" parent chosen password ");
   await confirmation.getByRole("button", { name: "비밀번호 보기", exact: true }).click();
   await expect(confirmation.getByLabel("학부모 직접 입력 비밀번호", { exact: true })).toHaveAttribute("type", "text");
   await page.screenshot({ path: testInfo.outputPath(`student-passwords-${width}.png`), fullPage: true });
@@ -491,8 +493,17 @@ for (const width of [390, 1100, 1366]) {
     await expect(student.getByRole("radio", { name: "전화번호 뒤 4자리", exact: true })).toBeDisabled();
     await student.getByRole("radio", { name: "직접 입력", exact: true }).check();
     await expect(confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true })).toHaveValue(" student common ");
+    const repeat = confirmation.getByLabel("학생 비밀번호 확인", { exact: true });
+    await expect(repeat).toHaveValue("");
+    await repeat.fill("student common");
     await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "랜덤 번호", exact: true }).check();
     await page.screenshot({ path: testInfo.outputPath(`final-choice-${width}.png`), fullPage: true });
+    await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
+    await expect(student.getByRole("alert")).toContainText("비밀번호가 일치하지 않습니다");
+    await expect(repeat).toBeFocused();
+    expect(created).toBeNull();
+    await repeat.fill(" student common ");
+    await expect(student.getByRole("alert")).toHaveCount(0);
     await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
     await expect.poll(() => created).not.toBeNull();
     expect(created).toMatchObject({ initial_password_mode: "fixed", initial_password: " student common ", parent_initial_password_mode: "random" });

@@ -73,10 +73,13 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
   return confirmation;
 }
 
-async function choose(confirmation: Locator, role: "학생" | "학부모", kind: Kind, password = direct) {
+async function choose(confirmation: Locator, role: "학생" | "학부모", kind: Kind, password = direct, publicSignup = false) {
   const label = { fixed: "직접 입력", phone_last4: "전화번호 뒤 4자리", random: "랜덤 번호" }[kind];
   await confirmation.getByRole("group", { name: `${role} 초기 비밀번호`, exact: true }).getByLabel(label, { exact: true }).check();
-  if (kind === "fixed") await confirmation.getByLabel(`${role} 직접 입력 비밀번호`, { exact: true }).fill(password);
+  if (kind === "fixed") {
+    await confirmation.getByLabel(`${role} 직접 입력 비밀번호`, { exact: true }).fill(password);
+    if (!publicSignup) await confirmation.getByLabel(`${role} 비밀번호 확인`, { exact: true }).fill(password);
+  }
 }
 
 async function saveRegistration(page: Page, confirmation: Locator, row: ReturnType<typeof fixture>, kind: Kind, withPhone = true, parentPassword?: string) {
@@ -284,8 +287,36 @@ test("no phone: mandatory selection and short-input failures recover to a succes
   confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirmation.locator('input[type="radio"]:checked')).toHaveCount(0);
   await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
-  await proveFamily(page, request, await saveRegistration(page, confirmation, row, "fixed", false));
+  const family = await saveRegistration(page, confirmation, row, "fixed", false);
   expect(posts).toBe(1);
+  const search = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return response.request().method() === "GET" && url.pathname === "/api/v1/students/" && url.searchParams.get("search") === row.name;
+  });
+  await page.locator("[data-guide=students-search]").fill(row.name);
+  expect((await search).status()).toBe(200);
+  await page.getByRole("checkbox", { name: `${row.name} 선택`, exact: true }).check();
+  await page.getByRole("button", { name: "초기 비밀번호 정정", exact: true }).click();
+  const repair = page.getByRole("dialog", { name: "초기 비밀번호 정정" });
+  const studentPassword = " qa-student-repaired ";
+  const parentPassword = "qa-parent-repaired";
+  for (const [role, value] of [["학생", studentPassword], ["학부모", parentPassword]]) {
+    await repair.getByRole("checkbox", { name: `${role} 계정` }).check();
+    await repair.getByLabel(`${role} 새 비밀번호`).fill(value);
+    await repair.getByLabel(`${role} 비밀번호 확인`).fill(value);
+  }
+  await repair.getByRole("button", { name: "정정 대상 확인" }).click();
+  await expect(repair.getByRole("status")).toHaveText("정정 예정 2개 · 유지 0개");
+  await expect(repair).toContainText("알림톡 예약 예정 0건");
+  await assertNoHorizontalOverflow(page);
+  await repair.getByRole("button", { name: "학생·학부모 2개 정정" }).click();
+  await expect(repair.getByRole("status")).toHaveText("정정 완료 2개 · 유지 0개");
+  await repair.getByRole("button", { name: "닫기", exact: true }).last().click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("[data-guide=students-search]")).toBeVisible();
+  family.students[0].password = studentPassword;
+  family.parentPassword = parentPassword;
+  await proveFamily(page, request, family);
 });
 
 test("existing Parent: a new child's choice preserves the exact existing Parent hash and login", async ({ page, request }) => {
@@ -335,7 +366,7 @@ for (const autoApprove of [false, true]) {
       await dialog.getByRole("button", { name: "가입 신청", exact: true }).click();
       const confirmation = signupPage.getByRole("alertdialog", { name: "가입 신청 최종 확인" });
       await expect(confirmation.locator('input[type="radio"]:checked')).toHaveCount(0);
-      await choose(confirmation, "학부모", "fixed");
+      await choose(confirmation, "학부모", "fixed", direct, true);
       const submitted = signupPage.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/students/registration_requests/"));
       await confirmation.getByRole("button", { name: "가입 신청", exact: true }).click();
       const response = await submitted;

@@ -48,7 +48,7 @@ export async function presentStudentLoginReadback({
     description:
       `로그인 ID: ${loginId || "자동 부여됨"}`
       + (parentPhone ? ` · 학부모 ID: ${parentPhone}` : "")
-      + " · 학생 화면을 열어 계정 연결까지 바로 검수할 수 있습니다.",
+      + " · 비밀번호를 잘못 입력했다면 24시간 안에 학생 명단에서 학생을 선택하고 ‘초기 비밀번호 정정’을 누르세요.",
     action: {
       label: "학생 화면 바로 검수",
       onClick: () => inspectStudent(studentId),

@@ -150,8 +150,10 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
       const confirmation = uploadPage.getByRole("alertdialog", { name: "학생 일괄 등록 최종 확인" });
       await confirmation.getByRole("group", { name: "학생 초기 비밀번호" }).getByLabel("직접 입력", { exact: true }).check();
       await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill(QA_STUDENT_PASSWORD);
+      await confirmation.getByLabel("학생 비밀번호 확인", { exact: true }).fill(QA_STUDENT_PASSWORD);
       await confirmation.getByRole("group", { name: "학부모 초기 비밀번호" }).getByLabel("직접 입력", { exact: true }).check();
       await confirmation.getByLabel("학부모 직접 입력 비밀번호", { exact: true }).fill(QA_STUDENT_PASSWORD);
+      await confirmation.getByLabel("학부모 비밀번호 확인", { exact: true }).fill(QA_STUDENT_PASSWORD);
       const responsePromise = uploadPage.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/students/bulk_create_from_excel/");
       await confirmation.getByRole("button", { name: `${corrected ? 2 : 1}명 등록 요청`, exact: true }).click();
       const response = await responsePromise;

@@ -130,6 +130,7 @@ async function confirmStudentImport(page: Page, count = 3): Promise<void> {
   await expect(confirmation.locator(".confirm-dialog__review-list")).toContainText(`${count}명`);
   await confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByRole("radio", { name: "직접 입력", exact: true }).check();
   await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill("0982");
+  await confirmation.getByLabel("학생 비밀번호 확인", { exact: true }).fill("0982");
   await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "랜덤 번호", exact: true }).check();
   await confirmation.getByRole("button", { name: `${count}명 등록 요청`, exact: true }).click();
 }
