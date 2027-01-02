@@ -1674,7 +1674,7 @@ for (const width of [390, 1100, 1366]) {
     await preview.click();
     const apply = dialog.getByRole("button", { name: "학생·학부모 2개 정정" });
     await expect(dialog.getByRole("status")).toHaveText("정정 예정 2개 · 유지 2개");
-    await expect(dialog).toContainText("알림톡 예약 예정 1건");
+    await expect(dialog).toContainText("알림톡 예약 예정 1건 · 예약 예정으로 표시한 계정에만 알림톡을 보냅니다.");
     await expect(dialog.getByText("알림톡 예약 예정", { exact: true })).toBeVisible();
     await expect(dialog).toContainText("이미 로그인한 계정");
     await expect(dialog).toContainText("공유하는 학부모");
@@ -1693,7 +1693,7 @@ for (const width of [390, 1100, 1366]) {
     await preview.click();
     await apply.click();
     await expect(dialog.getByRole("status")).toHaveText("정정 완료 2개 · 유지 2개");
-    await expect(dialog).toContainText("알림톡 예약 1건");
+    await expect(dialog).toContainText("알림톡 예약 1건 · 예약된 계정에만 알림톡을 보냅니다.");
     await expect(dialog.locator("input")).toHaveCount(0);
     const expected = { student_ids: [1002, 1003], student_password: "qa-first", parent_password: "qa-second" };
     expect(attempts.slice(1)).toEqual(["preview-2", "preview-3", "preview-4"].flatMap((token) => [

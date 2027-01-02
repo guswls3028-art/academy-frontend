@@ -119,7 +119,10 @@ export default function InitialPasswordRepairModal({ students, onClose }: {
             {applied ? "정정 완료" : result.eligible ? "정정 예정" : "정정할 계정이 없습니다."}
             {result.eligible > 0 && ` ${result.eligible}개`} · 유지 {result.skipped}개
           </p>
-          <p>알림톡 {applied ? "예약" : "예약 예정"} {result.notices}건 · 이미 계정 안내를 보낸 경우에만 새로 예약합니다. 발송 전인 안내에는 정정한 비밀번호를 반영합니다.</p>
+          <p>
+            알림톡 {applied ? "예약" : "예약 예정"} {result.notices}건 · {applied ? "예약된" : "예약 예정으로 표시한"} 계정에만 알림톡을 보냅니다.
+            첫 안내가 대기 중이면 정정한 비밀번호를 반영합니다.
+          </p>
           {!applied && result.eligible > 0 && <p className="text-xs">대상과 사유를 확인하고 5분 안에 정정하세요.</p>}
           <ul className="divide-y divide-[var(--color-border)] border-y border-[var(--color-border)]">
             {result.rows.map((row) => (
