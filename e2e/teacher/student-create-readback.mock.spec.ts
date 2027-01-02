@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import type { AccountPasswordPolicy } from "@/shared/api/contracts/students";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 
@@ -120,6 +121,30 @@ async function installTeacherStudentPage(
 }
 
 test.use({ serviceWorkers: "block" });
+
+test("교사 엑셀 가져오기는 학부모와 같은 번호의 학생을 최종 확인 전 표시한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installTeacherStudentPage(page, () => { throw new Error("unexpected student creation"); });
+  await page.goto(`${BASE}/workspace/mobile/students`, { waitUntil: "commit" });
+  await expect(page.getByText("학생 관리", { exact: true })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet("명단").addRows([
+    ["이름", "학부모전화번호", "학생전화번호"],
+    ["예비학생", "01077778888", "010-7777-8888"],
+  ]);
+  await page.locator('input[type="file"][accept=".xlsx"]').setInputFiles({
+    name: "명단.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(await book.xlsx.writeBuffer()),
+  });
+  const review = page.getByRole("region", { name: "별도 아이디 대상 학생" });
+  await expect(review.getByText("학부모 번호와 동일 1명")).toBeVisible();
+  await expect(review.getByRole("listitem")).toHaveText("2행 예비학생");
+  expect(await review.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "업로드 시작" }).click();
+  await expect(page.getByRole("alertdialog").getByText("학부모 번호와 동일 1명")).toBeVisible();
+});
 
 for (const scenario of [
   { label: "정성원영어 학생 번호", jsw: true, noPhone: false, school: "고양중학교", level: "MIDDLE", grade: 3 },

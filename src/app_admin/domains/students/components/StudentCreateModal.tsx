@@ -5,6 +5,7 @@ import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 // 학생 등록 모달 — 초기 선택(1명만 등록 / 엑셀 업로드) 후 해당 폼 표시
 
 import { useEffect, useId, useRef, useState } from "react";
+import { phoneReviewItems } from "@/shared/product/students/studentPhoneNotes";
 import { StudentExcelReview } from "./StudentExcelReview";
 import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import { FiInfo } from "react-icons/fi";
@@ -454,6 +455,7 @@ export default function StudentCreateModal({
           { label: "명단 시트", value: parsedExcel.worksheetName },
           { label: "전체 행", value: `${parsedExcel.rows.length + (parsedExcel.issues?.length ?? 0)}명` },
           { label: "등록 요청", value: `${eligibleCount}명`, tone: "accent" },
+          ...phoneReviewItems(parsedExcel.phoneNotes),
           ...(parsedExcel.issues?.length ? [{ label: "입력 오류", value: `${parsedExcel.issues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
         ],
         note: "학생 명부 등록 요청이며 강의 수강은 만들지 않습니다. 계정 안내 알림톡은 첫 수강 확정 때 별도로 발송됩니다.",
