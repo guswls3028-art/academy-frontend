@@ -4,95 +4,27 @@
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState , ICON } from "@/shared/ui/ds";
-import { ChevronLeft, AlertCircle, CheckCircle, Award } from "@teacher/shared/ui/Icons";
+import { ChevronLeft, AlertCircle, Award } from "@teacher/shared/ui/Icons";
 import { Card } from "@teacher/shared/ui/Card";
 import { Badge } from "@teacher/shared/ui/Badge";
-import api from "@/shared/api/axios";
+import { fetchSubscription, billingMethodLabel } from "@/shared/payments/subscription";
+import CardManagementSection from "@/shared/payments/CardManagementSection";
 import { formatBillingDate as formatDate, formatKRW as formatPrice } from "@/shared/product/fees/feesFormat";
 import { resolveBillingAmounts } from "@/shared/product/billingAmounts";
 import { teacherProfileQueryKeys } from "../queryKeys";
 
-type SubscriptionInfo = {
-  plan: string;
-  plan_display: string;
-  monthly_price: number;
-  monthly_supply_amount?: number;
-  monthly_tax_amount?: number;
-  monthly_total_amount?: number;
-  monthly_price_includes_tax?: boolean;
-  vat_rate_percent?: number | null;
-  original_price: number;
-  list_monthly_total_amount?: number;
-  is_promo: boolean;
-  discount_rate: number;
-  has_lifetime_price_guarantee?: boolean;
-  price_guarantee_code?: string | null;
-  price_guarantee_label?: string | null;
-  subscription_status: string;
-  subscription_status_display: string;
-  subscription_started_at: string | null;
-  subscription_expires_at: string | null;
-  service_access_expires_at?: string | null;
-  grace_period_days?: number;
-  grace_expires_at?: string | null;
-  is_subscription_active: boolean;
-  days_remaining: number | null;
-  billing_email: string;
-  billing_mode: string;
-  next_billing_at: string | null;
-  cancel_at_period_end: boolean;
-  canceled_at: string | null;
-  tenant_code: string;
-  tenant_name: string;
-};
-
-type BillingCard = {
-  id: number;
-  card_company?: string;       // 실제 백엔드 필드
-  card_number_masked?: string; // 실제 백엔드 필드
-  is_active?: boolean;
-  created_at?: string;
-};
-
-async function fetchSubscription(): Promise<SubscriptionInfo> {
-  const res = await api.get("/core/subscription/");
-  return res.data;
-}
-
-async function fetchCards(): Promise<BillingCard[]> {
-  const res = await api.get("/billing/cards/");
-  return Array.isArray(res.data?.results) ? res.data.results : Array.isArray(res.data) ? res.data : [];
-}
-
-const BILLING_MODE_LABELS: Record<string, string> = {
-  AUTO_CARD: "카드 자동결제",
-  INVOICE_REQUEST: "세금계산서 청구",
-};
-
 export default function BillingPage() {
   const navigate = useNavigate();
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: teacherProfileQueryKeys.subscription,
     queryFn: fetchSubscription,
     staleTime: 30_000,
     retry: 1,
   });
 
-  const {
-    data: cards,
-    isLoading: cardsLoading,
-    isError: cardsError,
-    refetch: refetchCards,
-  } = useQuery({
-    queryKey: teacherProfileQueryKeys.billingCards,
-    queryFn: fetchCards,
-    staleTime: 60_000,
-    retry: 1,
-  });
-
   if (isLoading) return <EmptyState scope="panel" tone="loading" title="불러오는 중…" />;
-  if (isError || !data) return <EmptyState scope="panel" tone="error" title="구독 정보를 불러오지 못했습니다." />;
+  if (isError || !data) return <div role="alert">구독 정보를 불러오지 못했습니다. <button type="button" onClick={() => void refetch()}>다시 시도</button></div>;
 
   const isExpired = !data.is_subscription_active;
   const isGrace = data.subscription_status === "grace";
@@ -115,7 +47,7 @@ export default function BillingPage() {
       </div>
 
       <button type="button" className="text-left underline" onClick={() => navigate("/workspace/settings/billing")}>
-        청구·수납 내역 및 증빙 관리
+        계좌이체 및 증빙 관리
       </button>
 
       {/* Expiry alert */}
@@ -203,62 +135,11 @@ export default function BillingPage() {
               valueColor={daysLeft < 7 ? "var(--tc-warn)" : daysLeft < 30 ? "var(--tc-text)" : "var(--tc-success)"}
             />
           )}
-          <Row label="결제 방식" value={BILLING_MODE_LABELS[data.billing_mode] ?? data.billing_mode} />
-          {data.next_billing_at && <Row label="다음 결제" value={formatDate(data.next_billing_at)} />}
+          <Row label="결제 방식" value={billingMethodLabel(data)} />
         </div>
       </Card>
 
-      {/* Cards */}
-      <Card>
-        <div className="text-sm font-bold mb-2" style={{ color: "var(--tc-text)" }}>등록된 카드</div>
-        {cardsLoading ? (
-          <div role="status" className="text-[12px] text-center py-3"
-            style={{ color: "var(--tc-text-muted)", background: "var(--tc-surface-soft)", borderRadius: "var(--tc-radius-sm)" }}>
-            카드 정보를 불러오는 중입니다.
-          </div>
-        ) : cardsError ? (
-          <div role="alert" className="flex flex-col items-center gap-2 text-[12px] text-center py-3"
-            style={{ color: "var(--tc-danger)", background: "var(--tc-danger-bg)", borderRadius: "var(--tc-radius-sm)" }}>
-            <span>카드 정보를 불러오지 못했습니다.</span>
-            <button
-              type="button"
-              onClick={() => void refetchCards()}
-              className="cursor-pointer"
-              style={{ minHeight: "var(--tc-touch-min)", padding: "0 14px", border: "1px solid var(--tc-danger)", borderRadius: "var(--tc-radius)", background: "var(--tc-surface)", color: "var(--tc-danger)", fontWeight: 700 }}
-            >
-              다시 시도
-            </button>
-          </div>
-        ) : cards && cards.length > 0 ? (
-          <div className="flex flex-col gap-1.5">
-            {cards.map((c) => (
-              <div key={c.id} className="flex items-center justify-between"
-                style={{ padding: "10px 12px", borderRadius: "var(--tc-radius-sm)", background: "var(--tc-surface-soft)" }}>
-                <div className="flex items-center gap-2">
-                  <CheckCircle size={ICON.xs} style={{ color: c.is_active ? "var(--tc-success)" : "var(--tc-text-muted)" }} />
-                  <div>
-                    <div className="text-[13px] font-semibold" style={{ color: "var(--tc-text)" }}>
-                      {c.card_company ?? "카드"}
-                    </div>
-                    {c.card_number_masked && (
-                      <div className="text-[11px]" style={{ color: "var(--tc-text-muted)" }}>{c.card_number_masked}</div>
-                    )}
-                  </div>
-                </div>
-                {c.is_active ? <Badge tone="success" size="xs">활성</Badge> : <Badge tone="neutral" size="xs">비활성</Badge>}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="text-[12px] text-center py-3"
-            style={{ color: "var(--tc-text-muted)", background: "var(--tc-surface-soft)", borderRadius: "var(--tc-radius-sm)" }}>
-            등록된 카드가 없습니다.
-          </div>
-        )}
-        <p className="text-[11px] mt-2" style={{ color: "var(--tc-text-muted)" }}>
-          카드 등록/삭제는 <button onClick={() => navigate("/workspace/mobile/settings")} className="cursor-pointer underline" style={{ background: "none", border: "none", color: "var(--tc-primary)", padding: 0, font: "inherit" }}>설정 → 결제 / 구독</button>에서 진행합니다.
-        </p>
-      </Card>
+      <CardManagementSection subscription={data} target="mobile" />
 
       {/* Tenant */}
       <Card>
