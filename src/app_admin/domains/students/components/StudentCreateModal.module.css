@@ -20,6 +20,92 @@
 
 .singleStack {
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+  padding: 2px;
+}
+
+.primaryFields,
+.extraFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.contacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--space-3);
+}
+
+.contacts :global(.modal-phone-row) {
+  margin: 0;
+}
+
+.inlineNote {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.schoolFields {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-divider);
+}
+
+.extraToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.extraToggle:is(:hover, [aria-expanded="true"]) {
+  background: var(--color-bg-surface-soft);
+}
+
+.extraToggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+}
+
+.extraToggle span {
+  flex: 1;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.extraToggle svg {
+  flex: none;
+  transition: transform 150ms ease;
+}
+
+.extraToggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.extraFields {
+  padding-block: var(--space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .extraToggle svg {
+    transition: none;
+  }
+}
+
+.singleStack .welcomeToggle {
+  padding: var(--space-2) var(--space-3);
 }
 
 .singleStack :global(.modal-hint),
@@ -152,8 +238,12 @@
   height: 36px;
 }
 
-.schoolSelect {
-  min-width: 6rem;
+.schoolRow .schoolSelect {
+  min-width: 5.25rem;
+}
+
+.schoolRow > input {
+  min-width: 0;
 }
 
 .memoTextarea {
@@ -378,7 +468,7 @@
   margin-bottom: 0;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 359px) {
   .singleStack .schoolRow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: var(--space-2);
@@ -387,7 +477,9 @@
   .schoolRow > input {
     grid-column: 1 / -1;
   }
+}
 
+@media (max-width: 480px) {
   .excelStack {
     gap: var(--space-2);
   }

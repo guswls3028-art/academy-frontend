@@ -63,6 +63,10 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
     await dialog.getByRole("textbox", { name: "학교명", exact: true }).fill("검수중");
     await expect(dialog.getByRole("combobox", { name: "학교급", exact: true })).toHaveValue("MIDDLE");
     await expect(dialog.getByRole("combobox", { name: "학년", exact: true })).toHaveValue("2");
+  } else if (row.key === "no-phone") {
+    await dialog.getByRole("combobox", { name: "학교급", exact: true }).selectOption("ELEMENTARY");
+    await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("6");
+    await expect(dialog.getByRole("textbox", { name: "학교명", exact: true })).toHaveValue("");
   }
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
@@ -284,7 +288,15 @@ test("no phone: mandatory selection and short-input failures recover to a succes
   confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirmation.locator('input[type="radio"]:checked')).toHaveCount(0);
   await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
-  await proveFamily(page, request, await saveRegistration(page, confirmation, row, "fixed", false));
+  await expect(confirmation.getByText("초등 · 6학년", { exact: true })).toBeVisible();
+  const family = await saveRegistration(page, confirmation, row, "fixed", false);
+  const saved = await expectApi<{ school_type: string; elementary_school: string | null; grade: number }>(
+    request, "GET", `/students/${family.students[0].id}/`, admin,
+  );
+  expect(saved.school_type).toBe("ELEMENTARY");
+  expect(saved.elementary_school).toBeFalsy();
+  expect(saved.grade).toBe(6);
+  await proveFamily(page, request, family);
   expect(posts).toBe(1);
 });
 

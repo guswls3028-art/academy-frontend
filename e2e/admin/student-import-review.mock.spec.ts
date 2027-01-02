@@ -437,6 +437,63 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
     await page.screenshot({ path: testInfo.outputPath("student-import-review-mobile-390.png") });
   });
 
+  for (const width of [1366, 1100, 390]) {
+    test(`학교명 없는 초등 등록과 추가 정보 접기 ${width}`, async ({ page }, info) => {
+      const requests: Record<string, unknown>[] = [];
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+      await installStudentPage(page, { onCreateStudent: payload => requests.push(payload) });
+      await page.goto(`${BASE}/workspace/students/home`, { waitUntil: "commit" });
+      await page.getByRole("button", { name: "학생 추가" }).first().click({ timeout: 60_000 });
+      const dialog = page.getByRole("dialog", { name: "학생 등록" });
+      await dialog.getByText("1명만 등록", { exact: true }).click();
+      const extra = dialog.getByRole("button", { name: /^추가 정보/ });
+      const level = dialog.getByRole("combobox", { name: "학교급", exact: true });
+      const grade = dialog.getByRole("combobox", { name: "학년", exact: true });
+      const submit = dialog.getByRole("button", { name: "등록", exact: true });
+      await expect(level).toHaveValue("HIGH");
+      await expect(extra).toHaveAttribute("aria-expanded", "false");
+      await expect(dialog.getByPlaceholder("메모")).toBeHidden();
+      await expect(extra).toBeInViewport({ ratio: 0.98 });
+      await expect(grade).toBeInViewport({ ratio: 0.98 });
+      await expect(submit).toBeInViewport({ ratio: 0.98 });
+      expect(await dialog.locator(".modal-scroll-body").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await dialog.getByPlaceholder("이름").fill("영재반 테스트");
+      await dialog.getByLabel("학부모 전화 앞 4자리").fill("70001111");
+      await level.selectOption("ELEMENTARY");
+      await grade.selectOption("6");
+      await level.selectOption("MIDDLE");
+      await expect(grade).toHaveValue("");
+      await level.selectOption("ELEMENTARY");
+      await grade.selectOption("5");
+      await page.screenshot({ path: info.outputPath(`elementary-${width}.png`), animations: "disabled" });
+      await extra.press("Enter");
+      await expect(extra).toHaveAttribute("aria-expanded", "true");
+      await expect(dialog.getByPlaceholder("계열")).toBeHidden();
+      await dialog.getByPlaceholder("메모").fill("토요일 영재반");
+      await extra.click();
+      await expect(extra).toContainText("1개 입력");
+      await submit.click();
+      const review = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
+      await expect(review.getByText("초등 · 5학년", { exact: true })).toBeVisible();
+      await review.getByRole("button", { name: "다시 확인" }).click();
+      expect(requests).toHaveLength(0);
+      await extra.click();
+      await expect(dialog.getByPlaceholder("메모")).toHaveValue("토요일 영재반");
+      await expect(submit).toBeInViewport({ ratio: 0.98 });
+      await submit.click();
+      for (const role of ["학생", "학부모"]) {
+        await review.getByRole("group", { name: role + " 초기 비밀번호", exact: true })
+          .getByRole("radio", { name: "랜덤 번호", exact: true }).check();
+      }
+      await review.getByRole("button", { name: "확인하고 등록" }).click();
+      await expect.poll(() => requests.length).toBe(1);
+      expect(requests[0]).toMatchObject({
+        school_type: "ELEMENTARY", elementary_school: null, grade: 5,
+        high_school: null, major: null, memo: "토요일 영재반",
+      });
+    });
+  }
+
   test("390px 학생 단건 등록은 비밀번호를 숨긴 검토표 뒤에만 저장한다", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await installStudentPage(page);

@@ -274,6 +274,7 @@ test.describe.serial("[E2E] 이상행동/업로드 edge fixture 감사", () => {
     await fillParentPhone(dialog, generatedPhone(201));
     await dialog.getByRole("button", { name: "남자" }).click();
     await dialog.locator("select").nth(1).selectOption("1");
+    await dialog.getByRole("button", { name: /^추가 정보/ }).click();
     await dialog.getByPlaceholder("메모").fill(`${RUN} duplicate-click guard`);
     await dialog.getByRole("button", { name: "등록", exact: true }).dblclick();
     const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
