@@ -57,7 +57,7 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
   await dialog.getByPlaceholder("이름", { exact: true }).fill(row.name);
   await dialog.getByLabel("학부모 전화 앞 4자리").fill(row.parentPhone.slice(3));
   if (withPhone) await dialog.getByLabel("학생 전화 앞 4자리").fill(row.phone.slice(3));
-  if (loginId) await dialog.getByRole("textbox", { name: "로그인 아이디 (선택)" }).fill(loginId);
+  if (loginId) await dialog.getByRole("textbox", { name: "학생 로그인 아이디 (선택)", exact: true }).fill(loginId);
   if (row.key === "fixed") {
     await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("2");
     await dialog.getByRole("textbox", { name: "학교명", exact: true }).fill("검수중");

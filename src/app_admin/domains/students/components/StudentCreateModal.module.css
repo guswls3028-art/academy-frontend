@@ -42,6 +42,10 @@
   margin: 0;
 }
 
+.contacts :global(.modal-phone-desc) {
+  margin: var(--space-1) 0 0;
+}
+
 .inlineNote {
   margin: calc(-1 * var(--space-2)) 0 0;
   color: var(--color-text-secondary);

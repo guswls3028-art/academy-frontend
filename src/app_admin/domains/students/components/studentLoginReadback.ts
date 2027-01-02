@@ -46,8 +46,8 @@ export async function presentStudentLoginReadback({
   feedback.successWithAction({
     message: "학생 계정 등록·ID 확인 완료",
     description:
-      `로그인 ID: ${loginId || "자동 부여됨"}`
-      + (parentPhone ? ` · 학부모 ID: ${parentPhone}` : "")
+      `학생 아이디: ${loginId || "자동 부여됨"}`
+      + (parentPhone ? ` · 학부모 아이디: ${parentPhone}` : "")
       + " · 비밀번호 오입력은 24시간 안에 한 번 정정할 수 있습니다. 명단에서 학생을 선택한 뒤 ‘초기 비밀번호 정정’을 누르세요.",
     action: {
       label: "학생 화면 바로 검수",

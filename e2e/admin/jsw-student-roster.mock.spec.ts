@@ -155,9 +155,10 @@ for (const width of [1366, 1100, 390]) {
       })).toBe(true);
     }
     await registration.getByRole("button", { name: "1명만 등록" }).click();
-    const login = registration.getByRole("textbox", { name: "로그인 아이디 (선택)" });
+    const login = registration.getByRole("textbox", { name: "학생 로그인 아이디 (선택)", exact: true });
     await login.fill("qa-test");
-    await expect(login).toHaveAccessibleDescription(/비우면 학생 전화번호를 아이디로 사용/);
+    await expect(registration.getByText("학생 로그인 아이디 (선택)", { exact: true })).toBeVisible();
+    await expect(login).toHaveAccessibleDescription(/비워 두면 학생 본인 번호를 사용합니다/);
     const school = registration.getByRole("textbox", { name: "학교명", exact: true });
     await expect(school).toHaveAccessibleDescription(/학교급/);
     const level = registration.getByRole("combobox", { name: "학교급", exact: true });

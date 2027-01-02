@@ -102,7 +102,7 @@ function createInitialForm(defaultSchoolType: SchoolType): StudentCreateForm {
 
 /* ── 백엔드 필드명 → 사용자 친화 이름 ── */
 const fieldLabel: Record<string, string> = {
-  ps_number: "아이디",
+  ps_number: "학생 로그인 아이디",
   parent_phone: "학부모 연락처",
   phone: "학생 연락처",
   name: "이름",
@@ -123,6 +123,7 @@ export default function StudentCreateModal({
 }: Props) {
   const jsw = useJeongseongwonProgram();
   const slm = useSchoolLevelMode();
+  const parentLoginHintId = useId();
   const loginHintId = useId();
   const schoolHintId = useId();
   const extraId = useId();
@@ -263,8 +264,8 @@ export default function StudentCreateModal({
         eyebrow: "학생 명부 등록 검토",
         items: [
           { label: "학생", value: String(form.name || "").trim(), tone: "accent" },
-          { label: "로그인 ID", value: psNumber || "자동 부여" },
-          { label: "학부모 연락처", value: formatPhone(parentPhone) },
+          { label: "학생 로그인 아이디", value: psNumber || "자동 부여" },
+          { label: "학부모 아이디 · 연락처", value: formatPhone(parentPhone) },
           {
             label: "학생 연락처",
             value: studentPhone ? formatPhone(studentPhone) : form.studentPhone ? "없음 (학부모와 동일)" : "미입력",
@@ -712,7 +713,11 @@ export default function StudentCreateModal({
                   inputClassName={styles.phoneInput}
                   data-invalid={String(form.parentPhone ?? "").trim().length > 0 && String(form.parentPhone ?? "").trim().length !== 11}
                   aria-label="학부모 전화"
+                  aria-describedby={parentLoginHintId}
                 />
+                <p id={parentLoginHintId} className="modal-phone-desc">
+                  이 번호가 학부모 아이디로 자동 설정됩니다.
+                </p>
               </div>
               {!jsw && studentPhoneField}
             </div>
@@ -722,18 +727,20 @@ export default function StudentCreateModal({
               <p className={styles.inlineNote} role="status">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다.</p>
             ) : null}
             <div className={styles.fieldWithHint}>
-              <input
-                name="psNumber"
-                placeholder="로그인 아이디 (선택)"
-                aria-label="로그인 아이디 (선택)"
-                aria-describedby={loginHintId}
-                value={form.psNumber ?? ""}
-                onChange={handleChange}
-                className="ds-input"
-                disabled={busy}
-              />
+              <label>
+                <span className="modal-phone-label">학생 로그인 아이디 (선택)</span>
+                <input
+                  name="psNumber"
+                  placeholder="다른 로그인 아이디를 쓸 때만 입력"
+                  aria-describedby={loginHintId}
+                  value={form.psNumber ?? ""}
+                  onChange={handleChange}
+                  className="ds-input"
+                  disabled={busy}
+                />
+              </label>
               <p id={loginHintId} className="modal-phone-desc">
-                비우면 학생 전화번호를 아이디로 사용하고, 번호가 없으면 자동으로 정합니다.
+                비워 두면 학생 본인 번호를 사용합니다. 본인 번호가 없으면 아이디를 자동으로 만듭니다.
               </p>
             </div>
           </div>

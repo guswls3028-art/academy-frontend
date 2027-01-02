@@ -570,13 +570,22 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
       const dialog = page.getByRole("dialog", { name: "학생 등록" });
       await dialog.getByText("1명만 등록", { exact: true }).click();
       await dialog.getByPlaceholder("이름").fill("공유번호 학생");
-      if (scenario.entered) await dialog.getByPlaceholder(/로그인 아이디/).fill(scenario.entered);
+      const login = dialog.getByRole("textbox", { name: "학생 로그인 아이디 (선택)", exact: true });
+      if (scenario.entered) await login.fill(scenario.entered);
+      await expect(login).toHaveAccessibleDescription(/본인 번호가 없으면 아이디를 자동으로 만듭니다/);
+      const parentHint = "이 번호가 학부모 아이디로 자동 설정됩니다.";
+      await expect(dialog.getByText(parentHint, { exact: true })).toBeVisible();
+      await expect(dialog.getByLabel("학부모 전화 앞 4자리")).toHaveAccessibleDescription(parentHint);
+      await expect(dialog.getByLabel("학부모 전화 뒤 4자리")).toHaveAccessibleDescription(parentHint);
       await dialog.getByLabel("학부모 전화 앞 4자리").fill("70001111");
       await dialog.getByLabel("학생 전화 앞 4자리").fill("70001111");
       await dialog.getByRole("button", { name: "등록", exact: true }).click();
 
       const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
+      await expect(confirmation.getByText("학생 로그인 아이디", { exact: true })).toBeVisible();
       await expect(confirmation.getByText(scenario.expected || "자동 부여", { exact: true })).toBeVisible();
+      await expect(confirmation.getByText("학부모 아이디 · 연락처", { exact: true })).toBeVisible();
+      await expect(confirmation.getByText("010-7000-1111", { exact: true })).toBeVisible();
       await expect(confirmation.getByText("없음 (학부모와 동일)", { exact: true })).toBeVisible();
       expect(await confirmation.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       const student = confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true });
@@ -601,7 +610,7 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
         await expect(warning).toContainText(scenario.saved);
       } else {
         await expect(page.getByText("학생 계정 등록·ID 확인 완료", { exact: true })).toBeVisible();
-        await expect(page.getByText(`로그인 ID: ${scenario.saved}`)).toBeVisible();
+        await expect(page.getByText(`학생 아이디: ${scenario.saved} · 학부모 아이디: 01070001111`)).toBeVisible();
       }
     });
   }

@@ -141,7 +141,7 @@ test("늦게 도착한 학원 설정이 학생 등록에서 지운 비밀번호�
   await dialog.getByRole("button", { name: "1명만 등록", exact: true }).click();
   await dialog.getByPlaceholder("이름", { exact: true }).fill("등록 테스트");
   await dialog.getByLabel("학부모 전화 앞 4자리").fill("55551234");
-  await dialog.getByRole("textbox", { name: "로그인 아이디 (선택)" }).fill("qa-register");
+  await dialog.getByRole("textbox", { name: "학생 로그인 아이디 (선택)", exact: true }).fill("qa-register");
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
 
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
