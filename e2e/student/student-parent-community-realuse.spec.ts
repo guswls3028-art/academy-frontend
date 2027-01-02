@@ -130,6 +130,63 @@ async function expectAnswerPhotos(page: Parameters<typeof gotoAndSettle>[0]) {
   }
 }
 
+async function verifyQnaTrash(
+  page: Page, postId: number, replyId: number, photoName: string, info: TestInfo,
+) {
+  // Only the exact student's synthetic post and the answer created in this run.
+  expect(postIds).toContain(postId);
+  expect(Number.isSafeInteger(replyId) && replyId > 0).toBe(true);
+  const thread = `${QA_BASE}/workspace/community/qna?id=${postId}`;
+  const path = `/api/v1/community/posts/${postId}/`;
+  const title = page.locator(".qna-inbox__thread-title");
+  const confirm = page.getByRole("alertdialog");
+  const bin = page.getByRole("dialog", { name: "질문과 답변 휴지통" });
+  for (const kind of ["답변", "질문"] as const) {
+    const answerOnly = kind === "답변";
+    await expect(title).toHaveText(studentQuestionTitle);
+    await expectAnswerPhotos(page);
+    const remove = answerOnly ? "이 답변 삭제" : "질문 전체 삭제";
+    if (answerOnly) {
+      await page.getByRole("button", { name: remove, exact: true }).click();
+      await expect(confirm).toContainText(answerContent);
+    } else {
+      await page.getByRole("button", { name: "질문 관리", exact: true }).click();
+      await page.getByRole("menuitem", { name: remove }).click();
+      await expect(confirm).toContainText(studentQuestionTitle);
+    }
+    const deleted = page.waitForResponse(response => response.request().method() === "DELETE"
+      && new URL(response.url()).pathname === (answerOnly ? `${path}replies/${replyId}/` : path));
+    await confirm.getByRole("button", { name: remove, exact: true }).click();
+    expect((await deleted).status()).toBe(204);
+    if (answerOnly) {
+      await expect(page.locator(".qna-inbox__thread-header")).toContainText("답변 대기");
+      await expect(page.getByRole("img", { name: /^답변 사진:/ })).toHaveCount(0);
+      await expect(title).toHaveText(studentQuestionTitle);
+    } else {
+      await expect(title.filter({ hasText: studentQuestionTitle })).toHaveCount(0);
+    }
+    await gotoAndSettle(page, `${QA_BASE}/workspace/community/qna`);
+    await page.getByRole("button", { name: "휴지통", exact: true }).click();
+    const row = bin.getByRole("listitem").filter({ hasText: studentQuestionTitle });
+    await expect(row).toContainText(answerOnly ? "첨부 2개" : "답변 1개 · 첨부 3개");
+    await page.screenshot({ path: info.outputPath(answerOnly ? "qna-reply-trash.png" : "qna-question-trash.png") });
+    const name = kind + " 복구";
+    await row.getByRole("button", { name, exact: true }).click();
+    await expect(confirm).toContainText(studentQuestionTitle);
+    const restored = page.waitForResponse(response => response.request().method() === "POST"
+      && /^\/api\/v1\/community\/posts\/qna-trash\/\d+\/restore\/$/.test(new URL(response.url()).pathname));
+    await confirm.getByRole("button", { name, exact: true }).click();
+    const result = await restored;
+    expect(result.status()).toBe(200);
+    expect(await result.json()).toMatchObject({ post_id: postId, reply_id: answerOnly ? replyId : null });
+    await expect(bin).toHaveCount(0);
+    await gotoAndSettle(page, thread);
+    await expect(title).toHaveText(studentQuestionTitle);
+    await expect(page.getByRole("img", { name: photoName, exact: true })).toHaveJSProperty("naturalWidth", 640);
+    await expectAnswerPhotos(page);
+  }
+}
+
 async function cleanup(request: Parameters<typeof api>[0]): Promise<void> {
   if (!adminAccess) return;
   const failures: string[] = [];
@@ -668,11 +725,17 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
       const replied = adminPage.waitForResponse((response) => response.request().method() === "POST"
         && new URL(response.url()).pathname === `/api/v1/community/posts/${studentQuestion.id}/replies/with-images/`);
       await adminPage.getByRole("button", { name: "답변 등록", exact: true }).click();
-      expect((await replied).status()).toBe(201);
+      const savedAnswer = await replied;
+      expect(savedAnswer.status()).toBe(201);
+      const { id: answerId } = await savedAnswer.json() as { id: number };
       await expectAnswerPhotos(adminPage);
       await adminPage.setViewportSize({ width: 1366, height: 900 });
       await adminPage.reload({ waitUntil: "domcontentloaded" });
       await expect(totals).toHaveText(displayCounts(before.pending, before.resolved + 1));
+      await test.step("질문과 답변을 각각 복구한 뒤 원래 질문에서 사진 세 장을 연다", async () => {
+        await verifyQnaTrash(adminPage, studentQuestion.id, answerId, attachment.name, testInfo);
+        await expect(totals).toHaveText(displayCounts(before.pending, before.resolved + 1));
+      });
       await adminPage.locator(".qna-inbox__filter-group").getByRole("button", { name: /답변 완료/ }).click();
       await adminPage.locator(".qna-inbox__search input").fill(studentQuestionTitle);
       await expect(adminPage.locator(".qna-inbox__pagination")).toContainText("검색 1건");
@@ -822,6 +885,8 @@ test.describe.serial("[real-use] 학부모 선택 자녀 질문·상담", () => 
       await page.getByText(studentQuestionTitle, { exact: true }).click();
       await expect(page.getByText(answerContent, { exact: true })).toBeVisible();
       await expectAnswerPhotos(page);
+      await expect(page.getByRole("button", { name: attachment.name + " 크게 보기", exact: true })
+        .locator("img")).toHaveJSProperty("naturalWidth", 640);
       await assertNoHorizontalOverflow(page);
     }
     await selectParentStudentThroughUi(page, sibling);

@@ -36,6 +36,10 @@ PC와 모바일 질문 목록의 **휴지통**에서 삭제 시각, 제목, 내�
   [첨부 정리 계약](COMMUNITY-BOARD-ATTACHMENTS.md#삭제와-원본-파일-정리)은 유지한다.
 - `e2e/admin/community-workspace-polish.mock.spec.ts`와 `e2e/teacher/comms-reply-mobile.mock.spec.ts`에서
   PC 1366·1100px와 390px의 선택, 취소, 충돌, 복구, 새로고침 및 첨부 노출을 검증한다.
+- 격리 개발 환경의 `e2e/student/student-parent-community-realuse.spec.ts`에서는 해당 실행이 만든
+  학생의 질문과 교직원 답변만 대상으로 답변을 먼저 삭제·복구하고 질문 전체를 삭제·복구한다.
+  원래 식별자, 답변 상태와 건수, 새로고침 후 교직원·학생·학부모 화면에서 질문 사진 한 장과 답변
+  사진 두 장의 실제 로딩, 다른 자녀의 접근 차단을 확인한다.
 
 ## 전체 질문과 검색
 
