@@ -2089,6 +2089,37 @@ test.describe("답안 초기 로드와 입력 보존", () => {
   test.use({ serviceWorkers: "block" });
 
   for (const width of [390, 1366]) {
+    test(`워크북 해설 업로드는 여러 칸 정답 지원 여부를 전달한다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const workbookToken = createLocalJwt("jeongseongwon-lab");
+      const origin = await installPreviewOrigin(page, BASE, undefined, { token: workbookToken, role: "teacher" });
+      await installApi(page, { workbookToken, gradingMode: "choice", segmentationStatus: "review_required",
+        segmentationWarnings: { id: 3001, approved: false } });
+      await page.route("**/exams/pdf-extract/", route => route.fulfill({
+        status: 202, json: { job_id: "mock-workbook", processing_started: true },
+      }));
+      await page.route("**/jobs/mock-workbook/", route => route.fulfill({
+        json: { status: "DONE", result: { total_questions: 2, paired_source_status: "complete" } },
+      }));
+      await page.goto(`${origin}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`);
+      await openAssessmentWorkAction(page, "materials", "source");
+      await page.getByRole("button", { name: "정답·해설 보완 인식" }).click();
+      const dialog = page.getByRole("dialog").filter({ hasText: "시험 자료 올리기" });
+      await dialog.getByRole("button", { name: "정답지·해설지가 따로 있어요" }).click();
+      const inputs = dialog.locator('input[type="file"]');
+      for (const i of [0, 2]) {
+        await inputs.nth(i).setInputFiles({
+          name: `test-${i}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("mock PDF"),
+        });
+      }
+      const upload = page.waitForRequest("**/exams/pdf-extract/");
+      await dialog.getByRole("button", { name: "원본 보존 및 번호 인식" }).click();
+      await dialog.getByRole("button", { name: "확인", exact: true }).click();
+      const body = (await upload).postDataBuffer()!.toString();
+      expect(body).toContain('name="explanation_file"');
+      expect(body).toContain('name="workbook_answers"\r\n\r\nordered_v1');
+    });
+
     test(`워크북 검수와 정답 편집은 유형과 대체 답을 보존한다 ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const workbookToken = createLocalJwt("jeongseongwon-lab");
@@ -3078,6 +3109,7 @@ test.describe("문항별 직접 채점", () => {
         await route.fulfill({ json: { exam_id: EXAM_ID, status: "ready", total_questions: 1 } });
       });
       await page.route("**/exams/pdf-extract/", async (route) => {
+        expect(route.request().postDataBuffer()!.toString()).not.toContain('name="workbook_answers"');
         scenario.id = 3002;
         await route.fulfill({ status: 202, json: { job_id: "mock-resplit", processing_started: true } });
       });

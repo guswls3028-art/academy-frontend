@@ -11,6 +11,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import api from "@/shared/api/axios";
+import { useJeongseongwonProgram } from "@/shared/program";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { adminExamsQueryKeys } from "../queryKeys";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -125,6 +126,7 @@ function normalizeJobStatus(value: unknown): JobStatusPayload {
 
 export function usePdfQuestionExtract(examId: number) {
   const qc = useQueryClient();
+  const jsw = useJeongseongwonProgram();
   const [status, setStatus] = useState<PdfExtractStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<PdfExtractProgress>({ percent: 0 });
@@ -258,6 +260,7 @@ export function usePdfQuestionExtract(examId: number) {
         const extractFd = new FormData();
         extractFd.append("file", file);
         extractFd.append("exam_id", String(examId));
+        if (jsw) extractFd.append("workbook_answers", "ordered_v1");
         if (explanationFile) {
           extractFd.append("explanation_file", explanationFile);
         }
@@ -312,7 +315,7 @@ export function usePdfQuestionExtract(examId: number) {
         feedback.error(msg);
       }
     },
-    [examId, pollJobStatus, qc, stopPolling],
+    [examId, jsw, pollJobStatus, qc, stopPolling],
   );
 
   const reset = useCallback(() => {
