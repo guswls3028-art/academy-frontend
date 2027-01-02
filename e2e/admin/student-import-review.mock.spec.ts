@@ -138,6 +138,73 @@ async function confirmStudentImport(page: Page, count = 3): Promise<void> {
 test.use({ serviceWorkers: "block" });
 
 for (const width of [1366, 1100, 390]) {
+  test("기존 학생 정보 갱신은 파일마다 선택하고 행별 결과를 복구한다 " + width, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const unchanged = width === 1100;
+    await installStudentPage(page, {
+      importResult: {
+        created: 0, total: 3,
+        updated: unchanged ? [] : [{ row: 2, name: "김지우a", student_id: 101 }],
+        duplicates: unchanged ? [{ row: 2, name: "김지우a" }, { row: 3, name: "김지우1" }] : [],
+        failed: [
+          ...(unchanged ? [] : [{ row: 3, name: "김지우1", reason_code: "invalid_row", error: "연락처를 확인하세요." }]),
+          { row: 4, name: "김지우(쌍둥이)", reason_code: "invalid_row", error: "이름을 확인하세요." },
+        ],
+      },
+    });
+    await openExcelRegistration(page);
+    const dialog = page.getByRole("dialog");
+    const options = dialog.getByRole("group", { name: "기존 학생 정보" });
+    const keep = options.getByRole("radio", { name: "유지" });
+    const update = options.getByRole("radio", { name: "갱신" });
+    await expect(keep).toBeChecked();
+    await keep.press("ArrowRight");
+    await expect(update).toBeChecked();
+    await dialog.getByRole("button", { name: "파일 변경", exact: true }).click();
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "갱신.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: await studentWorkbook(),
+    });
+    await expect(keep).toBeChecked();
+    await update.check();
+    await expect(options).toContainText("빈칸과 이름·연락처·로그인 정보는 그대로 둡니다.");
+    expect(await options.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await options.scrollIntoViewIfNeeded();
+    await expectAnimationsSettled(dialog);
+    await page.screenshot({ path: testInfo.outputPath("update-options-" + width + ".png") });
+    const submit = dialog.getByRole("button", { name: "3명 등록 요청" });
+    await submit.click();
+    const confirmation = page.getByRole("alertdialog");
+    await expect(confirmation.getByText(/갱신 · 입력한 항목/)).toBeVisible();
+    await confirmation.getByRole("button", { name: "다시 확인" }).click();
+    await expect(update).toBeChecked();
+    await submit.click();
+    const upload = page.waitForRequest(req => req.method() === "POST" && req.url().includes("/students/bulk_create_from_excel/"));
+    await confirmStudentImport(page);
+    expect((await upload).postDataBuffer()?.toString()).toContain('name="existing_student_mode"\r\n\r\nupdate\r\n');
+    const result = page.getByRole("dialog", { name: "학생 등록 결과" });
+    const summary = result.getByLabel("등록 결과 요약");
+    for (const reload of [false, true]) {
+      if (reload) await page.reload({ waitUntil: "commit" });
+      await expect(result).toBeVisible({ timeout: 30_000 });
+      await expect(summary.getByText("정보 갱신").locator("..")).toContainText(unchanged ? "0명" : "1명");
+      await expect(summary.getByText("정보 유지").locator("..")).toContainText(unchanged ? "2명" : "0명");
+      await expect(result.getByRole("listitem").filter({ hasText: "김지우a" })).toContainText(unchanged ? "유지" : "갱신");
+      await expect(result.getByText("이름을 확인하세요.")).toBeVisible();
+      await expect(result.getByText(/실패한 행만 수정해/)).toBeVisible();
+      expect(await result.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => localStorage.getItem("hakwonplus:excel-job-recovery:v1"))).not.toContain("student_id");
+    }
+    await expectAnimationsSettled(result);
+    await page.screenshot({ path: testInfo.outputPath("update-result-" + width + ".png") });
+    await result.getByRole("button", { name: "확인" }).click();
+    await page.getByRole("button", { name: "작업박스 열기" }).click();
+    await expect(page.locator(".async-status-bar__item").filter({ hasText: "정보 갱신" })).toBeVisible();
+    await expect(page.locator(".async-status-bar__item-error")).toHaveCount(0);
+  });
+}
+
+for (const width of [1366, 1100, 390]) {
   test(`학부모와 같은 번호 8명의 행과 이름을 등록 전 확인하고 수정한다 ${width}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await installStudentPage(page);
@@ -248,7 +315,9 @@ for (const width of [1366, 390]) {
     await dialog.getByRole("button", { name: "1명 등록 요청", exact: true }).click();
     const upload = page.waitForRequest((request) => request.method() === "POST" && request.url().includes("/students/bulk_create_from_excel/"));
     await confirmStudentImport(page, 1);
-    expect((await upload).postDataBuffer()?.length).toBeGreaterThan(0);
+    const multipart = (await upload).postDataBuffer()?.toString();
+    expect(multipart).toContain('name="worksheet_name"');
+    expect(multipart).not.toContain('name="existing_student_mode"');
   });
 }
 
@@ -466,7 +535,36 @@ test.describe("신규 학생 Excel 등록 확인 화면", () => {
       await expect(grade).toHaveValue("");
       await level.selectOption("ELEMENTARY");
       await grade.selectOption("5");
+      const school = dialog.getByRole("textbox", { name: "학교명", exact: true });
+      await school.fill("중");
+      await school.fill("중앙초등학교");
+      await expect(grade).toHaveValue("5");
+      await school.clear();
+      await expect(level).toHaveValue("ELEMENTARY");
+      await expect(grade).toHaveValue("5");
       await page.screenshot({ path: info.outputPath(`elementary-${width}.png`), animations: "disabled" });
+      await grade.selectOption("2");
+      await school.fill("고양중학교");
+      await expect(level).toHaveValue("MIDDLE");
+      await level.selectOption("ELEMENTARY");
+      await expect(level).toHaveAttribute("aria-invalid", "true");
+      await submit.click();
+      await expect(page.getByRole("alertdialog", { name: "학생 등록 최종 확인" })).toHaveCount(0);
+      expect(requests).toHaveLength(0);
+      const match = dialog.getByRole("button", { name: "중등으로 맞추기" });
+      await match.press("Enter");
+      await expect(school).toBeFocused();
+      await expect(level).toHaveValue("MIDDLE");
+      await expect(grade).toHaveValue("2");
+      await level.selectOption("ELEMENTARY");
+      await page.screenshot({ path: info.outputPath(`school-recovery-${width}.png`), animations: "disabled" });
+      expect(await dialog.locator(".modal-scroll-body").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await dialog.getByRole("button", { name: "학교명 지우기" }).click();
+      await expect(school).toHaveValue("");
+      await expect(level).toHaveValue("ELEMENTARY");
+      await expect(grade).toHaveValue("2");
+      await expect(level).toHaveAttribute("aria-invalid", "false");
+      await grade.selectOption("5");
       await extra.press("Enter");
       await expect(extra).toHaveAttribute("aria-expanded", "true");
       await expect(dialog.getByPlaceholder("계열")).toBeHidden();

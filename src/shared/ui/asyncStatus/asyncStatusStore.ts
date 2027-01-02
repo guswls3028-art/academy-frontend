@@ -63,6 +63,9 @@ export interface StudentImportResult {
   createdCount: number;
   sessionEnrolledCount?: number;
   withdrawnSessionPreservedCount?: number;
+  /** 갱신 요청에서만 존재한다. 변경된 학생이 없을 때도 0을 보존한다. */
+  updatedCount?: number;
+  updatedRows?: StudentImportResultRow[];
   duplicateCount: number;
   restoredCount: number;
   failedCount: number;
@@ -141,6 +144,8 @@ function parseStoredStudentImportResult(value: unknown): StudentImportResult | u
     createdCount: boundedInteger(record.createdCount),
     sessionEnrolledCount: optionalImportCount(record.sessionEnrolledCount),
     withdrawnSessionPreservedCount: optionalImportCount(record.withdrawnSessionPreservedCount),
+    updatedCount: optionalImportCount(record.updatedCount),
+    updatedRows: importResultRows(record.updatedRows),
     duplicateCount: Object.prototype.hasOwnProperty.call(record, "duplicateCount")
       ? boundedInteger(record.duplicateCount)
       : duplicateRows.length,
@@ -460,7 +465,14 @@ export const asyncStatusStore = {
     const bounded = parseStoredStudentImportResult(result);
     if (!bounded) return;
     tasks = tasks.map((task) =>
-      task.id === id ? { ...task, studentImportResult: { ...bounded, course: result.course } } : task
+      task.id === id ? {
+        ...task,
+        studentImportResult: { ...bounded, course: result.course },
+        // A file containing only existing students has no new password list to recover.
+        meta: task.meta?.expectsCredentialDownload && !bounded.createdCount && bounded.updatedCount !== undefined
+          ? { ...task.meta, expectsCredentialDownload: false }
+          : task.meta,
+      } : task
     );
     emit();
   },

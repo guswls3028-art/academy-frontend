@@ -6,6 +6,8 @@ import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { phoneReviewItems } from "@/shared/product/students/studentPhoneNotes";
+import type { ExistingStudentMode } from "@/shared/api/contracts/students";
+import { ExistingStudentOptions } from "@/shared/product/students/ExistingStudentOptions";
 import { StudentExcelReview } from "./StudentExcelReview";
 import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import { FiChevronDown, FiInfo } from "react-icons/fi";
@@ -30,10 +32,12 @@ import {
   downloadStudentExcelTemplate,
   parseStudentExcel,
   studentExcelPasswordOptions,
+  existingStudentReview,
   type ParseStudentExcelResult,
 } from "../excel/studentExcel";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
-import { schoolLevelError, schoolLevelFromName } from "@/shared/product/students/schoolLevel";
+import StudentSchoolFields from "./StudentSchoolFields";
+import { schoolEntryError } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { useConfirm } from "@/shared/ui/confirm";
@@ -124,7 +128,6 @@ export default function StudentCreateModal({
   const jsw = useJeongseongwonProgram();
   const slm = useSchoolLevelMode();
   const loginHintId = useId();
-  const schoolHintId = useId();
   const extraId = useId();
   const [showExtra, setShowExtra] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -132,6 +135,7 @@ export default function StudentCreateModal({
   const [noPhone, setNoPhone] = useState(false);
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const chooseWorksheet = useChooseStudentWorksheet();
+  const [existingStudentMode, setExistingStudentMode] = useState<ExistingStudentMode>("keep");
   const confirmationInFlightRef = useRef(false);
   const excelReadVersionRef = useRef(0);
   const excelSubmissionRef = useRef(false);
@@ -171,6 +175,7 @@ export default function StudentCreateModal({
   async function handleExcelFileSelect(file: File) {
     if (busy) return;
     const readVersion = ++excelReadVersionRef.current;
+    setExistingStudentMode("keep");
     setBusy(true);
     setSelectedExcelFile(null);
     setParsedExcel(null);
@@ -193,28 +198,15 @@ export default function StudentCreateModal({
     }
   }
 
-  function withSchoolType(current: StudentCreateForm, schoolType: SchoolType | undefined) {
-    if (!schoolType || schoolType === current.schoolType) return current;
-    const grade = slm.gradeRange(schoolType).includes(Number(current.grade)) ? current.grade : "";
-    return { ...current, schoolType, grade };
-  }
+  const schoolInput = useRef<HTMLInputElement>(null);
+  const schoolIssue = schoolEntryError(form, slm.schoolTypes);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
-    setForm((p) => {
-      const field = name as EditableStudentCreateField;
-      const next = { ...p, [field]: value };
-      if (name === "school") {
-        const school = value.trim();
-        return withSchoolType(next, slm.schoolTypes.find(type => type === schoolLevelFromName(school)));
-      }
-      return next;
-    });
+    setForm(p => ({ ...p, [name as EditableStudentCreateField]: value }));
   }
 
   function validate(): string | null {
-    const invalidSchool = schoolLevelError(form.school, form.schoolType, slm.schoolTypes);
-    if (invalidSchool) return invalidSchool;
     if (!String(form.name || "").trim()) return "이름을 입력해 주세요.";
     if (form.initialPassword && form.initialPassword.length < 4) {
       return "학생 초기 비밀번호를 4자 이상 입력해 주세요.";
@@ -236,6 +228,10 @@ export default function StudentCreateModal({
   async function handleSubmit() {
     if (busy || confirmationInFlightRef.current) return;
 
+    if (schoolIssue) {
+      schoolInput.current?.focus();
+      return;
+    }
     const err = validate();
     if (err) {
       setSubmitError(err);
@@ -463,6 +459,7 @@ export default function StudentCreateModal({
           { label: "명단 시트", value: parsedExcel.worksheetName },
           { label: "전체 행", value: `${parsedExcel.rows.length + (parsedExcel.issues?.length ?? 0)}명` },
           { label: "등록 요청", value: `${eligibleCount}명`, tone: "accent" },
+          existingStudentReview(existingStudentMode),
           ...phoneReviewItems(parsedExcel.phoneNotes),
           ...(parsedExcel.issues?.length ? [{ label: "입력 오류", value: `${parsedExcel.issues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
         ],
@@ -483,6 +480,7 @@ export default function StudentCreateModal({
         selectedExcelFile,
         passwordChoice,
         parsedExcel.worksheetName,
+        existingStudentMode,
       );
       if (!job_id) {
         feedback.error("작업 ID를 받지 못했습니다. 다시 시도해 주세요.");
@@ -496,7 +494,7 @@ export default function StudentCreateModal({
         { expectsCredentialDownload: passwordChoice.initialPasswordMode === "random" },
       );
       feedback.success(
-        "등록 요청을 받았습니다. 작업박스에서 신규·기존·확인 필요 인원을 확인해 주세요.",
+        "등록 요청을 받았습니다. 작업박스에서 학생별 처리 결과를 확인해 주세요.",
       );
       onSuccess();
       onClose();
@@ -564,7 +562,7 @@ export default function StudentCreateModal({
         title="학생 등록"
         titleAction={<FeatureHelp tone="admin" title="학생 등록 안내" ariaLabel="학생 등록 도움말"
           topic={mode === "excel" ? "bulk-students" : "register-student"} />}
-        description={mode === "choice" ? undefined : mode === "single" ? "초기 비밀번호는 마지막 확인창에서 정합니다." : "엑셀로 여러 명 등록"}
+        description={mode === "choice" ? undefined : mode === "single" ? "비밀번호는 마지막 확인창에서 정합니다." : "엑셀로 여러 명 등록"}
       />
 
       {mode === "choice" ? (
@@ -592,7 +590,10 @@ export default function StudentCreateModal({
                   showCheck={false}
                   title="엑셀 업로드"
                   desc="여러 명 한 번에 등록"
-                  onClick={() => setMode("excel")}
+                  onClick={() => {
+                    setExistingStudentMode("keep");
+                    setMode("excel");
+                  }}
                   ariaLabel="엑셀 업로드"
                 />
               </div>
@@ -739,47 +740,13 @@ export default function StudentCreateModal({
           </div>
 
           <div className={styles.schoolFields}>
-            <div className={`modal-form-row modal-form-row--1-auto-auto ${styles.schoolRow}`}>
-              <input
-                name="school"
-                placeholder="학교명 (선택)"
-                aria-label="학교명"
-                aria-describedby={schoolHintId}
-                value={form.school ?? ""}
-                onChange={handleChange}
-                className="ds-input"
-                disabled={busy}
-              />
-              <select
-                className={`ds-select ${styles.schoolSelect}`}
-                aria-label="학교급"
-                value={form.schoolType || slm.defaultSchoolType}
-                onChange={(e) => {
-                  const type = slm.schoolTypes.find(option => option === e.target.value);
-                  setForm(current => withSchoolType(current, type));
-                }}
-                disabled={busy}
-              >
-                {slm.schoolTypes.map((st) => (
-                  <option key={st} value={st}>{slm.getLabel(st)}</option>
-                ))}
-              </select>
-              <select
-                className={`ds-select ${styles.schoolSelect}`}
-                aria-label="학년"
-                value={form.grade}
-                onChange={(e) => setForm((p) => ({ ...p, grade: e.target.value }))}
-                disabled={busy}
-              >
-                <option value="">학년</option>
-                {slm.gradeRange(form.schoolType || slm.defaultSchoolType).map((g) => (
-                  <option key={g} value={String(g)}>{g}학년</option>
-                ))}
-              </select>
-              <p id={schoolHintId} className="modal-phone-desc">
-                학교명 없이 학교급과 학년만 선택해도 됩니다.
-              </p>
-            </div>
+            <StudentSchoolFields
+              nameInput={schoolInput}
+              value={form}
+              issue={schoolIssue}
+              busy={busy}
+              onChange={next => setForm(current => ({ ...current, ...next }))}
+            />
           </div>
 
           <div>
@@ -901,6 +868,9 @@ export default function StudentCreateModal({
               </div>
             )}
 
+            {parsedExcel?.rows.length ? (
+              <ExistingStudentOptions value={existingStudentMode} onChange={setExistingStudentMode} disabled={busy} />
+            ) : null}
             {parsedExcel && <StudentExcelReview parsedExcel={parsedExcel} />}
           </section>
 
@@ -923,8 +893,8 @@ export default function StudentCreateModal({
               기존 학생을 이렇게 확인합니다
             </div>
             <ul>
-              <li>학생 전화번호가 있으면 같은 번호의 기존 학생을 먼저 찾습니다.</li>
-              <li>번호가 없거나 다르면 <strong>이름 전체 + 학부모 전화번호</strong>로 확인합니다.</li>
+              <li>학생 전화번호 또는 <strong>이름 전체 + 학부모 전화번호</strong>로 확인합니다.</li>
+              <li>갱신할 때 이름이나 연락처가 일치하지 않거나 대상이 여러 명이면 해당 행은 제외합니다.</li>
               <li><strong>김지우a·김지우1·괄호 표기도 이름 그대로</strong>이며, 형제·자매는 학부모 번호가 같아도 됩니다.</li>
             </ul>
           </aside>

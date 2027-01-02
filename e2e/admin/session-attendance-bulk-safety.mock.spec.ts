@@ -427,7 +427,8 @@ async function installApi(page: Page, state: MockState, options: MockOptions = {
         results: [
           { id: 3001, status: "ACTIVE", student: { id: 2001, name: "김가람", high_school: "한빛고", grade: 1 } },
           { id: 3002, status: secondIsInactive ? "INACTIVE" : "ACTIVE",
-            student: { id: 2002, name: "이도윤", high_school: "한빛고", grade: 1 } },
+            student: { id: 2002, name: "이도윤", high_school: "한빛고", grade: 1,
+              ...(options.firstSession && { school_type: "MIDDLE", middle_school: "고양중학교" }) } },
           ...(options.previousRosterWithInactive
             ? [{ id: 3003, status: "ACTIVE", student: { id: 1001, name: "미입력학생", high_school: "한빛고", grade: 1 } }]
             : []),
@@ -1711,6 +1712,7 @@ for (const firstSession of [false, true]) {
     const withdrawn = dialog.getByRole("checkbox", { name: "김가람 선택", exact: true });
     const ordinary = dialog.getByRole("checkbox", { name: "이도윤 선택", exact: true });
     await expect(withdrawn).toBeEnabled();
+    if (firstSession) await expect(dialog.getByText("고양중학교 · 1학년", { exact: true })).toBeVisible();
     if (!firstSession) {
       await expect(ordinary).toBeChecked();
       await expect(withdrawn).not.toBeChecked();

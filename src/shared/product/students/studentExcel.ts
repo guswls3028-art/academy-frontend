@@ -11,8 +11,10 @@ import {
 } from "@/shared/utils/excelWorkbook";
 import type {
   ClientStudentCustomFieldDefinition,
+  ExistingStudentMode,
   StudentCustomFieldValues,
 } from "@/shared/api/contracts/students";
+import type { ConfirmReviewItem } from "@/shared/ui/confirm";
 import { SCHOOL_LEVEL_LABELS, schoolLevelFromName } from "./schoolLevel";
 import { normalizeExcelPhone as toRawPhone } from "@/shared/utils/excelPhone";
 
@@ -170,6 +172,12 @@ async function readStudentWorksheetRows(file: File, chooseWorksheet?: ChooseStud
     }
   }
   return { rows, headerRowIndex, headerRow, map, worksheetName: sheet.name };
+}
+
+export function existingStudentReview(mode: ExistingStudentMode): ConfirmReviewItem {
+  return mode === "update"
+    ? { label: "기존 학생 정보", value: "갱신 · 입력한 항목은 덮어쓰고 빈칸은 유지합니다.", tone: "warning" }
+    : { label: "기존 학생 정보", value: "유지" };
 }
 
 export function studentExcelPasswordOptions(rows: ParsedStudentRow[], studentFirst: boolean) {

@@ -1,0 +1,69 @@
+.fields {
+  display: grid;
+  grid-template-columns: 5.25rem 5.25rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+
+.optional {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.issue,
+.actions {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.issue {
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.actions button {
+  min-height: 36px;
+}
+
+@media (max-width: 359px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field:last-of-type {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .actions {
+    animation: reveal 140ms ease-out;
+  }
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}

@@ -61,12 +61,22 @@ async function openRegistration(page: Page, row: ReturnType<typeof fixture>, wit
   if (row.key === "fixed") {
     await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("2");
     await dialog.getByRole("textbox", { name: "학교명", exact: true }).fill("검수중");
+    const level = dialog.getByRole("combobox", { name: "학교급", exact: true });
+    await expect(level).toHaveValue("MIDDLE");
+    await level.selectOption("HIGH");
+    await expect(level).toHaveAttribute("aria-invalid", "true");
+    await dialog.getByRole("button", { name: "중등으로 맞추기" }).click();
     await expect(dialog.getByRole("combobox", { name: "학교급", exact: true })).toHaveValue("MIDDLE");
     await expect(dialog.getByRole("combobox", { name: "학년", exact: true })).toHaveValue("2");
   } else if (row.key === "no-phone") {
     await dialog.getByRole("combobox", { name: "학교급", exact: true }).selectOption("ELEMENTARY");
     await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("6");
-    await expect(dialog.getByRole("textbox", { name: "학교명", exact: true })).toHaveValue("");
+    const school = dialog.getByRole("textbox", { name: "학교명", exact: true });
+    await school.fill("고");
+    await school.fill("고운초");
+    await expect(dialog.getByRole("combobox", { name: "학년", exact: true })).toHaveValue("6");
+    await school.clear();
+    await expect(school).toHaveValue("");
   }
   await dialog.getByRole("button", { name: "등록", exact: true }).click();
   const confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });

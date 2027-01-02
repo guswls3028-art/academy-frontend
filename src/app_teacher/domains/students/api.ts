@@ -7,14 +7,12 @@ import {
   fetchStudentCustomFields as fetchCanonicalStudentCustomFields,
   mapStudent,
   sendStudentAccountGuidance,
-  uploadStudentBulkFromExcel,
 } from "@/shared/api/contracts/students";
 import type {
   ClientStudent,
   ClientStudentTag,
   StudentCustomFieldValues,
 } from "@/shared/api/contracts/students";
-import type { RegistrationPasswordChoice } from "@/shared/product/students/RegistrationPasswordConfirmation";
 import {
   fetchAdminStudentGrades,
   type StudentExamGrade,
@@ -169,8 +167,8 @@ export async function updateStudent(studentId: number, payload: {
   const { school, school_class, school_type, ...rest } = payload;
   const normalized: Record<string, unknown> = { ...rest };
   const effectiveSchoolType = school_type ?? "HIGH";
+  if (school_type || school !== undefined) normalized.school_type = effectiveSchoolType;
   if (school !== undefined) {
-    normalized.school_type = effectiveSchoolType;
     normalized.elementary_school = effectiveSchoolType === "ELEMENTARY" ? school || null : null;
     normalized.middle_school = effectiveSchoolType === "MIDDLE" ? school || null : null;
     normalized.high_school = effectiveSchoolType === "HIGH" ? school || null : null;
@@ -204,13 +202,7 @@ export async function exportStudentsExcel() {
 }
 
 /* ─── 엑셀 벌크 업로드 ─── */
-export async function uploadStudentBulkExcel(
-  file: File,
-  passwordSettings: RegistrationPasswordChoice,
-  worksheetName: string,
-) {
-  return uploadStudentBulkFromExcel(file, passwordSettings, worksheetName);
-}
+export { uploadStudentBulkFromExcel as uploadStudentBulkExcel } from "@/shared/api/contracts/students";
 
 /* ─── 학생 삭제 (soft delete) ─── */
 export async function deleteStudent(studentId: number) {

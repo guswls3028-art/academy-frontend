@@ -13188,6 +13188,22 @@ export interface paths {
         patch: operations["students_registration_requests_settings_partial_update"];
         trace?: never;
     };
+    "/api/v1/students/repair_initial_passwords/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["students_repair_initial_passwords_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/send_existing_credentials/": {
         parameters: {
             query?: never;
@@ -17346,6 +17362,12 @@ export interface components {
             subject?: string;
             title: string;
         };
+        /**
+         * @description * `keep` - keep
+         *     * `update` - update
+         * @enum {string}
+         */
+        ExistingStudentModeEnum: "keep" | "update";
         /**
          * @description * `none` - none
          *     * `scheduled` - scheduled
@@ -22412,6 +22434,22 @@ export interface components {
             expected_version: string;
             id: number;
         };
+        RepairRequestRequest: {
+            parent_password?: string;
+            preview_token?: string;
+            student_ids: number[];
+            student_password?: string;
+        };
+        RepairResponse: {
+            applied: boolean;
+            eligible: number;
+            notices: number;
+            preview_token: string;
+            rows: {
+                [key: string]: unknown;
+            }[];
+            skipped: number;
+        };
         ReportUpdateRequest: {
             enrollment_id: number;
             expected_version: string;
@@ -25093,6 +25131,7 @@ export interface components {
             readonly status: components["schemas"]["EnrollmentExcelUploadAcceptedStatusEnum"];
         };
         StudentExcelUploadRequest: {
+            existing_student_mode?: components["schemas"]["ExistingStudentModeEnum"];
             /** Format: binary */
             file: string;
             initial_password?: string;
@@ -49176,6 +49215,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationRequestSettings"];
+                };
+            };
+        };
+    };
+    students_repair_initial_passwords_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RepairRequestRequest"];
+                "multipart/form-data": components["schemas"]["RepairRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairResponse"];
                 };
             };
         };

@@ -29,3 +29,17 @@ export function schoolLevelError(name: string, selected: StudentSchoolType, allo
   }
   return null;
 }
+
+/** Validate explicit school edits without reclassifying an untouched legacy record. */
+export function schoolEntryError(
+  { school, schoolType }: { school: string; schoolType: StudentSchoolType },
+  allowed: readonly StudentSchoolType[],
+  original?: Pick<ClientStudent, "school" | "schoolType">,
+) {
+  const issue = schoolLevelError(school, schoolType, allowed);
+  if (issue) return issue;
+  const inferred = schoolLevelFromName(school);
+  if (!inferred || inferred === schoolType) return null;
+  if (original?.school === school && original.schoolType === schoolType) return null;
+  return `학교명은 ${SCHOOL_LEVEL_LABELS[inferred]}인데 학교급은 ${SCHOOL_LEVEL_LABELS[schoolType]}으로 선택했습니다.`;
+}

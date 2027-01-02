@@ -119,7 +119,14 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
   const boundary = await installQaStudentParentBoundary(uploadPage, request);
   const browser = attachStrictBrowserGuards(uploadPage);
   const phone = `010${(BigInt(`0x${createHash("sha256").update(`${QA_TENANT}:excel`).digest("hex").slice(0, 12)}`) % 100000000n).toString().padStart(8, "0")}`;
-  type ImportResult = { created: number; total: number; created_rows: { student_id: number }[]; duplicates: unknown[]; failed: { row: number }[] };
+  type ImportResult = {
+    created: number;
+    total: number;
+    created_rows: { student_id: number }[];
+    updated?: { row: number; student_id: number }[];
+    duplicates: unknown[];
+    failed: { row: number }[];
+  };
   try {
     await gotoAndSettle(uploadPage, `${QA_BASE}/login/${QA_TENANT}`);
     await uploadPage.getByTestId("login-username").fill(QA_ADMIN_USER);
@@ -127,7 +134,10 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
     await uploadPage.getByTestId("login-submit").click();
     await expect(uploadPage).toHaveURL(/\/workspace(?:\/|$)/, { timeout: 45_000 });
     await acknowledgeInitialAccountPromptsIfVisible(uploadPage);
-    for (const corrected of [false, true]) {
+    for (const phase of ["initial", "corrected", "update"]) {
+      const corrected = phase === "corrected";
+      const update = phase === "update";
+      if (update) await uploadPage.setViewportSize({ width: 1366, height: 900 });
       await gotoAndSettle(uploadPage, `${QA_BASE}/workspace/students/home`);
       await uploadPage.getByRole("button", { name: "학생 추가", exact: true }).click();
       const dialog = uploadPage.getByRole("dialog");
@@ -139,12 +149,17 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
         (digit) => String.fromCharCode(digit.charCodeAt(0) + 0xfee0)) + "（부）";
       sheet.addRows([
         [],
-        ["Guardian Name", "Student Name", "Guardian Phone", "Student Mobile", "School Type", "Grade", "성별"],
-        ["QA 보호자", "QA 엑셀 첫째", annotatedParent, Number(phone), "MIDDLE", "2학년", "남자"],
-        ["QA 보호자", "QA 엑셀 둘째", Number(target.parentPhone), corrected ? annotatedParent : "0101234567", "MIDDLE", "１ 학년", "여자"],
+        ["Guardian Name", "Student Name", "Guardian Phone", "Student Mobile", "School Type", "Grade", "성별", "메모"],
+        ["QA 보호자", "QA 엑셀 첫째", annotatedParent, Number(phone), update ? "" : "MIDDLE",
+          phase === "initial" ? "2학년" : "3학년", update ? "" : "남자", update ? "" : "QA 유지할 메모"],
       ]);
+      if (!update) sheet.addRow(["QA 보호자", "QA 엑셀 둘째", Number(target.parentPhone),
+        corrected ? annotatedParent : "0101234567", "MIDDLE", "１ 학년", "여자"]);
       await dialog.locator('input[type="file"]').setInputFiles({ name: "qa-student-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await workbook.xlsx.writeBuffer()) });
-      if (!corrected) await expect(dialog.getByText("입력 확인 필요 1명", { exact: true })).toBeVisible();
+      const mode = dialog.getByRole("group", { name: "기존 학생 정보" });
+      await expect(mode.getByRole("radio", { name: "유지" })).toBeChecked();
+      if (update) await mode.getByRole("radio", { name: "갱신" }).check();
+      if (phase === "initial") await expect(dialog.getByText("입력 확인 필요 1명", { exact: true })).toBeVisible();
       if (corrected) {
         const review = dialog.getByRole("region", { name: "별도 아이디 대상 학생" });
         await expect(review.getByText("학부모 번호와 동일 1명")).toBeVisible();
@@ -154,6 +169,7 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
       await dialog.getByRole("button", { name: `${corrected ? 2 : 1}명 등록 요청`, exact: true }).click();
       const confirmation = uploadPage.getByRole("alertdialog", { name: "학생 일괄 등록 최종 확인" });
       if (corrected) await expect(confirmation.getByText("학부모 번호와 동일 1명")).toBeVisible();
+      if (update) await expect(confirmation.getByText(/갱신 · 입력한 항목/)).toBeVisible();
       await confirmation.getByRole("group", { name: "학생 초기 비밀번호" }).getByLabel("직접 입력", { exact: true }).check();
       await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill(QA_STUDENT_PASSWORD);
       await confirmation.getByLabel("학생 비밀번호 확인", { exact: true }).fill(QA_STUDENT_PASSWORD);
@@ -186,20 +202,40 @@ async function verifyExcelSiblingImport(page: Page, request: APIRequestContext, 
         );
         expect(ownProfile).toMatchObject({ name: student.name, grade: student.grade, gender: student.gender });
       }
-      expect(result!.created).toBe(1);
-      expect(result!.total).toBe(2);
+      expect(result!.created).toBe(update ? 0 : 1);
+      expect(result!.total).toBe(update ? 1 : 2);
       expect(result!.duplicates.length).toBe(corrected ? 1 : 0);
-      expect(result!.failed.map((row) => row.row)).toEqual(corrected ? [] : [4]);
+      expect(result!.failed.map((row) => row.row)).toEqual(phase === "initial" ? [4] : []);
       const resultDialog = uploadPage.getByRole("dialog", { name: "학생 등록 결과" });
       await expect(resultDialog).toBeVisible({ timeout: 30_000 });
       const summary = resultDialog.getByLabel("등록 결과 요약");
-      await expect(summary.getByText("신규 등록", { exact: true }).locator("..")).toContainText("1명");
-      await expect(summary.getByText("이미 등록", { exact: true }).locator("..")).toContainText(`${corrected ? 1 : 0}명`);
-      await expect(summary.getByText("확인 필요", { exact: true }).locator("..")).toContainText(`${corrected ? 0 : 1}명`);
-      if (!corrected) await expect(resultDialog.getByRole("region", { name: "확인 필요", exact: true }).getByText("4행", { exact: true })).toBeVisible();
+      await expect(summary.getByText("신규 등록", { exact: true }).locator("..")).toContainText(update ? "0명" : "1명");
+      await expect(summary.getByText(update ? "정보 유지" : "이미 등록", { exact: true }).locator("..")).toContainText(corrected ? "1명" : "0명");
+      await expect(summary.getByText("확인 필요", { exact: true }).locator("..")).toContainText(phase === "initial" ? "1명" : "0명");
+      if (update) {
+        const existing = target.students.find(student => student.name === "QA 엑셀 첫째")!;
+        expect(result!.updated).toMatchObject([{ row: 3, student_id: existing.id }]);
+        await expect(summary.getByText("정보 갱신").locator("..")).toContainText("1명");
+        await expect(resultDialog.getByRole("listitem").filter({ hasText: existing.name })).toContainText("갱신");
+      }
+      if (phase === "initial") await expect(resultDialog.getByRole("region", { name: "확인 필요", exact: true }).getByText("4행", { exact: true })).toBeVisible();
       await assertNoHorizontalOverflow(uploadPage);
       await resultDialog.getByRole("button", { name: "확인", exact: true }).click();
       await expect(resultDialog).toBeHidden();
+      if (corrected || update) {
+        await uploadPage.reload({ waitUntil: "domcontentloaded" });
+        const existing = target.students.find(student => student.name === "QA 엑셀 첫째")!;
+        const saved = await expectApi(request, "GET", "/students/" + existing.id + "/", adminAccess);
+        const profile = { name: existing.name, grade: update ? 3 : 2, gender: "M" };
+        expect(saved).toMatchObject({
+          ...profile, school_type: "MIDDLE", memo: "QA 유지할 메모", ps_number: existing.ps_number,
+          phone: existing.phone, parent_phone: target.parentPhone,
+        });
+        if (update) {
+          const originalLogin = await loginApi(request, existing.ps_number, existing.password);
+          expect(await expectApi(request, "GET", "/student/me/", originalLogin.access)).toMatchObject(profile);
+        }
+      }
     }
     const parent = await loginApi(request, target.parentPhone, target.parentPassword);
     const me = await expectApi<{ linkedStudents: { id: number }[] }>(request, "GET", "/core/me/", parent.access);

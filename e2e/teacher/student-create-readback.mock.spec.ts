@@ -113,7 +113,8 @@ async function installTeacherStudentPage(
       const payload = request.postDataJSON() as Record<string, unknown>;
       onCreateStudent(payload);
       const student = { id: 101, ...payload, ps_number: payload.ps_number || "QA-STUDENT-101", is_managed: true };
-      students.push(student);
+      // A previous school's name can still exist after a profile update.
+      students.push(onEdit ? { ...student, high_school: "이전고등학교" } : student);
       return route.fulfill({ headers, json: student });
     }
     return route.fulfill({ headers, json: { count: 0, results: [] } });
@@ -133,17 +134,43 @@ test("교사 엑셀 가져오기는 학부모와 같은 번호의 학생을 최�
     ["이름", "학부모전화번호", "학생전화번호"],
     ["예비학생", "01077778888", "010-7777-8888"],
   ]);
-  await page.locator('input[type="file"][accept=".xlsx"]').setInputFiles({
+  const uploadFile = async () => page.locator('input[type="file"][accept=".xlsx"]').setInputFiles({
     name: "명단.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer: Buffer.from(await book.xlsx.writeBuffer()),
   });
+  await uploadFile();
   const review = page.getByRole("region", { name: "별도 아이디 대상 학생" });
   await expect(review.getByText("학부모 번호와 동일 1명")).toBeVisible();
   await expect(review.getByRole("listitem")).toHaveText("2행 예비학생");
   expect(await review.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const options = page.getByRole("group", { name: "기존 학생 정보" });
+  await expect(options.getByRole("radio", { name: "유지" })).toBeChecked();
+  await options.getByRole("radio", { name: "갱신" }).check();
+  await page.getByRole("dialog", { name: "엑셀 가져오기" }).getByRole("button", { name: "닫기", exact: true }).click();
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await uploadFile();
+  await expect(options.getByRole("radio", { name: "유지" })).toBeChecked();
+  await options.getByRole("radio", { name: "갱신" }).check();
+  expect(await options.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.route("**/students/bulk_create_from_excel/", route => route.fulfill({ status: 202, json: { job_id: "teacher-import" } }));
+  await page.route("**/jobs/teacher-import/progress/", route => route.fulfill({ json: {
+    job_id: "teacher-import", status: "DONE", result: { total: 1, created: 0, updated: [{ row: 2, name: "예비학생" }] },
+  } }));
   await page.getByRole("button", { name: "업로드 시작" }).click();
-  await expect(page.getByRole("alertdialog").getByText("학부모 번호와 동일 1명")).toBeVisible();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation.getByText("학부모 번호와 동일 1명")).toBeVisible();
+  await expect(confirmation.getByText(/갱신 · 입력한 항목/)).toBeVisible();
+  for (const name of ["학생 초기 비밀번호", "학부모 초기 비밀번호"]) {
+    await confirmation.getByRole("group", { name, exact: true }).getByLabel("랜덤 번호", { exact: true }).check();
+  }
+  const upload = page.waitForRequest(req => req.method() === "POST" && req.url().includes("/students/bulk_create_from_excel/"));
+  await confirmation.getByRole("button", { name: "등록 요청" }).click();
+  expect((await upload).postDataBuffer()?.toString()).toContain('name="existing_student_mode"\r\n\r\nupdate\r\n');
+  const result = page.getByRole("dialog", { name: "학생 등록 결과" });
+  await expect(result.getByText("정보 갱신", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.reload({ waitUntil: "commit" });
+  await expect(result.getByRole("listitem").filter({ hasText: "예비학생" })).toContainText("갱신", { timeout: 30_000 });
 });
 
 for (const scenario of [
@@ -245,6 +272,7 @@ for (const scenario of [
     await expect(edit).toBeHidden();
     expect(edits).toHaveLength(1);
     expect(edits[0]).toMatchObject({ grade: nextGrade ? Number(nextGrade) : null, school_type: scenario.level });
+    expect(edits[0]).not.toHaveProperty("high_school");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "편집", exact: true }).click({ timeout: 45_000 });
     await expect(edit.getByLabel("학년", { exact: true })).toHaveValue(nextGrade);

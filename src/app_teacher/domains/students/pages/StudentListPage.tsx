@@ -43,10 +43,13 @@ import {
   parseStudentExcel,
   schoolLevelSummary,
   studentExcelPasswordOptions,
+  existingStudentReview,
   type ParseStudentExcelResult,
 } from "@/shared/product/students/studentExcel";
 import { schoolNameOrLevel } from "@/shared/product/students/schoolLevel";
 import { phoneReviewItems } from "@/shared/product/students/studentPhoneNotes";
+import type { ExistingStudentMode } from "@/shared/api/contracts/students";
+import { ExistingStudentOptions } from "@/shared/product/students/ExistingStudentOptions";
 import { StudentPhoneReview } from "@/shared/product/students/StudentPhoneReview";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
 
@@ -519,6 +522,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
 }) {
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const chooseWorksheet = useChooseStudentWorksheet();
+  const [existingStudentMode, setExistingStudentMode] = useState<ExistingStudentMode>("keep");
   const jsw = useJeongseongwonProgram();
   const [parsed, setParsed] = useState<ParseStudentExcelResult | null>(null);
   const [parseError, setParseError] = useState("");
@@ -532,6 +536,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
     if (!open || !file) return;
     let cancelled = false;
     setParsed(null);
+    setExistingStudentMode("keep");
     setParseError("");
     setParsing(true);
     void parseStudentExcel(file, true, jsw, (names) => cancelled ? Promise.resolve("") : chooseWorksheet(names))
@@ -582,6 +587,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
             { label: "파일", value: file.name },
             { label: "명단 시트", value: parsed.worksheetName },
             { label: "등록 요청", value: `${parsed.rows.length}명`, tone: "accent" },
+            existingStudentReview(existingStudentMode),
             ...phoneReviewItems(parsed.phoneNotes),
           ],
         },
@@ -589,7 +595,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
         ...studentExcelPasswordOptions(parsed.rows, jsw),
       });
       if (!choice || version !== fileVersion.current) return;
-      const { job_id } = await uploadStudentBulkExcel(file, choice, parsed.worksheetName);
+      const { job_id } = await uploadStudentBulkExcel(file, choice, parsed.worksheetName, existingStudentMode);
       if (!job_id) {
         teacherToast.error("작업 ID를 받지 못했습니다. 다시 시도해 주세요.");
         return;
@@ -643,6 +649,9 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
           <div className="text-[11px] leading-5" style={{ color: "var(--tc-danger)" }} role="alert">
             {parseError}
           </div>
+        ) : null}
+        {parsed?.rows.length ? (
+          <ExistingStudentOptions value={existingStudentMode} onChange={setExistingStudentMode} disabled={submitting} />
         ) : null}
         {parsed && (
           <div className="min-w-0 space-y-2" role="status">

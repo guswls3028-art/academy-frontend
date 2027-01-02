@@ -54,6 +54,7 @@ export function invalidateExcelSuccessCaches(queryClient: QueryClient) {
     asyncStatusQueryKeys.sessions,
     asyncStatusQueryKeys.lecture,
     asyncStatusQueryKeys.students,
+    asyncStatusQueryKeys.student,
     asyncStatusQueryKeys.teacherStudents,
   ]);
 }

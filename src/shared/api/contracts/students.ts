@@ -286,6 +286,13 @@ function normalizeSchoolType(value: unknown, item?: RawRecord): StudentSchoolTyp
   return null;
 }
 
+/** An imported profile can retain school names from earlier levels. */
+export function currentSchoolName(item: RawRecord, level = normalizeSchoolType(item.school_type, item)) {
+  if (level === "ELEMENTARY") return nullableStr(item.elementary_school);
+  if (level === "MIDDLE") return nullableStr(item.middle_school);
+  return nullableStr(item.high_school);
+}
+
 function normalizeEnrollmentStatus(value: unknown): ClientEnrollmentLite["status"] {
   return typeof value === "string" && ENROLLMENT_STATUSES.has(value as NonNullable<ClientEnrollmentLite["status"]>)
     ? value as ClientEnrollmentLite["status"]
@@ -352,10 +359,10 @@ export function mapStudent(raw: unknown): ClientStudent {
     parentPhone: nullableStr(item.parent_phone),
     usesIdentifier: item.uses_identifier === true,
 
-    school: nullableStr(item.high_school) ?? nullableStr(item.middle_school) ?? nullableStr(item.elementary_school),
-    schoolClass: nullableStr(item.high_school_class),
-    major: nullableStr(item.major),
-    originMiddleSchool: nullableStr(item.origin_middle_school),
+    school: currentSchoolName(item, schoolType),
+    schoolClass: schoolType === "HIGH" ? nullableStr(item.high_school_class) : null,
+    major: schoolType === "HIGH" ? nullableStr(item.major) : null,
+    originMiddleSchool: schoolType === "HIGH" ? nullableStr(item.origin_middle_school) : null,
 
     grade: numberOrNull(item.grade),
     gender: nullableStr(item.gender),
@@ -655,23 +662,27 @@ export function appendRegistrationPasswords(form: FormData, passwordSettings: Re
   form.append("parent_initial_password", passwordSettings.parentInitialPassword);
 }
 
+export type ExistingStudentMode = NonNullable<components["schemas"]["StudentExcelUploadRequest"]["existing_student_mode"]>;
+
 /** 학생 엑셀 일괄 등록 — 워커 전담. 파일 업로드 → excel_parsing job → 폴링으로 완료 대기 */
 export async function uploadStudentBulkFromExcel(
   file: File,
   passwordSettings: StudentInitialPasswordSettings | RegistrationPasswordChoice,
   worksheetName: string,
-): Promise<{ job_id: string; status: string }> {
+  existingStudentMode: ExistingStudentMode = "keep",
+): Promise<components["schemas"]["StudentExcelUploadAccepted"]> {
   const form = new FormData();
   form.append("file", file);
   form.append("worksheet_name", worksheetName);
+  if (existingStudentMode === "update") form.append("existing_student_mode", existingStudentMode);
   if (!("mode" in passwordSettings)) {
     appendRegistrationPasswords(form, passwordSettings);
   } else {
     form.append("password_mode", passwordSettings.mode);
     form.append("initial_password", passwordSettings.mode === "fixed" ? passwordSettings.fixedPassword : "");
   }
-  const res = await api.post("/students/bulk_create_from_excel/", form);
-  return res.data as { job_id: string; status: string };
+  const res = await api.post<components["schemas"]["StudentExcelUploadAccepted"]>("/students/bulk_create_from_excel/", form);
+  return res.data;
 }
 
 /* ===============================
