@@ -32,9 +32,10 @@ function remember(key: string, queue: SharedQueue) {
   }
 }
 
-export function useAnswerEditQueue({ sessionId, examId, enrollmentId, questionIds, onSaveSuccess }: {
+export function useAnswerEditQueue({ sessionId, examId, enrollmentId, questionIds, onSaveSuccess, validate }: {
   sessionId?: number; examId: number; enrollmentId: number;
   questionIds: number[]; onSaveSuccess: () => void;
+  validate?: (change: AnswerEditChange) => string;
 }) {
   const { user } = useAuth();
   const activeStorageKey = getTenantUserLocalKey(`answer-draft:${sessionId}:${examId}:${enrollmentId}`, user?.id);
@@ -97,6 +98,13 @@ export function useAnswerEditQueue({ sessionId, examId, enrollmentId, questionId
   }, [pending, persist]);
   const enqueue = useCallback((change: AnswerEditChange) => {
     if (queued.current.has(change)) return;
+    const issue = validate?.(change);
+    if (issue) {
+      stage(change);
+      failed.current.add(change);
+      setError(issue);
+      return;
+    }
     const session = readAuthTokenEnvelopeSafely();
     const tenant = getTenantCodeForApiRequest();
     const currentStorageKey = getTenantUserLocalKey(`answer-draft:${sessionId}:${examId}:${enrollmentId}`, user?.id);
@@ -130,7 +138,7 @@ export function useAnswerEditQueue({ sessionId, examId, enrollmentId, questionId
       notify();
       if (!pending.current.size) setError("");
     });
-  }, [enrollmentId, examId, failed, initialGeneration, initialTenant, notify, onSaveSuccess, pending, persist, queued, sessionId, shared, stage, storageKey, tail, user?.id]);
+  }, [enrollmentId, examId, failed, initialGeneration, initialTenant, notify, onSaveSuccess, pending, persist, queued, sessionId, shared, stage, storageKey, tail, user?.id, validate]);
   const flush = useCallback(async () => {
     for (const change of pending.current.values()) {
       if (!failed.current.has(change)) enqueue(change);

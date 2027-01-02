@@ -8,6 +8,8 @@ import { examEntrySession, entrySessionSearch } from "../public/examEntrySession
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/shared/ui/confirm";
+import { workbookFormat, workbookProblem } from "@/shared/scoring/workbookAnswer";
+import { WorkbookAnswerField } from "@/shared/ui/assessment/WorkbookAnswerField";
 import StudentPageShell from "@student/shared/ui/pages/StudentPageShell";
 import EmptyState from "@student/layout/EmptyState";
 import { useStudentExam } from "@student/domains/exams/hooks/useStudentExams";
@@ -78,6 +80,10 @@ export default function ExamSubmitPage() {
     enabled: Number.isFinite(safeId) && examQ.isSuccess && examQ.data.online_allowed !== false,
   });
   const questions = useMemo(() => questionsQ.data ?? [], [questionsQ.data]);
+  const workbook = useMemo(() => new Map(questions.flatMap(question => {
+    const spec = workbookFormat(question.answer_format);
+    return spec ? [[question.id, spec] as const] : [];
+  })), [questions]);
   const essayIndexes = useMemo(() => {
     const indexes = new Map<number, number>();
     [...questions].sort((a, b) => a.number - b.number).forEach((question) => {
@@ -190,6 +196,13 @@ export default function ExamSubmitPage() {
       const questionId = Number(qIdText);
       const question = questionById.get(questionId);
       if (!question) continue;
+      const spec = workbook.get(questionId);
+      const problem = spec && workbookProblem(spec, answer);
+      if (problem) {
+        setError(`${questionLabel(question)} ${problem}`);
+        document.getElementById(`exam-answer-${questionId}`)?.querySelector("textarea")?.focus();
+        return;
+      }
       if (question.answer_format === "integer_0_999") {
         const numericAnswer = normalizeNumericShortAnswer(answer);
         if (numericAnswer === null) {
@@ -456,7 +469,10 @@ export default function ExamSubmitPage() {
 
         {!loadingQuestions && questions.length > 0 && (
           <>
-            {!isParent && !questionsQ.isError && !pendingSubmission && !!draftKey && (
+            {workbook.size > 0 && <p className="stu-muted">
+              워크북은 OMR 사진 대신 직접 답을 입력하세요. 문항의 모든 칸과 순서가 맞아야 점수를 받습니다.
+            </p>}
+            {!workbook.size && !isParent && !questionsQ.isError && !pendingSubmission && !!draftKey && (
               <StudentPhotoInput
                 key={`${draftKey}:${exam.attempt_count ?? 0}:${questions.map(q => q.id).join(",")}`}
                 examId={safeId} questions={questions} answers={answers} disabled={submitting}
@@ -502,8 +518,9 @@ export default function ExamSubmitPage() {
                 {questions.map((q) => (
                   <div
                     key={q.id}
+                    id={`exam-answer-${q.id}`}
                     className={styles.answerRow}
-                    data-essay={q.question_kind === "essay" && q.answer_format !== "integer_0_999"}
+                    data-essay={workbook.has(q.id) || (q.question_kind === "essay" && q.answer_format !== "integer_0_999")}
                   >
                     <span className={styles.questionNumber}>
                       {questionLabel(q)}
@@ -511,7 +528,18 @@ export default function ExamSubmitPage() {
                     <span className={`stu-muted ${styles.scoreLabel}`}>
                       배점 {q.score}
                     </span>
-                    {q.question_kind === "essay" && q.answer_format !== "integer_0_999" ? (
+                    {workbook.has(q.id) ? (
+                      <WorkbookAnswerField
+                        spec={workbook.get(q.id)!}
+                        label={`${questionLabel(q)} 답`}
+                        disabled={submitting || !!pendingSubmission}
+                        value={answers[q.id] ?? ""}
+                        onChange={value => {
+                          setError(null);
+                          updateAnswers(prev => ({ ...prev, [q.id]: value }));
+                        }}
+                      />
+                    ) : q.question_kind === "essay" && q.answer_format !== "integer_0_999" ? (
                       <textarea
                         disabled={submitting || !!pendingSubmission}
                         className={`stu-input ${styles.essayInput}`}

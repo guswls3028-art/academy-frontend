@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { studentPhotoSheet } from "../helpers/studentPhotoSheet";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
+import { createLocalJwt } from "../helpers/localAuthApiStubs";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
 
@@ -20,18 +22,19 @@ function fakeJwt(): string {
 type Viewer = "student" | "parent";
 
 async function installApi(page: Page, viewer: Viewer = "student", essay = false,
-  recovery: { loseResponse?: boolean; closeAfterSubmit?: boolean; failQuestionsAfterSubmit?: boolean; failureThenReadiness?: boolean; otherDeviceAttempt?: boolean } = {}): Promise<{
+  recovery: { loseResponse?: boolean; closeAfterSubmit?: boolean; failQuestionsAfterSubmit?: boolean; failureThenReadiness?: boolean; otherDeviceAttempt?: boolean; workbookToken?: string } = {}): Promise<{
   submissions: Array<Record<string, unknown>>;
   studentScopedHeaders: Array<string | undefined>;
 }> {
   const submissions: Array<Record<string, unknown>> = [];
   const studentScopedHeaders: Array<string | undefined> = [];
-  await page.addInitScript(({ token }) => {
+  const tenant = recovery.workbookToken ? "jeongseongwon-lab" : "hakwonplus";
+  await page.addInitScript(({ token, tenant }) => {
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", "student-refresh");
-    localStorage.setItem("tenant_code", "hakwonplus");
-    sessionStorage.setItem("tenantCode", "hakwonplus");
-  }, { token: fakeJwt() });
+    localStorage.setItem("tenant_code", tenant);
+    sessionStorage.setItem("tenantCode", tenant);
+  }, { token: recovery.workbookToken ?? fakeJwt(), tenant });
 
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -41,7 +44,7 @@ async function installApi(page: Page, viewer: Viewer = "student", essay = false,
       return;
     }
     if (path.endsWith("/core/program/")) {
-      await route.fulfill({ json: { tenantCode: "hakwonplus", display_name: "학원플러스", is_active: true, ui_config: {}, feature_flags: {} } });
+      await route.fulfill({ json: { tenantCode: tenant, display_name: "학원플러스", is_active: true, ui_config: {}, feature_flags: {} } });
       return;
     }
     if (path.endsWith("/core/me/")) {
@@ -70,7 +73,9 @@ async function installApi(page: Page, viewer: Viewer = "student", essay = false,
       }
       studentScopedHeaders.push(request.headers()["x-student-id"]);
       await route.fulfill({
-        json: [
+        json: recovery.workbookToken ? ["order:3", "grammar:12", "blank:3"].map((spec, i) => ({
+          id: 1001 + i, number: i + 1, question_kind: "choice", score: 5, answer_format: `workbook:${spec}`,
+        })) : [
           { id: 1001, number: 1, score: 5, answer_format: "text" },
           { id: 1021, number: 21, score: 10, question_kind: "essay", answer_format: essay ? "text" : "integer_0_999" },
         ],
@@ -139,6 +144,41 @@ test.describe("학생 수학 숫자 단답", () => {
   test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
   for (const width of [390, 1366]) {
+    test(`워크북 온라인 입력은 칸과 순서를 검증하고 긴 답을 복원한다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const workbookToken = createLocalJwt("jeongseongwon-lab");
+      const origin = await installPreviewOrigin(page, BASE, undefined, { token: workbookToken, role: "student" });
+      const { submissions } = await installApi(page, "student", false, { workbookToken });
+      await page.goto(`${origin}/student/exams/901/submit`);
+      const field = (n: number) => page.getByLabel(`${n}번 답`, { exact: true });
+      const submit = page.getByRole("button", { name: "제출하기" });
+      await expect(page.getByText("순서 배열")).toBeVisible();
+      await expect(page.getByText("어법 9칸 · 주제 ⓐⓑⓒ")).toBeVisible();
+      await expect(page.getByText("OMR 사진으로 답 입력")).toHaveCount(0);
+      await field(1).fill("BBB");
+      await field(2).fill("was / correct / is / are / go / has / here / to / at / a long topic / word / phrase");
+      await field(3).fill("cat / / deep-rooted");
+      await submit.click();
+      await expect(field(1)).toBeFocused();
+      await field(1).fill("C→D→B");
+      await submit.click();
+      await expect(field(3)).toBeFocused();
+      expect(submissions).toHaveLength(0);
+      await field(3).fill("cat / - / deep-rooted");
+      await page.reload();
+      await expect(field(2)).toHaveValue("was / correct / is / are / go / has / here / to / at / a long topic / word / phrase");
+      await expect(field(3)).toHaveValue("cat / - / deep-rooted");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await submit.click();
+      await page.locator("[data-confirm-dialog]").getByRole("button", { name: "제출", exact: true }).click();
+      await expect.poll(() => submissions.length).toBe(1);
+      expect(submissions[0].answers).toEqual([
+        { exam_question_id: 1001, answer: "C→D→B" },
+        { exam_question_id: 1002, answer: "was / correct / is / are / go / has / here / to / at / a long topic / word / phrase" },
+        { exam_question_id: 1003, answer: "cat / - / deep-rooted" },
+      ]);
+    });
+
     test(`서술형 재응시·설정 오류 복구·긴 답안 보존 ${width}px`, async ({ page }) => {
       const { submissions } = await installApi(page, "student", true);
       await page.setViewportSize({ width, height: 900 });

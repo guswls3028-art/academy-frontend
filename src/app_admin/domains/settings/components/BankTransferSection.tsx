@@ -60,7 +60,7 @@ function errorMessage(error: unknown): string {
   return "요청 처리에 실패했습니다. 잠시 후 다시 시도하십시오.";
 }
 
-export default function BankTransferSection() {
+export default function BankTransferSection({ enrolled = false }: { enrolled?: boolean }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const profileHydrated = useRef(false);
@@ -247,7 +247,9 @@ export default function BankTransferSection() {
     const accepted = await confirm({
       title: "계좌이체로 변경",
       message:
-        "이용료 납부 방식을 계좌이체로 변경합니다. 자동 출금은 없습니다.",
+        enrolled
+          ? "카드 자동결제가 중단되고 이후 이용료는 계좌이체로 납부합니다. 변경하시겠습니까?"
+          : "이용료 납부 방식을 계좌이체로 변경합니다. 자동 출금은 없습니다.",
       confirmText: "계좌이체로 변경",
       cancelText: "취소",
     });

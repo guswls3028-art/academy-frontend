@@ -45,6 +45,8 @@ import {
 } from "../utils/choiceAnswerMatching";
 import type { AnswerEditController } from "./useAnswerEditQueue";
 import StudentResultAnswerEditor from "./StudentResultAnswerEditor";
+import { useJeongseongwonProgram } from "@/shared/program";
+import { workbookKey, workbookLabel } from "@/shared/scoring/workbookAnswer";
 import { useDialogSurface } from "@/shared/ui/overlays/useDialogSurface";
 export type { AnswerEditController } from "./useAnswerEditQueue";
 
@@ -670,6 +672,8 @@ function ReadModeContent({ choiceItems, essayItems, totalScore, maxScore, subjec
   isStartingEdit: boolean;
 }) {
   const pct = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
+  const jsw = useJeongseongwonProgram();
+  const hasWorkbook = jsw && choiceItems.some(it => workbookKey(correctAnswers[String(it.question_id)]));
   const choiceCorrect = choiceItems.filter((it) => it.answer && isItemCorrect(it)).length;
   const objectiveScore = choiceItems.reduce((sum, item) => sum + (item.score ?? 0), 0);
 
@@ -694,7 +698,7 @@ function ReadModeContent({ choiceItems, essayItems, totalScore, maxScore, subjec
           )}
         </div>
         <div className="srd-read__score-detail">
-          {choiceItems.length > 0 && <span>선택 {choiceCorrect}/{choiceItems.length}</span>}
+          {choiceItems.length > 0 && <span>{hasWorkbook ? "자동 채점" : "선택"} {choiceCorrect}/{choiceItems.length}</span>}
           {essayItems.length > 0 && (
             <span>
               {subjectivePending
@@ -710,12 +714,18 @@ function ReadModeContent({ choiceItems, essayItems, totalScore, maxScore, subjec
         {/* 선택형 */}
         {choiceItems.length > 0 && (
           <section className="srd-read__panel">
-            <h3 className="srd-read__panel-title">선택형 <span className="srd-read__badge">{choiceItems.length}</span></h3>
+            <h3 className="srd-read__panel-title">{hasWorkbook ? "자동 채점" : "선택형"} <span className="srd-read__badge">{choiceItems.length}</span></h3>
             <div className="srd-read__choice-grid">
               {choiceItems.map((it) => {
                 const correct = isItemCorrect(it);
                 const num = qNumMap.get(it.question_id);
                 const ca = correctAnswers[String(it.question_id)] ?? "";
+                const spec = jsw && workbookKey(ca);
+                if (spec) return <div key={it.question_id} className="srd-workbook">
+                  <strong>{num ?? "—"}번 · {workbookLabel(spec)} · {it.answer ? (it.is_correct ? "정답" : "오답") : "미응답"}</strong>
+                  <div>학생 답안 {it.answer || "—"}</div>
+                  {!it.is_correct && <div>정답 {ca.slice(spec.prefix.length)}</div>}
+                </div>;
                 const showCorrectAnswer = it.answer && !correct && ca;
                 return (
                   <div key={it.question_id} className={`srd-read__choice-cell ${it.answer ? (correct ? "srd-read__choice-cell--correct" : "srd-read__choice-cell--wrong") : "srd-read__choice-cell--empty"}`}>

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { ExamResultItem } from "../api/adminExamResultDetail";
 import { Button } from "@/shared/ui/ds";
+import { useJeongseongwonProgram } from "@/shared/program";
+import { workbookKey, workbookProblem } from "@/shared/scoring/workbookAnswer";
+import { WorkbookAnswerField } from "@/shared/ui/assessment/WorkbookAnswerField";
 import { TeacherDraftButton } from "@/shared/ui/teacherDraft/TeacherDraftButton";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import {
@@ -10,7 +13,7 @@ import {
   formatChoiceAnswer,
   requiredChoiceTokens,
 } from "../utils/choiceAnswerMatching";
-import { useAnswerEditQueue, type AnswerEditController } from "./useAnswerEditQueue";
+import { useAnswerEditQueue, type AnswerEditController, type AnswerEditChange } from "./useAnswerEditQueue";
 
 export default function StudentResultAnswerEditor({ sessionId, examId, enrollmentId, studentName, choiceItems, essayItems, allItems, correctAnswers, qNumMap, onDone, onSaveSuccess, controllerRef, isFinishing }: {
   sessionId?: number;
@@ -27,7 +30,15 @@ export default function StudentResultAnswerEditor({ sessionId, examId, enrollmen
   controllerRef: RefObject<AnswerEditController | null>;
   isFinishing: boolean;
 }) {
-  const queue = useAnswerEditQueue({ sessionId, examId, enrollmentId,
+  const jsw = useJeongseongwonProgram();
+  const validate = useCallback(({ questionId, answer }: AnswerEditChange) => {
+    const spec = jsw && workbookKey(correctAnswers[String(questionId)]);
+    if (!spec) return "";
+    if (!allItems.find(item => item.question_id === questionId)?.is_editable) return "답안 수정 권한과 성적표 잠금을 확인해 주세요.";
+    const issue = workbookProblem(spec, answer ?? "");
+    return issue ? `${qNumMap.get(questionId)}번 ${issue}` : "";
+  }, [jsw, correctAnswers, qNumMap, allItems]);
+  const queue = useAnswerEditQueue({ sessionId, examId, enrollmentId, validate: jsw ? validate : undefined,
     questionIds: allItems.map((item) => item.question_id), onSaveSuccess });
   const { flush, hasPending } = queue;
   useEffect(() => {
@@ -93,6 +104,8 @@ export default function StudentResultAnswerEditor({ sessionId, examId, enrollmen
 
   const totalScore = Object.values(scores).reduce((a, b) => a + b, 0);
   const totalMax = allItems.reduce((a, it) => a + it.max_score, 0);
+  const hasWorkbook = jsw && choiceItems.some(it => workbookKey(getCorrectAnswer(it.question_id)));
+  const changed = useRef(new Set<number>());
 
   return (
     <div className="srd-edit">
@@ -106,10 +119,12 @@ export default function StudentResultAnswerEditor({ sessionId, examId, enrollmen
       {queue.isSaving && <div role="status">답안을 저장하는 중…</div>}
       {/* sticky 총점 */}
       <div className="srd-edit__total-bar">
+        {hasWorkbook ? <span>워크북 답안은 자동 채점됩니다. 수정 완료 후 총점을 확인하세요.</span> : <>
         <span className="srd-edit__total-label">총점</span>
         <span className="srd-edit__total-score">{totalScore}</span>
         <span className="srd-edit__total-max">/ {totalMax}점</span>
         {totalMax > 0 && <span className="srd-edit__total-pct">({Math.round((totalScore / totalMax) * 100)}%)</span>}
+        </>}
       </div>
 
       {/* 2단 레이아웃 */}
@@ -117,12 +132,30 @@ export default function StudentResultAnswerEditor({ sessionId, examId, enrollmen
         {/* 선택형 패널 */}
         {choiceItems.length > 0 && (
           <section className="srd-edit__panel">
-            <h3 className="srd-edit__panel-title">선택형 <span className="srd-edit__panel-badge">{choiceItems.length}문항</span></h3>
+            <h3 className="srd-edit__panel-title">{hasWorkbook ? "자동 채점" : "선택형"} <span className="srd-edit__panel-badge">{choiceItems.length}문항</span></h3>
             <div className="srd-edit__choice-list">
               {choiceItems.map((it, idx) => {
                 const qid = it.question_id;
                 const answer = answers[qid] ?? "";
                 const correct = getCorrectAnswer(qid);
+                const spec = jsw && workbookKey(correct);
+                if (spec) {
+                  const number = qNumMap.get(qid) ?? idx + 1;
+                  return <div key={qid} className="srd-workbook">
+                    <strong>{number}번</strong>
+                    {!it.is_editable && <span>답안 수정 권한과 성적표 잠금을 확인해 주세요.</span>}
+                    <WorkbookAnswerField spec={spec} label={`${number}번 답안`} value={answer} disabled={isFinishing || !it.is_editable}
+                      onChange={value => {
+                        changed.current.add(qid);
+                        setAnswers(prev => ({ ...prev, [qid]: value }));
+                        queue.stage({ questionId: qid, score: it.score ?? 0, answer: value });
+                      }}
+                      onBlur={() => {
+                        if (changed.current.delete(qid)) enqueueSave({ questionId: qid, score: it.score ?? 0, answer });
+                      }}
+                    />
+                  </div>;
+                }
                 const isDivider = (idx + 1) % 5 === 0 && idx < choiceItems.length - 1;
                 return (
                   <div key={qid} className={`srd-edit__choice-row ${isDivider ? "srd-edit__choice-row--divider" : ""}`}>

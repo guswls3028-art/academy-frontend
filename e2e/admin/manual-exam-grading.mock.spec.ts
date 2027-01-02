@@ -4,6 +4,8 @@ import { expect, test, type Page } from "../fixtures/strictTest";
 import { guideRecording } from "../helpers/guideRecording";
 import { gotoAndSettle } from "../helpers/wait";
 import { PDFDocument } from "pdf-lib";
+import { createLocalJwt } from "../helpers/localAuthApiStubs";
+import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 
 const BASE = process.env.E2E_BASE_URL || "http://127.0.0.1:5173";
 const LECTURE_ID = 501;
@@ -972,6 +974,7 @@ function contrastRatio(foreground: string, background: string): number {
 }
 
 type InstallApiOptions = {
+  workbookToken?: string;
   answerKeyScenario?: {
     answers: Record<string, string> | null;
     questions?: Array<{ id: number; number: number; score: number; question_kind: "choice" | "essay" }>;
@@ -1108,12 +1111,13 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
     return created;
   };
 
-  await page.addInitScript(({ token }) => {
+  const tenant = options.workbookToken ? "jeongseongwon-lab" : "hakwonplus";
+  await page.addInitScript(({ token, tenant }) => {
     localStorage.setItem("access", token);
     localStorage.setItem("refresh", "manual-grading-refresh");
-    localStorage.setItem("tenant_code", "hakwonplus");
-    sessionStorage.setItem("tenantCode", "hakwonplus");
-  }, { token: fakeJwt() });
+    localStorage.setItem("tenant_code", tenant);
+    sessionStorage.setItem("tenantCode", tenant);
+  }, { token: options.workbookToken ?? fakeJwt(), tenant });
 
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -1128,7 +1132,7 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
     }
     if (path === "/core/program/") {
       await json({
-        tenantCode: "hakwonplus",
+        tenantCode: tenant,
         display_name: "Academy",
         is_active: true,
         ui_config: {},
@@ -1630,8 +1634,8 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
       }
       const body = request.postDataJSON() as { answers: Record<string, string>; apply: boolean; preview_token?: string };
       offlineAnswerWrites.push(body);
-      const firstCorrect = body.answers[String(QUESTION_IDS[0])] === "4";
-      const secondCorrect = body.answers[String(QUESTION_IDS[1])] === "7";
+      const firstCorrect = body.answers[String(QUESTION_IDS[0])] === (options.workbookToken ? "CDB" : "4");
+      const secondCorrect = body.answers[String(QUESTION_IDS[1])] === (options.workbookToken ? "cat / deep-rooted" : "7");
       const total = (firstCorrect ? 40 : 0) + (secondCorrect ? 60 : 0);
       if (body.apply) {
         offlineAnswers = { ...body.answers };
@@ -1723,7 +1727,7 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
               question_id: QUESTION_IDS[0],
               number: 1,
               kind: gradingMode === "written" ? "essay" : "choice",
-              answer_type: gradingMode === "written" ? "written" : "choice",
+              answer_type: options.workbookToken ? "workbook:order:3" : gradingMode === "written" ? "written" : "choice",
               max_score: 40,
               editable: questionEditable()[0],
               entry_method: questionEditable()[0]
@@ -1733,8 +1737,8 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
             {
               question_id: QUESTION_IDS[1],
               number: 2,
-              kind: "essay",
-              answer_type:
+              kind: options.workbookToken ? "choice" : "essay",
+              answer_type: options.workbookToken ? "workbook:blank:2" :
                 gradingMode === "choice"
                   ? "numeric_short_answer"
                   : "written",
@@ -2083,6 +2087,125 @@ async function installApi(page: Page, options: InstallApiOptions = {}) {
 test.describe("답안 초기 로드와 입력 보존", () => {
   test.skip(!isLocalBase(BASE), "Local route-mock spec.");
   test.use({ serviceWorkers: "block" });
+
+  for (const width of [390, 1366]) {
+    test(`워크북 해설 업로드는 여러 칸 정답 지원 여부를 전달한다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const workbookToken = createLocalJwt("jeongseongwon-lab");
+      const origin = await installPreviewOrigin(page, BASE, undefined, { token: workbookToken, role: "teacher" });
+      await installApi(page, { workbookToken, gradingMode: "choice", segmentationStatus: "review_required",
+        segmentationWarnings: { id: 3001, approved: false } });
+      await page.route("**/exams/pdf-extract/", route => route.fulfill({
+        status: 202, json: { job_id: "mock-workbook", processing_started: true },
+      }));
+      await page.route("**/jobs/mock-workbook/", route => route.fulfill({
+        json: { status: "DONE", result: { total_questions: 2, paired_source_status: "complete" } },
+      }));
+      await page.goto(`${origin}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`);
+      await openAssessmentWorkAction(page, "materials", "source");
+      await page.getByRole("button", { name: "정답·해설 보완 인식" }).click();
+      const dialog = page.getByRole("dialog").filter({ hasText: "시험 자료 올리기" });
+      await dialog.getByRole("button", { name: "정답지·해설지가 따로 있어요" }).click();
+      const inputs = dialog.locator('input[type="file"]');
+      for (const i of [0, 2]) {
+        await inputs.nth(i).setInputFiles({
+          name: `test-${i}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("mock PDF"),
+        });
+      }
+      const upload = page.waitForRequest("**/exams/pdf-extract/");
+      await dialog.getByRole("button", { name: "원본 보존 및 번호 인식" }).click();
+      await dialog.getByRole("button", { name: "확인", exact: true }).click();
+      const body = (await upload).postDataBuffer()!.toString();
+      expect(body).toContain('name="explanation_file"');
+      expect(body).toContain('name="workbook_answers"\r\n\r\nordered_v1');
+    });
+
+    test(`워크북 검수와 정답 편집은 유형과 대체 답을 보존한다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const workbookToken = createLocalJwt("jeongseongwon-lab");
+      const origin = await installPreviewOrigin(page, BASE, undefined, { token: workbookToken, role: "teacher" });
+      const state: NonNullable<InstallApiOptions["answerKeyScenario"]> = {
+        answers: { "1001": "[순서] D-B-C", "1002": "[빈칸] cat / phrase" },
+        score: 1, reads: 0, writes: [], failReads: false,
+      };
+      const scenario = { id: 3001, approved: false };
+      await installApi(page, { workbookToken, gradingMode: "choice", answerKeyScenario: state,
+        segmentationStatus: "review_required", segmentationWarnings: scenario });
+      const url = `${origin}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`;
+      const image = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>');
+      await page.route(`**/exams/${EXAM_ID}/segmentation-review/`, route => route.fulfill({ json: {
+        exam_id: EXAM_ID, status: "review_required", grading_mode: "choice", choice_question_count: 2,
+        answer_source_requested: true, items: Object.values(state.answers!).map((answer, i) => ({
+          id: 3001 + i, number: i + 1, position: i + 1, included: true, answer,
+          image_version: "v1", problem_image_url: image, explanation_image_url: image,
+        })),
+      } }));
+      const approved: string[][] = [];
+      await page.route(`**/exams/${EXAM_ID}/segmentation-review/approve/`, route => {
+        const items = route.request().postDataJSON().items as Array<{ answer: string }>;
+        approved.push(items.map(item => item.answer));
+        state.answers = { "1001": items[0].answer, "1002": items[1].answer };
+        scenario.approved = true;
+        return route.fulfill({ json: { exam_id: EXAM_ID, status: "ready", total_questions: 2 } });
+      });
+      await page.goto(url);
+      await openAssessmentWorkAction(page, "materials", "source");
+      const review = page.getByRole("region", { name: "문항·정답·해설 맞춤 확인" });
+      const order = review.getByLabel("1번 정답", { exact: true });
+      await expect(order).toHaveValue("D-B-C");
+      await order.fill("BB");
+      await expect(review.getByRole("button", { name: "2개 문항 확정" })).toBeDisabled();
+      await order.fill("C-D-B");
+      await review.getByRole("button", { name: "2개 문항 확정" }).click();
+      await expect.poll(() => approved).toEqual([["[순서] C-D-B", "[빈칸] cat / phrase"]]);
+      const openKey = async () => {
+        await page.goto(url);
+        await openAssessmentWorkAction(page, "policy", "answers");
+        await page.getByRole("button", { name: "문항·답안 확인", exact: true }).click();
+      };
+      await openKey();
+      const dialog = page.getByRole("dialog").filter({ has: page.getByRole("tab", { name: "답안 등록", exact: true }) });
+      await expect(dialog.getByLabel("1번 정답", { exact: true })).toHaveValue("C-D-B");
+      const blank = dialog.getByLabel("2번 정답", { exact: true });
+      await blank.fill("cat|a cat / deep-rooted phrase");
+      expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      await dialog.getByRole("button", { name: /^저장 \(총/ }).click();
+      await expect(page.getByText("저장·재채점되었습니다.", { exact: true })).toBeVisible();
+      expect(state.writes.at(-1)).toMatchObject({ "1001": "[순서] C-D-B", "1002": "[빈칸] cat|a cat / deep-rooted phrase" });
+      await dialog.getByRole("button", { name: "취소", exact: true }).click();
+      await openKey();
+      await expect(blank).toHaveValue("cat|a cat / deep-rooted phrase");
+    });
+
+    test(`워크북 오프라인 입력은 칸 수 오류를 고친 뒤 미리보기와 확정을 구분한다 ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const workbookToken = createLocalJwt("jeongseongwon-lab");
+      const origin = await installPreviewOrigin(page, BASE, undefined, { token: workbookToken, role: "teacher" });
+      const api = await installApi(page, { workbookToken, gradingMode: "choice", editable: false, resultRows: [] });
+      await page.goto(`${origin}/workspace/lectures/${LECTURE_ID}/sessions/${SESSION_ID}/exams?examId=${EXAM_ID}`);
+      await openAssessmentWorkAction(page, "results", "results");
+      await page.locator("summary").filter({ hasText: "답안 없는 시험 대상자" }).click();
+      await page.getByRole("button", { name: "김학생 · 답안 입력" }).click();
+      const editor = page.getByRole("region", { name: "김학생 오프라인 답안 입력" });
+      await editor.getByLabel("1번 답안", { exact: true }).fill("CDB");
+      const second = editor.getByLabel("2번 답안", { exact: true });
+      await second.fill("cat");
+      await editor.getByRole("button", { name: "채점 미리보기" }).click();
+      await expect(second).toBeFocused();
+      expect(api.offlineAnswerWrites).toHaveLength(0);
+      await second.fill("cat / deep-rooted");
+      await editor.getByRole("button", { name: "닫기", exact: true }).click();
+      await page.getByRole("button", { name: "김학생 · 답안 입력" }).click();
+      await expect(second).toHaveValue("cat / deep-rooted");
+      await expect(editor).toContainText("이 탭에서 작성하던 답안을 복원했습니다.");
+      await editor.getByRole("button", { name: "채점 미리보기" }).click();
+      await expect(editor).toContainText("미리보기 · 100/100점");
+      await editor.getByRole("button", { name: "답안 확정" }).click();
+      await expect(editor).toBeHidden();
+      expect(api.offlineAnswerWrites.map(write => write.apply)).toEqual([false, true]);
+      expect(api.offlineAnswerWrites[1].answers).toEqual({ "1001": "CDB", "1002": "cat / deep-rooted" });
+    });
+  }
 
   for (const width of [1366, 390]) {
     test(`자동 배점 설정을 미리 보고 저장한다 (${width}px)`, async ({ page }, testInfo) => {
@@ -2986,6 +3109,7 @@ test.describe("문항별 직접 채점", () => {
         await route.fulfill({ json: { exam_id: EXAM_ID, status: "ready", total_questions: 1 } });
       });
       await page.route("**/exams/pdf-extract/", async (route) => {
+        expect(route.request().postDataBuffer()!.toString()).not.toContain('name="workbook_answers"');
         scenario.id = 3002;
         await route.fulfill({ status: 202, json: { job_id: "mock-resplit", processing_started: true } });
       });

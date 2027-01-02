@@ -5,7 +5,7 @@ import legacy from "@vitejs/plugin-legacy";
 import { legacyCssPlugin } from "./scripts/legacy-css.mjs";
 import { legacyModuleSemanticsPlugin } from "./scripts/legacy-module-semantics.mjs";
 import path from "path";
-import { assetAccessPlugin } from "./scripts/asset-access.mjs";
+import { assetAccessPlugin, startupChunk } from "./scripts/asset-access.mjs";
 
 function versionJsonPlugin(buildVersion: string) {
   return {
@@ -101,6 +101,12 @@ export default defineConfig(({ mode }) => {
         chunkFileNames: "assets/[name]-a1[hash].js",
         codeSplitting: {
           groups: [
+            {
+              name: startupChunk,
+              debugName: "role-startup",
+              includeDependenciesRecursively: false,
+              priority: 30,
+            },
             {
               name: "vendor-core",
               test: (id) => {

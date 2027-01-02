@@ -1,4 +1,5 @@
 import api from "@/shared/api/axios";
+import type { WorkbookFormat } from "@/shared/scoring/workbookAnswer";
 
 export type ManualGradeState = "correct" | "incorrect" | "review";
 
@@ -6,7 +7,7 @@ export type ManualGradeQuestion = {
   question_id: number;
   number: number;
   kind: "choice" | "essay";
-  answer_type?: "choice" | "numeric_short_answer" | "written";
+  answer_type?: "choice" | "numeric_short_answer" | "written" | WorkbookFormat;
   max_score: number;
   editable: boolean;
   entry_method: "omr" | "correctness" | "score";

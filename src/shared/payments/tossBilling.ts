@@ -3,6 +3,7 @@
 type TossPaymentInstance = {
   requestBillingAuth: (params: {
     method: "CARD";
+    windowTarget: "self";
     successUrl: string;
     failUrl: string;
   }) => Promise<void>;
@@ -59,6 +60,7 @@ export async function requestBillingAuth(params: {
   const payment = tossPayments.payment({ customerKey: params.customerKey });
   await payment.requestBillingAuth({
     method: "CARD",
+    windowTarget: "self",
     successUrl: params.successUrl,
     failUrl: params.failUrl,
   });
