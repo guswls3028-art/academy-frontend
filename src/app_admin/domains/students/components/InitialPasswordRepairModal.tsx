@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { getApiErrorStatus } from "@/shared/api/axios";
+import { getApiErrorStatus, isApiError } from "@/shared/api/axios";
 import { Badge, Button } from "@/shared/ui/ds";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader } from "@/shared/ui/modal";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -70,7 +70,9 @@ export default function InitialPasswordRepairModal({ students, onClose }: {
       setResult(null);
       const status = getApiErrorStatus(cause);
       if (status === 409) setError("확인 시간이 지났거나 계정 상태가 바뀌었습니다. 대상을 다시 확인해 주세요.");
-      else if (status === 400 || status === 403) setError(extractApiError(cause, "입력과 정정 권한을 확인해 주세요."));
+      else if (status === 503 && isApiError(cause) && typeof (cause.response?.data as { detail?: unknown } | undefined)?.detail === "string") {
+        setError(extractApiError(cause, "정정 결과를 확인하지 못했습니다. 대상을 다시 확인해 주세요."));
+      } else if (status === 400 || status === 403) setError(extractApiError(cause, "입력과 정정 권한을 확인해 주세요."));
       else setError(result
         ? "정정 결과를 확인하지 못했습니다. 대상을 다시 확인하면 이미 정정된 계정은 유지됩니다."
         : "정정 대상을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -87,7 +89,7 @@ export default function InitialPasswordRepairModal({ students, onClose }: {
       <ModalHeader title="초기 비밀번호 정정" description={`선택한 학생 ${students.length}명`} />
       <ModalBody>
         {!result ? <div className="space-y-3 text-sm">
-          <p>이 기능이 생긴 뒤 직원이 등록한 새 계정은 24시간 안에 정정할 수 있습니다. 이미 로그인했거나 비밀번호를 바꾼 계정, 기존·공유 학부모 계정은 유지합니다.</p>
+          <p>이 기능이 생긴 뒤 직원이 등록한 새 계정은 24시간 안에 한 번만 정정할 수 있습니다. 이미 로그인했거나 비밀번호를 바꾼 계정, 기존·공유 학부모 계정은 유지합니다.</p>
           <p className="font-semibold">잘못 입력한 계정만 선택하세요.</p>
           {roles.map((role) => {
             const input = inputs[role];
@@ -126,9 +128,9 @@ export default function InitialPasswordRepairModal({ students, onClose }: {
                 <Badge tone={row.eligible ? (applied ? "success" : "primary") : "neutral"}>
                   {row.eligible ? (applied ? "정정 완료" : "정정 예정") : "유지"}
                 </Badge>
-                <span className="col-span-2 text-xs text-[var(--color-text-secondary)]">
-                  {row.reason}{row.notice && (applied ? " · 알림톡 예약" : " · 알림톡 예약 예정")}
-                </span>
+                {(row.reason || row.notice) && <span className="col-span-2 text-xs text-[var(--color-text-secondary)]">
+                  {[row.reason, row.notice && (applied ? "알림톡 예약" : "알림톡 예약 예정")].filter(Boolean).join(" · ")}
+                </span>}
               </li>
             ))}
           </ul>

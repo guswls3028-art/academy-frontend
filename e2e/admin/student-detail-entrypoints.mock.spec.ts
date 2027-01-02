@@ -1619,13 +1619,16 @@ for (const width of [390, 1100, 1366]) {
       const body = route.request().postDataJSON();
       attempts.push(body);
       if (body.preview_token === "preview-2") return route.fulfill({ status: 409, json: { detail: "다시 확인해 주세요." } });
+      if (body.preview_token === "preview-3") return route.fulfill({ status: 503, json: {
+        detail: "알림톡 접수에 실패해 전체 정정을 취소했습니다. 발송 설정을 확인한 뒤 다시 시도해 주세요.",
+      } });
       if (body.preview_token) applied = true;
       else previews++;
       const rows = [
         { student_id: 1002, target: "student", eligible: !applied || !!body.preview_token, reason: "신규 학생", notice: false },
         { student_id: 1003, target: "student", eligible: false, reason: "이미 로그인한 계정입니다.", notice: false },
         ...(body.parent_password ? [
-          { student_id: 1002, target: "parent", eligible: true, reason: "신규 학부모", notice: true },
+          { student_id: 1002, target: "parent", eligible: true, reason: "", notice: true },
           { student_id: 1003, target: "parent", eligible: false, reason: "다른 학생과 공유하는 학부모 계정입니다.", notice: false },
         ] : []),
       ];
@@ -1672,6 +1675,7 @@ for (const width of [390, 1100, 1366]) {
     const apply = dialog.getByRole("button", { name: "학생·학부모 2개 정정" });
     await expect(dialog.getByRole("status")).toHaveText("정정 예정 2개 · 유지 2개");
     await expect(dialog).toContainText("알림톡 예약 예정 1건");
+    await expect(dialog.getByText("알림톡 예약 예정", { exact: true })).toBeVisible();
     await expect(dialog).toContainText("이미 로그인한 계정");
     await expect(dialog).toContainText("공유하는 학부모");
     await expect(dialog).not.toContainText("qa-first");
@@ -1685,11 +1689,16 @@ for (const width of [390, 1100, 1366]) {
     await expect(dialog.getByLabel("학부모 새 비밀번호")).toHaveValue("qa-second");
     await preview.click();
     await apply.click();
+    await expect(dialog.getByRole("alert")).toContainText("전체 정정을 취소했습니다. 발송 설정을 확인");
+    await preview.click();
+    await apply.click();
     await expect(dialog.getByRole("status")).toHaveText("정정 완료 2개 · 유지 2개");
     await expect(dialog).toContainText("알림톡 예약 1건");
     await expect(dialog.locator("input")).toHaveCount(0);
     const expected = { student_ids: [1002, 1003], student_password: "qa-first", parent_password: "qa-second" };
-    expect(attempts.slice(1)).toEqual([expected, { ...expected, preview_token: "preview-2" }, expected, { ...expected, preview_token: "preview-3" }]);
+    expect(attempts.slice(1)).toEqual(["preview-2", "preview-3", "preview-4"].flatMap((token) => [
+      expected, { ...expected, preview_token: token },
+    ]));
     await dialog.getByRole("button", { name: "닫기", exact: true }).last().click();
     await expect(open).toHaveCount(0);
     await page.reload();
