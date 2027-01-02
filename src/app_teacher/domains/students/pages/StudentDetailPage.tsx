@@ -1,5 +1,5 @@
 import { useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
-import { schoolNameOrLevel, schoolLevelFromName, schoolLevelError, gradeError } from "@/shared/product/students/schoolLevel";
+import { schoolNameOrLevel, schoolLevelFromName, schoolEntryError, gradeError } from "@/shared/product/students/schoolLevel";
 import type { StudentSchoolType } from "@/shared/api/contracts/students";
 import { SchoolLevelField } from "../components/SchoolLevelField";
 import { useJeongseongwonProgram } from "@/shared/program";
@@ -867,7 +867,7 @@ function EditStudentSheet({
     mutationFn: async () => {
       const personal = phone.replace(/[\s-]/g, "");
       const guardian = parentPhone.replace(/[\s-]/g, "");
-      const issue = schoolLevelError(school, schoolType, slm.schoolTypes) || gradeError(grade, schoolType) || (jsw && contactError(personal, guardian, noPhone));
+      const issue = schoolEntryError({ school, schoolType }, slm.schoolTypes, student) || gradeError(grade, schoolType) || (jsw && contactError(personal, guardian, noPhone));
       if (issue) throw new Error(issue);
       if (!jsw && (!/^010\d{8}$/.test(guardian) || (personal && !/^010\d{8}$/.test(personal)))) {
         throw new Error("학부모 번호와 입력한 학생 번호를 010 포함 11자리로 확인해 주세요.");
@@ -878,8 +878,10 @@ function EditStudentSheet({
         phone: personal,
         parent_phone: guardian,
         school_type: schoolType,
-        school,
-        school_class: student?.schoolClass ?? "",
+        ...(schoolType !== student.schoolType || school !== (student.school ?? "") ? {
+          school,
+          school_class: student.schoolClass ?? "",
+        } : {}),
         grade: grade.trim() ? Number(grade) : null,
         custom_fields: Object.fromEntries(
           customFieldDefinitions.map((definition) => [

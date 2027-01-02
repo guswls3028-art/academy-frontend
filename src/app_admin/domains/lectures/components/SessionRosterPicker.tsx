@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchLectureEnrollments, fetchSessionEnrollments } from "../api/enrollments";
 import type { Session } from "../api/sessions";
 import { adminLectureQueryKeys } from "../queryKeys";
+import { currentSchoolName } from "@/shared/api/contracts/students";
 import { fetchRosterSectionMembers } from "@/shared/api/contracts/lectureSections";
 import { isSupplementSession, sortSessionsByDisplayOrder } from "@/shared/product/sessions/sessionOrdering";
 import { formatSessionBlockLabel } from "@/shared/ui/session-block";
@@ -85,7 +86,7 @@ export default function SessionRosterPicker({ lectureId, target, lectureTitle, s
       const student = enrollment.student;
       if (enrollment.status !== "ACTIVE" || !student?.id || (section != null && (!enrollment.id || !assigned.has(enrollment.id)))) continue;
       members.set(student.id, {
-        id: student.id, name: student.name || "이름 미입력", school: student.high_school || student.middle_school || student.elementary_school,
+        id: student.id, name: student.name || "이름 미입력", school: currentSchoolName(student),
         grade: student.grade, fromRoster: true, scopedSection: section ?? undefined,
       });
     }

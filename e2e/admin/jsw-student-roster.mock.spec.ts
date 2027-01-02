@@ -69,7 +69,8 @@ async function setup(page: Page, width: number, schoolMode = "middle_high") {
 
 test("중고등 학원의 학교명 없는 초등학생을 찾아 내보내고 엑셀에서 다시 읽는다", async ({ page }, info) => {
   const { origin, state } = await setup(page, 1366);
-  const student = { ...students[0], id: 1099, school_type: "ELEMENTARY", high_school: null, high_school_class: null, grade: 2 };
+  const student = { ...students[0], id: 1099, school_type: "ELEMENTARY", high_school: "이전고등학교", middle_school: "이전중",
+    high_school_class: "이전반", major: "이전계열", origin_middle_school: "옛출신중", grade: 2 };
   await page.route("**/api/v1/students/?**", route => {
     const query = new URL(route.request().url()).searchParams;
     if (query.get("school_type") !== "ELEMENTARY" || query.get("grade") !== "2") return route.fallback();
@@ -89,6 +90,11 @@ test("중고등 학원의 학교명 없는 초등학생을 찾아 내보내고 �
   await page.getByRole("button", { name: "엑셀 다운로드", exact: true }).click();
   const exportedPath = info.outputPath("학생명부.xlsx");
   await (await exported).saveAs(exportedPath);
+  const exportedBook = new ExcelJS.Workbook();
+  await exportedBook.xlsx.readFile(exportedPath);
+  const values = JSON.stringify(exportedBook.worksheets[0].getSheetValues());
+  expect(values).toContain("초등");
+  expect(values).not.toMatch(/이전고등학교|이전중|이전반|이전계열|옛출신중/);
   await page.getByRole("button", { name: "학생 추가", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "학생 등록", exact: true });
   await dialog.getByRole("button", { name: "엑셀 업로드", exact: true }).click();

@@ -33,7 +33,8 @@ import {
   type ParseStudentExcelResult,
 } from "../excel/studentExcel";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
-import { schoolLevelError, schoolLevelFromName } from "@/shared/product/students/schoolLevel";
+import StudentSchoolFields from "./StudentSchoolFields";
+import { schoolEntryError } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { useConfirm } from "@/shared/ui/confirm";
@@ -124,7 +125,6 @@ export default function StudentCreateModal({
   const jsw = useJeongseongwonProgram();
   const slm = useSchoolLevelMode();
   const loginHintId = useId();
-  const schoolHintId = useId();
   const extraId = useId();
   const [showExtra, setShowExtra] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -193,28 +193,15 @@ export default function StudentCreateModal({
     }
   }
 
-  function withSchoolType(current: StudentCreateForm, schoolType: SchoolType | undefined) {
-    if (!schoolType || schoolType === current.schoolType) return current;
-    const grade = slm.gradeRange(schoolType).includes(Number(current.grade)) ? current.grade : "";
-    return { ...current, schoolType, grade };
-  }
+  const schoolInput = useRef<HTMLInputElement>(null);
+  const schoolIssue = schoolEntryError(form, slm.schoolTypes);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
-    setForm((p) => {
-      const field = name as EditableStudentCreateField;
-      const next = { ...p, [field]: value };
-      if (name === "school") {
-        const school = value.trim();
-        return withSchoolType(next, slm.schoolTypes.find(type => type === schoolLevelFromName(school)));
-      }
-      return next;
-    });
+    setForm(p => ({ ...p, [name as EditableStudentCreateField]: value }));
   }
 
   function validate(): string | null {
-    const invalidSchool = schoolLevelError(form.school, form.schoolType, slm.schoolTypes);
-    if (invalidSchool) return invalidSchool;
     if (!String(form.name || "").trim()) return "이름을 입력해 주세요.";
     if (form.initialPassword && form.initialPassword.length < 4) {
       return "학생 초기 비밀번호를 4자 이상 입력해 주세요.";
@@ -236,6 +223,10 @@ export default function StudentCreateModal({
   async function handleSubmit() {
     if (busy || confirmationInFlightRef.current) return;
 
+    if (schoolIssue) {
+      schoolInput.current?.focus();
+      return;
+    }
     const err = validate();
     if (err) {
       setSubmitError(err);
@@ -564,7 +555,7 @@ export default function StudentCreateModal({
         title="학생 등록"
         titleAction={<FeatureHelp tone="admin" title="학생 등록 안내" ariaLabel="학생 등록 도움말"
           topic={mode === "excel" ? "bulk-students" : "register-student"} />}
-        description={mode === "choice" ? undefined : mode === "single" ? "초기 비밀번호는 마지막 확인창에서 정합니다." : "엑셀로 여러 명 등록"}
+        description={mode === "choice" ? undefined : mode === "single" ? "비밀번호는 마지막 확인창에서 정합니다." : "엑셀로 여러 명 등록"}
       />
 
       {mode === "choice" ? (
@@ -739,47 +730,13 @@ export default function StudentCreateModal({
           </div>
 
           <div className={styles.schoolFields}>
-            <div className={`modal-form-row modal-form-row--1-auto-auto ${styles.schoolRow}`}>
-              <input
-                name="school"
-                placeholder="학교명 (선택)"
-                aria-label="학교명"
-                aria-describedby={schoolHintId}
-                value={form.school ?? ""}
-                onChange={handleChange}
-                className="ds-input"
-                disabled={busy}
-              />
-              <select
-                className={`ds-select ${styles.schoolSelect}`}
-                aria-label="학교급"
-                value={form.schoolType || slm.defaultSchoolType}
-                onChange={(e) => {
-                  const type = slm.schoolTypes.find(option => option === e.target.value);
-                  setForm(current => withSchoolType(current, type));
-                }}
-                disabled={busy}
-              >
-                {slm.schoolTypes.map((st) => (
-                  <option key={st} value={st}>{slm.getLabel(st)}</option>
-                ))}
-              </select>
-              <select
-                className={`ds-select ${styles.schoolSelect}`}
-                aria-label="학년"
-                value={form.grade}
-                onChange={(e) => setForm((p) => ({ ...p, grade: e.target.value }))}
-                disabled={busy}
-              >
-                <option value="">학년</option>
-                {slm.gradeRange(form.schoolType || slm.defaultSchoolType).map((g) => (
-                  <option key={g} value={String(g)}>{g}학년</option>
-                ))}
-              </select>
-              <p id={schoolHintId} className="modal-phone-desc">
-                학교명 없이 학교급과 학년만 선택해도 됩니다.
-              </p>
-            </div>
+            <StudentSchoolFields
+              nameInput={schoolInput}
+              value={form}
+              issue={schoolIssue}
+              busy={busy}
+              onChange={next => setForm(current => ({ ...current, ...next }))}
+            />
           </div>
 
           <div>

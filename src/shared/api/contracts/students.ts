@@ -286,6 +286,13 @@ function normalizeSchoolType(value: unknown, item?: RawRecord): StudentSchoolTyp
   return null;
 }
 
+/** An imported profile can retain school names from earlier levels. */
+export function currentSchoolName(item: RawRecord, level = normalizeSchoolType(item.school_type, item)) {
+  if (level === "ELEMENTARY") return nullableStr(item.elementary_school);
+  if (level === "MIDDLE") return nullableStr(item.middle_school);
+  return nullableStr(item.high_school);
+}
+
 function normalizeEnrollmentStatus(value: unknown): ClientEnrollmentLite["status"] {
   return typeof value === "string" && ENROLLMENT_STATUSES.has(value as NonNullable<ClientEnrollmentLite["status"]>)
     ? value as ClientEnrollmentLite["status"]
@@ -352,10 +359,10 @@ export function mapStudent(raw: unknown): ClientStudent {
     parentPhone: nullableStr(item.parent_phone),
     usesIdentifier: item.uses_identifier === true,
 
-    school: nullableStr(item.high_school) ?? nullableStr(item.middle_school) ?? nullableStr(item.elementary_school),
-    schoolClass: nullableStr(item.high_school_class),
-    major: nullableStr(item.major),
-    originMiddleSchool: nullableStr(item.origin_middle_school),
+    school: currentSchoolName(item, schoolType),
+    schoolClass: schoolType === "HIGH" ? nullableStr(item.high_school_class) : null,
+    major: schoolType === "HIGH" ? nullableStr(item.major) : null,
+    originMiddleSchool: schoolType === "HIGH" ? nullableStr(item.origin_middle_school) : null,
 
     grade: numberOrNull(item.grade),
     gender: nullableStr(item.gender),

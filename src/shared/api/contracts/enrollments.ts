@@ -13,6 +13,7 @@ export type LectureEnrollmentStudent = {
   phone?: string | null;
   parent_phone?: string | null;
   grade?: number | null;
+  school_type?: string | null;
   high_school?: string | null;
   middle_school?: string | null;
   elementary_school?: string | null;
@@ -71,6 +72,7 @@ function normalizeLectureEnrollment(raw: unknown): LectureEnrollmentRow {
           phone: asNullableString(student.phone),
           parent_phone: asNullableString(student.parent_phone),
           grade: asNullableNumber(student.grade),
+          school_type: asNullableString(student.school_type),
           high_school: asNullableString(student.high_school),
           middle_school: asNullableString(student.middle_school),
           elementary_school: asNullableString(student.elementary_school),
