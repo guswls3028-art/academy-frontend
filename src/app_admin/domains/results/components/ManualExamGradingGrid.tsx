@@ -771,6 +771,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
         {
           choice: 0,
           numeric_short_answer: 0,
+          workbook: 0,
           written: 0,
         },
       ),
@@ -1904,6 +1905,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
               {questionTypeCounts.numeric_short_answer > 0 && (
                 <span>단답형 {questionTypeCounts.numeric_short_answer}</span>
               )}
+              {questionTypeCounts.workbook > 0 && <span>워크북 {questionTypeCounts.workbook}</span>}
               {questionTypeCounts.written > 0 && (
                 <span>서술형 {questionTypeCounts.written}</span>
               )}
@@ -2374,7 +2376,7 @@ const ManualExamGradingGrid = forwardRef<ManualExamGradingGridHandle, Props>(fun
                 const answerTypeClass =
                   answerType === "choice"
                     ? styles.choiceType
-                    : answerType === "numeric_short_answer"
+                    : answerType === "numeric_short_answer" || answerType === "workbook"
                       ? styles.numericShortAnswerType
                       : styles.writtenType;
                 return (
@@ -3209,13 +3211,17 @@ function sameManualGradeCell(
 
 function getQuestionAnswerType(
   question: ManualGradeQuestion,
-): "choice" | "numeric_short_answer" | "written" {
-  return question.answer_type ?? (question.kind === "choice" ? "choice" : "written");
+): "choice" | "numeric_short_answer" | "written" | "workbook" {
+  const type = question.answer_type;
+  if (type === "choice" || type === "numeric_short_answer" || type === "written") return type;
+  if (type?.startsWith("workbook:")) return "workbook";
+  return question.kind === "choice" ? "choice" : "written";
 }
 
 function getQuestionAnswerTypeLabel(
-  answerType: "choice" | "numeric_short_answer" | "written",
+  answerType: ReturnType<typeof getQuestionAnswerType>,
 ): string {
+  if (answerType === "workbook") return "워크북";
   if (answerType === "choice") return "객관식";
   if (answerType === "numeric_short_answer") return "단답형";
   return "서술형";

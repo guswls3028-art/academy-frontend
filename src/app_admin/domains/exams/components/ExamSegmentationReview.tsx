@@ -2,6 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { segmentationWarnings } from "@/shared/ui/assessment/segmentationWarnings";
+import { useJeongseongwonProgram } from "@/shared/program";
+import { workbookKey, workbookKeyProblem } from "@/shared/scoring/workbookAnswer";
+import { WorkbookAnswerField } from "@/shared/ui/assessment/WorkbookAnswerField";
 import { Badge, Button, EmptyState } from "@/shared/ui/ds";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { extractApiError } from "@/shared/utils/extractApiError";
@@ -198,6 +201,11 @@ function ReviewForm({ examId, data, readError, onApproved }: {
     (!item.explanation_image_url || failedPreviews[item.id] === item.explanation_image_url);
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const replacing = data.existing_question_numbers.length > 0;
+  const jsw = useJeongseongwonProgram();
+  const workbook = new Map(data.items.flatMap(item => {
+    const spec = jsw && !replacing && workbookKey(item.answer);
+    return spec ? [[item.id, spec] as const] : [];
+  }));
   const eligible = new Set(data.existing_question_numbers);
   const items: DraftItem[] = data.items.map((item) => ({
     ...item,
@@ -252,13 +260,22 @@ function ReviewForm({ examId, data, readError, onApproved }: {
     if (replacing && parsedNumbers.some(n => !eligible.has(n))) return "교체 가능한 기존 문항 번호를 입력하거나 해당 후보를 제외해 주세요.";
     if (hasDuplicateNumber) return "수록할 문항 번호가 중복되었습니다.";
     if (hasInvalidAnswer) return "정답은 문항당 500자 이내로 입력해 주세요.";
+    for (const item of selected) {
+      const spec = workbook.get(item.id);
+      if (!spec) continue;
+      const issue = workbookKeyProblem(spec, item.answerInput);
+      if (issue) return `${item.numberInput}번 ${issue}`;
+      if (!needsNumbering && !invalidMix && Number(item.numberInput) > choiceCount) {
+        return `${item.numberInput}번은 워크북 자동 채점 문항입니다. 선택형 범위에 포함해 주세요.`;
+      }
+    }
     if (incompleteMix) return "혼합형은 선택형과 답변형을 각각 한 문항 이상 수록해 주세요. 빠진 문항이 있으면 원본을 다시 올려 주세요.";
     if (invalidMix) return "선택형 문항 수를 확인하거나 빠진 문항을 보완해 주세요.";
     if (items.some((item, index) => item.included && previewFailed(item)
         && item.problem_crop_ratio !== data.items[index].problem_crop_ratio)) {
       return "미리보기를 다시 불러오거나 문제 영역을 처음 높이로 되돌려 주세요.";
     }
-    if (needsNumbering) return "OMR 수록 번호를 정리해 주세요.";
+    if (needsNumbering) return workbook.size ? "워크북 수록 번호를 정리해 주세요." : "OMR 수록 번호를 정리해 주세요.";
     if (missingAnswers.length) return `선택형 ${missingAnswers.join(", ")}번 정답을 입력해 주세요.`;
     return "";
   }
@@ -411,10 +428,15 @@ function ReviewForm({ examId, data, readError, onApproved }: {
         </div>
       )}
 
+      {workbook.size > 0 && <div className={styles.numberNotice}>
+        <div><strong>워크북 정답 확인</strong>
+          <p>유형과 정답을 원본과 대조하세요. 선택형으로 저장하고 학생 온라인 제출 또는 교사 답안 입력으로 채점합니다. 선지 OMR은 사용할 수 없습니다.</p>
+        </div>
+      </div>}
       {needsNumbering && !incompleteMix && (
         <div className={styles.numberNotice} role="status">
           <div>
-            <strong>OMR 수록 번호 확인</strong>
+            <strong>{workbook.size ? "워크북" : "OMR"} 수록 번호 확인</strong>
             <p>수록한 문항만 {hasInvalidNumber || hasDuplicateNumber ? "화면" : "현재 번호"} 순서로
               1번부터 이어서 매깁니다. 원본 번호와 입력한 정답은 유지됩니다.</p>
           </div>
@@ -480,10 +502,10 @@ function ReviewForm({ examId, data, readError, onApproved }: {
               </label>
               {replacing ? <span className={styles.sourceNumber}>후보 {item.number}번</span> : <label className={styles.answerField}>
                 <span>
-                  정답
+                  {workbook.has(item.id) ? "정답은 이미지 아래" : "정답"}
                   {item.answer_missing && <em>미인식</em>}
                 </span>
-                <input
+                {!workbook.has(item.id) && <input
                   type="text"
                   value={item.answerInput}
                   maxLength={500}
@@ -491,7 +513,7 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                   aria-label={`${item.numberInput}번 정답`}
                   placeholder="직접 입력"
                   onChange={(event) => update(item.id, { answerInput: event.target.value })}
-                />
+                />}
                 {item.answer_source_image_url && (
                   <a
                     href={item.answer_source_image_url}
@@ -661,6 +683,16 @@ function ReviewForm({ examId, data, readError, onApproved }: {
                 </small>
               )}
             </figure>
+            {workbook.has(item.id) && <div className={styles.workbookKey}>
+              <WorkbookAnswerField
+                spec={workbook.get(item.id)!}
+                keyPrefix={workbook.get(item.id)!.prefix}
+                value={item.answerInput}
+                disabled={!item.included || approve.isPending}
+                label={`${item.numberInput}번 정답`}
+                onChange={value => update(item.id, { answerInput: value })}
+              />
+            </div>}
           </article>
         ))}
       </div>

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/shared/ui/ds";
+import useAuth from "@/auth/hooks/useAuth";
+import { getTenantUserLocalKey } from "@/shared/utils/safeLocalStorage";
+import { getSessionItem, removeSessionItem, setSessionItem } from "@/shared/utils/safeSessionStorage";
+import { workbookFormat, workbookProblem } from "@/shared/scoring/workbookAnswer";
+import { WorkbookAnswerField } from "@/shared/ui/assessment/WorkbookAnswerField";
 import type { ManualGradeQuestion, ManualGradeRow } from "../api/manualExamGrading";
 import {
   submitManualExamAnswers,
@@ -28,6 +33,7 @@ function messageFromError(error: unknown): string {
 }
 
 export default function ManualObjectiveAnswerEditor({ examId, row, questions, onClose, onSaved }: Props) {
+  const { user } = useAuth();
   const objectiveQuestions = useMemo(
     () => questions.filter((question) => question.kind === "choice" || question.answer_type === "numeric_short_answer"),
     [questions],
@@ -42,24 +48,48 @@ export default function ManualObjectiveAnswerEditor({ examId, row, questions, on
   const [loaded, setLoaded] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [version, setVersion] = useState<string | null>(row.expected_version);
+  const workbook = objectiveQuestions.some(q => workbookFormat(q.answer_type));
+  const draftKey = workbook ? getTenantUserLocalKey(`workbook-offline:${examId}:${row.enrollment_id}`, user?.id) : null;
+  const shape = JSON.stringify(objectiveQuestions.map(q => [q.question_id, q.answer_type]));
+  const [restored, setRestored] = useState(false);
 
   useEffect(() => {
     let active = true;
     void fetchManualExamAnswers(examId, row.enrollment_id).then((draft) => {
       if (!active) return;
-      setAnswers(Object.fromEntries(objectiveQuestions.map((question) => [
+      const current = Object.fromEntries(objectiveQuestions.map((question) => [
         String(question.question_id), draft.answers[String(question.question_id)] ?? "",
-      ])));
+      ]));
+      let recovered = false;
+      if (draftKey) {
+        try {
+          const cached = JSON.parse(getSessionItem(draftKey) ?? "null");
+          if (cached?.version === draft.expected_version && cached.shape === shape &&
+            Object.keys(current).every(id => typeof cached.answers?.[id] === "string")) {
+            for (const id of Object.keys(current)) current[id] = cached.answers[id];
+            recovered = true;
+          }
+        } catch { /* Keep the server answers if the tab draft is unreadable. */ }
+      }
+      setRestored(recovered);
+      setAnswers(current);
+      setPreview(null);
       setVersion(draft.expected_version);
       setLoaded(true);
     }).catch((caught) => {
       if (active) setError(messageFromError(caught));
     });
     return () => { active = false; };
-  }, [examId, row.enrollment_id, objectiveQuestions, loadAttempt]);
+  }, [examId, row.enrollment_id, objectiveQuestions, loadAttempt, draftKey, shape]);
 
   const updateAnswer = (questionId: number, value: string) => {
-    setAnswers((current) => ({ ...current, [String(questionId)]: value }));
+    if (draftKey) {
+      const next = { ...answers, [String(questionId)]: value };
+      setSessionItem(draftKey, JSON.stringify({ version, shape, answers: next }));
+      setAnswers(next);
+    } else {
+      setAnswers(current => ({ ...current, [String(questionId)]: value }));
+    }
     setPreview(null);
     setError(null);
   };
@@ -72,6 +102,15 @@ export default function ManualObjectiveAnswerEditor({ examId, row, questions, on
   };
 
   const submit = async (apply: boolean) => {
+    for (const question of objectiveQuestions) {
+      const spec = workbookFormat(question.answer_type);
+      const problem = spec && workbookProblem(spec, answers[String(question.question_id)] ?? "");
+      if (problem) {
+        setError(`${question.number}번 ${problem}`);
+        document.getElementById(`offline-answer-${question.question_id}`)?.querySelector("textarea")?.focus();
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     try {
@@ -83,6 +122,7 @@ export default function ManualObjectiveAnswerEditor({ examId, row, questions, on
         preview_token: apply ? preview?.preview_token : undefined,
       });
       if (apply) {
+        if (draftKey) removeSessionItem(draftKey);
         setPreview(null);
         await onSaved();
       }
@@ -101,6 +141,9 @@ export default function ManualObjectiveAnswerEditor({ examId, row, questions, on
         <div>
           <h2 className="text-base font-semibold">{row.student_name} · 오프라인 답안 입력</h2>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">OMR 제출 없이 답안을 입력합니다. 미리보기 후 확정해야 성적에 반영됩니다.</p>
+          {workbook &&
+            <p className="mt-1 text-sm">워크북은 OMR로 채점할 수 없습니다. 문항의 모든 칸과 순서가 맞아야 점수를 받습니다.</p>}
+          {restored && <p className="mt-1 text-sm" role="status">이 탭에서 작성하던 답안을 복원했습니다. 다시 미리보기 후 확정하세요.</p>}
         </div>
         <Button type="button" intent="ghost" size="sm" onClick={onClose} disabled={busy}>닫기</Button>
       </div>
@@ -119,10 +162,19 @@ export default function ManualObjectiveAnswerEditor({ examId, row, questions, on
           {objectiveQuestions.map((question) => {
             const answer = answers[String(question.question_id)] ?? "";
             const numeric = question.answer_type === "numeric_short_answer";
+            const spec = workbookFormat(question.answer_type);
             return (
-              <div key={question.question_id} className="flex flex-wrap items-center gap-3 border-b border-[var(--color-border-divider)] pb-3">
+              <div key={question.question_id} id={`offline-answer-${question.question_id}`} className="flex flex-wrap items-center gap-3 border-b border-[var(--color-border-divider)] pb-3">
                 <span className="w-14 shrink-0 text-sm font-semibold">{question.number}번</span>
-                {numeric ? (
+                {spec ? (
+                  <WorkbookAnswerField
+                    spec={spec}
+                    value={answer}
+                    label={`${question.number}번 답안`}
+                    onChange={value => updateAnswer(question.question_id, value)}
+                    disabled={busy || !loaded}
+                  />
+                ) : numeric ? (
                   <input
                     type="text"
                     inputMode="numeric"

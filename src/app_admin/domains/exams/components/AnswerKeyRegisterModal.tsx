@@ -3,7 +3,9 @@
  * 디자인 시스템: ds-tabs, ds-button, ds-input, modal-tabs-area, modal-footer.
  */
 
-import { useLearningFeatures } from "@/shared/program";
+import { useJeongseongwonProgram, useLearningFeatures } from "@/shared/program";
+import { workbookKey, workbookKeyProblem } from "@/shared/scoring/workbookAnswer";
+import { WorkbookAnswerField } from "@/shared/ui/assessment/WorkbookAnswerField";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -302,6 +304,7 @@ export default function AnswerKeyRegisterModal({
   sessionName = "",
 }: Props) {
   const qc = useQueryClient();
+  const jsw = useJeongseongwonProgram();
   const [activeTab, setActiveTab] = useState<"answer" | "image" | "omr">(initialTab);
   const [downloaded, setDownloaded] = useState(false);
   const { data: exam, isError: examReadError, isFetching: examReadPending, refetch: refetchExam } = useAdminExam(examId);
@@ -475,6 +478,10 @@ export default function AnswerKeyRegisterModal({
   }, [omrDefaults, sortedQuestions]);
   const resolvedQuestionTypes = questionTypes.length === sortedQuestions.length ? questionTypes : savedQuestionTypes;
   const choiceQuestions = sortedQuestions.filter((_, index) => resolvedQuestionTypes[index] === "choice");
+  const workbook = new Map(sortedQuestions.flatMap(question => {
+    const spec = jsw && workbookKey(answerKey?.answers[String(question.id)]);
+    return spec ? [[question.id, spec] as const] : [];
+  }));
   const essayQuestions = sortedQuestions.filter((_, index) => resolvedQuestionTypes[index] === "essay");
   const essayIndexById = new Map(essayQuestions.map((question, index) => [question.id, index + 1]));
   const questionLabel = (question: ExamQuestion) => examQuestionLabel(
@@ -799,9 +806,19 @@ export default function AnswerKeyRegisterModal({
       manualScoreAlert.current?.focus();
       return;
     }
+    for (const [id, spec] of workbook) {
+      const question = sortedQuestions.find(q => q.id === id)!;
+      const issue = choiceQuestions.includes(question)
+        ? workbookKeyProblem(spec, draft[String(id)] ?? "")
+        : "워크북 문항은 선택형으로 유지해 주세요.";
+      if (issue) {
+        feedback.error(`${question.number}번 ${issue}`);
+        return;
+      }
+    }
     if (flowStep === "answer") {
       const missingChoice = choiceQuestions.find((question) =>
-        parseChoiceDraft(draft[String(question.id)] ?? "").size === 0
+        !workbook.has(question.id) && parseChoiceDraft(draft[String(question.id)] ?? "").size === 0
       );
       if (missingChoice) {
         feedback.error(`${missingChoice.number}번 객관식 정답을 입력한 뒤 저장해 주세요.`);
@@ -1063,6 +1080,9 @@ export default function AnswerKeyRegisterModal({
         </div>}
         <fieldset disabled={readBlocked} className="answer-key-fields m-0 min-w-0 border-0 p-0">
         <div className="modal-scroll-body modal-scroll-body--compact answer-key-panel">
+          {workbook.size > 0 && <p className="mb-3 text-sm">
+            워크북은 학생 온라인 제출 또는 교사 답안 입력으로 채점합니다. 선지 OMR은 사용할 수 없습니다.
+          </p>}
           {!structureReady && (
             <div className="answer-key-empty">
               시험 구조를 준비하는 중입니다.
@@ -1279,6 +1299,7 @@ export default function AnswerKeyRegisterModal({
                   {choiceQuestions.map((q, index) => (
                     <ChoiceRow
                       key={q.id}
+                      workbook={workbook.get(q.id)}
                       displayLabel={questionLabel(q)}
                       draft={draft[String(q.id)] ?? ""}
                       onChange={(value) =>
@@ -1545,6 +1566,7 @@ export default function AnswerKeyRegisterModal({
 }
 
 function ChoiceRow({
+  workbook,
   displayLabel,
   draft,
   onChange,
@@ -1557,6 +1579,7 @@ function ChoiceRow({
   onMoveToNextRow,
   onMoveToPreviousRow,
 }: {
+  workbook?: ReturnType<typeof workbookKey>;
   displayLabel: string;
   draft: string;
   onChange: (value: string) => void;
@@ -1638,6 +1661,10 @@ function ChoiceRow({
     <li className={`answer-key-row answer-key-row--choice ${showDividerAfter ? "answer-key-row--divider-after" : ""}`}>
       <div className="answer-key-row__num">{displayLabel}</div>
       <div className="answer-key-row__answer">
+      {workbook ? <WorkbookAnswerField
+        spec={workbook} keyPrefix={workbook.prefix} value={draft}
+        onChange={onChange} disabled={!editable} label={`${displayLabel} 정답`}
+      /> : <>
       <div
         className="answer-key-row__bubbles"
         role="group"
@@ -1701,6 +1728,7 @@ function ChoiceRow({
           </button>
         ))}
       </div>
+      </>}
       </div>
       <div className="answer-key-row__score-ctrl">
         <span className={`answer-key-row__score-val answer-key-row__score-val--${scoreTone}`}>{formatScore(score)}점</span>

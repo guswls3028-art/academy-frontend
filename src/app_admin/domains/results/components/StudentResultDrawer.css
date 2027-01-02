@@ -358,6 +358,17 @@
   flex-wrap: wrap;
   gap: 4px;
 }
+.srd-workbook {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border-divider);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .srd-read__choice-cell {
   display: flex;
   flex-direction: column;

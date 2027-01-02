@@ -308,6 +308,54 @@ test("AI 피드백 1366px · 성적 자료 최소화, 기존 관찰 보존과 �
   expect(state).toMatchObject({ jobs: 1, writes: 1, unexpected: [] });
 });
 
+test("워크북 학생 상세는 선지 대신 답안을 수정하고 서버 재채점 결과를 다시 읽는다", async ({ page }) => {
+  const { origin, state } = await install(page, "grading", 1366);
+  const key = "[빈칸] cat|a cat / deep-rooted phrase";
+  let answer = "cat / -";
+  const patches: unknown[] = [];
+  await page.route("**" + detail, route => route.fulfill({ json: {
+    target_type: "exam", target_id: 9101, enrollment_id: 9201, attempt_id: 13, total_score: patches.length ? 80 : 0,
+    max_score: 100, is_provisional: false, correct_answers: { "101": key, "102": "I went home." },
+    edit_state: { can_edit: true, is_locked: false },
+    score_shape: { ...exam, total_questions: 2, total_max_score: 100 },
+    items: [
+      { question_id: 101, question_number: 1, question_kind: "choice", is_editable: !state.locked, answer, is_correct: patches.length > 0, score: patches.length ? 80 : 0, max_score: 80 },
+      { question_id: 102, question_number: 2, question_kind: "essay", answer: original, is_correct: false, score: 0, max_score: 20 },
+    ],
+  } }));
+  await page.route("**" + detail + "items/101/", async route => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    expect(state.lease).toBe(true);
+    expect(route.request().method()).toBe("PATCH");
+    const data = route.request().postDataJSON();
+    answer = data.answer;
+    patches.push(data);
+    return route.fulfill({ json: { score: 80 } });
+  });
+  await page.goto(origin + scores + "?reviewExam=9101&reviewEnrollment=9201", { waitUntil: "domcontentloaded" });
+  const drawer = page.locator(".srd-modal");
+  await expect(drawer.locator(".srd-workbook")).toContainText("오답", { timeout: 30000 });
+  await drawer.getByRole("button", { name: "성적 수정", exact: true }).click();
+  const input = drawer.getByRole("textbox", { name: "1번 답안", exact: true });
+  await expect(input).toHaveValue(answer);
+  await input.fill("cat");
+  await input.blur();
+  await expect(drawer.getByRole("alert").filter({ hasText: "총 2칸" })).toBeVisible();
+  expect(patches).toHaveLength(0);
+  await input.fill("a cat / deep-rooted phrase");
+  await input.blur();
+  await expect.poll(() => patches).toEqual([{ score: 0, answer: "a cat / deep-rooted phrase" }]);
+  await drawer.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(drawer.locator(".srd-workbook")).toContainText("학생 답안　a cat / deep-rooted phrase");
+  await expect(drawer.locator(".srd-workbook strong")).toContainText("정답");
+  state.locked = true;
+  await drawer.getByRole("button", { name: "성적 수정", exact: true }).click();
+  await expect(input).toBeDisabled();
+  await expect(drawer).toContainText("답안 수정 권한과 성적표 잠금을 확인해 주세요.");
+  expect(patches).toHaveLength(1);
+  expect(state.unexpected).toEqual([]);
+});
+
 test("AI 서술형 채점 1100px · 판독 실패 후 재검토하고 원본 답안을 지켜 점수만 저장", async ({ page }) => {
   const { origin, state } = await install(page, "grading", 1100);
   await page.goto(origin + scores + "?reviewExam=9101&reviewEnrollment=9201", { waitUntil: "domcontentloaded" });

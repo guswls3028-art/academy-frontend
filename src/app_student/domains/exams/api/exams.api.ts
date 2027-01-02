@@ -2,6 +2,7 @@
 
 import api from "@student/shared/api/student.api";
 import { richHtmlToPlainText } from "@/shared/utils/richHtml";
+import type { WorkbookFormat } from "@/shared/scoring/workbookAnswer";
 
 export type StudentExam = {
   id: number;
@@ -59,7 +60,7 @@ export type StudentExamQuestion = {
   id: number;
   number: number;
   score: number;
-  answer_format: "text" | "integer_0_999";
+  answer_format: "text" | "integer_0_999" | WorkbookFormat;
   question_kind?: "choice" | "essay" | null;
 };
 

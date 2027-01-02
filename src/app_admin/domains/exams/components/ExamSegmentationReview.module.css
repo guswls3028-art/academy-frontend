@@ -39,6 +39,7 @@
 .cardRail input[aria-invalid="true"] { border-color: #b54708; background: #fff7ed; }
 .sourceNumber { font-size: 12px; color: #3c516d; font-weight: 600; }
 .list { display: grid; gap: 12px; }
+.workbookKey { grid-column: 1 / -1; min-width: 0; padding: 12px 15px; border-top: 1px solid var(--color-border-divider); }
 .card { display: grid; grid-template-columns: 152px minmax(0, .85fr) minmax(0, 1.15fr); min-width: 0; min-height: 250px; overflow: hidden; border: 1px solid var(--color-border-divider); border-radius: 15px; background: #fff; box-shadow: 0 8px 24px rgba(23, 32, 51, .06); transition: opacity .18s ease, border-color .18s ease; }
 .excluded { opacity: .5; border-style: dashed; }
 .cardRail { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 17px 14px; border-right: 1px solid var(--color-border-divider); background: #f4f7fb; }

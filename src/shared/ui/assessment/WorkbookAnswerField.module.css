@@ -1,0 +1,35 @@
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  flex: 1 1 100%;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.5;
+  color: var(--stu-muted, var(--color-text-secondary));
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.field strong { color: var(--stu-text, var(--color-text-primary)); }
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--stu-border, var(--color-border-default));
+  background: var(--stu-surface, var(--color-bg-surface));
+  color: var(--stu-text, var(--color-text-primary));
+  padding: 9px 10px;
+  resize: vertical;
+  font-size: 16px;
+  line-height: 1.5;
+  transition: border-color 150ms ease;
+}
+.field textarea:focus-visible { outline: 2px solid var(--stu-primary, var(--color-brand-primary)); }
+.field textarea[aria-invalid="true"] { border-color: var(--stu-danger, var(--color-error)); }
+.problem { color: var(--stu-danger, var(--color-error)); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .field textarea { transition: none; }
+}
