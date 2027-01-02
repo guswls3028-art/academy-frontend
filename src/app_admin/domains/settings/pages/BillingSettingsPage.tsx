@@ -150,13 +150,6 @@ export default function BillingSettingsPage() {
           </span>
         </div>
 
-        {data.next_billing_at && (
-          <div className={styles.cardRow}>
-            <span className={styles.cardLabel}>다음 결제 예정일</span>
-            <span className={styles.cardValue}>{formatDate(data.next_billing_at)}</span>
-          </div>
-        )}
-
         {data.billing_email && (
           <div className={styles.cardRow}>
             <span className={styles.cardLabel}>결제 이메일</span>

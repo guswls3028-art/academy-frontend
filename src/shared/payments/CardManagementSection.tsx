@@ -6,7 +6,7 @@ import { subscriptionQueryKeys } from "@/shared/api/queryKeys/subscription";
 import { formatKRW } from "@/shared/product/fees/feesFormat";
 import type { BillingReturn } from "./billingCallback";
 import {
-  fetchCards, deleteCard, registerCard, registrationTerms, type BillingCard, type SubscriptionInfo,
+  fetchCards, deleteCard, registerCard, registrationTerms, hasUpcomingPeriod, type BillingCard, type SubscriptionInfo,
 } from "./subscription";
 import styles from "./CardManagementSection.module.css";
 
@@ -16,15 +16,17 @@ type Props = { subscription: SubscriptionInfo; target: BillingReturn };
 // from AUTO_CARD, which is also the legacy default for an unconfigured tenant.
 export default function CardManagementSection({ subscription, target }: Props) {
   const enrolled = subscription.auto_billing_enrolled === true;
-  const available = subscription.card_registration_available === true;
+  const renewing = hasUpcomingPeriod(subscription);
+  const available = renewing && subscription.card_registration_available === true;
   if (!available && !enrolled && subscription.has_saved_card !== true) return null;
 
-  const terms = available ? registrationTerms(subscription) : null;
+  const terms = renewing && (available || enrolled) ? registrationTerms(subscription) : null;
   return (
     <Cards
       key={[subscription.tenant_code, enrolled, terms?.monthly_total_amount, terms?.next_period_start].join(":")}
       target={target}
       enrolled={enrolled}
+      renewing={renewing}
       available={available}
       terms={terms}
     />
@@ -33,10 +35,11 @@ export default function CardManagementSection({ subscription, target }: Props) {
 
 type Terms = ReturnType<typeof registrationTerms>;
 
-function Cards({ target, enrolled, available, terms }: {
+function Cards({ target, enrolled, renewing, available, terms }: {
   target: BillingReturn;
   enrolled: boolean;
   available: boolean;
+  renewing: boolean;
   terms: Terms;
 }) {
   const client = useQueryClient();
@@ -73,7 +76,7 @@ function Cards({ target, enrolled, available, terms }: {
     const ok = await confirm({
       title: "카드 삭제",
       message: `${card.card_company} ${card.card_number_masked}\n` +
-        (enrolled ? "자동결제가 중단되고 계좌이체로 변경됩니다. 카드를 삭제하시겠습니까?" : "저장된 카드를 삭제하시겠습니까?"),
+        (enrolled && renewing ? "자동결제가 중단되고 계좌이체로 변경됩니다. 카드를 삭제하시겠습니까?" : "저장된 카드를 삭제하시겠습니까?"),
       confirmText: "카드 삭제",
       cancelText: "취소",
       danger: true,
@@ -86,7 +89,7 @@ function Cards({ target, enrolled, available, terms }: {
 
   return (
     <section className={styles.section} aria-label="카드 자동결제">
-      <h3>카드 자동결제{enrolled && " 이용 중"}</h3>
+      <h3>{enrolled && !renewing ? "등록된 카드" : enrolled ? "카드 자동결제 이용 중" : "카드 자동결제"}</h3>
       {cards.isLoading ? <p role="status">카드 정보를 불러오는 중입니다.</p>
         : cards.isError || (enrolled && !active?.length) ? (
           <div role="alert" className={styles.problem}>
@@ -104,9 +107,14 @@ function Cards({ target, enrolled, available, terms }: {
               </div>
             ))}
             {remove.isError && <p role="alert">카드를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
-            {enrolled ? (
-              <p>등록한 카드로 매월 결제합니다. 카드를 삭제하면 계좌이체로 변경됩니다.</p>
-            ) : !available ? (
+            {enrolled && !renewing ? (
+              <p>다음 자동결제 일정이 없습니다. 카드 삭제 시 구독 상태는 변경되지 않습니다.</p>
+            ) : enrolled && terms ? (
+              <>
+                <p><strong>다음 자동결제 {terms.next_period_start} · {formatKRW(terms.monthly_total_amount)}</strong> (부가세 포함)</p>
+                <p>매월 결제합니다. 카드를 삭제하면 계좌이체로 변경됩니다.</p>
+              </>
+            ) : !available && !enrolled ? (
               <p>저장한 카드로 자동결제하지 않습니다. 계좌이체로 납부해 주세요.</p>
             ) : terms ? (
               <>

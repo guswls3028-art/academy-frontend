@@ -84,6 +84,9 @@ owner(전역 관리자 아님), admin/teacher/staff(전역 관리자 표시 있�
   적용일을 확인받고 [토스페이먼츠 SDK](https://docs.tosspayments.com/sdk/v2/js/payment)의
   `requestBillingAuth`로 현재 창에서 인증한다. 등록 시 결제하거나 미납액을
   자동으로 출금하지 않는다. 기존 미납액은 계좌이체 내역에서 확인한다.
+  등록 후에는 같은 기준의 다음 자동결제일과 월 금액을 표시한다. 청구서 생성
+  기준인 `next_billing_at`은 카드 출금일로 사용하지 않는다. 해지 예약, 유예,
+  만료 상태에서는 새 카드 등록과 예정 결제 금액·날짜를 표시하지 않는다.
 - 같은 학원 주소의 `/workspace/billing/card/callback`으로 복귀하면 앱 시작 시
   인증 쿼리를 지운다. 원장의 성공 응답만 `authKey`, `customerKey`, `state`를
   `POST /api/v1/billing/card/register/callback/`에 한 번 보낸다. 성공 후 시작한

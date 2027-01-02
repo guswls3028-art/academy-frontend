@@ -523,13 +523,16 @@ const mobileBilling = "/workspace/mobile/billing";
 async function installCardApi(page: Page) {
   const state = {
     available: true, enrolled: false, saved: false, sdk: 0, deletes: 0,
+    subscriptionStatus: "active", cancelAtEnd: false,
     conflict: false, decline: false, cancel: false, calls: [] as unknown[], callbacks: [] as unknown[],
   };
   const card = { id: 84, is_active: true, card_company: "테스트카드", card_number_masked: "****-****-****-1234" };
   await page.route("**/api/v1/core/subscription/", route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
     return route.fulfill({ json: {
-      subscription_status: "active", subscription_status_display: "활성", is_subscription_active: true,
+      subscription_status: state.subscriptionStatus, subscription_status_display: "활성",
+      is_subscription_active: state.subscriptionStatus !== "expired", cancel_at_period_end: state.cancelAtEnd,
+      next_billing_at: "2028-02-29",
       plan_display: "전체 기능", tenant_name: "테스트 학원", tenant_code: "hakwonplus",
       monthly_total_amount: 198_000, monthly_price: 180_000, subscription_started_at: "2028-02-01",
       subscription_expires_at: "2028-02-29", card_registration_available: state.available,
@@ -597,6 +600,7 @@ for (const [width, path] of [[1100, desktopBilling], [1366, desktopBilling], [39
     const section = page.getByRole("region", { name: "카드 자동결제" });
     const register = section.getByRole("button", { name: "카드 등록", exact: true });
     await expect(section.getByText("2028-03-01부터 매월 198,000원")).toBeVisible();
+    await expect(page.getByText(/^다음 결제( 예정일)?$/)).toHaveCount(0);
     await expect(register).toBeDisabled();
     expect(state.calls).toHaveLength(0);
     expect(state.sdk).toBe(0);
@@ -615,6 +619,8 @@ for (const [width, path] of [[1100, desktopBilling], [1366, desktopBilling], [39
     state.available = false;
     await page.reload();
     await expect(section.getByText("****-****-****-1234")).toBeVisible();
+    await expect(section.getByText("다음 자동결제 2028-03-01 · 198,000원")).toBeVisible();
+    await expect(page.getByText(/^다음 결제( 예정일)?$/)).toHaveCount(0);
     expect(state.callbacks).toHaveLength(1);
     await section.getByRole("button", { name: "카드 삭제" }).click();
     await expect(page.getByText(/계좌이체로 변경됩니다. 카드를 삭제/)).toBeVisible();
@@ -692,4 +698,24 @@ test("원장 외 계정은 카드 준비·인증 콜백을 요청하지 않는�
   expect(new URL(page.url()).search).toBe("");
   expect(state.callbacks).toHaveLength(0);
   expect(state.calls).toHaveLength(0);
+});
+
+test("해지 예약·유예·만료에는 등록 카드를 관리하되 자동결제 예고를 하지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installApi(page);
+  const state = await installCardApi(page);
+  state.enrolled = true;
+  state.saved = true;
+  state.available = false;
+  for (const status of ["active", "grace", "expired"]) {
+    state.subscriptionStatus = status;
+    state.cancelAtEnd = status === "active";
+    await gotoAndSettle(page, BASE + mobileBilling);
+    await expect(page.getByRole("button", { name: "카드 삭제" })).toBeVisible();
+    await expect(page.getByText("다음 자동결제 일정이 없습니다.", { exact: false })).toBeVisible();
+    await expect(page.getByText(/다음 자동결제 2028|다음 결제|카드 자동결제 이용 중/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "카드 등록" })).toHaveCount(0);
+  }
+  expect(state.calls).toHaveLength(0);
+  expect(state.sdk).toBe(0);
 });

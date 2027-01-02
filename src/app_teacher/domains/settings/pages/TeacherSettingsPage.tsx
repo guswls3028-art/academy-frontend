@@ -421,6 +421,9 @@ function BillingSection() {
             {subscription.subscription_started_at?.slice(0, 10)} ~ {subscription.subscription_expires_at?.slice(0, 10) ?? "무제한"}
             {subscription.days_remaining != null && ` (${subscription.days_remaining}일 남음)`}
           </p>
+          {subscription.cancel_at_period_end && subscription.is_subscription_active && (
+            <p className="text-sm mb-2">현재 기간 종료 후 자동 해지 예정</p>
+          )}
           <CardManagementSection subscription={subscription} target="settings" />
           <button type="button" className="text-sm underline py-3" onClick={() => navigate("/workspace/settings/billing")}>
             계좌이체 및 증빙 관리

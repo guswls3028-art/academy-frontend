@@ -136,7 +136,6 @@ export default function BillingPage() {
             />
           )}
           <Row label="결제 방식" value={billingMethodLabel(data)} />
-          {data.next_billing_at && <Row label="다음 결제" value={formatDate(data.next_billing_at)} />}
         </div>
       </Card>
 

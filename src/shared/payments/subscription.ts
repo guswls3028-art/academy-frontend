@@ -32,7 +32,6 @@ export type SubscriptionInfo = {
   days_remaining: number | null;
   billing_email: string;
   billing_mode: string;
-  next_billing_at: string | null;
   cancel_at_period_end: boolean;
   canceled_at: string | null;
   tenant_code: string;
@@ -64,8 +63,12 @@ export async function deleteCard(id: number): Promise<void> {
   await api.delete(`/billing/cards/${id}/`);
 }
 
+export function hasUpcomingPeriod(data: SubscriptionInfo) {
+  return data.is_subscription_active && data.subscription_status === "active" && !data.cancel_at_period_end;
+}
+
 export function billingMethodLabel(data: SubscriptionInfo) {
-  if (data.auto_billing_enrolled === true) return "카드 자동결제";
+  if (data.auto_billing_enrolled === true) return hasUpcomingPeriod(data) ? "카드 자동결제" : "카드 등록됨";
   return data.billing_mode === "INVOICE_REQUEST" ? "계좌이체 청구" : "계좌이체 선택 전";
 }
 
