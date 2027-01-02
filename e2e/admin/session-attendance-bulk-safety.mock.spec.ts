@@ -582,6 +582,14 @@ async function openFirstLessonGuide(page: Page) {
       return route.fallback();
     }
     const json = (data: unknown, status = 200) => route.fulfill({ status, json: data });
+    if (path === `/results/admin/sessions/${SESSION_ID}/work-roster/`) {
+      return json({
+        lecture_id: LECTURE_ID, session_id: SESSION_ID, schedule_id: null, grading: [],
+        unset: state.attendanceStatuses[501] === "PRESENT" ? [] : [
+          { attendance_id: 501, enrollment_id: 3002, student_name: student.name },
+        ],
+      });
+    }
     if (path === "/students/" && searchParams.get("page_size") === "20") {
       source.searches++;
       const results = source.empty || searchParams.get("search") === "없는학생" ? [] : [student];
@@ -641,9 +649,23 @@ for (const width of [1366, 1100, 390]) {
     await guide.screenshot({ path: info.outputPath(`first-lesson-${width}.png`) });
     expect(source.writes).toEqual([]);
     await attendance.click();
+    await page.reload();
+    const work = page.getByRole("region", { name: "차시 업무", exact: true });
+    await expect(work.getByRole("button", { name: /출결 미입력\s*1명/ })).toBeVisible();
+    await work.getByRole("button", { name: "차시 업무 전체 보기" }).click();
+    const list = page.getByRole("dialog", { name: "차시 업무", exact: true });
+    const link = list.getByRole("link", { name: /출결표 열기/ });
+    await expect(link).toHaveCount(1);
+    await expect(link).toContainText("예시학생");
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    expect(source.writes).toEqual([]);
     const present = attendanceOption(page, "예시학생", "현장");
     await present.click();
     await expect.poll(() => state.attendanceStatuses[501]).toBe("PRESENT");
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(work.getByRole("button", { name: /출결 미입력\s*0명/ })).toBeVisible();
     await expect(present).toHaveAttribute("aria-pressed", "true");
     await page.goBack();
     await expect(page).toHaveURL(/\/workspace\/guide\?handbook=teacher&sheet=2$/);

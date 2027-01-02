@@ -905,9 +905,11 @@ export default function AsyncStatusBar({
 
   const pendingCount = displayTasks.filter((t) => t.status === "pending").length;
 
-  // Keep the upload and its live results visible while scans are processing.
+  // Reload rechecks confirmed course imports as pending. Keep polling and manual
+  // access, but don't cover the next screen for a result the user already read.
   const workboxPendingCount = displayTasks.filter(task =>
-    task.status === "pending" && !task.videoUploadBatchId && !task.omrBatch,
+    task.status === "pending" && !task.videoUploadBatchId && !task.omrBatch
+    && !(task.meta?.jobType === "excel_parsing" && task.meta.coursePreviewId && task.meta.courseAcknowledged === true),
   ).length;
   useEffect(() => {
     if (workboxPendingCount > prevPendingCountRef.current) setExpanded(true);

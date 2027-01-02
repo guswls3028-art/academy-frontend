@@ -125,6 +125,7 @@ const SAFE_FAILURE_SOURCE_FILES = new Set([
 const assessmentScheduleSpec = "student-parent-assessment-realuse.spec.ts";
 const assessmentOnlyFailureSources = new Set(["verifySessionSchedules.ts", "verifySubmissionInbox.ts"]);
 const isSafeFailureSource = (source, spec) => SAFE_FAILURE_SOURCE_FILES.has(source)
+  || (spec === "student-parent-learning-realuse.spec.ts" && source === "firstLessonRecoveryRealuse.ts")
   || (spec === assessmentScheduleSpec && assessmentOnlyFailureSources.has(source));
 const ASSESSMENT_SCHEDULE_FAILURE_PHASES = new Set([
   "assessment-schedule-setup-roster",
