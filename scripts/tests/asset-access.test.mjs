@@ -201,7 +201,7 @@ test("preview waits for both private assets before checking session denial exact
   const workflow = readFileSync(new URL("../../.github/workflows/quality-gate.yml", import.meta.url), "utf8").replaceAll("\r", "");
   const probe = workflow.match(/^          for ROLE_MASK in 2 4; do$[\s\S]*?(?=^          OMR=)/m)?.[0];
   assert.ok(probe);
-  function run(first, second, session = "403", cookie = "") {
+  function run(first, second, session = "403", cookie = "", get = "405", getCookie = "") {
     return spawnSync("bash", ["-c", `
       set -euo pipefail
       PREVIEW_URL=https://preview.invalid
@@ -210,8 +210,19 @@ test("preview waits for both private assets before checking session denial exact
       jq() { echo "/assets/$ROLE_MASK.js"; }
       sleep() { :; }
       curl() {
+        if [[ "\${!#}" == "$PREVIEW_URL/__app-session" && " $* " == *" --request GET "* ]]; then
+          [[ " $* " == *" Origin: $PREVIEW_URL "* && " $* " != *"Authorization:"* ]] || return 3
+          echo "GET \${!#}" >&2
+          echo "$GET_COOKIE" > "$SESSION_HEADERS"
+          [[ "$GET" != timeout ]] || return 28
+          if [[ "$GET" == delayed ]]; then
+            if (( ATTEMPT == 1 )); then echo 404; else echo 405; fi
+          else echo "$GET"; fi
+          return
+        fi
         echo "\${!#}" >&2
         if [[ "\${!#}" == "$PREVIEW_URL/__app-session" ]]; then
+          [[ " $* " == *" --request POST "* ]] || return 3
           [[ "$SESSION" != timeout ]] || return 28
           echo "$COOKIE" > "$SESSION_HEADERS"
           echo "$SESSION"
@@ -220,16 +231,31 @@ test("preview waits for both private assets before checking session denial exact
         else echo 403; fi
       }
       ${probe}
-    `], { encoding: "utf8", env: { ...process.env, FIRST: first, SECOND: second, SESSION: session, COOKIE: cookie } });
+    `], { encoding: "utf8", env: { ...process.env, FIRST: first, SECOND: second, SESSION: session, COOKIE: cookie, GET: get, GET_COOKIE: getCookie } });
   }
   const role = mask => `https://preview.invalid/assets/${mask}.js\n`;
   const post = "https://preview.invalid/__app-session\n";
+  const get = "GET " + post;
+  const assets = role(2) + role(4);
   const ready = run("403", "403");
   assert.equal(ready.status, 0, ready.stderr);
-  assert.equal(ready.stderr, role(2) + role(4) + post);
+  assert.equal(ready.stderr, assets + get + post);
   const delayed = run("404", "403");
   assert.equal(delayed.status, 0, delayed.stderr);
-  assert.equal(delayed.stderr, role(2) + role(2) + role(4) + post);
+  assert.equal(delayed.stderr, role(2) + assets + get + post);
+  const lateRoute = run("403", "403", "403", "", "delayed");
+  assert.equal(lateRoute.status, 0, lateRoute.stderr);
+  assert.equal(lateRoute.stderr, assets + get.repeat(2) + post);
+  for (const code of ["404", "200", "302", "401", "403", "503", "timeout"]) {
+    const rejected = run("403", "403", "403", "", code);
+    assert.equal(rejected.status, code === "timeout" ? 28 : 1);
+    assert.equal(rejected.stderr, assets + get.repeat(code === "404" ? 12 : 1));
+  }
+  for (const code of ["405", "delayed"]) {
+    const leaked = run("403", "403", "403", "", code, "Set-Cookie: __Host-academy-app=unexpected");
+    assert.equal(leaked.status, 1);
+    assert.equal(leaked.stderr, assets + get);
+  }
   for (const code of ["404", "200", "302", "401", "503", "timeout"]) {
     const rejected = run("403", "403", code);
     assert.equal(rejected.status, code === "timeout" ? 28 : 1);

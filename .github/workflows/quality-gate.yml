@@ -363,9 +363,26 @@ jobs:
             [[ "$CODE" == 403 ]] || { echo "::error::Private preview asset returned $CODE"; exit 1; }
           done
 
-          # Wait for both private routes above before the single session check.
-          # Exercise the Pages runtime's host lookup. This preview hostname has no tenant.
+          # Same-origin GET hits the method check before any token or tenant lookup.
           SESSION_HEADERS=$(mktemp)
+          DEADLINE=$((SECONDS + 60))
+          for ATTEMPT in {1..12}; do
+            REMAINING=$((DEADLINE - SECONDS))
+            (( REMAINING > 0 )) || break
+            CODE=$(curl --silent --show-error --max-time "$((REMAINING < 15 ? REMAINING : 15))" \
+              --request GET -H "Origin: ${PREVIEW_URL}" --dump-header "$SESSION_HEADERS" \
+              -o /dev/null -w '%{http_code}' "${PREVIEW_URL}/__app-session")
+            if grep -qi '^Set-Cookie: .*academy-' "$SESSION_HEADERS"; then
+              echo "::error::Preview session readiness must not issue an app cookie"
+              exit 1
+            fi
+            if [[ "$CODE" != 404 ]] || (( ATTEMPT == 12 || SECONDS + 5 >= DEADLINE )); then break; fi
+            echo "Waiting for preview session route after 404 (attempt $ATTEMPT)"
+            sleep 5
+          done
+          [[ "$CODE" == 405 ]] || { echo "::error::Preview session GET returned $CODE"; exit 1; }
+
+          # Exercise host lookup exactly once. This preview hostname has no tenant.
           CODE=$(curl --silent --show-error --max-time 15 --request POST \
             -H "Origin: ${PREVIEW_URL}" -H 'Authorization: Bearer invalid.qa.probe' \
             -H 'X-Tenant-Code: hakwonplus' --dump-header "$SESSION_HEADERS" \
