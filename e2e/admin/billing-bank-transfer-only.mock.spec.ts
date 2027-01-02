@@ -600,6 +600,8 @@ for (const [width, path] of [[1100, desktopBilling], [1366, desktopBilling], [39
     const section = page.getByRole("region", { name: "카드 자동결제" });
     const register = section.getByRole("button", { name: "카드 등록", exact: true });
     await expect(section.getByText("2028-03-01부터 매월 198,000원")).toBeVisible();
+    await expect(section.getByText(/등록 시에는 결제되지 않습니다. 미납액이 있다면/)).toBeVisible();
+    await expect(section.getByText("등록한 카드를 삭제하면 자동결제가 중단됩니다.")).toBeVisible();
     await expect(page.getByText(/^다음 결제( 예정일)?$/)).toHaveCount(0);
     await expect(register).toBeDisabled();
     expect(state.calls).toHaveLength(0);

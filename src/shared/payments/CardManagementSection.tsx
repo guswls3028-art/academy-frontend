@@ -119,7 +119,8 @@ function Cards({ target, enrolled, renewing, available, terms }: {
             ) : terms ? (
               <>
                 <p><strong>{terms.next_period_start}부터 매월 {formatKRW(terms.monthly_total_amount)}</strong> (부가세 포함)</p>
-                <p>등록 시 결제되지 않습니다. 기존 미납액은 계좌이체로 납부해 주세요.</p>
+                <p>등록 시에는 결제되지 않습니다. 미납액이 있다면 계좌이체로 납부해 주세요.</p>
+                <p>등록한 카드를 삭제하면 자동결제가 중단됩니다.</p>
                 <div className={styles.actions}>
                   <label>
                     <input type="checkbox" checked={consented} disabled={busy}
