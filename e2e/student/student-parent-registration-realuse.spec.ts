@@ -114,6 +114,14 @@ async function saveRegistration(page: Page, confirmation: Locator, row: ReturnTy
 }
 
 async function proveFamily(page: Page, request: APIRequestContext, family: QaFamily, width = 390) {
+  if (family.scenarioKey === "no-phone") {
+    const saved = await expectApi<{ school_type: string; elementary_school: string | null; grade: number }>(
+      request, "GET", `/students/${family.students[0].id}/`, admin,
+    );
+    expect(saved.school_type).toBe("ELEMENTARY");
+    expect(saved.elementary_school).toBeFalsy();
+    expect(saved.grade).toBe(6);
+  }
   for (const role of ["student", "parent"] as const) {
     const student = family.students[0];
     const username = role === "student" ? student.ps_number : family.parentPhone;
@@ -274,6 +282,7 @@ test("no phone: mandatory selection and short-input failures recover to a succes
   page.on("request", (r) => { if (r.method() === "POST" && /\/api\/v1\/students\/$/.test(r.url())) posts += 1; });
   const row = fixture("no-phone");
   let confirmation = await openRegistration(page, row, false);
+  await expect(confirmation.getByText("초등 · 6학년", { exact: true })).toBeVisible();
   await expect(confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByLabel("전화번호 뒤 4자리", { exact: true })).toBeDisabled();
   await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
   await expect(confirmation.getByText("학생 비밀번호 방식을 선택해 주세요.", { exact: true })).toBeVisible();
@@ -288,15 +297,7 @@ test("no phone: mandatory selection and short-input failures recover to a succes
   confirmation = page.getByRole("alertdialog", { name: "학생 등록 최종 확인" });
   await expect(confirmation.locator('input[type="radio"]:checked')).toHaveCount(0);
   await choose(confirmation, "학생", "fixed"); await choose(confirmation, "학부모", "fixed");
-  await expect(confirmation.getByText("초등 · 6학년", { exact: true })).toBeVisible();
-  const family = await saveRegistration(page, confirmation, row, "fixed", false);
-  const saved = await expectApi<{ school_type: string; elementary_school: string | null; grade: number }>(
-    request, "GET", `/students/${family.students[0].id}/`, admin,
-  );
-  expect(saved.school_type).toBe("ELEMENTARY");
-  expect(saved.elementary_school).toBeFalsy();
-  expect(saved.grade).toBe(6);
-  await proveFamily(page, request, family);
+  await proveFamily(page, request, await saveRegistration(page, confirmation, row, "fixed", false));
   expect(posts).toBe(1);
 });
 

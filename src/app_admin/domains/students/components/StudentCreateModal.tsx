@@ -551,7 +551,7 @@ export default function StudentCreateModal({
         onChange={(v) => { setSubmitError(""); setForm((p) => ({ ...p, studentPhone: v })); }}
         disabled={busy}
         blockClassName="modal-phone-block"
-        inputClassName="modal-phone-block-input"
+        inputClassName={styles.phoneInput}
         aria-label="학생 전화"
       />
     </div>
@@ -661,32 +661,38 @@ export default function StudentCreateModal({
 
           <div className={styles.primaryFields}>
             <div className={`modal-form-row modal-form-row--1-auto ${styles.nameRow}`}>
-              <input
-                name="name"
-                placeholder="이름"
-                aria-label="이름"
-                aria-required="true"
-                value={form.name ?? ""}
-                onChange={handleChange}
-                className={`ds-input ${styles.nameInput}`}
-                data-required="true"
-                data-invalid={!String(form.name || "").trim() ? "true" : "false"}
-                disabled={busy}
-                autoFocus
-              />
-              <div className={`modal-actions-inline ${styles.genderActions}`}>
-                {[{ key: "M", label: "남자" }, { key: "F", label: "여자" }].map((g) => (
-                  <button
-                    key={g.key}
-                    type="button"
-                    className={`student-gender-btn student-gender-btn--${g.key === "M" ? "m" : "f"}${form.gender === g.key ? " is-selected" : ""}`}
-                    aria-pressed={form.gender === g.key}
-                    onClick={() => setForm((p) => ({ ...p, gender: g.key }))}
-                    disabled={busy}
-                  >
-                    {g.label}
-                  </button>
-                ))}
+              <label>
+                <span className="modal-phone-label">이름 (필수)</span>
+                <input
+                  name="name"
+                  placeholder="이름"
+                  aria-label="이름"
+                  aria-required="true"
+                  value={form.name ?? ""}
+                  onChange={handleChange}
+                  className={`ds-input ${styles.nameInput}`}
+                  data-required="true"
+                  data-invalid={!String(form.name || "").trim() ? "true" : "false"}
+                  disabled={busy}
+                  autoFocus
+                />
+              </label>
+              <div role="group" aria-label="성별 (선택)">
+                <span className="modal-phone-label">성별 (선택)</span>
+                <div className={`modal-actions-inline ${styles.genderActions}`}>
+                  {[{ key: "M", label: "남자" }, { key: "F", label: "여자" }].map((g) => (
+                    <button
+                      key={g.key}
+                      type="button"
+                      className={`student-gender-btn student-gender-btn--${g.key === "M" ? "m" : "f"}${form.gender === g.key ? " is-selected" : ""}`}
+                      aria-pressed={form.gender === g.key}
+                      onClick={() => setForm((p) => ({ ...p, gender: p.gender === g.key ? "" : g.key }))}
+                      disabled={busy}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
             {jsw && <NoStudentPhone checked={noPhone} disabled={busy} onChange={checked => {
@@ -703,7 +709,7 @@ export default function StudentCreateModal({
                   onChange={(v) => { setSubmitError(""); setForm((p) => ({ ...p, parentPhone: v })); }}
                   disabled={busy}
                   blockClassName="modal-phone-block"
-                  inputClassName="modal-phone-block-input"
+                  inputClassName={styles.phoneInput}
                   data-invalid={String(form.parentPhone ?? "").trim().length > 0 && String(form.parentPhone ?? "").trim().length !== 11}
                   aria-label="학부모 전화"
                 />
@@ -727,7 +733,7 @@ export default function StudentCreateModal({
                 disabled={busy}
               />
               <p id={loginHintId} className="modal-phone-desc">
-                비우면 학생 전화번호를 아이디로 사용합니다. 번호가 없으면 자동 부여됩니다.
+                비우면 학생 전화번호를 아이디로 사용하고, 번호가 없으면 자동으로 정합니다.
               </p>
             </div>
           </div>
