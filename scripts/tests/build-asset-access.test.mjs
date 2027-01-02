@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { classifyAssets, staticAssetRoutes } from "../asset-access.mjs";
+import { classifyAssets, staticAssetRoutes, startupChunk } from "../asset-access.mjs";
 
 function asset(entry, dependencies = [], lazy = []) {
   return { entry, modules: entry ? [entry] : [], dependencies, lazy };
@@ -53,6 +53,30 @@ test("unclassified files, missing imports and role UI accidentally merged into a
 });
 
 
+test("startup groups preserve exact role boundaries and cannot introduce import cycles", () => {
+  const family = "app_student/shared/hooks/useLearningClock.ts";
+  const staff = "core/navigation/workspaceSections.ts";
+  const common = "shared/utils/mediaQueryListener.ts";
+  assert.equal(startupChunk("C:\\build\\src\\" + family), "family-home");
+  assert.equal(startupChunk("/build/src/" + staff), "staff-overview");
+  assert.equal(startupChunk("/build/src/" + common), "school-shell");
+  assert.equal(startupChunk("/build/src/app_student/app/StudentRouter.tsx"), null);
+  const nodes = new Map([
+    ["root", asset("main.tsx", [], ["home", "admin"])],
+    ["home", asset("app_student/app/StudentRouter.tsx", ["family", "common"])],
+    ["admin", asset("app_admin/app/AdminRouter.tsx", ["staff", "common"])],
+    ["family", asset(family)], ["staff", asset(staff)], ["common", asset(common)],
+  ]);
+  assert.deepEqual(classifyAssets(nodes, ["root"]), {
+    "/root": 1, "/family": 4, "/home": 4, "/admin": 2, "/staff": 2, "/common": 6,
+  });
+  for (const file of ["family", "staff", "common"]) {
+    assert.throws(() => classifyAssets(nodes, ["root", file]), /Startup audience changed/);
+  }
+  nodes.get("family").dependencies.push("home");
+  assert.throws(() => classifyAssets(nodes, ["root"]), /Startup import cycle/);
+});
+
 test("Pages skips Functions only for this build's literal public files and fixed static endpoints", () => {
   const names = ["entry.js", "legacy.js", "public.css", "staff.js", "family.js", "admin.js", "shared.js",
     "publish.js", "bad*.js", "x".repeat(95) + ".js"];
@@ -67,13 +91,15 @@ test("Pages skips Functions only for this build's literal public files and fixed
   assert.deepEqual(result.routes.include, ["/*"]);
   const files = ["/assets/entry.js", "/assets/legacy.js", "/assets/public.css"];
   assert.deepEqual(result.routes.exclude, [
-    "/omr-sheet", "/omr-sheet.html", "/version.json", "/sw.js", "/teacher-sw.js", "/student-sw.js", ...files,
+    "/omr-sheet", "/omr-sheet.html", "/version.json", "/sw.js", "/teacher-sw.js", "/student-sw.js", "/pwa-navigation.js", ...files,
   ]);
   assert.ok(result.headers.startsWith(headers.trimEnd()));
   for (const file of files) {
     assert.ok(result.headers.includes(file + "\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n"));
   }
   assert.match(headers, /\/version\.json\s+Cache-Control: no-store/);
+  assert.match(headers, /^\/pwa-navigation\.js\s+Cache-Control: no-cache$/m);
+  assert.match(readFileSync("public/_redirects", "utf8"), /^\/pwa-navigation\.js\s+\/pwa-navigation\.js\s+200$/m);
   assert.match(headers, /^\/student-sw\.js\s+Cache-Control: no-cache\s+Service-Worker-Allowed: \/student\/$/m);
   assert.match(readFileSync("public/_redirects", "utf8"), /^\/student-sw\.js\s+\/student-sw\.js\s+200$/m);
   assert.match(headers, /\/assets\/\*\s+Cache-Control: private, no-store/);
