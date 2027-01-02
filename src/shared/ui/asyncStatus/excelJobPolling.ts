@@ -202,6 +202,8 @@ export function pollExcelJob(
         const created = Number(result?.created ?? 0);
         const total = Number(result?.total ?? 0);
         const rawCreatedRows = Array.isArray(result?.created_rows) ? result.created_rows : [];
+        const updated = !course && Array.isArray(result?.updated) ? result.updated : undefined;
+        const duplicateLabel = updated ? "정보 유지" : "이미 등록된 학생";
         const rawDuplicateRows = Array.isArray(result?.duplicates) ? result.duplicates : [];
         const rawRestoredRows = Array.isArray(result?.restored) ? result.restored : [];
         const rawFailedRows = Array.isArray(result?.failed) ? result.failed : [];
@@ -226,7 +228,8 @@ export function pollExcelJob(
           const parts: string[] = [];
           if (course) parts.push("수강 추가 " + course.enrolled + "명");
           if (created > 0) parts.push(`신규 등록 ${created}명`);
-          if (!course && duplicateCount > 0) parts.push(`이미 등록된 학생 ${duplicateCount}명`);
+          if (updated) parts.push(`정보 갱신 ${updated.length}명`);
+          if (!course && duplicateCount > 0) parts.push(`${duplicateLabel} ${duplicateCount}명`);
           if (course?.already) parts.push("이미 수강 " + course.already + "명");
           if (restoredCount > 0) parts.push(`복원 ${restoredCount}명`);
           if (failedCount > 0) parts.push(`실패 ${failedCount}명`);
@@ -240,6 +243,8 @@ export function pollExcelJob(
             course,
             total: Number.isFinite(total) && total >= 0 ? Math.floor(total) : 0,
             createdCount: Number.isFinite(created) && created >= 0 ? Math.floor(created) : 0,
+            updatedCount: updated?.length,
+            updatedRows: importResultRows(updated),
             duplicateCount,
             restoredCount,
             failedCount,
@@ -252,9 +257,9 @@ export function pollExcelJob(
           if (restoredCount > 0) {
             feedback.success(`삭제 대기중인 학생 ${restoredCount}명이 모두 복원되었습니다.`);
           }
-          if (!course && (duplicateCount > 0 || failedCount > 0)) {
+          if (!course && ((!updated && duplicateCount > 0) || failedCount > 0)) {
             const msgs: string[] = [];
-            if (duplicateCount > 0) msgs.push(`이미 등록된 학생 ${duplicateCount}명`);
+            if (duplicateCount > 0) msgs.push(`${duplicateLabel} ${duplicateCount}명`);
             if (failedCount > 0) msgs.push(`실패 ${failedCount}명`);
             feedback.warning(`학생 등록 결과: ${msgs.join(", ")}. 정상 행 처리는 완료되었습니다.`);
           }
@@ -293,7 +298,7 @@ export function pollExcelJob(
             }
           }
         }
-        const hasHandledRow = created + duplicateCount + restoredCount > 0;
+        const hasHandledRow = created + (updated?.length ?? 0) + duplicateCount + restoredCount > 0;
         asyncStatusStore.completeTask(
           taskId,
           failedCount > 0 && !hasHandledRow ? "error" : "success",

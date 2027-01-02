@@ -7,14 +7,12 @@ import {
   fetchStudentCustomFields as fetchCanonicalStudentCustomFields,
   mapStudent,
   sendStudentAccountGuidance,
-  uploadStudentBulkFromExcel,
 } from "@/shared/api/contracts/students";
 import type {
   ClientStudent,
   ClientStudentTag,
   StudentCustomFieldValues,
 } from "@/shared/api/contracts/students";
-import type { RegistrationPasswordChoice } from "@/shared/product/students/RegistrationPasswordConfirmation";
 import {
   fetchAdminStudentGrades,
   type StudentExamGrade,
@@ -204,13 +202,7 @@ export async function exportStudentsExcel() {
 }
 
 /* ─── 엑셀 벌크 업로드 ─── */
-export async function uploadStudentBulkExcel(
-  file: File,
-  passwordSettings: RegistrationPasswordChoice,
-  worksheetName: string,
-) {
-  return uploadStudentBulkFromExcel(file, passwordSettings, worksheetName);
-}
+export { uploadStudentBulkFromExcel as uploadStudentBulkExcel } from "@/shared/api/contracts/students";
 
 /* ─── 학생 삭제 (soft delete) ─── */
 export async function deleteStudent(studentId: number) {

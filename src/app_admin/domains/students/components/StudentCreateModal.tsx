@@ -6,6 +6,8 @@ import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { phoneReviewItems } from "@/shared/product/students/studentPhoneNotes";
+import type { ExistingStudentMode } from "@/shared/api/contracts/students";
+import { ExistingStudentOptions } from "@/shared/product/students/ExistingStudentOptions";
 import { StudentExcelReview } from "./StudentExcelReview";
 import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import { FiChevronDown, FiInfo } from "react-icons/fi";
@@ -30,6 +32,7 @@ import {
   downloadStudentExcelTemplate,
   parseStudentExcel,
   studentExcelPasswordOptions,
+  existingStudentReview,
   type ParseStudentExcelResult,
 } from "../excel/studentExcel";
 import { asyncStatusStore } from "@/shared/ui/asyncStatus";
@@ -132,6 +135,7 @@ export default function StudentCreateModal({
   const [noPhone, setNoPhone] = useState(false);
   const confirmPasswords = useRegistrationPasswordConfirmation();
   const chooseWorksheet = useChooseStudentWorksheet();
+  const [existingStudentMode, setExistingStudentMode] = useState<ExistingStudentMode>("keep");
   const confirmationInFlightRef = useRef(false);
   const excelReadVersionRef = useRef(0);
   const excelSubmissionRef = useRef(false);
@@ -171,6 +175,7 @@ export default function StudentCreateModal({
   async function handleExcelFileSelect(file: File) {
     if (busy) return;
     const readVersion = ++excelReadVersionRef.current;
+    setExistingStudentMode("keep");
     setBusy(true);
     setSelectedExcelFile(null);
     setParsedExcel(null);
@@ -463,6 +468,7 @@ export default function StudentCreateModal({
           { label: "명단 시트", value: parsedExcel.worksheetName },
           { label: "전체 행", value: `${parsedExcel.rows.length + (parsedExcel.issues?.length ?? 0)}명` },
           { label: "등록 요청", value: `${eligibleCount}명`, tone: "accent" },
+          existingStudentReview(existingStudentMode),
           ...phoneReviewItems(parsedExcel.phoneNotes),
           ...(parsedExcel.issues?.length ? [{ label: "입력 오류", value: `${parsedExcel.issues.length}명 · 해당 행은 등록되지 않습니다`, tone: "warning" as const }] : []),
         ],
@@ -483,6 +489,7 @@ export default function StudentCreateModal({
         selectedExcelFile,
         passwordChoice,
         parsedExcel.worksheetName,
+        existingStudentMode,
       );
       if (!job_id) {
         feedback.error("작업 ID를 받지 못했습니다. 다시 시도해 주세요.");
@@ -496,7 +503,7 @@ export default function StudentCreateModal({
         { expectsCredentialDownload: passwordChoice.initialPasswordMode === "random" },
       );
       feedback.success(
-        "등록 요청을 받았습니다. 작업박스에서 신규·기존·확인 필요 인원을 확인해 주세요.",
+        "등록 요청을 받았습니다. 작업박스에서 학생별 처리 결과를 확인해 주세요.",
       );
       onSuccess();
       onClose();
@@ -592,7 +599,10 @@ export default function StudentCreateModal({
                   showCheck={false}
                   title="엑셀 업로드"
                   desc="여러 명 한 번에 등록"
-                  onClick={() => setMode("excel")}
+                  onClick={() => {
+                    setExistingStudentMode("keep");
+                    setMode("excel");
+                  }}
                   ariaLabel="엑셀 업로드"
                 />
               </div>
@@ -901,6 +911,9 @@ export default function StudentCreateModal({
               </div>
             )}
 
+            {parsedExcel?.rows.length ? (
+              <ExistingStudentOptions value={existingStudentMode} onChange={setExistingStudentMode} disabled={busy} />
+            ) : null}
             {parsedExcel && <StudentExcelReview parsedExcel={parsedExcel} />}
           </section>
 
@@ -923,8 +936,8 @@ export default function StudentCreateModal({
               기존 학생을 이렇게 확인합니다
             </div>
             <ul>
-              <li>학생 전화번호가 있으면 같은 번호의 기존 학생을 먼저 찾습니다.</li>
-              <li>번호가 없거나 다르면 <strong>이름 전체 + 학부모 전화번호</strong>로 확인합니다.</li>
+              <li>학생 전화번호 또는 <strong>이름 전체 + 학부모 전화번호</strong>로 확인합니다.</li>
+              <li>갱신할 때 이름이나 연락처가 일치하지 않거나 대상이 여러 명이면 해당 행은 제외합니다.</li>
               <li><strong>김지우a·김지우1·괄호 표기도 이름 그대로</strong>이며, 형제·자매는 학부모 번호가 같아도 됩니다.</li>
             </ul>
           </aside>

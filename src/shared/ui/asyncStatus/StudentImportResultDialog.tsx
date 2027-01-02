@@ -68,7 +68,10 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
   const course = result.course;
   const isEnrollment = result.kind === "enrollment";
   const preservedCount = result.withdrawnSessionPreservedCount ?? 0;
-  const successfulCount = result.createdCount + result.restoredCount;
+  const isUpdate = result.updatedCount !== undefined;
+  const updatedRows = result.updatedRows ?? [];
+  const updatedCount = result.updatedCount ?? 0;
+  const successfulCount = result.createdCount + result.restoredCount + updatedCount;
   const hasCreatedCountWithoutRows = result.createdCount > result.createdRows.length;
 
   return (
@@ -108,7 +111,8 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
             )}
             {!isEnrollment && !course && <SummaryCard label="복원" value={result.restoredCount} tone="neutral" />}
             {course && <SummaryCard label="이미 수강" value={course.already} tone="existing" />}
-            {!isEnrollment && !course && <SummaryCard label="이미 등록" value={result.duplicateCount} tone="existing" />}
+            {isUpdate && <SummaryCard label="정보 갱신" value={updatedCount} tone="created" />}
+            {!isEnrollment && !course && <SummaryCard label={isUpdate ? "정보 유지" : "이미 등록"} value={result.duplicateCount} tone="existing" />}
             <SummaryCard label="확인 필요" value={result.failedCount} tone="failed" />
           </div>
 
@@ -130,14 +134,14 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
                   <CheckCircle2 aria-hidden size={18} />
                 </span>
                 <span>
-                  <strong id="student-import-success-title">{course ? "신규 학생 수강 추가" : "등록 완료"}</strong>
-                  <small>{course ? "학생 명부에 새로 등록" : isEnrollment ? "기존 수강을 포함한 학생 수" : "새 계정과 복원된 계정"}</small>
+                  <strong id="student-import-success-title">{course ? "신규 학생 수강 추가" : isUpdate ? "등록·갱신 완료" : "등록 완료"}</strong>
+                  <small>{course ? "학생 명부에 새로 등록" : isEnrollment ? "기존 수강을 포함한 학생 수" : isUpdate ? "신규·복원·정보 갱신" : "새 계정과 복원된 계정"}</small>
                 </span>
                 <b>{successfulCount.toLocaleString()}명</b>
               </header>
               <div className={styles.listViewport}>
-                {result.createdRows.length === 0 && result.restoredRows.length === 0 ? (
-                  <EmptyRows>{successfulCount > 0 ? "처리 건수는 확인되었으나 행별 상세 목록이 제공되지 않았습니다." : "등록되거나 복원된 학생이 없습니다."}</EmptyRows>
+                {result.createdRows.length === 0 && result.restoredRows.length === 0 && updatedRows.length === 0 ? (
+                  <EmptyRows>{successfulCount > 0 ? "처리 건수는 확인되었으나 행별 상세 목록이 제공되지 않았습니다." : isUpdate ? "등록되거나 갱신된 학생이 없습니다." : "등록되거나 복원된 학생이 없습니다."}</EmptyRows>
                 ) : (
                   <ul className={styles.rows}>
                     {result.createdRows.map((item, index) => {
@@ -151,6 +155,9 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
                         />
                       );
                     })}
+                    {updatedRows.map((item, index) => (
+                      <ResultRow key={index} item={item} badge="갱신" tone="created" />
+                    ))}
                     {result.restoredRows.map((item, index) => (
                       <ResultRow key={`restored-${item.row}-${index}`} item={item} badge="복원" tone="restored" />
                     ))}
@@ -159,6 +166,11 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
                 {hasCreatedCountWithoutRows && (
                   <p className={styles.legacyNote}>
                     {isEnrollment ? "수강 등록" : "신규"} 전체 {result.createdCount.toLocaleString()}명 중 {result.createdRows.length.toLocaleString()}명 표본을 표시합니다.
+                  </p>
+                )}
+                {updatedCount > updatedRows.length && (
+                  <p className={styles.legacyNote}>
+                    갱신 전체 {updatedCount.toLocaleString()}명 중 {updatedRows.length.toLocaleString()}명 표본을 표시합니다.
                   </p>
                 )}
                 {result.restoredCount > result.restoredRows.length && (
@@ -175,18 +187,18 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
                   <UsersRound aria-hidden size={18} />
                 </span>
                 <span>
-                  <strong id="student-import-existing-title">{course ? "기존 학생 수강 추가" : "이미 등록된 학생"}</strong>
-                  <small>기존 계정은 변경하지 않음</small>
+                  <strong id="student-import-existing-title">{course ? "기존 학생 수강 추가" : isUpdate ? "정보 유지" : "이미 등록된 학생"}</strong>
+                  <small>{isUpdate ? "바뀐 항목이 없는 학생" : "기존 계정은 변경하지 않음"}</small>
                 </span>
                 <b>{result.duplicateCount.toLocaleString()}명</b>
               </header>
               <div className={styles.listViewport}>
                 {result.duplicateRows.length === 0 ? (
-                  <EmptyRows>{result.duplicateCount > 0 ? "중복 건수는 확인되었으나 행별 상세 목록이 제공되지 않았습니다." : course ? "추가된 기존 학생이 없습니다." : "중복으로 확인된 학생이 없습니다."}</EmptyRows>
+                  <EmptyRows>{result.duplicateCount > 0 ? "중복 건수는 확인되었으나 행별 상세 목록이 제공되지 않았습니다." : course ? "추가된 기존 학생이 없습니다." : isUpdate ? "정보를 그대로 유지한 학생이 없습니다." : "중복으로 확인된 학생이 없습니다."}</EmptyRows>
                 ) : (
                   <ul className={styles.rows}>
                     {result.duplicateRows.map((item, index) => (
-                      <ResultRow key={`duplicate-${item.row}-${index}`} item={item} badge="기존" tone="existing" />
+                      <ResultRow key={`duplicate-${item.row}-${index}`} item={item} badge={isUpdate ? "유지" : "기존"} tone="existing" />
                     ))}
                   </ul>
                 )}
@@ -233,7 +245,7 @@ export default function StudentImportResultDialog({ result, onClose }: Props) {
               <RotateCcw aria-hidden size={16} />
               {isEnrollment || course
                 ? "제외된 행의 입력과 학생 명부를 확인한 뒤 해당 행만 다시 업로드해 주세요. 완료된 수강 등록은 유지됩니다."
-                : "실패한 행만 수정해 다시 업로드해도 이미 등록된 학생 정보는 덮어쓰지 않습니다."}
+                : "실패한 행만 수정해 다시 올리세요. 기존 학생 정보를 바꾸려면 갱신을 다시 선택하세요."}
             </div>
           )}
         </div>
