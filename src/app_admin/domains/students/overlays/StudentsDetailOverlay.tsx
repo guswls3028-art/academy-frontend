@@ -1,4 +1,5 @@
 import { useJeongseongwonProgram } from "@/shared/program";
+import { schoolNameOrLevel } from "@/shared/product/students/schoolLevel";
 import StudentRemovalDialog from "@/shared/product/students/StudentRemovalDialog";
 // PATH: src/app_admin/domains/students/overlays/StudentsDetailOverlay.tsx
 // 학생 상세 팝업 — URL/뒤로가기를 유지하면서 현재 업무 화면 위에 표시
@@ -342,6 +343,7 @@ function StudentDetailContent({
     );
   }
 
+  const schoolDisplay = schoolNameOrLevel(student);
   const studentTagIds = new Set(student.tags.map((tag) => tag.id));
   const availableTags = tags?.filter((tag) => !studentTagIds.has(tag.id)) ?? [];
 
@@ -398,7 +400,7 @@ function StudentDetailContent({
                     {student.name}
                   </h1>
                   <p className={styles.schoolSummary}>
-                    {[student.school, student.grade != null ? student.grade + "학년" : null, student.schoolClass ? student.schoolClass + "반" : null].filter(Boolean).join(" · ") || "학교 정보 미등록"}
+                    {[schoolDisplay, student.grade != null ? student.grade + "학년" : null, student.schoolClass ? student.schoolClass + "반" : null].filter(Boolean).join(" · ") || "학교 정보 미등록"}
                   </p>
                   <div className={styles.identityMeta}>
                     <Badge tone={student.active ? "success" : "muted"} size="sm">{student.active ? "관리 중" : "관리 제외"}</Badge>
@@ -506,7 +508,7 @@ function StudentDetailContent({
                 <details className={"ds-overlay-sidebar-section " + profileStyles.accountHistory}>
                   <summary className="ds-overlay-sidebar-section__title">학생 기본 정보</summary>
                   <div className="ds-overlay-info-rows">
-                    {student.school && <InfoRow label="학교" value={student.school} />}
+                    {schoolDisplay && <InfoRow label={student.school ? "학교" : "학교급"} value={schoolDisplay} />}
                     {student.schoolType === "HIGH" && student.originMiddleSchool && (
                       <InfoRow label="출신중학교" value={student.originMiddleSchool} />
                     )}

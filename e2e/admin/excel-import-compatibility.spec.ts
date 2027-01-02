@@ -5,7 +5,7 @@ import { File as NodeFile } from "node:buffer";
 import { expect, test } from "../fixtures/strictTest";
 import { loadImportWorkbook, MAX_IMPORT_BYTES } from "../../src/shared/utils/excelImport";
 import { readFirstWorksheetRows } from "../../src/shared/utils/excelWorkbook";
-import { parseStudentExcel, studentExcelPasswordOptions } from "../../src/shared/product/students/studentExcel";
+import { parseStudentExcel, schoolLevelSummary, studentExcelPasswordOptions } from "../../src/shared/product/students/studentExcel";
 import { normalizeExcelPhone } from "../../src/shared/utils/excelPhone";
 import { readWorksheetRows } from "../../src/shared/utils/excelWorkbook";
 
@@ -139,6 +139,34 @@ const WORKBOOK_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spr
 const HANCOM_XLSX_MIME = "application/haansoftxlsx";
 const MAX_OOXML_XML_MEMBER_CHARS = 16 * 1024 * 1024;
 const MAX_OOXML_XML_TOTAL_CHARS = 32 * 1024 * 1024;
+
+test("학교명이 없는 초등 영재반도 학교급을 보존하고 중·고등 학년 오류는 그대로 알린다", async () => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("명단");
+  sheet.addRows([
+    ["이름", "학부모 전화", "학교급", "학교", "학년"],
+    ["저학년", "01070000001", "초등", "", 2],
+    ["고학년", "01070000002", "", "", "６학년"],
+    ["기존명단", "01070000003", "", "", 3],
+    ["중등오류", "01070000004", "중등", "", 4],
+    ["고등오류", "01070000005", "HIGH", "", 5],
+    ["학교우선", "01070000006", "고등", "가상초", 6],
+    ["영문유형", "01070000007", "ELEMENTARY", "", 1],
+    ["학교명모호", "01070000008", "", "가상학교", 6],
+    ["유형오류", "01070000009", "초증", "", 6],
+    ["학년오류", "01070000010", "", "", 7],
+    ["중학생", "01070000011", "중등", "", 2],
+  ]);
+  const parsed = await parseStudentExcel(new NodeFile(
+    [await workbook.xlsx.writeBuffer()], "초중고.xlsx",
+  ) as unknown as File);
+  expect(parsed.rows.map(({ schoolType, grade, school }) => [schoolType, grade, school])).toEqual([
+    ["ELEMENTARY", "2", ""], ["ELEMENTARY", "6", ""], ["HIGH", "3", ""],
+    ["ELEMENTARY", "6", "가상초"], ["ELEMENTARY", "1", ""], ["MIDDLE", "2", ""],
+  ]);
+  expect(parsed.issues?.map((issue) => issue.row)).toEqual([5, 6, 9, 10, 11]);
+  expect(schoolLevelSummary(parsed.rows)).toBe("초등 4명 · 중등 1명 · 고등 1명");
+});
 
 test("학생 내보내기 학년·성별을 다시 읽고 잘못된 행은 수정 후 복구한다", async () => {
   const workbook = new ExcelJS.Workbook();

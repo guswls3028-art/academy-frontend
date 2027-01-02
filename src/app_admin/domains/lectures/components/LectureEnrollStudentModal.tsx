@@ -1,3 +1,4 @@
+import { schoolNameOrLevel } from "@/shared/product/students/schoolLevel";
 import { useJeongseongwonProgram } from "@/shared/program";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -247,7 +248,7 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
                           aria-label={`${student.name} 선택`} onChange={() => toggle(student)} />
                         <span id={`lecture-student-identity-${student.id}`} className="lecture-enroll-picker__identity">
                           <strong>{student.name}</strong>
-                          <span>{student.school || "학교 정보 없음"}{student.grade ? <> · <span className="lecture-enroll-picker__grade">{student.grade}학년</span></> : null}</span>
+                          <span>{schoolNameOrLevel(student) || "학교 정보 없음"}{student.grade ? <> · <span className="lecture-enroll-picker__grade">{student.grade}학년</span></> : null}</span>
                         </span>
                         <span id={`lecture-student-contact-${student.id}`} className="lecture-enroll-picker__contact">
                           <span>학부모 {formatPhone(student.parentPhone) || "—"}</span>
@@ -276,7 +277,7 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
                 {[...selected.values()].map((student) => <li key={student.id}>
                   <div className="lecture-enroll-picker__selected-student">
                     <strong>{student.name}</strong>
-                    <span>{[student.school, student.grade && `${student.grade}학년`].filter(Boolean).join(" · ") || "학교 정보 없음"}</span>
+                    <span>{[schoolNameOrLevel(student), student.grade && `${student.grade}학년`].filter(Boolean).join(" · ") || "학교 정보 없음"}</span>
                   </div>
                   <div className="lecture-enroll-picker__selected-contacts">
                     <span>학생 <bdi>{student.studentPhone ? formatPhone(student.studentPhone) : studentFirst && student.parentPhone ? "학부모 번호로 대체" : "번호 없음"}</bdi>{notice.choices.student_notice === "skip" && <small>발송 안 함</small>}</span>
@@ -284,7 +285,7 @@ function LectureStudentPicker({ lectureId, initialSearch = "", onClose, onSucces
                   </div>
                   <button type="button" disabled={selectionLocked}
                     title={`${student.name} 선택 해제`}
-                    aria-label={`${student.name}, ${student.school || "학교 정보 없음"}, 학부모 ${student.parentPhone ? formatPhone(student.parentPhone) : "연락처 없음"} 선택 해제`} onClick={() => {
+                    aria-label={`${student.name}, ${schoolNameOrLevel(student) || "학교 정보 없음"}, 학부모 ${student.parentPhone ? formatPhone(student.parentPhone) : "연락처 없음"} 선택 해제`} onClick={() => {
                       setSelected((previous) => { const next = new Map(previous); next.delete(student.id); return next; });
                       setSelectionMessage("");
                     }}><span aria-hidden>×</span></button>

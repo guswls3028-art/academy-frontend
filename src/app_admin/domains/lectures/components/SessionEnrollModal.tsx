@@ -1,3 +1,4 @@
+import { schoolNameOrLevel } from "@/shared/product/students/schoolLevel";
 import { useJeongseongwonProgram } from "@/shared/program";
 // PATH: src/app_admin/domains/lectures/components/SessionEnrollModal.tsx
 // 차시(세션) 수강생 등록 — 기존 학생 추가(전체 명단 테이블) | 신규 학생 추가(학생추가모달)
@@ -630,7 +631,7 @@ export default function SessionEnrollModal({
         profilePhotoUrl,
         enrollments,
         nameHighlightClinicTarget: student.nameHighlightClinicTarget === true,
-        school: student.school ?? null,
+        school: schoolNameOrLevel(student),
         grade: student.grade ?? null,
       }];
     });
@@ -670,7 +671,7 @@ export default function SessionEnrollModal({
                 chipLabel: (en as { lectureChipLabel?: string | null }).lectureChipLabel ?? undefined,
               }))
             : [],
-          school: s.school ?? null,
+          school: schoolNameOrLevel(s),
           grade: s.grade ?? null,
           nameHighlightClinicTarget: s.nameHighlightClinicTarget === true,
         });
@@ -1270,7 +1271,7 @@ export default function SessionEnrollModal({
                                       tabIndex={0}
                                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openStudentDetail(); } }}
                                     >
-                                      {row.school || "-"}
+                                      {schoolNameOrLevel(row) || "-"}
                                     </td>
                                     <td
                                       className="py-1.5 px-3 text-[var(--color-text-secondary)] cursor-pointer hover:bg-[var(--color-bg-surface-soft)] leading-6"

@@ -66,6 +66,9 @@ export default function StudentFilterModal({
     setLocal((prev) => ({ ...prev, [key]: value }));
   }
 
+  const level = slm.schoolTypes.find((type) => type === local.school_type);
+  const grades = slm.gradeRange(level ?? "ELEMENTARY");
+
   function apply() {
     const next = normalize({ ...local });
     onApply(next);
@@ -134,51 +137,33 @@ export default function StudentFilterModal({
           <div className="modal-form-row modal-form-row--3">
             <select
               className="ds-select"
+              aria-label="학교급"
               value={inputValue(local.school_type)}
-              onChange={(e) => update("school_type", e.target.value)}
+              onChange={(e) => {
+                const schoolType = e.target.value;
+                const selected = slm.schoolTypes.find((type) => type === schoolType);
+                setLocal((prev) => ({
+                  ...prev,
+                  school_type: schoolType,
+                  grade: selected && !slm.gradeRange(selected).includes(Number(prev.grade)) ? "" : prev.grade,
+                }));
+              }}
             >
               <option value="">학교급 전체</option>
               {slm.schoolTypes.map((st) => (
                 <option key={st} value={st}>{slm.labels[st]}</option>
               ))}
             </select>
-            {slm.mode === "elementary_middle" ? (
-              <input
-                className="ds-input"
-                placeholder="초등학교"
-                value={inputValue(local.elementary_school)}
-                onChange={(e) => update("elementary_school", e.target.value)}
-              />
-            ) : (
-              <input
-                className="ds-input"
-                placeholder="고등학교"
-                value={inputValue(local.high_school)}
-                onChange={(e) => update("high_school", e.target.value)}
-              />
-            )}
-            <input
-              className="ds-input"
-              placeholder="중학교"
-              value={inputValue(local.middle_school)}
-              onChange={(e) => update("middle_school", e.target.value)}
-            />
-          </div>
-          <div className="modal-form-row modal-form-row--3">
             <select
               className="ds-select"
+              aria-label="학년"
               value={inputValue(local.grade)}
               onChange={(e) => update("grade", e.target.value)}
             >
               <option value="">학년 전체</option>
-              {(() => {
-                const maxGrade = slm.mode === "elementary_middle" ? 6 : 3;
-                return Array.from({ length: maxGrade }, (_, i) => i + 1).map((g) => (
-                  <option key={g} value={String(g)}>{g}학년</option>
-                ));
-              })()}
+              {grades.map((g) => <option key={g} value={String(g)}>{g}학년</option>)}
             </select>
-            {slm.mode !== "elementary_middle" && (
+            {slm.schoolTypes.includes("HIGH") && (
               <input
                 className="ds-input"
                 placeholder="계열"
@@ -186,7 +171,20 @@ export default function StudentFilterModal({
                 onChange={(e) => update("major", e.target.value)}
               />
             )}
-            <span />
+          </div>
+          <div className="modal-form-row modal-form-row--3">
+            {slm.schoolTypes.map((type) => {
+              const key = type.toLowerCase() + "_school";
+              return (
+                <input
+                  key={type}
+                  className="ds-input"
+                  placeholder={type === "ELEMENTARY" ? "초등학교" : type === "MIDDLE" ? "중학교" : "고등학교"}
+                  value={inputValue(local[key])}
+                  onChange={(e) => update(key, e.target.value)}
+                />
+              );
+            })}
           </div>
         </div>
       </ModalBody>

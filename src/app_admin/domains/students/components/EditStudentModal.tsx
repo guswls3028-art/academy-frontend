@@ -365,7 +365,8 @@ export default function EditStudentModal({
             <div className="modal-form-row modal-form-row--1-auto-auto">
               <input
                 name="school"
-                placeholder={slm.mode === "elementary_middle" ? "학교명 (XX초·XX중 입력 시 자동 선택)" : "학교명 (XX고·XX중 입력 시 자동 선택)"}
+                aria-label="학교명"
+                placeholder="학교명 (선택)"
                 value={form.school ?? ""}
                 onChange={handleChange}
                 className="ds-input"
@@ -373,14 +374,16 @@ export default function EditStudentModal({
               />
               <select
                 className={`ds-select ${styles.schoolSelect}`}
+                aria-label="학교급"
                 value={form.schoolType || slm.defaultSchoolType}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const schoolType = normalizeSchoolType(e.target.value, form.schoolType);
                   setForm((p) => ({
                     ...p,
-                    schoolType: normalizeSchoolType(e.target.value, p.schoolType),
-                    grade: "",
-                  }))
-                }
+                    schoolType,
+                    grade: slm.gradeRange(schoolType).includes(Number(p.grade)) ? p.grade : "",
+                  }));
+                }}
                 disabled={busy}
               >
                 {slm.schoolTypes.map((st) => (
@@ -389,6 +392,7 @@ export default function EditStudentModal({
               </select>
               <select
                 className={`ds-select ${styles.schoolSelect}`}
+                aria-label="학년"
                 value={form.grade}
                 onChange={(e) => setForm((p) => ({ ...p, grade: e.target.value }))}
                 disabled={busy}

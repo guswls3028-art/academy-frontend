@@ -1,5 +1,5 @@
 import { useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
-import { schoolLevelFromName, schoolLevelError, gradeError } from "@/shared/product/students/schoolLevel";
+import { schoolNameOrLevel, schoolLevelFromName, schoolLevelError, gradeError } from "@/shared/product/students/schoolLevel";
 import type { StudentSchoolType } from "@/shared/api/contracts/students";
 import { SchoolLevelField } from "../components/SchoolLevelField";
 import { useJeongseongwonProgram } from "@/shared/program";
@@ -147,6 +147,7 @@ export default function StudentDetailPage() {
   const parentPhone = student.parentPhone;
   const studentPhone = student.studentPhone;
   const enrollments: ClientEnrollmentLite[] = student.enrollments ?? [];
+  const schoolDisplay = schoolNameOrLevel(student);
   const tags: ClientStudentTag[] = student.tags ?? [];
   const exams: TeacherStudentExamResult[] = gradesData?.exams ?? [];
   const homeworks = gradesData?.homeworks ?? [];
@@ -184,8 +185,8 @@ export default function StudentDetailPage() {
                 chipLabel: e.lectureChipLabel,
               }))}
             />
-            {(student.school || student.grade != null) && <p className={styles.profileMeta}>
-              {[student.school, student.grade != null ? `${student.grade}학년` : null].filter(Boolean).join(" · ")}
+            {(schoolDisplay || student.grade != null) && <p className={styles.profileMeta}>
+              {[schoolDisplay, student.grade != null ? `${student.grade}학년` : null].filter(Boolean).join(" · ")}
             </p>}
             {student.psNumber && (
               <div className="text-[11px] mt-1" style={{ color: "var(--tc-text-muted)" }}>
@@ -273,7 +274,7 @@ export default function StudentDetailPage() {
         {student.gender && <InfoRow label="성별" value={student.gender === "M" ? "남" : student.gender === "F" ? "여" : student.gender} />}
         {student.registeredAt && <InfoRow label="등록일" value={new Date(student.registeredAt).toLocaleDateString("ko-KR")} />}
         <InfoRow label="계정 상태" value={studentAccountStateLabel(student.accountState)} />
-        {student.school && <InfoRow label="학교" value={student.school} />}
+        {schoolDisplay && <InfoRow label={student.school ? "학교" : "학교급"} value={schoolDisplay} />}
         {student.grade != null && <InfoRow label="학년" value={`${student.grade}학년`} />}
         {student.schoolClass && <InfoRow label="반" value={student.schoolClass} />}
         {student.major && <InfoRow label="계열" value={student.major} />}
