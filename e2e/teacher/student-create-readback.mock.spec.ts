@@ -150,6 +150,7 @@ for (const scenario of [
   { label: "정성원영어 학생 번호", jsw: true, noPhone: false, school: "고양중학교", level: "MIDDLE", grade: 3 },
   { label: "정성원영어 휴대폰 없음", jsw: true, noPhone: true, school: "중앙초등학교", level: "ELEMENTARY", grade: 6 },
   { label: "공용 학생·학부모 번호", jsw: false, noPhone: false, school: "고산초등학교", level: "ELEMENTARY", grade: 5 },
+  { label: "중고등 학원 영재반", jsw: false, noPhone: false, school: "", level: "ELEMENTARY", grade: 2 },
 ] as const) {
   test(`390px ${scenario.label} · 긴 번호를 수정한 뒤 학교급과 연락처를 다시 읽는다`, async ({ page }) => {
     test.skip(!["127.0.0.1", "localhost"].includes(new URL(BASE).hostname), "로컬 합성 명부 전용");
@@ -162,7 +163,7 @@ for (const scenario of [
     const submitted: Record<string, unknown>[] = [];
     const edits: Record<string, unknown>[] = [];
     await installTeacherStudentPage(page, (body) => submitted.push(body), undefined, preview,
-      scenario.level === "ELEMENTARY" ? "elementary_middle" : "middle_high", body => edits.push(body));
+      scenario.noPhone ? "elementary_middle" : "middle_high", body => edits.push(body));
     await page.goto(`${preview?.origin ?? BASE}/workspace/mobile/students`, { waitUntil: "commit" });
     await page.getByRole("button", { name: "추가", exact: true }).click({ timeout: 45_000 });
     const form = page.getByRole("dialog", { name: "학생 추가" });
@@ -185,10 +186,13 @@ for (const scenario of [
     await contact.fill("010-8000-2222");
     await expect(submit).toBeEnabled();
     const school = form.getByLabel("학교", { exact: true });
-    await school.fill(scenario.level === "ELEMENTARY" ? "다른고등학교" : "다른초등학교");
-    await expect(submit).toBeDisabled();
-    await expect(form.getByRole("status")).toContainText("학교급을 확인");
-    await school.fill(scenario.school);
+    if (scenario.noPhone) {
+      await school.fill("다른고등학교");
+      await expect(submit).toBeDisabled();
+      await expect(form.getByRole("status")).toContainText("학교급을 확인");
+    }
+    if (scenario.school) await school.fill(scenario.school);
+    else await form.getByRole("combobox", { name: "학교급" }).selectOption("ELEMENTARY");
     await expect(form.getByRole("combobox", { name: "학교급" })).toHaveValue(scenario.level);
     const grade = form.getByLabel("학년", { exact: true });
     await grade.fill(scenario.level === "MIDDLE" ? "4" : "7");
@@ -212,7 +216,7 @@ for (const scenario of [
       name: "연락처검증학생", no_phone: scenario.noPhone,
       parent_phone: scenario.noPhone ? "01080002222" : scenario.jsw ? "" : "01070001111",
       initial_password_mode: "random", school_type: scenario.level, grade: scenario.grade,
-      elementary_school: scenario.level === "ELEMENTARY" ? scenario.school : null,
+      elementary_school: scenario.level === "ELEMENTARY" ? scenario.school || null : null,
       middle_school: scenario.level === "MIDDLE" ? scenario.school : null,
       high_school: null,
     });
@@ -226,11 +230,11 @@ for (const scenario of [
     else expect(submitted[0]).not.toHaveProperty("parent_initial_password_mode");
     await form.getByRole("button", { name: "확인하고 닫기" }).click();
     await page.reload({ waitUntil: "domcontentloaded" });
-    const entry = page.getByText(`${scenario.grade}학년 · ${scenario.school}`, { exact: true });
+    const entry = page.getByText(`${scenario.grade}학년 · ${scenario.school || "초등"}`, { exact: true });
     await expect(entry).toBeVisible({ timeout: 45_000 });
     await expect(page.locator('a[href="tel:01080002222"]')).toHaveText(scenario.noPhone ? /^부 / : /^학 /);
     await entry.click();
-    await expect(page.getByText(`${scenario.school} · ${scenario.grade}학년`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`${scenario.school || "초등"} · ${scenario.grade}학년`, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "편집", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "학생 정보 편집" });
     await expect(edit.getByRole("combobox", { name: "학교급" })).toHaveValue(scenario.level);
@@ -395,7 +399,9 @@ test(`${width}px 선생님 등록은 학생·학부모 비밀번호와 로그인
   await confirmation.getByRole("group", { name: "학생 초기 비밀번호", exact: true }).getByRole("radio", { name: "직접 입력", exact: true }).check();
   await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "직접 입력", exact: true }).check();
   await confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true }).fill("teacher-selected-password");
+  await confirmation.getByLabel("학생 비밀번호 확인", { exact: true }).fill("teacher-selected-password");
   await confirmation.getByLabel("학부모 직접 입력 비밀번호", { exact: true }).fill(" parent chosen password ");
+  await confirmation.getByLabel("학부모 비밀번호 확인", { exact: true }).fill(" parent chosen password ");
   await confirmation.getByRole("button", { name: "비밀번호 보기", exact: true }).click();
   await expect(confirmation.getByLabel("학부모 직접 입력 비밀번호", { exact: true })).toHaveAttribute("type", "text");
   await page.screenshot({ path: testInfo.outputPath(`student-passwords-${width}.png`), fullPage: true });
@@ -449,6 +455,8 @@ for (const width of [390, 1100, 1366]) {
     await expect(link).toBeInViewport({ ratio: 0.99 });
     await expect(link).toHaveAttribute("href", "/workspace/settings/organization#initial-password");
     await expect(guide.getByRole("article")).toContainText("학생 등록과 계정 안내");
+    // Wait for the opening transition so an actionability retry cannot scroll the settings link out of view.
+    await expect.poll(() => guide.evaluate((el) => el.getAnimations().every((a) => a.playState === "finished"))).toBe(true);
     await guide.getByRole("button", { name: "엑셀 등록", exact: true }).click();
     await expect(guide.getByRole("article")).toContainText("엑셀 등록과 학생 명부 정리");
     await expect(link).toBeInViewport({ ratio: 0.99 });
@@ -516,8 +524,17 @@ for (const width of [390, 1100, 1366]) {
     await expect(student.getByRole("radio", { name: "전화번호 뒤 4자리", exact: true })).toBeDisabled();
     await student.getByRole("radio", { name: "직접 입력", exact: true }).check();
     await expect(confirmation.getByLabel("학생 직접 입력 비밀번호", { exact: true })).toHaveValue(" student common ");
+    const repeat = confirmation.getByLabel("학생 비밀번호 확인", { exact: true });
+    await expect(repeat).toHaveValue("");
+    await repeat.fill("student common");
     await confirmation.getByRole("group", { name: "학부모 초기 비밀번호", exact: true }).getByRole("radio", { name: "랜덤 번호", exact: true }).check();
     await page.screenshot({ path: testInfo.outputPath(`final-choice-${width}.png`), fullPage: true });
+    await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
+    await expect(student.getByRole("alert")).toContainText("비밀번호가 일치하지 않습니다");
+    await expect(repeat).toBeFocused();
+    expect(created).toBeNull();
+    await repeat.fill(" student common ");
+    await expect(student.getByRole("alert")).toHaveCount(0);
     await confirmation.getByRole("button", { name: "확인하고 등록", exact: true }).click();
     await expect.poll(() => created).not.toBeNull();
     expect(created).toMatchObject({ initial_password_mode: "fixed", initial_password: " student common ", parent_initial_password_mode: "random" });

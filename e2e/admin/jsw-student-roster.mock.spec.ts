@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { expect, test, type Page } from "../fixtures/strictTest";
 import { installPreviewOrigin } from "../helpers/jeongseongwonPreviewOrigin";
 import { createLocalJwt } from "../helpers/localAuthApiStubs";
@@ -66,6 +67,43 @@ async function setup(page: Page, width: number, schoolMode = "middle_high") {
   return { origin, state };
 }
 
+test("중고등 학원의 학교명 없는 초등학생을 찾아 내보내고 엑셀에서 다시 읽는다", async ({ page }, info) => {
+  const { origin, state } = await setup(page, 1366);
+  const student = { ...students[0], id: 1099, school_type: "ELEMENTARY", high_school: null, high_school_class: null, grade: 2 };
+  await page.route("**/api/v1/students/?**", route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get("school_type") !== "ELEMENTARY" || query.get("grade") !== "2") return route.fallback();
+    return route.fulfill({ json: { count: 1, results: [student] } });
+  });
+  await page.goto(origin + "/workspace/students/home", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "필터", exact: true }).click({ timeout: 45_000 });
+  const filter = page.getByRole("dialog", { name: "고급 필터" });
+  await filter.getByRole("combobox", { name: "학교급" }).selectOption("ELEMENTARY");
+  await filter.getByRole("combobox", { name: "학년" }).selectOption("2");
+  await filter.getByRole("button", { name: "적용" }).click();
+  const row = page.locator('tr[data-student-detail-trigger="1099"]');
+  await expect(row.locator('[data-student-column="school"]')).toHaveText("초등");
+  await expect(row.locator('[data-student-column="grade"]')).toHaveText("2");
+  await row.locator('input[type="checkbox"]').check();
+  const exported = page.waitForEvent("download");
+  await page.getByRole("button", { name: "엑셀 다운로드", exact: true }).click();
+  const exportedPath = info.outputPath("학생명부.xlsx");
+  await (await exported).saveAs(exportedPath);
+  await page.getByRole("button", { name: "학생 추가", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "학생 등록", exact: true });
+  await dialog.getByRole("button", { name: "엑셀 업로드", exact: true }).click();
+  const template = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "엑셀 양식 다운로드" }).click();
+  const book = new ExcelJS.Workbook();
+  const templatePath = info.outputPath("등록양식.xlsx");
+  await (await template).saveAs(templatePath);
+  await book.xlsx.readFile(templatePath);
+  expect(book.worksheets[0].getRow(10).values).toContain("학교유형");
+  await dialog.locator('input[type="file"]').setInputFiles(exportedPath);
+  await expect(dialog.getByText("초등 1명", { exact: true })).toBeVisible();
+  expect(state.writes).toEqual([]);
+});
+
 test("정성원영어 원장에게 최초 비밀번호 경고와 변경 후 재로그인을 함께 안내한다", async ({ page }) => {
   const { origin } = await setup(page, 1366);
   await page.route("**/api/v1/core/me/**", route => route.request().method() !== "GET" ? route.fallback()
@@ -124,9 +162,13 @@ for (const width of [1366, 1100, 390]) {
     await expect(school).toHaveAccessibleDescription(/학교급/);
     const level = registration.getByRole("combobox", { name: "학교급", exact: true });
     const grade = registration.getByRole("combobox", { name: "학년", exact: true });
-    await school.fill("가상초");
     await expect(level).toHaveValue("HIGH");
     await expect(grade.locator('option[value="6"]')).toHaveCount(0);
+    await school.fill("가상초");
+    await expect(level).toHaveValue("ELEMENTARY");
+    await grade.selectOption("6");
+    await level.selectOption("HIGH");
+    await expect(grade).toHaveValue("");
     await grade.selectOption("2");
     await school.fill("가상중");
     await expect(level).toHaveValue("MIDDLE");
@@ -174,6 +216,16 @@ for (const width of [1366, 1100, 390]) {
     await expect(page.getByText("학생 · 학부모 초기 비밀번호 설정", { exact: true })).toBeVisible();
     await settings.click();
     await page.getByRole("button", { name: "필터", exact: true }).click();
+    const filter = page.getByRole("dialog", { name: "고급 필터" });
+    const typeFilter = filter.getByRole("combobox", { name: "학교급" });
+    const gradeFilter = filter.getByRole("combobox", { name: "학년" });
+    await typeFilter.selectOption("ELEMENTARY");
+    await gradeFilter.selectOption("6");
+    await expect(filter.getByPlaceholder("초등학교")).toBeVisible();
+    await typeFilter.selectOption("MIDDLE");
+    await expect(gradeFilter).toHaveValue("");
+    await expect(gradeFilter.locator("option")).toHaveCount(4);
+    await typeFilter.selectOption("");
     await page.locator("select").filter({ has: page.locator('option:text-is("성별 전체")') }).selectOption("F");
     await page.getByRole("button", { name: "적용", exact: true }).click();
     await expect(page.getByText("검색 결과 4명", { exact: true })).toBeVisible();

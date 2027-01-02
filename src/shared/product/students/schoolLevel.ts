@@ -1,4 +1,12 @@
-import type { StudentSchoolType } from "@/shared/api/contracts/students";
+import type { ClientStudent, StudentSchoolType } from "@/shared/api/contracts/students";
+
+export const SCHOOL_LEVEL_LABELS = { ELEMENTARY: "초등", MIDDLE: "중등", HIGH: "고등" } as const;
+
+export function schoolNameOrLevel({ school, schoolType, grade }: Pick<ClientStudent, "school" | "schoolType" | "grade">) {
+  // Legacy records with no school or grade can carry the default HIGH.
+  if (school || !schoolType || (grade == null && schoolType === "HIGH")) return school;
+  return SCHOOL_LEVEL_LABELS[schoolType];
+}
 
 export function schoolLevelFromName(value: string): StudentSchoolType | undefined {
   const school = value.trim();
@@ -17,8 +25,7 @@ export function gradeError(grade: string, level: StudentSchoolType) {
 export function schoolLevelError(name: string, selected: StudentSchoolType, allowed: readonly StudentSchoolType[]) {
   const inferred = schoolLevelFromName(name);
   if (!allowed.includes(selected) || (inferred && !allowed.includes(inferred))) {
-    const labels = { ELEMENTARY: "초등", MIDDLE: "중등", HIGH: "고등" };
-    return `이 학원에서는 ${allowed.map(level => labels[level]).join("·")}만 등록할 수 있습니다. 학교명과 학교급을 확인해 주세요.`;
+    return `이 학원에서는 ${allowed.map(level => SCHOOL_LEVEL_LABELS[level]).join("·")}만 등록할 수 있습니다. 학교명과 학교급을 확인해 주세요.`;
   }
   return null;
 }

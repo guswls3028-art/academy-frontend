@@ -41,9 +41,11 @@ import { useRegistrationPasswordConfirmation } from "@/shared/product/students/R
 import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
 import {
   parseStudentExcel,
+  schoolLevelSummary,
   studentExcelPasswordOptions,
   type ParseStudentExcelResult,
 } from "@/shared/product/students/studentExcel";
+import { schoolNameOrLevel } from "@/shared/product/students/schoolLevel";
 import { phoneReviewItems } from "@/shared/product/students/studentPhoneNotes";
 import { StudentPhoneReview } from "@/shared/product/students/StudentPhoneReview";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
@@ -320,7 +322,7 @@ export default function StudentListPage() {
             const enrollments = s.enrollments ?? [];
             const parentPhone = s.parentPhone;
             const studentPhone = s.studentPhone;
-            const sub = [s.grade != null ? `${s.grade}학년` : null, s.school].filter(Boolean).join(" · ");
+            const sub = [s.grade != null ? `${s.grade}학년` : null, schoolNameOrLevel(s)].filter(Boolean).join(" · ");
             const isSelected = selectedIds.has(s.id);
 
             return (
@@ -646,6 +648,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
           <div className="min-w-0 space-y-2" role="status">
             <p className="break-all text-sm">명단 시트 · {parsed.worksheetName}</p>
             <strong>정상 {parsed.rows.length}명 · 입력 확인 {parsed.issues?.length ?? 0}명</strong>
+            {parsed.rows.length > 0 && <p className="text-sm">{schoolLevelSummary(parsed.rows)}</p>}
             <ExcelRowIssues issues={parsed.issues ?? []} />
             <StudentPhoneReview notes={parsed.phoneNotes} />
             {Boolean(parsed.issues?.length) && <p className="text-xs">확인이 필요한 행은 파일을 수정한 뒤 다시 선택해 주세요.</p>}

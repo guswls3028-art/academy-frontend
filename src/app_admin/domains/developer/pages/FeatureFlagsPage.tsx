@@ -102,7 +102,7 @@ const MODE_OPTIONS: {
     label: "학생 대상 (학령)",
     description: "학생 등록 시 허용되는 학교급",
     options: [
-      { value: "middle_high", label: "중고등 (기본)", description: "중학교·고등학교 학생 대상" },
+      { value: "middle_high", label: "중고등 (기본)", description: "기본은 고등이며 초등·중등도 등록 가능" },
       { value: "elementary_middle", label: "초중등", description: "초등학교·중학교 학생 대상 (DNB 방식)" },
     ],
   },

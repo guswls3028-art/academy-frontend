@@ -23,6 +23,7 @@ import StudentCreateModal from "../components/StudentCreateModal";
 import StudentCustomFieldsModal from "../components/StudentCustomFieldsModal";
 import StudentFilterModal from "../components/StudentFilterModal";
 import TagAddModal from "../components/TagAddModal";
+import InitialPasswordRepairModal from "../components/InitialPasswordRepairModal";
 import PasswordResetModal, { type PwResetTarget } from "../components/PasswordResetModal";
 import RestoreStudentsModal from "../components/RestoreStudentsModal";
 import { useSendMessageModal } from "@admin/domains/messages/context/SendMessageModalContext";
@@ -91,6 +92,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
   const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const [bulkUploadProgress, setBulkUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [showTagModal, setShowTagModal] = useState(false);
+  const [repairStudents, setRepairStudents] = useState<ClientStudent[] | null>(null);
   const [showPasswordResetModal, setShowPasswordResetModal] = useState(false);
   const [passwordResetTarget, setPasswordResetTarget] = useState<PwResetTarget>("student");
   const [tagAdding, setTagAdding] = useState(false);
@@ -223,6 +225,7 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
                   name: s.name,
                   parentPhone: s.parentPhone ?? null,
                   studentPhone: s.studentPhone ?? null,
+                  schoolType: s.schoolType,
                   school: s.school ?? null,
                   grade: s.grade ?? null,
                   schoolClass: s.schoolClass ?? null,
@@ -264,6 +267,10 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
             >
               알림톡 보내기
             </Button>
+            <Button intent="secondary" size="sm" disabled={selectedCount > 20} onClick={() => setRepairStudents(visibleSelectedStudents)}>
+              초기 비밀번호 정정
+            </Button>
+            {selectedCount > 20 && <span className="text-xs">초기 비밀번호는 한 번에 학생 20명까지 정정할 수 있습니다.</span>}
             <Button intent="secondary" size="sm" onClick={() => setShowPasswordResetModal(true)} disabled={selectedCount === 0}>
               비밀번호 변경
             </Button>
@@ -596,6 +603,15 @@ function StudentsRoster({ initialSearch, rememberSearch }: {
         adding={tagAdding}
         setAdding={setTagAdding}
       />
+
+      {repairStudents && <InitialPasswordRepairModal students={repairStudents} onClose={(applied) => {
+        setRepairStudents(null);
+        if (applied) {
+          setSelectedIds([]);
+          void qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.students });
+          void qc.invalidateQueries({ queryKey: adminStudentsQueryKeys.student });
+        }
+      }} />}
 
       {/* 비밀번호 변경(임시 비밀번호 발송) 모달 */}
       <PasswordResetModal

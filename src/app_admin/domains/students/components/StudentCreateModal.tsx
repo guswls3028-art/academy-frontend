@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { phoneReviewItems } from "@/shared/product/students/studentPhoneNotes";
 import { StudentExcelReview } from "./StudentExcelReview";
 import { useChooseStudentWorksheet } from "@/shared/product/students/useChooseStudentWorksheet";
-import { FiInfo } from "react-icons/fi";
+import { FiChevronDown, FiInfo } from "react-icons/fi";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_WIDTH } from "@/shared/ui/modal";
 import { FeatureHelp } from "@/shared/ui/guide/FeatureHelp";
 import { Button } from "@/shared/ui/ds";
@@ -125,6 +125,9 @@ export default function StudentCreateModal({
   const slm = useSchoolLevelMode();
   const loginHintId = useId();
   const schoolHintId = useId();
+  const extraId = useId();
+  const [showExtra, setShowExtra] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
   const confirm = useConfirm();
   const [noPhone, setNoPhone] = useState(false);
   const confirmPasswords = useRegistrationPasswordConfirmation();
@@ -149,6 +152,7 @@ export default function StudentCreateModal({
     if (!open) return;
     setMode("choice");
     setNoPhone(false);
+    setShowExtra(false);
     setBusy(excelSubmissionRef.current);
     confirmationInFlightRef.current = false;
     onBulkProgress?.(null);
@@ -159,6 +163,10 @@ export default function StudentCreateModal({
     setForm(createInitialForm(slm.defaultSchoolType));
     return () => { excelReadVersionRef.current += 1; };
   }, [open, onBulkProgress, slm.defaultSchoolType]);
+
+  useEffect(() => {
+    if (submitError) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [submitError]);
 
   async function handleExcelFileSelect(file: File) {
     if (busy) return;
@@ -240,7 +248,7 @@ export default function StudentCreateModal({
     const { studentPhone, parentPhone, psNumber } = identity;
     const schoolSummary = [
       String(form.school || "").trim(),
-      (form.school.trim() || form.grade) && slm.getLabel(form.schoolType),
+      slm.getLabel(form.schoolType),
       form.grade ? `${form.grade}학년` : "",
     ].filter(Boolean).join(" · ") || "미입력";
     confirmationInFlightRef.current = true;
@@ -529,16 +537,21 @@ export default function StudentCreateModal({
   const excelIssues = parsedExcel?.issues ?? [];
   const excelEligibleRowCount = excelRowCount;
 
+  const isHigh = slm.showTrack(form.schoolType);
+  const hasCustom = customFieldDefinitions.some(field => field.active);
+  const extraCount = [
+    ...(isHigh ? [form.originMiddleSchool, form.schoolClass, form.major] : []),
+    form.address, form.memo, ...Object.values(form.customFields),
+  ].filter(value => String(value ?? "").trim()).length;
   const studentPhoneField = (
     <div className="modal-phone-row">
       <span className="modal-phone-label">{jsw ? "학생 전화번호 (필수)" : "학생 전화번호 (선택)"}</span>
-      {!jsw && <span className="modal-phone-desc">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다.</span>}
       <PhoneInput010Blocks
         value={form.studentPhone ?? ""}
         onChange={(v) => { setSubmitError(""); setForm((p) => ({ ...p, studentPhone: v })); }}
         disabled={busy}
         blockClassName="modal-phone-block"
-        inputClassName="modal-phone-block-input"
+        inputClassName={styles.phoneInput}
         aria-label="학생 전화"
       />
     </div>
@@ -551,7 +564,7 @@ export default function StudentCreateModal({
         title="학생 등록"
         titleAction={<FeatureHelp tone="admin" title="학생 등록 안내" ariaLabel="학생 등록 도움말"
           topic={mode === "excel" ? "bulk-students" : "register-student"} />}
-        description={mode === "choice" ? undefined : mode === "single" ? "학생 한 명 직접 등록" : "엑셀로 여러 명 등록"}
+        description={mode === "choice" ? undefined : mode === "single" ? "초기 비밀번호는 마지막 확인창에서 정합니다." : "엑셀로 여러 명 등록"}
       />
 
       {mode === "choice" ? (
@@ -639,45 +652,75 @@ export default function StudentCreateModal({
           </div>
         ) : mode === "single" ? (
         <div className={`modal-scroll-body modal-scroll-body--compact ${styles.singleStack}`}>
-          {/* 알림톡 발송 안내 */}
-          <WelcomeMessageNotice />
-
           {submitError && (
-            <div className={styles.submitError} role="alert" aria-live="assertive">
+            <div ref={errorRef} className={styles.submitError} role="alert" aria-live="assertive">
               <strong>등록 결과를 확인해 주세요.</strong>
               <span>{submitError}</span>
             </div>
           )}
 
-          {/* 첫 블록: 이름(우측에 성별) · 로그인 아이디 · 초기 비밀번호 · 학부모 전화 */}
-          <div className="modal-form-group">
+          <div className={styles.primaryFields}>
             <div className={`modal-form-row modal-form-row--1-auto ${styles.nameRow}`}>
-              <input
-                name="name"
-                placeholder="이름"
-                value={form.name ?? ""}
-                onChange={handleChange}
-                className={`ds-input ${styles.nameInput}`}
-                data-required="true"
-                data-invalid={!String(form.name || "").trim() ? "true" : "false"}
-                disabled={busy}
-                autoFocus
-              />
-              <div className={`modal-actions-inline ${styles.genderActions}`}>
-                {[{ key: "M", label: "남자" }, { key: "F", label: "여자" }].map((g) => (
-                  <button
-                    key={g.key}
-                    type="button"
-                    className={`student-gender-btn student-gender-btn--${g.key === "M" ? "m" : "f"}${form.gender === g.key ? " is-selected" : ""}`}
-                    aria-pressed={form.gender === g.key}
-                    onClick={() => setForm((p) => ({ ...p, gender: g.key }))}
-                    disabled={busy}
-                  >
-                    {g.label}
-                  </button>
-                ))}
+              <label>
+                <span className="modal-phone-label">이름 (필수)</span>
+                <input
+                  name="name"
+                  placeholder="이름"
+                  aria-label="이름"
+                  aria-required="true"
+                  value={form.name ?? ""}
+                  onChange={handleChange}
+                  className={`ds-input ${styles.nameInput}`}
+                  data-required="true"
+                  data-invalid={!String(form.name || "").trim() ? "true" : "false"}
+                  disabled={busy}
+                  autoFocus
+                />
+              </label>
+              <div role="group" aria-label="성별 (선택)">
+                <span className="modal-phone-label">성별 (선택)</span>
+                <div className={`modal-actions-inline ${styles.genderActions}`}>
+                  {[{ key: "M", label: "남자" }, { key: "F", label: "여자" }].map((g) => (
+                    <button
+                      key={g.key}
+                      type="button"
+                      className={`student-gender-btn student-gender-btn--${g.key === "M" ? "m" : "f"}${form.gender === g.key ? " is-selected" : ""}`}
+                      aria-pressed={form.gender === g.key}
+                      onClick={() => setForm((p) => ({ ...p, gender: p.gender === g.key ? "" : g.key }))}
+                      disabled={busy}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
+            {jsw && <NoStudentPhone checked={noPhone} disabled={busy} onChange={checked => {
+              setSubmitError("");
+              setNoPhone(checked);
+              if (checked) setForm(p => ({ ...p, studentPhone: "" }));
+            }} />}
+            <div className={styles.contacts}>
+              {jsw && !noPhone && studentPhoneField}
+              <div className="modal-phone-row">
+                <span className="modal-phone-label">{jsw && !noPhone ? "학부모 전화번호 (선택)" : "학부모 전화번호 (필수)"}</span>
+                <PhoneInput010Blocks
+                  value={form.parentPhone ?? ""}
+                  onChange={(v) => { setSubmitError(""); setForm((p) => ({ ...p, parentPhone: v })); }}
+                  disabled={busy}
+                  blockClassName="modal-phone-block"
+                  inputClassName={styles.phoneInput}
+                  data-invalid={String(form.parentPhone ?? "").trim().length > 0 && String(form.parentPhone ?? "").trim().length !== 11}
+                  aria-label="학부모 전화"
+                />
+              </div>
+              {!jsw && studentPhoneField}
+            </div>
+            {jsw ? (
+              <p className={styles.inlineNote}>{noPhone ? "학생 대신 학부모 번호로 연락합니다." : "학부모를 선택한 경우에만 학부모에게 연락합니다."}</p>
+            ) : form.parentPhone.length === 11 && form.studentPhone === form.parentPhone ? (
+              <p className={styles.inlineNote} role="status">학부모와 같은 번호는 학생 연락처로 저장하지 않습니다.</p>
+            ) : null}
             <div className={styles.fieldWithHint}>
               <input
                 name="psNumber"
@@ -690,38 +733,16 @@ export default function StudentCreateModal({
                 disabled={busy}
               />
               <p id={loginHintId} className="modal-phone-desc">
-                비우면 학생 전화번호를 아이디로 사용합니다. 학생 본인 번호가 없으면 아이디가 자동으로 정해집니다.
+                비우면 학생 전화번호를 아이디로 사용하고, 번호가 없으면 자동으로 정합니다.
               </p>
-            </div>
-            <p className="modal-hint">{jsw ? "등록 전 계정과 초기 비밀번호를 확인합니다." : "등록 마지막 확인창에서 학생과 학부모의 초기 비밀번호를 각각 선택합니다."}</p>
-            {jsw && <NoStudentPhone checked={noPhone} disabled={busy} onChange={checked => {
-              setSubmitError("");
-              setNoPhone(checked);
-              if (checked) setForm(p => ({ ...p, studentPhone: "" }));
-            }} />}
-            {jsw && !noPhone && studentPhoneField}
-            <div className="modal-phone-row">
-              <span className="modal-phone-label">{jsw && !noPhone ? "학부모 전화번호 (선택)" : "학부모 전화번호 (필수)"}</span>
-              <span className="modal-phone-desc">{jsw ? noPhone ? "학생 대신 연락받을 번호입니다." : "학부모를 선택한 경우에만 연락합니다." : "알림톡·연락 수신용입니다."}</span>
-              <PhoneInput010Blocks
-                value={form.parentPhone ?? ""}
-                onChange={(v) => { setSubmitError(""); setForm((p) => ({ ...p, parentPhone: v })); }}
-                disabled={busy}
-                blockClassName="modal-phone-block"
-                inputClassName="modal-phone-block-input"
-                data-invalid={String(form.parentPhone ?? "").trim().length > 0 && String(form.parentPhone ?? "").trim().length !== 11}
-                aria-label="학부모 전화"
-              />
             </div>
           </div>
 
-          {/* 선택 입력 블록 */}
-          <div className="modal-form-group modal-form-group--neutral">
-            {!jsw && studentPhoneField}
+          <div className={styles.schoolFields}>
             <div className={`modal-form-row modal-form-row--1-auto-auto ${styles.schoolRow}`}>
               <input
                 name="school"
-                placeholder="학교명"
+                placeholder="학교명 (선택)"
                 aria-label="학교명"
                 aria-describedby={schoolHintId}
                 value={form.school ?? ""}
@@ -756,67 +777,69 @@ export default function StudentCreateModal({
                 ))}
               </select>
               <p id={schoolHintId} className="modal-phone-desc">
-                학교명으로 학교급({slm.schoolTypes.map(slm.getLabel).join("·")})을 선택합니다. 필요하면 직접 바꿀 수 있습니다.
+                학교명 없이 학교급과 학년만 선택해도 됩니다.
               </p>
             </div>
-            {slm.showOriginMiddleSchool(form.schoolType) && (
-              <input
-                name="originMiddleSchool"
-                placeholder="출신중학교 (선택)"
-                value={form.originMiddleSchool ?? ""}
-                onChange={handleChange}
-                className="ds-input"
-                disabled={busy}
-              />
-            )}
-            <div className="modal-form-row modal-form-row--2">
-              <input
-                name="schoolClass"
-                placeholder="반"
-                value={form.schoolClass ?? ""}
-                onChange={handleChange}
-                className="ds-input"
-                disabled={busy}
-              />
-              {slm.showTrack(form.schoolType) && (
+          </div>
+
+          <div>
+            <button
+              type="button"
+              aria-expanded={showExtra}
+              aria-controls={extraId}
+              className={styles.extraToggle}
+              onClick={() => setShowExtra(value => !value)}
+              disabled={busy}
+            >
+              추가 정보
+              <span>{extraCount ? `${extraCount}개 입력` : `${isHigh ? "출신중·반·계열·" : ""}주소·메모${hasCustom ? "·맞춤 정보" : ""}`}</span>
+              <FiChevronDown aria-hidden />
+            </button>
+            <div id={extraId} hidden={!showExtra}>
+              <div className={styles.extraFields}>
+                {isHigh && (
+                  <>
+                    <input name="originMiddleSchool" placeholder="출신중학교 (선택)"
+                      value={form.originMiddleSchool} onChange={handleChange} className="ds-input" disabled={busy} />
+                    <div className="modal-form-row modal-form-row--2">
+                      <input name="schoolClass" placeholder="반" value={form.schoolClass}
+                        onChange={handleChange} className="ds-input" disabled={busy} />
+                      <input name="major" placeholder="계열" value={form.major}
+                        onChange={handleChange} className="ds-input" disabled={busy} />
+                    </div>
+                  </>
+                )}
                 <input
-                  name="major"
-                  placeholder="계열"
-                  value={form.major ?? ""}
+                  name="address"
+                  placeholder="주소 (선택)"
+                  value={form.address ?? ""}
                   onChange={handleChange}
                   className="ds-input"
                   disabled={busy}
                 />
-              )}
+                <textarea
+                  name="memo"
+                  rows={1}
+                  placeholder="메모"
+                  value={form.memo ?? ""}
+                  onChange={handleChange}
+                  className={`ds-textarea ${styles.memoTextarea}`}
+                  disabled={busy}
+                />
+                <StudentCustomFieldsForm
+                  definitions={customFieldDefinitions}
+                  values={form.customFields}
+                  onChange={(key, value) => setForm((previous) => ({
+                    ...previous,
+                    customFields: { ...previous.customFields, [key]: value },
+                  }))}
+                  disabled={busy}
+                />
+              </div>
             </div>
-            <input
-              name="address"
-              placeholder="주소 (선택)"
-              value={form.address ?? ""}
-              onChange={handleChange}
-              className="ds-input"
-              disabled={busy}
-            />
-            <textarea
-              name="memo"
-              rows={1}
-              placeholder="메모"
-              value={form.memo ?? ""}
-              onChange={handleChange}
-              className={`ds-textarea ${styles.memoTextarea}`}
-              disabled={busy}
-            />
           </div>
 
-          <StudentCustomFieldsForm
-            definitions={customFieldDefinitions}
-            values={form.customFields}
-            onChange={(key, value) => setForm((previous) => ({
-              ...previous,
-              customFields: { ...previous.customFields, [key]: value },
-            }))}
-            disabled={busy}
-          />
+          <WelcomeMessageNotice />
 
         </div>
         ) : (
