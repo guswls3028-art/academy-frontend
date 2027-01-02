@@ -44,6 +44,8 @@ import {
   studentExcelPasswordOptions,
   type ParseStudentExcelResult,
 } from "@/shared/product/students/studentExcel";
+import { phoneReviewItems } from "@/shared/product/students/studentPhoneNotes";
+import { StudentPhoneReview } from "@/shared/product/students/StudentPhoneReview";
 import ExcelRowIssues from "@/shared/ui/excel/ExcelRowIssues";
 
 type FilterState = {
@@ -578,6 +580,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
             { label: "파일", value: file.name },
             { label: "명단 시트", value: parsed.worksheetName },
             { label: "등록 요청", value: `${parsed.rows.length}명`, tone: "accent" },
+            ...phoneReviewItems(parsed.phoneNotes),
           ],
         },
         confirmText: "등록 요청",
@@ -644,6 +647,7 @@ function ExcelImportSheet({ open, file, onClose, onDone }: {
             <p className="break-all text-sm">명단 시트 · {parsed.worksheetName}</p>
             <strong>정상 {parsed.rows.length}명 · 입력 확인 {parsed.issues?.length ?? 0}명</strong>
             <ExcelRowIssues issues={parsed.issues ?? []} />
+            <StudentPhoneReview notes={parsed.phoneNotes} />
             {Boolean(parsed.issues?.length) && <p className="text-xs">확인이 필요한 행은 파일을 수정한 뒤 다시 선택해 주세요.</p>}
           </div>
         )}
