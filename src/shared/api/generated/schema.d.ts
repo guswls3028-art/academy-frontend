@@ -2168,6 +2168,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/posts/qna-trash/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Post CRUD. tenant from request. list: ?node_id= or admin list. */
+        get: operations["community_posts_qna_trash_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/posts/qna-trash/{entry_id}/restore/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Post CRUD. tenant from request. list: ?node_id= or admin list. */
+        post: operations["community_posts_qna_trash_restore_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/qna-lectures/": {
         parameters: {
             query?: never;
@@ -13188,6 +13222,22 @@ export interface paths {
         patch: operations["students_registration_requests_settings_partial_update"];
         trace?: never;
     };
+    "/api/v1/students/repair_initial_passwords/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["students_repair_initial_passwords_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/send_existing_credentials/": {
         parameters: {
             query?: never;
@@ -21935,12 +21985,33 @@ export interface components {
             teacher_id: number | null;
             teacher_name: string;
         };
+        QnaRestored: {
+            post_id: number;
+            reply_id: number | null;
+        };
         QnaStudentLectures: {
             lectures: components["schemas"]["QnaLecture"][];
         };
         QnaTeacher: {
             id: number;
             name: string;
+        };
+        QnaTrashItem: {
+            attachment_count: number;
+            /** Format: date-time */
+            deleted_at: string;
+            id: number;
+            /** @description question 또는 reply */
+            kind: string;
+            post_id: number;
+            preview: string;
+            reply_count: number;
+            reply_id: number | null;
+            title: string;
+        };
+        QnaTrashPage: {
+            count: number;
+            results: components["schemas"]["QnaTrashItem"][];
         };
         QrChoice: {
             can_check_in: boolean;
@@ -22411,6 +22482,22 @@ export interface components {
         ReminderSelectionRequest: {
             expected_version: string;
             id: number;
+        };
+        RepairRequestRequest: {
+            parent_password?: string;
+            preview_token?: string;
+            student_ids: number[];
+            student_password?: string;
+        };
+        RepairResponse: {
+            applied: boolean;
+            eligible: number;
+            notices: number;
+            preview_token: string;
+            rows: {
+                [key: string]: unknown;
+            }[];
+            skipped: number;
         };
         ReportUpdateRequest: {
             enrollment_id: number;
@@ -29524,7 +29611,10 @@ export interface operations {
     };
     community_posts_destroy: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 질문을 삭제하기 전 확인한 답변 번호(예시 ids:3,9) */
+                expected_reply_version?: string;
+            };
             header?: never;
             path: {
                 /** @description Post을 식별하는 고유한 정수 값. */
@@ -30209,6 +30299,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostEntity"];
+                };
+            };
+        };
+    };
+    community_posts_qna_trash_retrieve: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QnaTrashPage"];
+                };
+            };
+        };
+    };
+    community_posts_qna_trash_restore_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QnaRestored"];
                 };
             };
         };
@@ -49176,6 +49309,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationRequestSettings"];
+                };
+            };
+        };
+    };
+    students_repair_initial_passwords_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RepairRequestRequest"];
+                "multipart/form-data": components["schemas"]["RepairRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairResponse"];
                 };
             };
         };

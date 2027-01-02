@@ -8,6 +8,9 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { Dropdown } from "antd";
+import { QnaTrash } from "@/shared/ui/content/QnaTrash";
+import { extractApiError } from "@/shared/utils/extractApiError";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router";
 import useAuth from "@/auth/hooks/useAuth";
@@ -56,7 +59,7 @@ import {
   toLectureChips,
 } from "../utils/communityHelpers";
 import StudentNameWithLectureChip from "@/shared/ui/chips/StudentNameWithLectureChip";
-import { getCommunityStorageCleanupNotice } from "@/shared/api/contracts/community";
+import { getCommunityStorageCleanupNotice, type Answer } from "@/shared/api/contracts/community";
 import "@admin/domains/community/qna-inbox.css";
 
 type MatchupResultItem = {
@@ -75,6 +78,7 @@ function lectureInfosFromTitle(title?: string | null) {
 }
 
 export default function QnaInboxPage() {
+  const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedIdParam = searchParams.get("id");
   const selectedId = selectedIdParam && /^\d+$/.test(selectedIdParam) ? Number(selectedIdParam) : null;
@@ -125,6 +129,7 @@ export default function QnaInboxPage() {
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable) return;
       const filtered = data?.results;
@@ -165,6 +170,12 @@ export default function QnaInboxPage() {
           <div className="qna-inbox__route-controls">
             <h2 className="qna-inbox__list-title">질의응답</h2>
             <QnaRouting viewer={user?.id} />
+            <QnaTrash refresh={(id) => {
+              for (const queryKey of [adminCommunityQueryKeys.questions, adminCommunityQueryKeys.post(id),
+                adminCommunityQueryKeys.postReplies(id), adminCommunityQueryKeys.counts("qna")]) {
+                void qc.invalidateQueries({ queryKey });
+              }
+            }} />
           </div>
           <select aria-label="질문 담당 범위" className="ds-input" value={assignment} onChange={(event) => {
             setAssignment(event.target.value as AssignmentFilter);
@@ -424,7 +435,7 @@ function ThreadView({
   }, [post?.replies_count, postId, qc]);
 
   const deletePostMut = useMutation({
-    mutationFn: () => deletePost(postId),
+    mutationFn: (version: string) => deletePost(postId, version),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: adminCommunityQueryKeys.questions });
       qc.invalidateQueries({ queryKey: adminCommunityQueryKeys.post(postId) });
@@ -432,11 +443,13 @@ function ThreadView({
       qc.invalidateQueries({ queryKey: adminCommunityQueryKeys.adminNotificationCounts });
       const cleanupNotice = getCommunityStorageCleanupNotice(result);
       if (cleanupNotice) feedback.warning(cleanupNotice);
-      else feedback.success("질문이 삭제되었습니다.");
+      else feedback.success("질문 전체를 휴지통으로 옮겼습니다. 목록의 휴지통에서 복구할 수 있습니다.");
       onDelete();
     },
     onError: (e: unknown) => {
-      feedback.error((e as Error)?.message ?? "삭제에 실패했습니다.");
+      feedback.error(extractApiError(e, "질문을 삭제하지 못했습니다. 최신 목록을 확인해 주세요."));
+      for (const queryKey of [adminCommunityQueryKeys.questions, adminCommunityQueryKeys.post(postId),
+        adminCommunityQueryKeys.postReplies(postId)]) void qc.invalidateQueries({ queryKey });
     },
   });
 
@@ -489,6 +502,33 @@ function ThreadView({
   const matchupPending = imageAttachments.length > 0
     && matchupResults.length === 0
     && Date.now() - new Date(post.created_at).getTime() < 5 * 60 * 1000;
+
+  async function requestDelete() {
+    // Only confirm the reply set that was actually shown, including a verified empty list.
+    const replies = qc.getQueryState<Answer[]>(adminCommunityQueryKeys.postReplies(postId));
+    if (!post || deletePostMut.isPending) return;
+    if (replies?.status !== "success" || !replies.data || replies.fetchStatus !== "idle") {
+      feedback.warning("답변 목록을 먼저 확인해 주세요. 불러오지 못했다면 답변 영역에서 다시 시도해 주세요.");
+      return;
+    }
+    const photos = replies.data.reduce((n, reply) => n + (reply.attachments?.length ?? 0), 0);
+    const version = "ids:" + replies.data.map(reply => reply.id).sort((a, b) => a - b).join(",");
+    if (await confirm({
+      title: "학생 질문 전체를 삭제할까요?",
+      message: "질문과 모든 답변, 첨부파일이 학생 화면에서 사라집니다. 목록의 휴지통에서 함께 복구할 수 있습니다.",
+      review: {
+        eyebrow: "질문 전체 삭제",
+        items: [
+          { label: "질문", value: post.title },
+          { label: "함께 삭제", value: `답변 ${replies.data.length}개 · 질문 첨부 ${attachmentCount}개` },
+          { label: "답변 사진", value: `${photos}장` },
+        ],
+        note: "답변만 지우려면 취소한 뒤 해당 답변 아래의 ‘이 답변 삭제’를 선택하세요.",
+      },
+      confirmText: "질문 전체 삭제",
+      danger: true,
+    })) deletePostMut.mutate(version);
+  }
 
   const focusComposer = () => {
     // Keep focus in the tap event so iOS may open the keyboard.
@@ -563,21 +603,14 @@ function ThreadView({
             <Button intent="ghost" size="sm" onClick={onClose}>
               목록
             </Button>
-            <Button
-              intent="danger"
-              size="sm"
-              onClick={async () => {
-                if (await confirm({
-                  title: "질문 삭제",
-                  message: "이 질문과 답변을 모두 삭제합니다. 학생 화면에서도 사라지며 복구할 수 없어요.",
-                  confirmText: "삭제",
-                  danger: true,
-                })) deletePostMut.mutate();
-              }}
-              disabled={deletePostMut.isPending}
-            >
-              삭제
-            </Button>
+            <Dropdown trigger={["click"]} placement="bottomRight" menu={{
+              items: [{ key: "trash", label: "질문 전체 삭제", danger: true }],
+              onClick: () => void requestDelete(),
+            }}>
+              <Button type="button" intent="ghost" size="sm" aria-haspopup="menu" disabled={deletePostMut.isPending}>
+                질문 관리
+              </Button>
+            </Dropdown>
           </div>
         </div>
       </header>
@@ -712,6 +745,7 @@ function ThreadView({
           <PostThreadView
             postId={postId}
             mode="answer"
+            qna
             draftQuestion={draftQuestion}
             enableReplyPhotos
             mobileAnswer={writing}

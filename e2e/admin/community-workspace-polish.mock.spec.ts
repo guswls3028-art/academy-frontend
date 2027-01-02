@@ -477,6 +477,149 @@ test.describe("커뮤니티 QnA 작업대", () => {
     await expect(totals).toHaveText(["1,234", "101", "1,133"], { timeout: 60_000 });
   });
 
+  for (const width of [1366, 1100, 390]) {
+    test(`${width}px 질문 전체 삭제는 새 답변을 보호하고 휴지통에서 복구한다`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 880 });
+      const reply = { id: 653, question: QUESTION_ID, content: "새 답변입니다.", created_at: "2026-08-23T02:00:00Z",
+        author_role: "staff", created_by_display: "담당 선생님", attachments: [] };
+      const saved = { ...reply, id: 912, content: "마지막 답변입니다." };
+      const older = { ...reply, id: 602, content: "처음 답변입니다." };
+      const item = { id: 65, post_id: QUESTION_ID, kind: "question", reply_id: null,
+        title: "프린트 진화와 자연선택 20번", preview: "<p>사진 속 <strong>20번</strong> 문제</p>", reply_count: width === 1366 ? 2 : 1,
+        attachment_count: 1, deleted_at: "2026-08-23T02:10:00Z" };
+      const writes: string[] = [];
+      let trashed = false;
+      let restored = false;
+      await page.route("**/api/v1/community/**", async (route) => {
+        const req = route.request();
+        const url = new URL(req.url());
+        const path = url.pathname.split("/community/")[1];
+        const json = (body: unknown, status = 200) => route.fulfill({ status, headers: CORS_HEADERS, json: body });
+        if (req.method() === "OPTIONS") return route.fallback();
+        if (path === `posts/${QUESTION_ID}/` && req.method() === "DELETE") {
+          writes.push(url.searchParams.get("expected_reply_version") ?? "");
+          if (writes.length === 1) return json({ detail: "답변 목록이 변경되었습니다.", code: "qna_replies_changed" }, 409);
+          trashed = true;
+          return route.fulfill({ status: 204, headers: CORS_HEADERS });
+        }
+        if (path === `posts/${QUESTION_ID}/replies/`) {
+          // Swapping an older reply preserves count and maximum id, but changes the set.
+          if (width === 1366) return json([saved, writes.length ? reply : older]);
+          return json(writes.length ? [reply] : []);
+        }
+        if (path === "admin/posts/" && trashed) return json({ count: 0, results: [], qna_counts: { all: 0, pending: 0, resolved: 0 } });
+        if (path === "posts/qna-trash/") return json({ count: trashed ? 1 : 0, results: trashed ? [item] : [] });
+        if (path === "posts/qna-trash/65/restore/" && req.method() === "POST") {
+          expect(req.postDataJSON()).toEqual({});
+          restored = true;
+          trashed = false;
+          return json({ post_id: QUESTION_ID, reply_id: null });
+        }
+        return route.fallback();
+      });
+      await gotoAndSettle(page, `${BASE}/workspace/community/qna?id=${QUESTION_ID}`, { timeout: 60_000 });
+      const manage = page.getByRole("button", { name: "질문 관리" });
+      const confirm = page.getByRole("alertdialog");
+      const request = async () => {
+        await manage.click();
+        await page.getByRole("menuitem", { name: "질문 전체 삭제" }).click();
+        await expect(confirm).toContainText("학생 질문 전체를 삭제할까요?");
+      };
+      await expect(manage).toBeVisible({ timeout: 45_000 });
+      await waitForRenderSettled(page);
+      await request();
+      await expect(confirm).toContainText(`답변 ${width === 1366 ? 2 : 0}개 · 질문 첨부 1개`);
+      await expect(confirm.getByRole("button", { name: "취소" })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(confirm).toHaveCount(0);
+      expect(writes).toEqual([]);
+      await request();
+      await confirm.getByRole("button", { name: "질문 전체 삭제" }).click();
+      if (width === 390) await page.getByRole("tab", { name: "답변 작성" }).click();
+      await expect(page.getByText(reply.content)).toBeVisible();
+      await expect(page.locator(".qna-inbox__message-actions--answer").first()).toHaveCSS("opacity", "1");
+      if (width === 390) await page.getByRole("tab", { name: /질문 자료/ }).click();
+      await request();
+      await expect(confirm).toContainText(`답변 ${item.reply_count}개 · 질문 첨부 1개`);
+      await page.screenshot({ path: info.outputPath("question-confirm.png"), animations: "disabled" });
+      await confirm.getByRole("button", { name: "질문 전체 삭제" }).click();
+      await expect(manage).toHaveCount(0);
+      expect(writes).toEqual(width === 1366 ? ["ids:602,912", "ids:653,912"] : ["ids:", "ids:653"]);
+      await page.reload();
+      await page.getByRole("button", { name: "휴지통" }).click({ timeout: 45_000 });
+      const bin = page.getByRole("dialog", { name: "질문과 답변 휴지통" });
+      await expect(bin).toContainText(item.title);
+      await expect(bin).toContainText(`답변 ${item.reply_count}개 · 첨부 1개`);
+      await expect(bin).toContainText("사진 속 20번 문제");
+      await expect(bin).toContainText("휴지통에서 다시 선택해 주세요.");
+      expect(await bin.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: info.outputPath("question-trash.png"), animations: "disabled" });
+      await bin.getByRole("button", { name: "질문 복구" }).click();
+      await confirm.getByRole("button", { name: "질문 복구" }).click();
+      await expect(bin).toHaveCount(0);
+      await expect(page.locator(".qna-inbox__card")).toContainText(item.title);
+      expect(restored).toBe(true);
+      await page.reload();
+      await page.locator(".qna-inbox__card").click({ timeout: 45_000 });
+      await expect(page.getByRole("heading", { name: item.title })).toBeVisible();
+      await expect(page.getByRole("link", { name: "문제 이미지 원본 열기" })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test("답변만 삭제한 뒤 다른 교직원이 먼저 복구한 경우 중복 요청을 막는다", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 880 });
+    const writes: string[] = [];
+    let removed = false;
+    const answer = { id: 912, question: QUESTION_ID, created_at: "2026-08-23T02:00:00Z", created_by_display: "담당 선생님",
+      author_role: "staff", content: "첫 단계를 다시 봅시다." };
+    const child = { ...answer, id: 913, parent_reply: answer.id, content: "추가 설명입니다." };
+    const other = { ...answer, id: 914, content: "두 번째 풀이입니다." };
+    await page.route("**/api/v1/community/posts/**", async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.split("/community/posts/")[1];
+      const json = (body: unknown, status = 200) => route.fulfill({ headers: CORS_HEADERS, status, json: body });
+      if (request.method() === "OPTIONS") return route.fallback();
+      if (request.method() !== "GET") writes.push(path);
+      if (path === `${QUESTION_ID}/replies/`) return json(removed ? [other] : [answer, child, other]);
+      if (path === `${QUESTION_ID}/replies/912/` && request.method() === "DELETE") {
+        removed = true;
+        return route.fulfill({ status: 204, headers: CORS_HEADERS });
+      }
+      if (path === "qna-trash/") return json({ count: removed ? 1 : 0, results: removed ? [{
+        id: 867, post_id: QUESTION_ID, reply_id: 912, kind: "reply", title: "프린트 진화와 자연선택 20번",
+        preview: answer.content, attachment_count: 0, reply_count: 1, deleted_at: "2026-08-23T02:10:00Z",
+      }] : [] });
+      if (path === "qna-trash/867/restore/" && request.method() === "POST") {
+        removed = false;
+        return json({ detail: "이미 다른 선생님이 복구한 답변입니다." }, 409);
+      }
+      return route.fallback();
+    });
+    await gotoAndSettle(page, `${BASE}/workspace/community/qna?id=${QUESTION_ID}`, { timeout: 60_000 });
+    const replies = page.locator(".qna-inbox__reply-list");
+    await expect(replies).toContainText(answer.content, { timeout: 45_000 });
+    await replies.getByRole("button", { name: "이 답변 삭제" }).first().click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("함께 삭제할 답글");
+    await confirm.getByRole("button", { name: "이 답변 삭제" }).click();
+    await expect(replies).not.toContainText(answer.content);
+    await expect(replies).toContainText(other.content);
+    await page.getByRole("button", { name: "휴지통" }).click();
+    const bin = page.getByRole("dialog", { name: "질문과 답변 휴지통" });
+    await expect(bin).toContainText("답글 1개");
+    await bin.getByRole("button", { name: "답변 복구" }).click();
+    await confirm.getByRole("button", { name: "답변 복구" }).click();
+    await expect(bin.getByRole("alert")).toContainText("이미 다른 선생님이 복구한 답변입니다.");
+    await expect(bin.getByRole("button", { name: "답변 복구" })).toHaveCount(0);
+    await expect(bin).toContainText("복구할 질문이나 답변이 없습니다.");
+    await page.keyboard.press("Escape");
+    await expect(bin).toHaveCount(0);
+    await expect(replies).toContainText(answer.content);
+    await expect(replies).toContainText(child.content);
+    expect(writes).toEqual([`${QUESTION_ID}/replies/912/`, "qna-trash/867/restore/"]);
+  });
+
   test("부분 삭제는 재전송 없이 목록과 새로고침에 반영하고 정리 대기를 알린다", async ({ page }) => {
     let deleteRequests = 0;
     let deleted = false;
@@ -487,7 +630,7 @@ test.describe("커뮤니티 QnA 작업대", () => {
       await route.fulfill({ status: 200, headers: CORS_HEADERS, contentType: "application/json",
         body: JSON.stringify({ count: 0, results: [] }) });
     });
-    await page.route(`**/api/v1/community/posts/${QUESTION_ID}/`, async (route) => {
+    await page.route(url => url.pathname === `/api/v1/community/posts/${QUESTION_ID}/`, async (route) => {
       if (route.request().method() === "DELETE") {
         deleteRequests += 1;
         deleted = true;
@@ -504,12 +647,13 @@ test.describe("커뮤니티 QnA 작업대", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoAndSettle(page, `${BASE}/workspace/community/qna?id=${QUESTION_ID}`, { timeout: 60_000 });
-    const deleteButton = page.locator(".qna-inbox__thread-actions").getByRole("button", { name: "삭제", exact: true });
+    const deleteButton = page.locator(".qna-inbox__thread-actions").getByRole("button", { name: "질문 관리" });
     await expect(page.getByRole("heading", { name: "프린트 진화와 자연선택 20번" })).toBeVisible();
     await expect(deleteButton).toBeVisible();
     await waitForRenderSettled(page);
     await deleteButton.click();
-    await page.getByRole("alertdialog", { name: "질문 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
+    await page.getByRole("menuitem", { name: "질문 전체 삭제" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "질문 전체 삭제" }).click();
     await expect(page.getByText(/질문은 삭제됐지만 원본 파일 정리가 지연/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "프린트 진화와 자연선택 20번" })).toHaveCount(0);
     await expect.poll(() => listRequests).toBeGreaterThan(1);
