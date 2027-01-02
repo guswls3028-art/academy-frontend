@@ -513,3 +513,182 @@ test("결제 설정은 계좌이체 정보만 노출하고 카드 API를 호출�
     ),
   ).toBe(true);
 });
+
+const cardCallbackPath = "/workspace/billing/card/callback";
+const desktopBilling = "/workspace/settings/billing";
+const mobileSettings = "/workspace/mobile/settings";
+const mobileBilling = "/workspace/mobile/billing";
+
+async function installCardApi(page: Page) {
+  const state = {
+    available: true, enrolled: false, saved: false, sdk: 0, deletes: 0,
+    conflict: false, decline: false, cancel: false, calls: [] as unknown[], callbacks: [] as unknown[],
+  };
+  const card = { id: 84, is_active: true, card_company: "테스트카드", card_number_masked: "****-****-****-1234" };
+  await page.route("**/api/v1/core/subscription/", route => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    return route.fulfill({ json: {
+      subscription_status: "active", subscription_status_display: "활성", is_subscription_active: true,
+      plan_display: "전체 기능", tenant_name: "테스트 학원", tenant_code: "hakwonplus",
+      monthly_total_amount: 198_000, monthly_price: 180_000, subscription_started_at: "2028-02-01",
+      subscription_expires_at: "2028-02-29", card_registration_available: state.available,
+      auto_billing_enrolled: state.enrolled, has_saved_card: state.saved,
+      billing_mode: state.enrolled ? "AUTO_CARD" : "INVOICE_REQUEST",
+    } });
+  });
+  await page.route(/\/api\/v1\/billing\/cards?\//, route => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204 });
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/cards/84/") && request.method() === "DELETE") {
+      state.saved = false;
+      state.enrolled = false;
+      state.deletes++;
+      return route.fulfill({ status: 204 });
+    }
+    if (path.endsWith("/cards/")) return route.fulfill({ json: state.saved ? [card] : [] });
+    if (path.endsWith("/prepare/")) {
+      state.calls.push(request.postDataJSON());
+      if (state.conflict) return route.fulfill({ status: 409, json: { detail: "quote_changed" } });
+      const base = BASE + cardCallbackPath + "?state=qa-state&status=";
+      return route.fulfill({ json: {
+        clientKey: "qa-client", customerKey: "qa-customer", successUrl: base + "success", failUrl: base + "fail",
+      } });
+    }
+    if (path.endsWith("/callback/")) {
+      state.callbacks.push(request.postDataJSON());
+      if (state.decline) return route.fulfill({ status: 409, json: { detail: "already_used" } });
+      state.enrolled = true;
+      state.saved = true;
+      return route.fulfill({ json: card });
+    }
+    return route.abort();
+  });
+  await page.route("https://js.tosspayments.com/v2/standard", route => {
+    state.sdk++;
+    return route.fulfill({ contentType: "application/javascript", body: `
+      window.TossPayments = client => ({
+        payment: ({customerKey}) => ({
+          requestBillingAuth: ({method, windowTarget, successUrl, failUrl}) => {
+            if (method !== "CARD" || windowTarget !== "self" || client !== "qa-client") throw new Error("Unexpected SDK request");
+            const url = new URL(${state.cancel ? "failUrl" : "successUrl"});
+            if (url.searchParams.get("status") === "fail") {
+              url.searchParams.set("code", "PAY_PROCESS_CANCELED");
+            } else {
+              url.searchParams.set("customerKey", customerKey);
+              url.searchParams.set("authKey", "qa-auth");
+            }
+            location.assign(url.toString());
+          }
+        })
+      });
+    ` });
+  });
+  return state;
+}
+
+for (const [width, path] of [[1100, desktopBilling], [1366, desktopBilling], [390, mobileSettings], [390, mobileBilling]] as const) {
+  test(`원장 자동결제 동의부터 인증 복귀·재조회·삭제까지 ${width}px ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await installApi(page);
+    const state = await installCardApi(page);
+    await gotoAndSettle(page, BASE + path);
+    const section = page.getByRole("region", { name: "카드 자동결제" });
+    const register = section.getByRole("button", { name: "카드 등록", exact: true });
+    await expect(section.getByText("2028-03-01부터 매월 198,000원")).toBeVisible();
+    await expect(register).toBeDisabled();
+    expect(state.calls).toHaveLength(0);
+    expect(state.sdk).toBe(0);
+    await section.getByRole("checkbox").check();
+    await section.scrollIntoViewIfNeeded();
+    await section.screenshot({ path: test.info().outputPath(`card-${width}.png`), animations: "disabled" });
+    expect(await section.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await register.click();
+    await expect(page.getByText(/카드 등록을 마쳤습니다/)).toBeVisible();
+    expect(new URL(page.url()).search).toBe("");
+    expect(state.calls).toEqual([{ consent: true, monthly_total_amount: 198_000, next_period_start: "2028-03-01" }]);
+    expect(state.callbacks).toEqual([{ customerKey: "qa-customer", authKey: "qa-auth", state: "qa-state" }]);
+    await expect(page).toHaveURL(BASE + path);
+    await expect(section.getByText("카드 자동결제 이용 중")).toBeVisible();
+    state.available = false;
+    await page.reload();
+    await expect(section.getByText("****-****-****-1234")).toBeVisible();
+    expect(state.callbacks).toHaveLength(1);
+    await section.getByRole("button", { name: "카드 삭제" }).click();
+    await expect(page.getByText(/계좌이체로 변경됩니다. 카드를 삭제/)).toBeVisible();
+    await page.getByRole("button", { name: "카드 삭제", exact: true }).last().click();
+    await expect(section).toHaveCount(0);
+    expect(state.deletes).toBe(1);
+    await page.reload();
+    await expect(page.getByText(/계좌이체/).first()).toBeVisible();
+    await expect(section).toHaveCount(0);
+  });
+}
+
+test("모바일은 카드 미개통 시 계좌이체를 안내하고 이전 카드는 삭제만 제공한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const local = await installApi(page);
+  await gotoAndSettle(page, BASE + mobileSettings);
+  await page.getByRole("button", { name: "계좌이체 및 증빙 관리" }).click();
+  await expect(page.getByRole("heading", { name: "계좌이체로 이용료 납부" })).toBeVisible();
+  expect(local.cardEndpointRequests()).toBe(0);
+  const state = await installCardApi(page);
+  state.available = false;
+  state.saved = true;
+  await gotoAndSettle(page, BASE + mobileBilling);
+  await expect(page.getByRole("button", { name: "카드 삭제" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "카드 등록" })).toHaveCount(0);
+  expect(state.sdk).toBe(0);
+});
+
+test("자동결제는 변경된 청구 조건에 재동의하고 취소·인증 만료 뒤 새 요청만 처리한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installApi(page);
+  const state = await installCardApi(page);
+  state.conflict = true;
+  await gotoAndSettle(page, BASE + mobileBilling);
+  const register = page.getByRole("button", { name: "카드 등록", exact: true });
+  const consent = page.getByRole("checkbox", { name: /자동결제/ });
+  await consent.check();
+  await register.click();
+  await expect(page.getByText(/구독 조건이 변경되었거나/)).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  expect(state.sdk).toBe(0);
+  state.conflict = false;
+  state.cancel = true;
+  await consent.check();
+  await register.click();
+  await expect(page.getByText("카드 등록이 취소되었습니다.")).toBeVisible();
+  expect(state.callbacks).toHaveLength(0);
+  await page.getByRole("button", { name: "결제 설정으로 돌아가기" }).click();
+  await expect(page).toHaveURL(BASE + mobileBilling);
+  state.cancel = false;
+  state.decline = true;
+  await consent.check();
+  await register.click();
+  await expect(page.getByText(/인증이 만료되었거나/)).toBeVisible();
+  await expect(page).toHaveURL(BASE + cardCallbackPath);
+  await page.reload();
+  await expect(page.getByText(/이미 사용한 주소/)).toBeVisible();
+  expect(state.callbacks).toHaveLength(1);
+  await page.getByRole("button", { name: "결제 설정으로 돌아가기" }).click();
+  state.decline = false;
+  await consent.check();
+  await register.click();
+  await expect(page.getByText(/카드 등록을 마쳤습니다/)).toBeVisible();
+  expect(state.callbacks).toHaveLength(2);
+});
+
+test("원장 외 계정은 카드 준비·인증 콜백을 요청하지 않는다", async ({ page }) => {
+  await installApi(page, "admin");
+  const state = await installCardApi(page);
+  await gotoAndSettle(page, BASE + desktopBilling);
+  await expect(page.getByText("결제 정보 관리는 원장 계정 전용입니다.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "카드 자동결제" })).toHaveCount(0);
+  await gotoAndSettle(page, BASE + cardCallbackPath + "?status=success&authKey=qa&customerKey=qa&state=qa");
+  await expect(page.getByText("원장 계정에서만 카드를 등록할 수 있습니다.")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
+  expect(state.callbacks).toHaveLength(0);
+  expect(state.calls).toHaveLength(0);
+});

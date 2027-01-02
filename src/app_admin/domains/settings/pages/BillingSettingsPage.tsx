@@ -3,7 +3,8 @@
 
 import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import api from "@/shared/api/axios";
+import { fetchSubscription, billingMethodLabel } from "@/shared/payments/subscription";
+import CardManagementSection from "@/shared/payments/CardManagementSection";
 import { formatBillingDate as formatDate, formatKRW as formatPrice } from "@/shared/product/fees/feesFormat";
 import { resolveBillingAmounts } from "@/shared/product/billingAmounts";
 import useAuth from "@/auth/hooks/useAuth";
@@ -11,50 +12,6 @@ import BankTransferSection from "../components/BankTransferSection";
 import BillingStatement from "../components/BillingStatement";
 import { adminSettingsQueryKeys } from "../queryKeys";
 import styles from "./BillingSettingsPage.module.css";
-
-type SubscriptionInfo = {
-  plan: string;
-  plan_display: string;
-  monthly_price: number;
-  monthly_supply_amount?: number;
-  monthly_tax_amount?: number;
-  monthly_total_amount?: number;
-  monthly_price_includes_tax?: boolean;
-  vat_rate_percent?: number | null;
-  original_price: number;
-  list_monthly_total_amount?: number;
-  is_promo: boolean;
-  discount_rate: number;
-  has_lifetime_price_guarantee?: boolean;
-  price_guarantee_code?: string | null;
-  price_guarantee_label?: string | null;
-  subscription_status: string;
-  subscription_status_display: string;
-  subscription_started_at: string | null;
-  subscription_expires_at: string | null;
-  service_access_expires_at?: string | null;
-  grace_period_days?: number;
-  grace_expires_at?: string | null;
-  is_subscription_active: boolean;
-  days_remaining: number | null;
-  billing_email: string;
-  billing_mode: string;
-  next_billing_at: string | null;
-  cancel_at_period_end: boolean;
-  canceled_at: string | null;
-  tenant_code: string;
-  tenant_name: string;
-};
-
-async function fetchSubscription(): Promise<SubscriptionInfo> {
-  const res = await api.get<SubscriptionInfo>("/core/subscription/");
-  return res.data;
-}
-
-const BILLING_MODE_LABELS: Record<string, string> = {
-  AUTO_CARD: "계좌이체 선택 전",
-  INVOICE_REQUEST: "계좌이체 청구",
-};
 
 export default function BillingSettingsPage() {
   const { user } = useAuth();
@@ -189,7 +146,7 @@ export default function BillingSettingsPage() {
         <div className={styles.cardRow}>
           <span className={styles.cardLabel}>결제 방식</span>
           <span className={styles.cardValue}>
-            {BILLING_MODE_LABELS[data.billing_mode] ?? data.billing_mode}
+            {billingMethodLabel(data)}
           </span>
         </div>
 
@@ -210,12 +167,13 @@ export default function BillingSettingsPage() {
 
       {canManageBilling ? (
         <>
+          <CardManagementSection subscription={data} target="desktop" />
           <BillingStatement onTransfer={() => {
             bank.current?.focus({ preventScroll: true });
             bank.current?.scrollIntoView({ block: "start" });
           }} />
           <div ref={bank} tabIndex={-1} className={styles.bank}>
-            <BankTransferSection />
+            <BankTransferSection enrolled={data.auto_billing_enrolled === true} />
           </div>
         </>
       ) : (

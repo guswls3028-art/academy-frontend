@@ -171,7 +171,7 @@ async function installApi(
         }],
       });
     }
-    if (path === "/core/subscription/") return json(subscriptionFixture());
+    if (path === "/core/subscription/") return json({ ...subscriptionFixture(), card_registration_available: true, auto_billing_enrolled: false });
     if (path === "/billing/cards/") {
       cardRequests += 1;
       if (options.cardsStatus && options.cardsStatus !== 200) {

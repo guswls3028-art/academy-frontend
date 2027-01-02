@@ -1,4 +1,4 @@
-/* eslint-disable no-restricted-syntax, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
+/* eslint-disable no-restricted-syntax, @typescript-eslint/no-unused-vars */
 // PATH: src/app_teacher/domains/settings/pages/TeacherSettingsPage.tsx
 // 설정 — 프로필 편집 + 비밀번호 변경 + 테마 선택 + 푸시 알림 + PWA
 import { useState } from "react";
@@ -15,9 +15,9 @@ import {
   Check, Pencil, Save, X,
 } from "@teacher/shared/ui/Icons";
 import { THEMES } from "@/shared/theme/themes";
-import { useConfirm } from "@/shared/ui/confirm";
 import api from "@/shared/api/axios";
-import { requestBillingAuth } from "@/shared/payments/tossBilling";
+import { fetchSubscription } from "@/shared/payments/subscription";
+import CardManagementSection from "@/shared/payments/CardManagementSection";
 import { logout } from "@/auth/api/auth.api";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { isPasswordChangeReady } from "@/shared/auth/passwordPolicy";
@@ -397,106 +397,36 @@ function OrgSection() {
 
 /* ─── Billing Section (owner) ─── */
 function BillingSection() {
-  const qc = useQueryClient();
-  const [msg, setMsg] = useState<string | null>(null);
-  const confirm = useConfirm();
-
-  const cardsQ = useQuery({
-    queryKey: teacherSharedQueryKeys.billingCards,
-    queryFn: async () => { const res = await api.get("/billing/cards/"); return Array.isArray(res.data) ? res.data : []; },
-  });
-  const cards = cardsQ.data;
-
-  const subscriptionQ = useQuery({
+  const navigate = useNavigate();
+  const { data: subscription, isLoading, isError, refetch } = useQuery({
     queryKey: teacherSharedQueryKeys.subscription,
-    queryFn: async () => { const res = await api.get("/core/subscription/"); return res.data; },
+    queryFn: fetchSubscription,
+    retry: 1,
   });
-  const subscription = subscriptionQ.data;
-
-  const deleteCardMut = useMutation({
-    mutationFn: async (id: number) => { await api.delete(`/billing/cards/${id}/`); },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: teacherSharedQueryKeys.billingCards });
-      setMsg("카드 삭제됨");
-    },
-    onError: () => setMsg("카드 삭제 실패"),
-  });
-
-  const registerCard = async () => {
-    if (cardsQ.isError || subscriptionQ.isError) {
-      setMsg("결제 정보를 다시 불러온 뒤 시도해 주세요.");
-      return;
-    }
-    try {
-      const res = await api.post("/billing/card/register/prepare/");
-      await requestBillingAuth(res.data);
-    } catch {
-      setMsg("카드 등록 준비 실패");
-    }
-  };
-
   return (
     <Section title="결제 / 구독" icon={<Lock size={ICON.sm} />}>
-      {(cardsQ.isLoading || subscriptionQ.isLoading) && (
-        <div className="text-[12px]" style={{ color: "var(--tc-text-muted)" }}>결제 정보를 불러오는 중…</div>
-      )}
-      {(cardsQ.isError || subscriptionQ.isError) && (
+      {isLoading && <div role="status">결제 정보를 불러오는 중…</div>}
+      {isError && (
         <div role="alert" className="flex flex-col gap-2 text-[12px]" style={{ color: "var(--tc-danger)" }}>
-          <span>결제 정보를 불러오지 못해 카드 변경을 잠갔습니다.</span>
-          <SmBtn label="다시 시도" onClick={() => { void cardsQ.refetch(); void subscriptionQ.refetch(); }} />
+          결제 정보를 불러오지 못했습니다.
+          <SmBtn label="다시 시도" onClick={() => void refetch()} />
         </div>
       )}
-      {!cardsQ.isLoading && !subscriptionQ.isLoading && !cardsQ.isError && !subscriptionQ.isError && (
+      {!isError && subscription && (
         <>
-      {/* Subscription info */}
-      {subscription && (
-        <div className="mb-3">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-sm font-semibold" style={{ color: "var(--tc-text)" }}>{subscription.plan_display || subscription.plan || "구독"}</span>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full"
-              style={{
-                background: subscription.subscription_status === "active" ? "var(--tc-success-bg)" : "var(--tc-danger-bg)",
-                color: subscription.subscription_status === "active" ? "var(--tc-success)" : "var(--tc-danger)",
-              }}>
-              {subscription.subscription_status_display ?? (subscription.subscription_status === "active" ? "활성" : subscription.subscription_status === "grace" ? "유예" : "만료")}
-            </span>
+          <div className="text-sm font-semibold mb-1">
+            {subscription.plan_display || subscription.plan} · {subscription.subscription_status_display}
           </div>
-          <div className="text-[12px]" style={{ color: "var(--tc-text-muted)" }}>
-            {subscription.subscription_started_at && `${subscription.subscription_started_at.slice(0, 10)} ~ ${(subscription.subscription_expires_at ?? "").slice(0, 10)}`}
+          <p className="text-xs mb-3" style={{ color: "var(--tc-text-muted)" }}>
+            {subscription.subscription_started_at?.slice(0, 10)} ~ {subscription.subscription_expires_at?.slice(0, 10) ?? "무제한"}
             {subscription.days_remaining != null && ` (${subscription.days_remaining}일 남음)`}
-          </div>
-        </div>
-      )}
-
-      {/* Cards */}
-      <div className="flex flex-col gap-1.5 mb-2">
-        {(cards ?? []).map((c: any) => (
-          <div key={c.id} className="flex items-center justify-between py-1.5"
-            style={{ borderBottom: "1px solid var(--tc-border-subtle)" }}>
-            <span className="text-sm" style={{ color: "var(--tc-text)" }}>
-              {c.card_company} {c.card_number_masked}
-            </span>
-            <button onClick={async () => {
-                const ok = await confirm({ title: "카드 삭제", message: "이 카드를 삭제하시겠습니까?", confirmText: "삭제", danger: true });
-                if (ok) deleteCardMut.mutate(c.id);
-              }}
-              className="text-[11px] cursor-pointer" style={{ background: "none", border: "none", color: "var(--tc-danger)" }}>
-              삭제
-            </button>
-          </div>
-        ))}
-        {cards?.length === 0 && <div className="text-[12px]" style={{ color: "var(--tc-text-muted)" }}>등록된 카드 없음</div>}
-      </div>
-
-      <button onClick={registerCard}
-        className="w-full text-sm font-semibold cursor-pointer"
-        style={{ padding: "10px", borderRadius: "var(--tc-radius)", border: "1px solid var(--tc-primary)", background: "var(--tc-primary-bg)", color: "var(--tc-primary)" }}>
-        카드 등록
-      </button>
+          </p>
+          <CardManagementSection subscription={subscription} target="settings" />
+          <button type="button" className="text-sm underline py-3" onClick={() => navigate("/workspace/settings/billing")}>
+            계좌이체 및 증빙 관리
+          </button>
         </>
       )}
-
-      {msg && <div className="text-[12px] mt-1" style={{ color: "var(--tc-success)" }}>{msg}</div>}
     </Section>
   );
 }
