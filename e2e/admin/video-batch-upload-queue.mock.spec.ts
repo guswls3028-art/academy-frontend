@@ -63,7 +63,6 @@ async function installApp(page: Page): Promise<UploadEvidence> {
     evidence.multipartPutAttempts += 1;
     evidence.multipartPutAttemptsByPart[partNumber] =
       (evidence.multipartPutAttemptsByPart[partNumber] ?? 0) + 1;
-    if (partNumber === 1) await new Promise((resolve) => setTimeout(resolve, 120));
     evidence.multipartPutOrder.push(partNumber);
     await route.fulfill({
       status: 200,
@@ -323,6 +322,17 @@ test("101MB 초과 영상은 완료 순서와 무관하게 파트를 정렬해 m
   await gotoAndSettle(page, `${BASE}/workspace/videos/tree`, { timeout: 45_000 });
   await page.locator('[title="영상 추가"]').click();
   const dialog = page.getByRole("dialog");
+  // 브라우저가 2번 파트를 수신한 뒤에만 1번 응답을 보내 순서가 뒤바뀐 상황을 만든다.
+  const secondPartFinished = Promise.withResolvers<void>();
+  page.on("requestfinished", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname === "/e2e-video-multipart/part/2") {
+      secondPartFinished.resolve();
+    }
+  });
+  await page.route(/\/e2e-video-multipart\/part\/1\?video=9201$/, async (route) => {
+    await secondPartFinished.promise;
+    await route.fallback();
+  });
   await dropLargeVideo(dialog, "101mb-multipart.mp4");
   await dialog.getByRole("button", { name: "업로드 (1개)" }).click();
 
