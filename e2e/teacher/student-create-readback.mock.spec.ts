@@ -113,7 +113,8 @@ async function installTeacherStudentPage(
       const payload = request.postDataJSON() as Record<string, unknown>;
       onCreateStudent(payload);
       const student = { id: 101, ...payload, ps_number: payload.ps_number || "QA-STUDENT-101", is_managed: true };
-      students.push(student);
+      // A previous school's name can still exist after a profile update.
+      students.push(onEdit ? { ...student, high_school: "이전고등학교" } : student);
       return route.fulfill({ headers, json: student });
     }
     return route.fulfill({ headers, json: { count: 0, results: [] } });
@@ -245,6 +246,7 @@ for (const scenario of [
     await expect(edit).toBeHidden();
     expect(edits).toHaveLength(1);
     expect(edits[0]).toMatchObject({ grade: nextGrade ? Number(nextGrade) : null, school_type: scenario.level });
+    expect(edits[0]).not.toHaveProperty("high_school");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "편집", exact: true }).click({ timeout: 45_000 });
     await expect(edit.getByLabel("학년", { exact: true })).toHaveValue(nextGrade);

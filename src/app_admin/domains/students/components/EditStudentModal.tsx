@@ -4,7 +4,7 @@ import { NoStudentPhone } from "@/shared/product/students/StudentContact";
 // PATH: src/app_admin/domains/students/components/EditStudentModal.tsx
 // 디자인: StudentCreateModal(1명 등록)과 동일 구조·클래스 — 쌍둥이 UX
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminModal, ModalBody, ModalFooter, ModalHeader, MODAL_WIDTH } from "@/shared/ui/modal";
 import { Badge, Button } from "@/shared/ui/ds";
@@ -17,7 +17,8 @@ import {
 } from "../api/students.api";
 import { feedback } from "@/shared/ui/feedback/feedback";
 import { getApiErrorMessage } from "@/shared/api/errorMessage";
-import { schoolLevelError, schoolLevelFromName } from "@/shared/product/students/schoolLevel";
+import StudentSchoolFields from "./StudentSchoolFields";
+import { schoolEntryError } from "@/shared/product/students/schoolLevel";
 import { type SchoolType, useSchoolLevelMode } from "@/shared/hooks/useSchoolLevelMode";
 import { adminStudentsQueryKeys } from "../queryKeys";
 import StudentCustomFieldsForm from "./StudentCustomFieldsForm";
@@ -143,17 +144,7 @@ export default function EditStudentModal({
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
-    setForm((p) => {
-      const next = { ...p, [name]: value };
-      if (name === "school") {
-        const level = schoolLevelFromName(value);
-        if (level && slm.schoolTypes.includes(level)) {
-          next.schoolType = level;
-          if (!slm.gradeRange(level).includes(Number(next.grade))) next.grade = "";
-        }
-      }
-      return next;
-    });
+    setForm(p => ({ ...p, [name]: value }));
     if (fieldErrors[name]) setFieldErrors((prev) => ({ ...prev, [name]: "" }));
   }
 
@@ -162,9 +153,10 @@ export default function EditStudentModal({
     if (fieldErrors[name]) setFieldErrors((prev) => ({ ...prev, [name]: "" }));
   }
 
+  const schoolInput = useRef<HTMLInputElement>(null);
+  const schoolIssue = schoolEntryError(form, slm.schoolTypes, initialValue);
+
   function validate(): string | null {
-    const invalidSchool = schoolLevelError(form.school, form.schoolType, slm.schoolTypes);
-    if (invalidSchool) return invalidSchool;
     if (!String(form.name || "").trim()) return "이름은 필수 입력입니다.";
     if (!String(form.psNumber || "").trim()) return "아이디(PS 번호)는 필수 입력입니다.";
 
@@ -191,6 +183,10 @@ export default function EditStudentModal({
       return;
     }
 
+    if (schoolIssue) {
+      schoolInput.current?.focus();
+      return;
+    }
     const err = validate();
     if (err) {
       feedback.error(err);
@@ -211,8 +207,15 @@ export default function EditStudentModal({
               ]),
           )
         : undefined;
+      const schoolChanged = form.schoolType !== initialValue.schoolType
+        || form.school !== (initialValue.school ?? "")
+        || form.schoolClass !== (initialValue.schoolClass ?? "")
+        || form.major !== (initialValue.major ?? "")
+        || form.originMiddleSchool !== (initialValue.originMiddleSchool ?? "");
       await updateStudent(initialValue.id, {
         ...form,
+        // Unrelated edits must not clear a retained school from an earlier level.
+        schoolType: schoolChanged ? form.schoolType : undefined,
         parentInitialPassword: form.parentPhone ? form.parentInitialPassword : undefined,
         customFields: activeCustomFields,
         noPhone: jsw ? noPhone : undefined,
@@ -362,47 +365,13 @@ export default function EditStudentModal({
                 ))}
               </div>
             </div>
-            <div className="modal-form-row modal-form-row--1-auto-auto">
-              <input
-                name="school"
-                aria-label="학교명"
-                placeholder="학교명 (선택)"
-                value={form.school ?? ""}
-                onChange={handleChange}
-                className="ds-input"
-                disabled={busy}
-              />
-              <select
-                className={`ds-select ${styles.schoolSelect}`}
-                aria-label="학교급"
-                value={form.schoolType || slm.defaultSchoolType}
-                onChange={(e) => {
-                  const schoolType = normalizeSchoolType(e.target.value, form.schoolType);
-                  setForm((p) => ({
-                    ...p,
-                    schoolType,
-                    grade: slm.gradeRange(schoolType).includes(Number(p.grade)) ? p.grade : "",
-                  }));
-                }}
-                disabled={busy}
-              >
-                {slm.schoolTypes.map((st) => (
-                  <option key={st} value={st}>{slm.getLabel(st)}</option>
-                ))}
-              </select>
-              <select
-                className={`ds-select ${styles.schoolSelect}`}
-                aria-label="학년"
-                value={form.grade}
-                onChange={(e) => setForm((p) => ({ ...p, grade: e.target.value }))}
-                disabled={busy}
-              >
-                <option value="">학년</option>
-                {slm.gradeRange(form.schoolType || slm.defaultSchoolType).map((g) => (
-                  <option key={g} value={String(g)}>{g}학년</option>
-                ))}
-              </select>
-            </div>
+            <StudentSchoolFields
+              nameInput={schoolInput}
+              value={form}
+              issue={schoolIssue}
+              busy={busy}
+              onChange={next => setForm(current => ({ ...current, ...next }))}
+            />
             <div className="modal-form-row modal-form-row--2">
               <input
                 name="schoolClass"
