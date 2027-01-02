@@ -1,6 +1,7 @@
 // PATH: src/main.tsx
 // App Entry Point — Sentry 초기화 + 앱 마운트
 
+import { captureBillingCallback } from "@/shared/payments/billingCallback";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router";
@@ -32,6 +33,7 @@ import "./index.css";
 
 (window as Window & { __HPLUS_APP_BOOTSTRAPPED__?: boolean }).__HPLUS_APP_BOOTSTRAPPED__ = true;
 
+captureBillingCallback();
 bootstrapStudentSupportSession();
 stripHardReloadParam();
 

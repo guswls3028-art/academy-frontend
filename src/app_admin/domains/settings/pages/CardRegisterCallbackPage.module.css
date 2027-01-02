@@ -114,3 +114,13 @@
 .backBtn:hover {
   background: color-mix(in srgb, var(--color-primary, #6366f1) 14%, var(--color-bg-surface));
 }
+
+@media (max-width: 600px) {
+  .root { padding: 20px 0; min-height: 280px; }
+  .card { padding: 28px 16px; word-break: keep-all; }
+  .backBtn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+  .backBtn { transition: none; }
+}
