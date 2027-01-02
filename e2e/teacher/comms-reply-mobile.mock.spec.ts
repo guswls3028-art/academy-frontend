@@ -400,6 +400,70 @@ test.describe("선생님 소통 모바일 답변 시트", () => {
     await expect.poll(async () => page.locator("body").innerText()).not.toContain("<p>");
   });
 
+  test("휴지통에서 답변만 복구하고 질문과 다른 답변은 그대로 둔다", async ({ page }, info) => {
+    await installRegistrationPolicyMocks(page, { registrationStatus: 200 });
+    const post = { id: POST_ID, post_type: "qna", title: "2단계 풀이가 궁금해요", content: "두 번째 줄이 어렵습니다.",
+      author_role: "student", created_at: "2026-08-23T01:21:00Z" };
+    const replies = [1, 2].map(id => ({ id, post: POST_ID, author_role: "staff", content: `${id}단계 풀이`,
+      created_at: "2026-08-23T02:00:00Z" }));
+    const writes: string[] = [];
+    let deleted = false;
+    await page.route("**/api/v1/community/**", async route => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname.split("/community/")[1];
+      const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
+      if (req.method() === "OPTIONS") return route.fallback();
+      if (req.method() !== "GET") writes.push(path);
+      const results = deleted ? replies.slice(0, 1) : replies;
+      if (path === "posts/") return json({ count: 1, results: [{ ...post, replies_count: results.length }] });
+      if (path === `posts/${POST_ID}/replies/`) return json(results);
+      if (path === `posts/${POST_ID}/replies/2/` && req.method() === "DELETE") {
+        deleted = true;
+        return route.fulfill({ status: 204 });
+      }
+      if (path === "posts/qna-trash/") return json({ count: deleted ? 1 : 0, results: !deleted ? [] : [{
+        id: 42, post_id: POST_ID, reply_id: 2, kind: "reply", title: post.title, preview: `<p>${replies[1].content}</p>`,
+        attachment_count: 0, reply_count: 0, deleted_at: "2026-08-23T02:10:00Z",
+      }] });
+      if (path === "posts/qna-trash/42/restore/" && req.method() === "POST") {
+        if (writes.length === 2) return json({ detail: "복구하기 전에 변경된 내용을 확인하세요." }, 409);
+        deleted = false;
+        return json({ post_id: POST_ID, reply_id: 2 });
+      }
+      return route.fallback();
+    });
+    await page.goto(`${BASE}/workspace/mobile/comms?tab=qna&id=${POST_ID}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await expect(page.getByText(post.title)).toBeVisible({ timeout: 45_000 });
+    const confirm = page.getByRole("alertdialog");
+    await page.getByRole("button", { name: "이 답변 삭제" }).last().click();
+    await expect(confirm).toContainText("2단계 풀이");
+    await expect(confirm.getByRole("button", { name: "취소" })).toBeFocused();
+    await confirm.getByRole("button", { name: "이 답변 삭제" }).click();
+    await expect(page.getByText("2단계 풀이", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("1단계 풀이", { exact: true })).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "휴지통" }).click();
+    const bin = page.getByRole("dialog").filter({ hasText: "질문과 답변 휴지통" });
+    await expect(bin.getByText("2단계 풀이", { exact: true })).toBeVisible();
+    expect(await bin.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: info.outputPath("mobile-reply-trash.png"), animations: "disabled" });
+    for (const attempt of [1, 2]) {
+      await bin.getByRole("button", { name: "답변 복구" }).click();
+      await confirm.getByRole("button", { name: "답변 복구" }).click();
+      if (attempt === 1) {
+        await expect(bin.getByRole("alert")).toContainText("복구하기 전에 변경된 내용을 확인하세요.");
+        await bin.getByRole("button", { name: "목록 다시 불러오기" }).click();
+      }
+    }
+    await expect(bin).toHaveCount(0);
+    await expect(page.getByText("2단계 풀이", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("1단계 풀이", { exact: true })).toBeVisible();
+    await expect(page.getByText("2단계 풀이", { exact: true })).toBeVisible();
+    expect(writes).toEqual([`posts/${POST_ID}/replies/2/`, "posts/qna-trash/42/restore/", "posts/qna-trash/42/restore/"]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  });
+
   test("게시글 DB 삭제 뒤 스토리지 정리 대기는 재삭제 없이 목록으로 복귀한다", async ({ page }) => {
     let deleteRequests = 0;
     let listRequests = 0;

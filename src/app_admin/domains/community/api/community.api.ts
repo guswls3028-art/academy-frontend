@@ -168,8 +168,8 @@ export function createAnswer(questionId: number, content: string, photos?: Reply
   return createCommunityAnswer(api, questionId, content, photos, review);
 }
 
-export function deletePost(postId: number) {
-  return deleteCommunityPost(api, postId);
+export function deletePost(postId: number, expectedReplyVersion?: string) {
+  return deleteCommunityPost(api, postId, expectedReplyVersion);
 }
 
 export function bulkUpdatePostStatus(ids: number[], newStatus: BulkStatusValue) {

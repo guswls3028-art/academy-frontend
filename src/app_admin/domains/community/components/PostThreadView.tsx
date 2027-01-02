@@ -16,6 +16,7 @@ import { TeacherDraftButton } from "@/shared/ui/teacherDraft/TeacherDraftButton"
 import { ReplyPhotoDraft, ReplyPhotos } from "@/shared/ui/content/ReplyPhotos";
 import { ReplyReviewPanel } from "@/shared/ui/content/ReplyReviewPanel";
 import { useReplyPhotoDraft, type ReplySource } from "@/shared/hooks/useReplyPhotoDraft";
+import { qnaReplyRemoval } from "@/shared/ui/content/qnaRemoval";
 import { extractApiError } from "@/shared/utils/extractApiError";
 import { getCommunityStorageCleanupNotice } from "@/shared/api/contracts/community";
 import PostReadView from "./PostReadView";
@@ -49,6 +50,7 @@ function roleLabel(role: Role, mode: ThreadMode): string {
 
 interface PostThreadViewProps {
   postId: number;
+  qna?: boolean;
   /** comment = textarea, answer = RichTextEditor */
   mode?: ThreadMode;
   /** 답변 등록 가능 여부 (예: 삭제된 학생 글) */
@@ -73,6 +75,7 @@ interface PostThreadViewProps {
 export default function PostThreadView({
   postId,
   mode = "comment",
+  qna = false,
   allowReply = true,
   draftQuestion,
   enableReplyPhotos = false,
@@ -93,6 +96,7 @@ export default function PostThreadView({
   return (
     <div className={`qna-inbox__thread-view${hasNoReplies ? " qna-inbox__thread-view--empty" : ""}`}>
       <ThreadList
+        qna={qna}
         replies={repliesQ.data ?? []}
         isLoading={repliesQ.isLoading}
         isError={repliesQ.isError}
@@ -122,6 +126,7 @@ export default function PostThreadView({
 }
 
 function ThreadList({
+  qna,
   replies,
   isLoading,
   isError,
@@ -131,6 +136,7 @@ function ThreadList({
   emptyText,
   invalidateKeys,
 }: {
+  qna: boolean;
   replies: Answer[];
   isLoading: boolean;
   isError: boolean;
@@ -176,13 +182,14 @@ function ThreadList({
   return (
     <div className="qna-inbox__reply-list">
       {replies.map((r) => (
-        <ReplyBlock key={r.id} postId={postId} reply={r} mode={mode} invalidateKeys={invalidateKeys} refetch={refetch} />
+        <ReplyBlock key={r.id} qnaReplies={qna ? replies : undefined} postId={postId} reply={r} mode={mode} invalidateKeys={invalidateKeys} refetch={refetch} />
       ))}
     </div>
   );
 }
 
 function ReplyBlock({
+  qnaReplies,
   postId,
   reply,
   mode,
@@ -190,6 +197,7 @@ function ReplyBlock({
   refetch,
 }: {
   postId: number;
+  qnaReplies?: Answer[];
   reply: Answer;
   refetch: () => Promise<unknown>;
   mode: ThreadMode;
@@ -199,6 +207,7 @@ function ReplyBlock({
   const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(reply.content);
+  const qna = qnaReplies !== undefined;
 
   // 서버 갱신 시 편집 중이 아니면 동기화
   useEffect(() => {
@@ -233,9 +242,13 @@ function ReplyBlock({
       invalidateAll();
       const cleanupNotice = getCommunityStorageCleanupNotice(result);
       if (cleanupNotice) feedback.warning(cleanupNotice);
+      else if (qna) feedback.success("답변을 휴지통으로 옮겼습니다. 질문 목록의 휴지통에서 복구할 수 있습니다.");
       else feedback.success(mode === "answer" ? "답변이 삭제되었습니다." : "댓글이 삭제되었습니다.");
     },
-    onError: (e: unknown) => feedback.error((e as Error)?.message ?? "삭제에 실패했습니다."),
+    onError: (e: unknown) => {
+      feedback.error(extractApiError(e, "삭제에 실패했습니다."));
+      if (qna) invalidateAll();
+    },
   });
 
   return (
@@ -272,7 +285,7 @@ function ReplyBlock({
               <PostReadView html={reply.content} />
               <ReplyPhotos attachments={reply.attachments} onRetry={refetch} />
             </div>
-            <div className="qna-inbox__message-actions">
+            <div className={`qna-inbox__message-actions${qna ? " qna-inbox__message-actions--answer" : ""}`}>
               <Button size="sm" intent="ghost" onClick={() => setEditing(true)}>
                 수정
               </Button>
@@ -281,7 +294,7 @@ function ReplyBlock({
                 intent="ghost"
                 onClick={async () => {
                   if (
-                    await confirm({
+                    await confirm(qna ? qnaReplyRemoval(reply, qnaReplies) : {
                       title: mode === "answer" ? "답변 삭제" : "댓글 삭제",
                       message: mode === "answer" ? "이 답변을 삭제할까요?" : "이 댓글을 삭제할까요?",
                       confirmText: "삭제",
@@ -292,7 +305,7 @@ function ReplyBlock({
                 }}
                 disabled={deleteMut.isPending}
               >
-                삭제
+                {qna ? "이 답변 삭제" : "삭제"}
               </Button>
             </div>
           </>

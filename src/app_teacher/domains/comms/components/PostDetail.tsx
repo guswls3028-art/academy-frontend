@@ -20,6 +20,8 @@ import { useReplyPhotoDraft } from "@/shared/hooks/useReplyPhotoDraft";
 import { ChevronLeft, Pencil, Trash2, MoreVertical, X, Save, Star, AlertCircle, Paperclip, Download } from "@teacher/shared/ui/Icons";
 import { teacherToast } from "@teacher/shared/ui/teacherToast";
 import { extractApiError } from "@/shared/utils/extractApiError";
+import { QnaTrash } from "@/shared/ui/content/QnaTrash";
+import { qnaReplyRemoval } from "@/shared/ui/content/qnaRemoval";
 import { useConfirm } from "@/shared/ui/confirm";
 import { teacherCommsQueryKeys } from "../queryKeys";
 import { getCommunityStorageCleanupNotice } from "@/shared/api/contracts/community";
@@ -181,9 +183,17 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.postReplies(post.id) });
       qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.posts });
-      teacherToast.info(getCommunityStorageCleanupNotice(result) ?? (isAnswerPost ? "답변이 삭제되었습니다." : "댓글이 삭제되었습니다."));
+      if (isQna) void qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.notificationCounts });
+      teacherToast.info(getCommunityStorageCleanupNotice(result) ?? (isQna ? "답변을 휴지통으로 옮겼습니다."
+        : isAnswerPost ? "답변이 삭제되었습니다." : "댓글이 삭제되었습니다."));
     },
-    onError: (e) => teacherToast.error(extractApiError(e, "댓글을 삭제하지 못했습니다.")),
+    onError: (e) => {
+      teacherToast.error(extractApiError(e, isQna ? "답변을 삭제하지 못했습니다." : "댓글을 삭제하지 못했습니다."));
+      if (isQna) {
+        void refetchReplies();
+        void qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.posts });
+      }
+    },
   });
 
   const pinMutation = useMutation({
@@ -246,6 +256,10 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
           {postTypeLabel}
         </h1>
 
+        {isQna && <QnaTrash refresh={(id) => {
+          void qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.posts });
+          void qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.postReplies(id) });
+        }} />}
         {/* Actions menu for staff posts */}
         {isStaffPost && !editing && (
           <div className="relative">
@@ -408,9 +422,9 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
           </div>
         ) : replies && replies.length > 0 ? (
           replies.map((r) => (
-            <ReplyCard key={r.id} reply={r} onRetry={refetchReplies} onDelete={
+            <ReplyCard key={r.id} reply={r} isQna={isQna} deleting={deleteReplyMutation.isPending} onRetry={refetchReplies} onDelete={
               r.author_role === "staff" ? async () => {
-                const ok = await confirm({ title: "댓글 삭제", message: "이 댓글을 삭제하시겠습니까?", confirmText: "삭제", danger: true });
+                const ok = await confirm(isQna ? qnaReplyRemoval(r, replies) : { title: "댓글 삭제", message: "이 댓글을 삭제하시겠습니까?", confirmText: "삭제", danger: true });
                 if (ok) deleteReplyMutation.mutate(r.id);
               } : undefined
             } />
@@ -478,7 +492,7 @@ export default function PostDetail({ post: initialPost, onBack }: Props) {
   );
 }
 
-function ReplyCard({ reply, onDelete, onRetry }: { reply: Reply; onDelete?: () => void; onRetry: () => Promise<unknown> }) {
+function ReplyCard({ reply, onDelete, onRetry, isQna, deleting }: { reply: Reply; isQna: boolean; deleting: boolean; onDelete?: () => void; onRetry: () => Promise<unknown> }) {
   const authorName = reply.author_display_name || reply.created_by_display || (reply.author_role === "staff" ? "선생님" : "학생");
 
   return (
@@ -490,9 +504,9 @@ function ReplyCard({ reply, onDelete, onRetry }: { reply: Reply; onDelete?: () =
           {authorName} · {new Date(reply.created_at).toLocaleDateString("ko-KR")}
         </span>
         {onDelete && (
-          <button onClick={onDelete} className="flex items-center gap-0.5 text-[11px] cursor-pointer"
+          <button onClick={onDelete} disabled={deleting} className={isQna ? "flex items-center gap-0.5 text-[12px] min-h-10 shrink-0 cursor-pointer" : "flex items-center gap-0.5 text-[11px] cursor-pointer"}
             style={{ background: "none", border: "none", color: "var(--tc-danger)", padding: "2px 4px" }}>
-            <Trash2 size={ICON.xs} /> 삭제
+            <Trash2 size={ICON.xs} /> {isQna ? "이 답변 삭제" : "삭제"}
           </button>
         )}
       </div>

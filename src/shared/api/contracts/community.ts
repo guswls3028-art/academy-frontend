@@ -1,5 +1,6 @@
 import type { AxiosRequestConfig } from "axios";
-import { richHtmlToPlainText } from "@/shared/utils/richHtml";
+import type { components } from "@/shared/api/generated/schema";
+import { richHtmlToPlainText, richHtmlToPreviewText } from "@/shared/utils/richHtml";
 
 export const COMMUNITY_PREFIX = "/community";
 
@@ -161,6 +162,7 @@ export interface Question {
 
 export interface Answer {
   id: number;
+  parent_reply?: number | null;
   question: number;
   content: string;
   created_at: string;
@@ -541,12 +543,50 @@ export function getCommunityStorageCleanupNotice(result: CommunityDeleteResult):
   return `${result.detail} 미완료 원본 파일 ${incomplete}개 (${breakdown}). 동일한 삭제를 다시 시도하지 마세요.`;
 }
 
+export type QnaTrashItem = components["schemas"]["QnaTrashItem"] & { kind: "question" | "reply" };
+type QnaTrashPage = Omit<components["schemas"]["QnaTrashPage"], "results"> & { results: QnaTrashItem[] };
+
+const qnaTrashPath = `${COMMUNITY_PREFIX}/posts/qna-trash/`;
+export const QNA_TRASH_PAGE_SIZE = 20;
+
+export async function fetchQnaTrash(client: CommunityHttpClient, page: number) {
+  const { data } = await client.get<QnaTrashPage>(qnaTrashPath, {
+    params: { page, page_size: QNA_TRASH_PAGE_SIZE },
+  });
+  if (!Number.isSafeInteger(data?.count) || data.count < 0 || !Array.isArray(data.results)
+    || data.results.some(item => !Number.isSafeInteger(item?.id) || item.id < 1
+      || !Number.isSafeInteger(item.post_id) || item.post_id < 1
+      || !(item.kind === "question" ? item.reply_id === null
+        : item.kind === "reply" && Number.isSafeInteger(item.reply_id) && Number(item.reply_id) > 0)
+      || typeof item.title !== "string" || typeof item.preview !== "string"
+      || !Number.isFinite(Date.parse(item.deleted_at))
+      || !Number.isSafeInteger(item.attachment_count) || item.attachment_count < 0
+      || !Number.isSafeInteger(item.reply_count) || item.reply_count < 0)) {
+    throw new Error("휴지통 목록을 확인할 수 없습니다.");
+  }
+  return {
+    ...data,
+    results: data.results.map(item => ({ ...item, preview: richHtmlToPreviewText(item.preview, 120) })),
+  };
+}
+
+export async function restoreQnaItem(client: CommunityHttpClient, item: QnaTrashItem) {
+  const { data } = await client.post<components["schemas"]["QnaRestored"]>(
+    `${qnaTrashPath}${item.id}/restore/`, {},
+  );
+  if (data?.post_id !== item.post_id || data.reply_id !== item.reply_id) {
+    throw new Error("복구 결과를 확인할 수 없습니다. 목록을 다시 확인해 주세요.");
+  }
+}
+
 export async function deleteCommunityPost(
   client: CommunityHttpClient,
   postId: number,
+  expectedReplyVersion?: string,
 ): Promise<CommunityDeleteResult> {
   try {
-    await client.delete(`${COMMUNITY_PREFIX}/posts/${postId}/`);
+    await client.delete(`${COMMUNITY_PREFIX}/posts/${postId}/`, expectedReplyVersion
+      ? { params: { expected_reply_version: expectedReplyVersion } } : undefined);
     return { status: "deleted" };
   } catch (error) {
     const partial = parseStorageCleanupPending(error, { posts: 1 });

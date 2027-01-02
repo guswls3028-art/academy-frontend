@@ -4,7 +4,8 @@ import { useState, useCallback, useEffect } from "react";
 import { CounselScheduleEntry } from "@/shared/ui/counsel/CounselScheduleEntry";
 import { useSearchParams } from "react-router";
 import type { AssignmentFilter } from "@/shared/api/contracts/community";
-import { useQuery } from "@tanstack/react-query";
+import { QnaTrash } from "@/shared/ui/content/QnaTrash";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import useAuth from "@/auth/hooks/useAuth";
 import { resolveTenantCodeString } from "@/shared/tenant";
 import { EmptyState, ICON } from "@/shared/ui/ds";
@@ -50,6 +51,7 @@ function resolveTab(value: string | null): Tab {
 
 export default function CommunicationPage() {
   const { user } = useAuth();
+  const qc = useQueryClient();
   const viewerScope = [resolveTenantCodeString(), user?.id, user?.tenantRole];
   const [searchParams, setSearchParams] = useSearchParams();
   const tabFromUrl = resolveTab(searchParams.get("tab"));
@@ -257,6 +259,10 @@ export default function CommunicationPage() {
           <option value="mine">내 담당 질문</option>
           <option value="unassigned">담당자 없는 질문</option>
         </select>
+        <QnaTrash refresh={(postId) => {
+          void qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.posts });
+          void qc.invalidateQueries({ queryKey: teacherCommsQueryKeys.postReplies(postId) });
+        }} />
         {postsQ.isSuccess && postsQ.data.mine != null && postsQ.data.vacant != null &&
           <small>답변 대기 · 내 담당 {postsQ.data.mine}건 · 미지정 {postsQ.data.vacant}건</small>}
       </div>}
