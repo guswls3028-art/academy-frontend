@@ -167,8 +167,8 @@ export async function updateStudent(studentId: number, payload: {
   const { school, school_class, school_type, ...rest } = payload;
   const normalized: Record<string, unknown> = { ...rest };
   const effectiveSchoolType = school_type ?? "HIGH";
+  if (school_type || school !== undefined) normalized.school_type = effectiveSchoolType;
   if (school !== undefined) {
-    normalized.school_type = effectiveSchoolType;
     normalized.elementary_school = effectiveSchoolType === "ELEMENTARY" ? school || null : null;
     normalized.middle_school = effectiveSchoolType === "MIDDLE" ? school || null : null;
     normalized.high_school = effectiveSchoolType === "HIGH" ? school || null : null;

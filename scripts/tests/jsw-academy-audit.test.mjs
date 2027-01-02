@@ -69,6 +69,12 @@ test("unassigned grades and links stay empty after reading the student or regist
     assert.equal(student.grade, null);
     assert.equal(student.enrollments[0].lectureId, null);
   }
+  const previous = { high_school: "이전고", high_school_class: "1", major: "문과", middle_school: "고양중학교" };
+  assert.equal(mapStudent({ ...previous, school_type: "MIDDLE" }).school, "고양중학교");
+  const empty = mapStudent({ ...previous, school_type: "ELEMENTARY" });
+  assert.deepEqual([empty.school, empty.schoolClass, empty.major], [null, null, null]);
+  assert.equal(mapStudent({ school_type: "ELEMENTARY", ...previous, elementary_school: "중앙" }).school, "중앙");
+  assert.equal(mapStudent({ high_school: "한빛고" }).school, "한빛고");
   const student = mapStudent({ id: "30", grade: " 3 ", enrollments: [{ lecture_id: 6 }] });
   assert.equal(student.id, 30);
   assert.equal(student.grade, 3);
@@ -79,13 +85,19 @@ test("unassigned grades and links stay empty after reading the student or regist
 });
 
 test("school suffixes outrank letters in the name and placeholder contacts never register", async () => {
-  const { schoolLevelFromName, schoolLevelError, gradeError, schoolNameOrLevel } = await import(moduleUrl("src/shared/product/students/schoolLevel.ts"));
+  const { schoolLevelFromName, schoolLevelError, schoolEntryError, gradeError, schoolNameOrLevel } = await import(moduleUrl("src/shared/product/students/schoolLevel.ts"));
   const { contactError } = await import(moduleUrl("src/shared/product/students/contactError.ts"));
   assert.equal(schoolLevelFromName("고양중학교 "), "MIDDLE");
   assert.equal(schoolLevelFromName("중앙초등학교"), "ELEMENTARY");
   assert.equal(schoolLevelFromName("고운초"), "ELEMENTARY");
   assert.equal(schoolLevelFromName("중앙고등학교"), "HIGH");
   assert.equal(schoolLevelFromName("미정"), undefined);
+  const levels = ["ELEMENTARY", "MIDDLE", "HIGH"];
+  const legacy = { school: "고양중학교", schoolType: "HIGH" };
+  assert.match(schoolEntryError(legacy, levels), /중등.*고등/);
+  assert.equal(schoolEntryError(legacy, levels, legacy), null);
+  assert.equal(schoolEntryError({ school: "중앙", schoolType: "ELEMENTARY" }, levels), null);
+  assert.equal(schoolEntryError({ school: "", schoolType: "ELEMENTARY" }, levels), null);
   assert.equal(schoolLevelError("가상초", "ELEMENTARY", ["ELEMENTARY", "MIDDLE", "HIGH"]), null);
   assert.equal(schoolLevelError("", "ELEMENTARY", ["ELEMENTARY", "MIDDLE", "HIGH"]), null);
   assert.equal(schoolNameOrLevel({ school: null, schoolType: "ELEMENTARY", grade: 2 }), "초등");

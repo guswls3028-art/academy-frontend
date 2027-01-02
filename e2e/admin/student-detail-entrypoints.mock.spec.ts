@@ -703,11 +703,21 @@ test("학생 수정은 새 학부모 계정에만 명시적 초기 비밀번호�
   await dialog.getByLabel("학부모 전화 앞 4자리").fill("2222");
   await dialog.getByLabel("학부모 전화 뒤 4자리").fill("3333");
   await parentPassword.fill("chosen0982");
+  const school = dialog.getByRole("textbox", { name: "학교명", exact: true });
+  const level = dialog.getByRole("combobox", { name: "학교급", exact: true });
+  await school.fill("중앙초");
+  await level.selectOption("MIDDLE");
+  await dialog.getByRole("button", { name: "저장", exact: true }).click();
+  expect(updates).toHaveLength(0);
+  await dialog.getByRole("button", { name: "초등으로 맞추기" }).click();
+  await dialog.getByRole("combobox", { name: "학년", exact: true }).selectOption("5");
+  await expect(parentPassword).toHaveValue("chosen0982");
   await dialog.getByRole("button", { name: "저장", exact: true }).click();
 
   await expect.poll(() => updates).toEqual([expect.objectContaining({
     parent_phone: "01022223333",
     parent_initial_password: "chosen0982",
+    school_type: "ELEMENTARY", elementary_school: "중앙초", grade: 5,
   })]);
 });
 
