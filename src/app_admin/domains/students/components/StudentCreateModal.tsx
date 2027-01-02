@@ -564,7 +564,7 @@ export default function StudentCreateModal({
         title="학생 등록"
         titleAction={<FeatureHelp tone="admin" title="학생 등록 안내" ariaLabel="학생 등록 도움말"
           topic={mode === "excel" ? "bulk-students" : "register-student"} />}
-        description={mode === "choice" ? undefined : mode === "single" ? "초기 비밀번호는 다음 단계에서 정합니다." : "엑셀로 여러 명 등록"}
+        description={mode === "choice" ? undefined : mode === "single" ? "초기 비밀번호는 마지막 확인창에서 정합니다." : "엑셀로 여러 명 등록"}
       />
 
       {mode === "choice" ? (
